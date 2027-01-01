@@ -42,6 +42,8 @@ class BillingReportControlJspIntegrationTest {
     private static final List<String> LISTS = List.of("Unbilled", "Billed, needs action", "Unsettled");
 
     private final BillingDao billings = mock(BillingDao.class);
+    private final BcBillingReportViewModelAssembler assembler = new BcBillingReportViewModelAssembler(
+            mock(ReportProviderDao.class), billings, mock(BillingDetailDao.class), mock(OscarAppointmentDao.class));
 
     /** A new WCB or ICBC invoice has the same status as an MSP one; only its billing type names the insurer. */
     @Test
@@ -85,7 +87,8 @@ class BillingReportControlJspIntegrationTest {
         assertThat(checkedChoice(page)).isEqualTo("Unsettled");
         assertThat(page.select("table[border=2] a").eachText()).containsExactly("7");
         // The page has a base address, so a "#" link that is followed would leave the report.
-        assertThat(page.select("table[border=2] a").attr("onclick")).endsWith("return false;");
+        assertThat(page.select("table[border=2] a").attr("data-on-click")).isEqualTo("open-window");
+        assertThat(page.select("table[border=2] a").attr("href")).contains("/billing/CA/BC/billingView?billing_no=7");
     }
 
     @Test
@@ -98,7 +101,10 @@ class BillingReportControlJspIntegrationTest {
     @Test
     void shouldOfferTheSameLists_onTheReportCentre(@TempDir Path tempDir) throws Exception {
         try (JspRenderServer server = server(tempDir, CENTER)) {
-            Document page = server.render(CENTER, request -> request.getSession().setAttribute("userrole", "admin")).assertOk().document();
+            Document page = server.render(CENTER, request -> {
+                request.getSession().setAttribute("userrole", "admin");
+                request.setAttribute("billingReportControlModel", assembler.assembleControl(request));
+            }).assertOk().document();
 
             assertThat(page.select("input[name=reportAction]").eachAttr("value")).containsExactly("unbilled", "billed", "unsettled");
             assertThat(FieldNames.of(page, "input[name=reportAction]")).containsExactlyElementsOf(LISTS);
@@ -109,7 +115,12 @@ class BillingReportControlJspIntegrationTest {
         try (JspRenderServer server = server(tempDir, CONTROL)) {
             return server.request(CONTROL).parameter("reportAction", action).parameter("providerview", "101")
                     .parameter("xml_vdate", "2026-04-01").parameter("xml_appointment_date", "2026-04-30")
-                    .render(request -> request.getSession().setAttribute("userrole", "admin")).assertOk().document();
+                    .render(request -> {
+                        request.getSession().setAttribute("userrole", "admin");
+                        BcBillingReportControlViewModel control = assembler.assembleControl(request);
+                        request.setAttribute("billingReportControlModel", control);
+                        request.setAttribute("billingReportFragmentModel", assembler.assembleFragment(request, control));
+                    }).assertOk().document();
         }
     }
 

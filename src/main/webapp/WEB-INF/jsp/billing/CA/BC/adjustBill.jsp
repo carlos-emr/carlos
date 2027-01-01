@@ -17,1656 +17,629 @@
     along with this program; if not, write to the Free Software
     Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
+    Modifications by CARLOS Contributors, 2027: migrated to script-free JSTL/EL rendering with external JS/CSS.
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
+    SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%--
-  Page role: Renders `adjustBill.jsp` for the British Columbia billing workflow.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Page role: Renders BC Adjust Bill (`adjustBill.jsp`) for viewing and correcting one billing claim.
+  Expected request model data: adjust (AdjustBillViewModel), adjustPage (AdjustBillPageViewModel),
+  billTransactions, billTypeFragment, optional billTypeKey, close.
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="io.github.carlos_emr.*, io.github.carlos_emr.carlos.commn.model.*" %>
-<%@page import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*, java.net.*" %>
-<%@page import="io.github.carlos_emr.carlos.entities.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.administration.GstReport" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.entities.Billingmaster" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillViewModel" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Billing" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-
-
-<%
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-%>
-<%
-
-    String curUser_no = (String) session.getAttribute("user");
-    String DemoNo = "";
-    String DemoName = "";
-    String DemoAddress = "";
-    String DemoCity = "";
-    String DemoProvince = "";
-    String DemoPostal = "";
-    String DemoDOB = "";
-    String DemoSex = "";
-    String location = "";
-    String BillLocation = "";
-    String BillLocationNo = "";
-    String BillDate = "";
-    String Provider = "";
-    String BillType = "";
-    String BillTotal = "";
-    String visitdate = "";
-    String visittype = "";
-    String BillDTNo = "";
-    String HCTYPE = "";
-    String HCSex = "";
-    String r_doctor_ohip = "";
-    String r_doctor = "";
-    String m_review = "";
-    String specialty = "";
-    String r_status = "";
-    String roster_status = "";
-    String billRegion = CarlosProperties.getInstance().getProperty("billRegion", "BC");
-    int rowCount = 0;
-    int rowReCount = 0;
-
-    ////
-    BillingFormData billform = new BillingFormData();
-    List<BillingFormData.BillingVisit> billvisit = billform.getVisitType(billRegion);
-    request.setAttribute("billvisit", billvisit);
-    int bFlag = 0;
-    AdjustBillViewModel adjust = (AdjustBillViewModel) request.getAttribute("adjust");
-    request.setAttribute("billTransactions", adjust.billTransactions());
-    request.setAttribute("billTypeFragment", adjust.billTypeFragment());
-    MSPReconcile msp = new MSPReconcile();
-    Billingmaster billingmaster = adjust.claim();
-    String billingmasterNo = String.valueOf(billingmaster.getBillingmasterNo());
-    Properties allFields = MSPReconcile.claimFields(billingmaster);
-    String corrNote = adjust.correspondenceNote();
-    String messageNotes = adjust.messageNote();
-
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    String codes[] = {"W", "O", "P", "N", "X", "T", "D"};
-    request.setAttribute("codes", codes);
-    String serviceLocation = allFields.getProperty("serviceLocation");
-
-
-    Billing bill = adjust.invoice();
-    BillingCodeData bcd = new BillingCodeData();
-    request.setAttribute("invoiceNo", String.valueOf(billingmaster.getBillingNo()));
-    GstReport gstReport = new GstReport();
-    java.math.BigDecimal __gstBd = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(GstSettingsService.class).getCurrentPercent();
-    String gstPercent = __gstBd == null ? "" : __gstBd.toPlainString();
-
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.billingCorrection.title" var="pageTitle"/>
+<fmt:message key="global.javascript.calendar" var="calendarFile"/>
+<fmt:message key="billing.billingCorrection.alert.maxCharacters" var="msgMaxCharacters"/>
+<fmt:message key="billing.billingCorrection.alert.numeric" var="msgNumeric"/>
+<fmt:message key="billing.billingCorrection.alert.belowMax" var="msgBelowMax"/>
+<fmt:message key="billing.billingCorrection.alert.decimals" var="msgDecimals"/>
+<fmt:message key="billing.billingCorrection.alert.selectWcbForm" var="msgSelectWcb"/>
+<fmt:message key="billing.billingCorrection.alert.validBillingUnit" var="msgValidUnit"/>
+<fmt:message key="billing.billingCorrection.alert.validServiceDate" var="msgValidDate"/>
+<fmt:message key="encounter.Index.popupPage2Window" var="popupWindowName"/>
+<fmt:message key="billing.billingCorrection.msgNoRecordFound" var="msgNoRecordFound"/>
+<fmt:message key="billing.billingCorrection.msgOfficeClaimNo" var="msgOfficeClaimNo"/>
+<fmt:message key="billing.billingCorrection.msgLastUpdate" var="msgLastUpdate"/>
+<fmt:message key="billing.billingCorrection.msgCreator" var="msgCreator"/>
+<fmt:message key="billing.billingCorrection.msgPatientInformation" var="msgPatientInfo"/>
+<fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile" var="msgMasterFile"/>
+<fmt:message key="billing.billingCorrection.msgBillingInf" var="msgBillingInfo"/>
+<fmt:message key="billing.billingCorrection.formServiceCode" var="msgServiceCode"/>
+<fmt:message key="billing.billingCorrection.formDescription" var="msgDescription"/>
+<fmt:message key="billing.billingCorrection.formUnit" var="msgUnit"/>
+<fmt:message key="billing.billingCorrection.formFee" var="msgFee"/>
+<fmt:message key="billing.billingCorrection.formInternalAdj" var="msgInternalAdj"/>
+<fmt:message key="billing.billingCorrection.btnSearchUpdate" var="msgSearchUpdate"/>
+<fmt:message key="billing.billingCorrection.btnRecalculate" var="msgRecalculate"/>
+<fmt:message key="billing.billingCorrection.labelAmount" var="msgLabelAmount"/>
+<fmt:message key="billing.billingCorrection.labelDebit" var="msgLabelDebit"/>
+<fmt:message key="billing.billingCorrection.formDiagnosticCode" var="msgDiagnosticCode"/>
+<fmt:message key="billing.billingCorrection.dx1" var="msgDx1"/>
+<fmt:message key="billing.billingCorrection.dx2" var="msgDx2"/>
+<fmt:message key="billing.billingCorrection.dx3" var="msgDx3"/>
+<fmt:message key="billing.billingCorrection.msgSelectMSPReceivedDate" var="msgSelectMspReceivedDate"/>
+<fmt:message key="billing.billingCorrection.btnReprocessBill" var="msgReprocessBill"/>
+<fmt:message key="billing.billingCorrection.btnResubmitBill" var="msgResubmitBill"/>
+<fmt:message key="billing.billingCorrection.btnReprocessAndResubmitBill" var="msgReprocessAndResubmitBill"/>
+<fmt:message key="billing.billingCorrection.btnSettleBill" var="msgSettleBill"/>
+<fmt:message key="billing.billingCorrection.btnRevertToPWE" var="msgRevertToPwe"/>
+<fmt:message key="billing.billingCorrection.btnViewFullRecord" var="msgViewFullRecord"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title><fmt:message key='billing.billingCorrection.title'/></title>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css"
-          title="win2k-cold-1"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-    <script type="text/javascript"
-            src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+    <title><carlos:encode value="${pageTitle}"/></title>
+    <carlos:stylesheet href="/share/calendar/calendar.css" title="win2k-cold-1"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/adjustBill.css"/>
+    <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+    <c:choose>
+        <c:when test="${calendarFile == 'calendar-fr.js'}">
+            <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+        </c:when>
+        <c:when test="${calendarFile == 'calendar-es.js'}">
+            <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+        </c:when>
+        <c:when test="${calendarFile == 'calendar-pl.js'}">
+            <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+        </c:when>
+        <c:when test="${calendarFile == 'calendar-pt.js'}">
+            <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+        </c:when>
+        <c:otherwise>
+            <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+        </c:otherwise>
+    </c:choose>
+    <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlos-ajax.js" defer="defer"/>
+    <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
     <%-- The WCB form list loaded into #wcbForms explains its requirements with data-carlos-tooltip-* hints. --%>
-    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-tooltip.js"></script>
-    <script language="JavaScript">
-        <c:if test="${close}">
-        window.close();
-        </c:if>
-
-        function setfocus() {
-            this.focus();
-            //document.form1.billing_no.focus();
-            //document.form1.billing_no.select();
-        }
-
-        function checkTextLimit(textField, maximumlength) {
-            if (textField.value.length > maximumlength + 1) {
-                alert("<fmt:message key='billing.billingCorrection.alert.maxCharacters'/>".replace("{0}", maximumlength));
-            }
-            if (textField.value.length > maximumlength) {
-                textField.value = textField.value.substring(0, maximumlength);
-            }
-        }
-
-        function correspondenceNote() {
-            if (document.forms['reprocessBilling'].correspondenceCode.value == "0") {
-                HideElementById('CORRESPONDENCENOTE');
-            } else if (document.forms['reprocessBilling'].correspondenceCode.value == "C") {
-                HideElementById('CORRESPONDENCENOTE');
-            } else if (document.forms['reprocessBilling'].correspondenceCode.value == "N") {
-                ShowElementById('CORRESPONDENCENOTE');
-            } else {
-                (document.forms['reprocessBilling'].correspondenceCode.value == "B")
-                ShowElementById('CORRESPONDENCENOTE');
-            }
-        }
-
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-        function popupPage2(varpage) {
-            var page = "" + varpage;
-            windowprops = "height=700,width=800,location=no,"
-                + "scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0";
-            window.open(page, "<fmt:message key='encounter.Index.popupPage2Window'/>", windowprops);
-        }
-
-        var awnd = null;
-
-        function ScriptAttach(elementName) {
-            var d = elementName;
-            var t0 = encodeURIComponent(document.forms['reprocessBilling'].elements[d].value);
-            var t1 = encodeURIComponent("");
-            var t2 = encodeURIComponent("");
-            awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingDigNewSearch" context="javaScriptBlock"/>?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=&formElement=' + encodeURIComponent(d) + '&formName=reprocessBilling', 820, 660, 1);
-            awnd.focus();
-        }
-
-        function OtherScriptAttach() {
-            var t0 = encodeURIComponent(document.forms['reprocessBilling'].service_code.value);
-            var t1 = encodeURIComponent("");
-            var t2 = encodeURIComponent("");
-            awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingCodeNewSearch" context="javaScriptBlock"/>?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=&formName=reprocessBilling&formElement=service_code', 820, 660, 1);
-            awnd.focus();
-        }
-
-        function ReferralScriptAttach(elementName) {
-            var d = elementName;
-            var t0 = encodeURIComponent(document.forms['reprocessBilling'].elements[d].value);
-            var t1 = encodeURIComponent("");
-            awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingReferCodeSearch" context="javaScriptBlock"/>?name=' + t0 + '&name1=' + t1 + '&name2=&search=&formElement=' + encodeURIComponent(d) + '&formName=reprocessBilling', 600, 600, 1);
-            awnd.focus();
-        }
-
-
-        //
-        // #4427: some of these blocks (the submit button of an unsettled bill) are not rendered for every
-        // bill; a missing one used to throw here and stop the page's onLoad handlers after it.
-        function HideElementById(ele) {
-            var el = document.getElementById(ele);
-            if (el) el.style.display = 'none';
-        }
-
-        function ShowElementById(ele) {
-            var el = document.getElementById(ele);
-            if (el) el.style.display = '';
-        }
-
-
-        function checkDebitRequest() {
-            var debit = document.forms['reprocessBilling'].submissionCode.value == "E";
-            // The Enter key presses the first button of a form, also a hidden one. A disabled one does nothing.
-            var resubmit = document.getElementById('submitButton');
-            if (resubmit) resubmit.disabled = !debit;
-            if (debit) {
-                ShowElementById('DEBITREQUEST');
-                ShowElementById('submitButton');
-            } else {
-                HideElementById('DEBITREQUEST');
-                HideElementById('submitButton');
-            }
-        }
-
-        function showRecord() {
-            if (document.getElementById('SENDRECORD').style.display == 'none') {
-                ShowElementById('SENDRECORD');
-            } else {
-                HideElementById('SENDRECORD');
-            }
-        }
-
-
-        function validateNum(el) {
-            var val = el.value;
-            var tval = "" + val;
-            if (isNaN(val)) {
-                alert("<fmt:message key='billing.billingCorrection.alert.numeric'/>");
-                el.select();
-                el.focus();
-                return false;
-            }
-            if (val >= 99999.99) {
-                alert("<fmt:message key='billing.billingCorrection.alert.belowMax'/>");
-                el.select();
-                el.focus();
-                return false;
-            }
-            decLen = tval.indexOf(".");
-            if (decLen != -1 && (tval.length - decLen) > 3) {
-                alert("<fmt:message key='billing.billingCorrection.alert.decimals'/>");
-                el.select();
-                el.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function isNumeric(n) {
-            return !isNaN(parseFloat(n)) && isFinite(n);
-        }
-
-        function checkSubmitType() {
-            var billtype = document.getElementById('status').value;
-            if (billtype == 'W') {
-                if (document.forms[0].WCBid == null || document.forms[0].WCBid.value == "") {
-                    alert("<fmt:message key='billing.billingCorrection.alert.selectWcbForm'/>");
-                    return false;
-                }
-            }
-            //Simple validation to prevent billing unit being invalid
-            var billingUnit = document.getElementById('billingUnit').value;
-            if (!isNumeric(billingUnit)) {
-                alert("<fmt:message key='billing.billingCorrection.alert.validBillingUnit'/>");
-                return false;
-            }
-            // The server refuses the same dates. An old bill can keep a text that nobody changes.
-            var serviceDate = document.getElementById('serviceDate');
-            if (serviceDate.value !== serviceDate.defaultValue && !namesOneDay(serviceDate.value.trim())) {
-                alert("<fmt:message key='billing.billingCorrection.alert.validServiceDate'/>");
-                return false;
-            }
-        }
-
-        // Year, month and day in that order, together or with one kind of separator.
-        function namesOneDay(typed) {
-            var parts = /^(\d{4})([-\/.])(\d{1,2})\2(\d{1,2})$/.exec(typed) || /^(\d{4})()(\d{2})(\d{2})$/.exec(typed);
-            if (!parts || parts[1] === '0000') {
-                return false;
-            }
-            var day = new Date(0);
-            day.setUTCFullYear(Number(parts[1]), Number(parts[3]) - 1, Number(parts[4]));
-            return day.getUTCMonth() === Number(parts[3]) - 1 && day.getUTCDate() === Number(parts[4]);
-        }
-
-        function popup(height, width, url, windowName) {
-            var page = url;
-            windowprops = "height=" + height + ",width=" + width + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            var popup = window.open(url, windowName, windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-            popup.focus();
-            return false;
-        }
-
-        function popFeeItemList(form, field) {
-            var width = 575;
-            var height = 400;
-            var serviceDate = document.getElementById('serviceDate').value;
-            var str = document.forms[form].elements[field].value;
-            var providerNo = document.getElementById('providerNo').value;
-            var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/BillingFeeItem" context="javaScriptBlock"/>'
-                + '?form=' + encodeURIComponent(form)
-                + '&field=' + encodeURIComponent(field)
-                + '&feeField=billingAmount&corrections=1'
-                + '&searchStr=' + encodeURIComponent(str)
-                + '&serviceDate=' + encodeURIComponent(serviceDate)
-                + '&providerNo=' + encodeURIComponent(providerNo);
-            var windowName = field;
-            popup(height, width, url, windowName);
-        }
-
-        function popupPage(vheight, vwidth, varpage) { //open a new popup window
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-            var popup = window.open(page, "attachment", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-                popup.focus();
-            }
-        }
-
-        //Rounding function seems to use the right rules for MSP
-        let GST = <%=gstPercent.isEmpty() ? 0 : gstPercent%>;
-
-        function calculateFee() {
-            var billValue = document.getElementById("billValue").value;
-            var billUnit = document.getElementById("billingUnit").value;
-            var withGst = document.getElementById("isGst").value === "true";
-            let subTotal = billValue * billUnit;
-            if (withGst && GST > 0) {
-                let gstVal = GST / 100;
-                let gstTotal = gstVal * subTotal;
-
-                document.getElementById("gstTotal").value = (Math.round(gstTotal * 100) / 100).toFixed(2);
-                subTotal += gstTotal;
-            } else {
-                document.getElementById("gstTotal").value = '0.00';
-            }
-            var roundedValue = Math.round(subTotal * 100) / 100;
-            document.getElementById("billingAmount").value = roundedValue.toFixed(2);
-        }
-
-        function calculateGst() {
-            var billAmount = document.getElementById("billingAmount").value;
-            var withGst = document.getElementById("isGst").value === "true";
-            if (withGst && GST > 0) {
-                var gstTotal = (GST / (100 + GST)) * billAmount;
-                document.getElementById("gstTotal").value = (Math.round(gstTotal * 100) / 100).toFixed(2);
-            } else {
-                document.getElementById("gstTotal").value = '0.00';
-            }
-        }
-
-    </script>
-    <style type="text/css">
-        td.bCellData {
-            font-weight: bold;
-            font-family: Arial, Helvetica, sans-serif;
-        }
-
-        th.bHeaderData {
-            font-weight: bold;
-            font-family: Arial, Helvetica, sans-serif;
-        }
-    </style>
+    <carlos:script src="/share/javascript/carlos-tooltip.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/adjustBill.js" defer="defer"/>
 </head>
-
-
-<body bgcolor="#FFFFFF" text="#000000" topmargin="5" leftmargin="0" rightmargin="0"
-      onLoad="setfocus();checkDebitRequest();correspondenceNote();">
+<body class="bc-adjust-white-bg"
+      data-start="billing.bc.adjustBill.init"
+      data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
+      data-demo-no="${carlos:forHtmlAttribute(adjustPage.demoNo())}"
+      data-billing-code="${carlos:forHtmlAttribute(adjustPage.fields()['billingCode'])}"
+      data-gst="${carlos:forHtmlAttribute(adjustPage.gstNumeric())}"
+      data-wcb-bill="${carlos:forHtmlAttribute(adjustPage.wcbBill())}"
+      data-wcb-id="${carlos:forHtmlAttribute(adjustPage.wcbId())}"
+      data-cur-year="${carlos:forHtmlAttribute(adjustPage.curYear())}"
+      data-cur-month="${carlos:forHtmlAttribute(adjustPage.curMonth())}"
+      data-close-on-load="${carlos:forHtmlAttribute(close)}"
+      data-msg-max-characters="${carlos:forHtmlAttribute(msgMaxCharacters)}"
+      data-msg-numeric="${carlos:forHtmlAttribute(msgNumeric)}"
+      data-msg-below-max="${carlos:forHtmlAttribute(msgBelowMax)}"
+      data-msg-decimals="${carlos:forHtmlAttribute(msgDecimals)}"
+      data-msg-select-wcb="${carlos:forHtmlAttribute(msgSelectWcb)}"
+      data-msg-valid-unit="${carlos:forHtmlAttribute(msgValidUnit)}"
+      data-msg-valid-date="${carlos:forHtmlAttribute(msgValidDate)}">
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
-    <tr bgcolor="#000000">
+    <tr class="bc-adjust-banner-row">
         <td height="40" width="10%"></td>
         <td width="90%" align="left">
-            <p><font face="Verdana, Arial, Helvetica, sans-serif" color="#FFFFFF"><b><font
-                    face="Arial, Helvetica, sans-serif" size="4">oscar<fmt:message key='billing.billingCorrection.msgBillingCorrection'/></font></b></font>
-            </p>
+            <p><span class="bc-adjust-banner-title">CARLOS <fmt:message key="billing.billingCorrection.msgBillingCorrection"/></span></p>
         </td>
     </tr>
 </table>
-<%
-    if (allFields == null) {
-        /////////////////////////////////////////////////////////////////////////
-%>
-<table width="100%" border="0" cellspacing="0" cellpadding="0">
-    <tr>
-        <td height="40" width="10%"><fmt:message key="billing.billingCorrection.msgNoRecordFound"/></td>
-    </tr>
-</table>
-</body>
-</html>
-
-<%
-        ///////////////////////////////////////////////////////////////////////
-        return;
-    }
-%>
-<table width="100%" border="0" bgcolor="#FFFFFF">
-    <tr>
-        <td align="left" class="bCellData">
-            <fmt:message key='billing.billingCorrection.msgOfficeClaimNo'/>
-        </td>
-        <td class="bCellData">
-            <carlos:encode value='<%= billingmasterNo != null ? billingmasterNo : "" %>' context="html"/>
-        </td>
-        <td align="left" class="bCellData">
-            <font color="#000000"><fmt:message key='billing.billingCorrection.msgLastUpdate'/>: <carlos:encode value='<%= MyDateFormat.getMyStandardDate(bill.getUpdateDate()) %>' context="html"/>
-            </font>
-        </td>
-        <td align="right" class="bCellData">
-            <fmt:message key='billing.billingCorrection.msgCreator'/>:  <carlos:encode value='<%= providerBean.getProperty(bill.getCreator(), bill.getCreator()) %>' context="html"/>
-        </td>
-    </tr>
-
-</table>
-
-<SCRIPT Language="Javascript">
-    function printBill() {
-        if (window.print) {
-            window.print();
-        } else {
-            var WebBrowser = '<OBJECT ID="WebBrowser1" WIDTH=0 HEIGHT=0 CLASSID="CLSID:8856F961-340A-11D0-A96B-00C04FD705A2"></OBJECT>';
-            document.body.insertAdjacentHTML('beforeEnd', WebBrowser);
-            WebBrowser1.ExecWB(6, 2);//Use a 1 vs. a 2 for a prompting dialog box    WebBrowser1.outerHTML = "";
-        }
-    }
-</script>
-<table>
-    <%
-        ArrayList li = msp.getAllC12Records(billingmasterNo);
-        li.addAll(msp.getAllS00Records(billingmasterNo));
-
-        for (int i = 0; i < li.size(); i++) {
-            String rejReason = (String) li.get(i);
-    %>
-    <tr>
-        <td><carlos:encode value='<%= rejReason %>' context="html"/>
-        </td>
-    </tr>
-
-    <% }%>
-</table>
-
-<%
-
-
-    DemoNo = "" + bill.getDemographicNo();
-    BillDate = MyDateFormat.getMyStandardDate(bill.getBillingDate());//  rslocation.getString("billing_date");
-    BillType = bill.getStatus();
-    Provider = bill.getProviderNo();
-    visitdate = MyDateFormat.getMyStandardDate(bill.getVisitDate());  //rslocation.getString("visitdate");
-    visittype = bill.getVisitType();
-
-    BillType = allFields.getProperty("billingstatus");
-    // The status list calls every waiting claim "Bill MSP" and has no text for the ICBC claims that are not sent.
-    if (MSPReconcile.ICBCUNSENT.equals(BillType)) {
-        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcUnsent");
-    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_ICBC.equals(bill.getBillingtype())) {
-        request.setAttribute("billTypeKey", "billing.billingCorrection.msgIcbcNotSubmitted");
-    } else if (MSPReconcile.NOTSUBMITTED.equals(BillType) && MSPReconcile.BILLTYPE_WCB.equals(bill.getBillingtype())) {
-        request.setAttribute("billTypeKey", "billing.billingCorrection.msgWcbNotSubmitted");
-    }
-    Demographic d = demographicDao.getDemographic(DemoNo);
-    if (d != null) {
-        DemoName = d.getFormattedName();
-        DemoSex = d.getSex();
-        DemoAddress = d.getAddress();
-        DemoCity = d.getCity();
-        DemoProvince = d.getProvince();
-        DemoPostal = d.getPostal();
-        // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
-        DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
-        if (d.getFamilyDoctor() == null) {
-            r_doctor = "N/A";
-            r_doctor_ohip = "000000";
-        } else {
-            r_doctor = SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rd") == null ? "" : SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rd");
-            r_doctor_ohip = SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip") == null ? "" : SxmlMisc.getXmlContent(d.getFamilyDoctor(), "rdohip");
-        }
-
-        HCTYPE = TeleplanClaimFields.billedCardType(d.getHcType(), d.getHin(), billingmaster);
-        if ("M".equals(DemoSex)) HCSex = "1";
-        if ("F".equals(DemoSex)) HCSex = "2";
-        roster_status = d.getRosterStatus();
-    }
-
-%>
-<form name="reprocessBilling" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillSave" method="post" onsubmit="return checkSubmitType()">
-    <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(adjust.version())}"/>
-    <table width="100%" border="0">
-        <tr bgcolor="#CCCCFF">
-            <td height="21" colspan="2" class="bCellData"><fmt:message key='billing.billingCorrection.msgPatientInformation'/><input type="hidden" name="billingmasterNo"
-                                                                                    value="<carlos:encode value='<%= billingmasterNo %>' context="htmlAttribute"/>"/>
-                   <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull((String) request.getAttribute("invoiceNo")) %>' context="uriComponent"/></c:set>
-
-                <%if (BillType.equals("A") || BillType.equals("P")) {%>
-                <a href="#"
-                   onClick="popupPage(800,800, '<%=request.getContextPath()%>/billing/CA/BC/billingViewReceipt?billing_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">View
-                    Invoice</a>
-                <%}%>
-            </td>
-
-        </tr>
-        <tr>
-            <td width="54%" class="bCellData">
-                Patient Name:
-                   <c:set var="__enc_2"><carlos:encode value='<%= DemoNo %>' context="uriComponent"/></c:set>
-                <a href=#
-                   onClick="popupPage2('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>');return false;"
-                   title="<fmt:message key='provider.appointmentProviderAdminDay.msgMasterFile'/>">
-                    <carlos:encode value='<%= DemoName %>' context="html"/>
-                </a>
-                <input type="hidden" name="demo_name" value="<carlos:encode value='<%= DemoName %>' context="htmlAttribute"/>">
-            </td>
-            <td width="46%" class="bCellData">Health# :
-                <% if (!TeleplanClaimFields.namesOtherInsurer(HCTYPE, billRegion)) { %>
-                <carlos:encode value='<%= allFields.getProperty("phn", "") %>' context="html"/>
-                <%} else {%>
-                <carlos:encode value='<%= allFields.getProperty("oinRegistrationNo", "") %>' context="html"/>
-                <%}%>
-                Type
-                <carlos:encode value='<%= HCTYPE %>' context="html"/>
-            </td>
-        </tr>
-        <tr bgcolor="#EEEEFF">
-            <td class="bCellData">
-                Sex: <carlos:encode value='<%= DemoSex %>' context="html"/>
-                <input type="hidden" name="demo_sex" value="<carlos:encode value='<%= DemoSex %>' context="htmlAttribute"/>">
-                <input type="hidden" name="hc_sex" value="<carlos:encode value='<%= HCSex %>' context="htmlAttribute"/>">
-            </td>
-            <td class="bCellData">
-                D.O.B. : <carlos:encode value='<%= DemoDOB %>' context="html"/>
-                <input type="hidden" name="xml_dob" value="<carlos:encode value='<%= DemoDOB %>' context="htmlAttribute"/>">
-            </td>
-        </tr>
-        <tr>
-            <td class="bCellData">
-                Address: <carlos:encode value='<%= DemoAddress %>' context="html"/>
-                <input type="hidden" name="demo_address" value="<carlos:encode value='<%= DemoAddress %>' context="htmlAttribute"/>">
-            </td>
-            <td class="bCellData">
-                City: <carlos:encode value='<%= DemoCity %>' context="html"/>
-                <input type="hidden" name="demo_city" value="<carlos:encode value='<%= DemoCity %>' context="htmlAttribute"/>">
-            </td>
-        </tr>
-        <tr bgcolor="#EEEEFF">
-            <td class="bCellData">
-                Province: <carlos:encode value='<%= DemoProvince %>' context="html"/>
-                <input type="hidden" name="demo_province" value="<carlos:encode value='<%= DemoProvince %>' context="htmlAttribute"/>">
-            </td>
-            <td class="bCellData">
-                Postal Code: <carlos:encode value='<%= DemoPostal %>' context="html"/>
-                <input type="hidden" name="demo_postal" value="<carlos:encode value='<%= DemoPostal %>' context="htmlAttribute"/>">
-            </td>
-        </tr>
-    </table>
-
-
-    <table width="100%" border="0">
-        <tr bgcolor="#CCCCFF">
-            <td colspan="2" class="bCellData">
-                <fmt:message key='billing.billingCorrection.msgBillingInf'/> Data Center <carlos:encode value='<%= allFields.getProperty("datacenter", "") %>' context="html"/> Payee
-                Number: <carlos:encode value='<%= allFields.getProperty("payeeNo", "") %>' context="html"/> Practitioner
-                Number: <carlos:encode value='<%= allFields.getProperty("practitionerNo", "") %>' context="html"/>
-                Bill Type: <carlos:encode value='<%= StringUtils.noNull(bill.getBillingtype()) %>' context="html"/>
-            </td>
-        </tr>
-
-        <tr>
-            <td class="bCellData">
-                <!-- includes the Billing Type Drop Down List -->
-                <jsp:include flush="false" page="billType_frag.jsp">
-                    <jsp:param name="BillType" value="<%=BillType%>"/>
-                </jsp:include>
-            </td>
-            <td class="bCellData">
-                <table>
-                    <tr>
-                        <td>
-                            <%--<a href="#" onClick='rs("billingcalendar","<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingCalendarPopup"/>?year=<%=curYear%>&month=<%=curMonth%>&type=&returnForm=ReProcessBilling&returnItem=serviceDate","380","300","0")'>--%>
-                            <a href="javascript: function myFunction() {return false; }" id="hlSDate">
-                                Billing Date:
-                            </a>
-                        </td>
-                        <td>
-                            To:
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>
-                            <input type="text" style="font-size:80%;" id="serviceDate" name="serviceDate"
-                                   value="<carlos:encode value='<%= allFields.getProperty("serviceDate", "") %>' context="htmlAttribute"/>">
-                            <%--<%=allFields.getProperty("serviceDate")%>"/><%=BillDate%>--%>
-                        </td>
-                        <td>
-                            <input type="text" name="serviceToDay" value="<carlos:encode value='<%= allFields.getProperty("serviceToDay", "") %>' context="htmlAttribute"/>"
-                                   size="2" maxlength="2"/>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr bgcolor="#EEEEFF">
-            <td width="54%" class="bCellData">
-                Clarification Code:
-                <input type="text" name="locationVisit" value="<carlos:encode value='<%= allFields.getProperty("clarificationCode", "") %>' context="htmlAttribute"/>"
-                       maxlength="2" size="2"/>
-            </td>
-            <td width="46%" class="bCellData">
-                Billing Physician#:
-                <select style="font-size:80%;" name="providerNo" id="providerNo">
-                    <option value="">--- Select Provider ---</option>
-                            <%
-               // Retrieving Provider
-               String proFirst="", proLast="", proOHIP="", proNo="";
-               int Count = 0;
-               java.util.List<Provider> billingPhysicians = new java.util.ArrayList<>(providerDao.getActiveProviders());
-               boolean storedPhysicianListed = false;
-               for (Provider candidate : billingPhysicians) {
-                   if (Provider.equals(candidate.getProviderNo())) storedPhysicianListed = true;
-               }
-               if (!storedPhysicianListed) {
-                   Provider storedPhysician = providerDao.getProvider(Provider);
-                   if (storedPhysician != null) billingPhysicians.add(storedPhysician);
-               }
-               for(Provider p:billingPhysicians) {
-                 if(Provider.equals(p.getProviderNo()) || (p.getOhipNo() != null && !p.getOhipNo().isEmpty())) {
-                    proFirst = p.getFirstName();
-                    proLast = p.getLastName();
-                    proOHIP = p.getProviderNo();
-
-            %>
-                    <option value="<carlos:encode value='<%= proOHIP %>' context="htmlAttribute"/>" <%=Provider.equals(proOHIP) ? "selected" : ""%>><carlos:encode value='<%= proOHIP %>' context="html"/>
-                        | <carlos:encode value='<%= proLast + ", " + proFirst %>' context="html"/>
-                    </option>
-                            <% } }%>
-                    <input type="hidden" name="xml_provider_no" value="<carlos:encode value='<%= Provider %>' context="htmlAttribute"/>">
-            </td>
-        </tr>
-        <tr>
-            <%visittype = allFields.getProperty("serviceLocation");%>
-            <td width="54%" class="bCellData">
-                Visit Type:
-                <input type="hidden" name="xml_visittype" value="<carlos:encode value='<%= visittype %>' context="htmlAttribute"/>">
-                <select name="serviceLocation" style="font-size:80%;max-width:300px;">
-                    <%
-                        for (BillingFormData.BillingVisit billingVisit : billvisit) {
-                            String selected = serviceLocation.equals(billingVisit.getVisitType()) ? "selected" : "";
-                    %>
-                    <option value="<carlos:encode value='<%= billingVisit.getVisitType() %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= billingVisit.getDisplayName() %>' context="html"/>
-                    </option>
-                    <%
-                        }
-                    %>
-
-                </select>
-
-            </td>
-            <td width="46%" class="bCellData">
-                <input type="hidden" name="xml_visitdate" value="<carlos:encode value='<%= visitdate %>' context="htmlAttribute"/>">
-                <a href="#"
-                   onClick='rs("billingcalendar","<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCalendarPopup?year=<carlos:encode value='<%= String.valueOf(curYear) %>' context="javaScriptAttribute"/>&month=<carlos:encode value='<%= String.valueOf(curMonth) %>' context="javaScriptAttribute"/>&type=&returnForm=serviceform&returnItem=xml_vdate","380","300","0")'>
-                    Admission Date:
-                </a>
-                <input type="text" style="font-size:80%;" name="xml_vdate" value="<carlos:encode value='<%= visitdate %>' context="htmlAttribute"/>">
-            </td>
-        </tr>
-        <tr>
-            <td class="bCellData">Dependent Number:
-                <select name="dependentNo">
-                    <option value="00" <%=allFields.getProperty("dependentNum").equals("00") ? "selected" : ""%>>00
-                    </option>
-                    <option value="66" <%=allFields.getProperty("dependentNum").equals("66") ? "selected" : ""%>>66
-                    </option>
-                </select>
-            </td>
-            <td class="bCellData">New Program Ind:
-                <input type="text" name="newProgram" value="<carlos:encode value='<%= allFields.getProperty("newProgram", "") %>' context="htmlAttribute"/>" size="2"
-                       maxlength="2"/>
-            </td>
-        </tr>
-        <tr>
-            <td class="bCellData">After Hours:
-                <select name="afterHours">
-                    <option value="0" <%=allFields.getProperty("afterHour").equals("0") ? "selected" : ""%>>NO</option>
-                    <option value="E" <%=allFields.getProperty("afterHour").equals("E") ? "selected" : ""%>>Evening
-                        Call
-                    </option>
-                    <option value="N" <%=allFields.getProperty("afterHour").equals("N") ? "selected" : ""%>>Night Call
-                    </option>
-                    <option value="W" <%=allFields.getProperty("afterHour").equals("W") ? "selected" : ""%>>Weekend
-                        Call
-                    </option>
-                </select>
-            </td>
-            <td class="bCellData">Time Call Received<!--TIME-CALL-RECVD-SRV-->
-                <input type="text" name="timeCallRec" value="<carlos:encode value='<%= allFields.getProperty("timeCall", "") %>' context="htmlAttribute"/>" size="4"
-                       maxlength="4"/>
-                <input type="hidden" name="anatomicalArea" value="<carlos:encode value='<%= allFields.getProperty("anatomicalArea", "") %>' context="htmlAttribute"/>"/>
-            </td>
-        </tr>
-
-        <tr>
-
-            <td class="bCellData">Service Time Start<%! /*SERVICE-TIME-START*/ %>
-                <input type="text" name="startTime" value="<carlos:encode value='<%= allFields.getProperty("serviceStartTime", "") %>' context="htmlAttribute"/>" size="4"
-                       maxlength="4"/></td>
-
-            <td class="bCellData">Service Time Finish <%! /*SERVICE-TIME-FINISH*/ %>
-                <input type="text" name="finishTime" value="<carlos:encode value='<%= allFields.getProperty("serviceEndTime", "") %>' context="htmlAttribute"/>" size="4"
-                       maxlength="4"/></td>
-
-        </tr>
-        <tr>
-            <td class="bCellData">MVA
-                <select name="mvaClaim">
-                    <option value="N" <%=allFields.getProperty("mvaClaimCode").equals("N") ? "selected" : ""%>>No
-                    </option>
-                    <option value="Y" <%=allFields.getProperty("mvaClaimCode").equals("Y") ? "selected" : ""%>>Yes
-                    </option>
-                </select>
-            </td>
-            <td class="bCellData">ICBC Claim Num:
-                <input type="text" name="icbcClaim" value="<carlos:encode value='<%= allFields.getProperty("icbcClaimNo", "") %>' context="htmlAttribute"/>" size="8"
-                       maxlength="8"/></td>
-        </tr>
-        <tr>
-
-
-            <td class="bCellData">Facility Number
-                <input type="text" name="facilityNum" value="<carlos:encode value='<%= allFields.getProperty("facilityNo", "") %>' context="htmlAttribute"/>" size="5"
-                       maxlength="5"/></td>
-
-            <td class="bCellData">Facility Sub Number
-                <input type="text" name="facilitySubNum" value="<carlos:encode value='<%= allFields.getProperty("facilitySubNo", "") %>' context="htmlAttribute"/>" size="5"
-                       maxlength="5"/></td>
-        </tr>
-    </table>
-    <%
-        BillingService billService = bcd.feeOfBill(allFields.getProperty("billingCode"), MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype()), billingmaster.getServiceDateAsDate());
-        String billValue = "0.00";
-        boolean gstFlag = false;
-        if (billService != null) {
-            billValue = billService.getValue() != null ? billService.getValue() : "0.00";
-            gstFlag = billService.getGstFlag();
-        }
-    %>
-    <table width="100%" border=1>
-        <tr bgcolor="#CCCCFF">
-            <td class="bCellData"><fmt:message key="billing.billingCorrection.formServiceCode"/></td>
-            <td width="50%" class="bCellData"><fmt:message key="billing.billingCorrection.formDescription"/></td>
-            <td class="bCellData"><fmt:message key="billing.billingCorrection.formUnit"/></td>
-            <td class="bCellData">
-                <div align="right"><fmt:message key="billing.billingCorrection.formFee"/></div>
-            </td>
-            <td class="bCellData"><fmt:message key="billing.billingCorrection.formInternalAdj"/></td>
-        </tr>
-
-        <tr>
-            <td class="bCellData">
-
-                <input type="text" style="font-size:80%;" name="service_code"
-                       value="<carlos:encode value='<%= allFields.getProperty("billingCode", "") %>' context="htmlAttribute"/>" size="10">
-                <input type="button"
-                       onClick="javascript:popFeeItemList('reprocessBilling','service_code');return false;"
-                       value="<fmt:message key='billing.billingCorrection.btnSearchUpdate'/>"/>
-            </td>
-            <td width="50%" class="bCellData">
-                <span id="description"><carlos:encode value='<%= billform.getServiceDesc(allFields.getProperty("billingCode"), billRegion) %>' context="html"/></span>
-                ($<span id="valueDisplay"><carlos:encode value='<%= billValue %>' context="html"/></span>)
-                <input type="hidden" value="<carlos:encode value='<%= billValue %>' context="htmlAttribute"/>" id="billValue"/>
-                <input type="hidden" value="<%=gstFlag%>" id="isGst"/>
-                <input type="button" value="<fmt:message key='billing.billingCorrection.btnRecalculate'/>" onclick="calculateFee()"/>
-                <small style="float: right; display: <%=gstFlag? "" : "none"%>"
-                       id="currentGST"><%=("+ " + SafeEncode.forHtml(gstPercent) + "% GST")%>
-                </small>
-                <input type="hidden" name="gstTotal" id="gstTotal" value="<carlos:encode value='<%= allFields.getProperty("gst", "0.00") %>' context="htmlAttribute"/>"/>
-            </td>
-            <td class="bCellData">
-                <input type="text" style="font-size:80%;" name="billingUnit"
-                       value="<carlos:encode value='<%= allFields.getProperty("billingUnit", "") %>' context="htmlAttribute"/>" size="6" maxlength="6" id="billingUnit">
-            </td>
-            <td class="bCellData" nowrap>
-                <div align="right">
-                    <input type="text" style="font-size:80%;" size="8" maxlength="8" name="billingAmount"
-                           value="<carlos:encode value='<%= allFields.getProperty("billAmount", "") %>' context="htmlAttribute"/>"
-                           onChange="javascript:validateNum(this); calculateGst()" id="billingAmount">
-                </div>
-            </td>
-            <td>
-                <label>
-                    <fmt:message key="billing.billingCorrection.labelAmount"/>
-                    <input name="adjAmount" type="text" size="7" maxlength="7">
-                </label>
-                <label>
-                    <input type="checkbox" name="adjType" value="1"/>
-                    <fmt:message key="billing.billingCorrection.labelDebit"/>
-                </label>
-            </td>
-        </tr>
-    </table>
-    <table width="100%" border=1>
-
-        <tr>
-            <td colspan=2 width="75%">
-                <table width="100%">
-                    <tr bgcolor="#CCCCFF">
-                        <td colspan=2 class="bCellData">
-                            <fmt:message key="billing.billingCorrection.formDiagnosticCode"/>
-                        </td>
-
-
-                    </tr>
-                    <tr>
-                        <td class="bCellData">
-                            <a href="javascript:ScriptAttach('dx1')"><fmt:message key="billing.billingCorrection.dx1"/></a><input type="text" name="dx1"
-                                                                                    onClick="checkSubmitType()"
-                                                                                    value="<carlos:encode value='<%= allFields.getProperty("dxCode1", "") %>' context="htmlAttribute"/>"
-                                                                                    size="10">
-                        </td>
-                        <td><carlos:encode value='<%= billform.getDiagDesc(allFields.getProperty("dxCode1"), billRegion) %>' context="html"/>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="bCellData">
-                            <a href="javascript:ScriptAttach('dx2')"><fmt:message key="billing.billingCorrection.dx2"/></a><input type="text" name="dx2"
-                                                                                    onClick="checkSubmitType()"
-                                                                                    value="<carlos:encode value='<%= allFields.getProperty("dxCode2", "") %>' context="htmlAttribute"/>"
-                                                                                    size="10">
-                        </td>
-                        <td><carlos:encode value='<%= billform.getDiagDesc(allFields.getProperty("dxCode2"), billRegion) %>' context="html"/>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="bCellData">
-                            <a href="javascript:ScriptAttach('dx3')"><fmt:message key="billing.billingCorrection.dx3"/></a><input type="text" name="dx3"
-                                                                                    onClick="checkSubmitType()"
-                                                                                    value="<carlos:encode value='<%= allFields.getProperty("dxCode3", "") %>' context="htmlAttribute"/>"
-                                                                                    size="10">
-                        </td>
-                        <td><carlos:encode value='<%= billform.getDiagDesc(allFields.getProperty("dxCode3"), billRegion) %>' context="html"/>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-            <td colspan=2 valign="top">
-                <table width="100%">
-                    <tr bgcolor="#CCCCFF">
-                        <td colspan=2 class="bCellData">
-                            Referrals
-                            <% String refCD1 = allFields.getProperty("referralFlag1");
-                                String refCD2 = allFields.getProperty("referralFlag2");
-                                if (refCD1 == null || refCD1.equals("null")) {
-                                    refCD1 = "0";
-                                }
-                                if (refCD2 == null || refCD2.equals("null")) {
-                                    refCD2 = "0";
-                                }
-                            %>
-                        </td>
-
-                    </tr>
-                    <tr>
-                        <td class="bCellData">1.
-                            <select name="referalPracCD1">
-
-                                <option value="0" <%=refCD1.equals("0") ? "selected" : ""%>>None</option>
-                                <option value="T" <%=refCD1.equals("T") ? "selected" : ""%>>TO</option>
-                                <option value="B" <%=refCD1.equals("B") ? "selected" : ""%>>BY</option>
-                            </select>
-                        </td>
-                        <td class="bCellData">
-                            <input type="button" onClick="javascript:ReferralScriptAttach('referalPrac1')"
-                                   value="Search"/>
-                            <input type="text" name="referalPrac1" value="<carlos:encode value='<%= allFields.getProperty("referralNo1", "") %>' context="htmlAttribute"/>"
-                                   size="5" maxlength="5"/>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td class="bCellData">2.
-                            <select name="referalPracCD2">
-                                <option value="0" <%=refCD2.equals("0") ? "selected" : ""%>>None</option>
-                                <option value="T" <%=refCD2.equals("T") ? "selected" : ""%>>TO</option>
-                                <option value="B" <%=refCD2.equals("B") ? "selected" : ""%>>BY</option>
-                            </select>
-                        </td>
-                        <td class="bCellData">
-                            <input type="button" onClick="javascript:ReferralScriptAttach('referalPrac2')"
-                                   value="Search"/>
-                            <input type="text" name="referalPrac2" value="<carlos:encode value='<%= allFields.getProperty("referralNo2", "") %>' context="htmlAttribute"/>"
-                                   size="5" maxlength="5"/>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="bCellData">Payment Mode</td><!--PAYMENT MODE-->
-            <td class="bCellData">
-                <select name="paymentMode">
-                    <option value="0" <%=allFields.getProperty("paymentMode").equals("0") ? "selected" : ""%>>Fee For
-                        Service
-                    </option>
-                    <option value="E" <%=allFields.getProperty("paymentMode").equals("E") ? "selected" : ""%>>Alternate
-                        Funding
-                    </option>
-                </select>
-            </td>
-            <td class="bCellData">Submission Code</td><!--SUBMISSION-CODE-->
-            <td class="bCellData">
-                <select name="submissionCode" onChange="checkDebitRequest();">
-                    <option value="0" <%=allFields.getProperty("submissionCode").equals("0") ? "selected" : ""%>>
-                        0|Normal Submission
-                    </option>
-                    <option value="D" <%=allFields.getProperty("submissionCode").equals("D") ? "selected" : ""%>>
-                        D|Duplicate
-                    </option>
-                    <option value="E" <%=allFields.getProperty("submissionCode").equals("E") ? "selected" : ""%>>E|Debit
-                        Request
-                    </option>
-                    <option value="I" <%=allFields.getProperty("submissionCode").equals("I") ? "selected" : ""%>>I|ICBC
-                        Claim
-                    </option>
-                    <option value="W" <%=allFields.getProperty("submissionCode").equals("W") ? "selected" : ""%>>W|Claim
-                        not accepted by WCB
-                    </option>
-                    <option value="C" <%=allFields.getProperty("submissionCode").equals("C") ? "selected" : ""%>>
-                        C|Subscriber Coverage Problem
-                    </option>
-                    <option value="R" <%=allFields.getProperty("submissionCode").equals("R") ? "selected" : ""%>>
-                        R|Resubmit Claim
-                    </option>
-                    <option value="A" <%=allFields.getProperty("submissionCode").equals("A") ? "selected" : ""%>>
-                        A|Pre-approved claim
-                    </option>
-                    <option value="X" <%=allFields.getProperty("submissionCode").equals("X") ? "selected" : ""%>>
-                        X|Resubmitting refused or part paid
-                    </option>
-                </select>
-            </td>
-        </tr>
-        <%--<tr>
-            <td>Service Date</td><%/*SERVICE-DATE*/%>
-            <td><input type="text" name="serviceDate" value="<%=allFields.getProperty("serviceDate")%>"/></td>
-            <td>Service to Day</td><%/*SERVICE-TO-DAY*/%>
-            <td<input type="text" name="serviceToDay" value="<%=allFields.getProperty("serviceToDay")%>"/></td>
-       </tr>--%>
-        <%--
-       <tr>
-            <td>Time Call Received</td><%!/*TIME-CALL-RECVD-SRV*/%>
-            <td><input type="text" name="timeCallRec" value="<%=allFields.getProperty("timeCall")%>" size="4"/></td>
-            <td>&nbsp;</td>
-            <td>&nbsp;</td>
-       </tr>
-       <tr>
-
-            <td>Service Time Start</td><%! /*SERVICE-TIME-START*/ %>
-            <td><input type="text" name="startTime" value="<%=allFields.getProperty("serviceStartTime")%>" size="4"/></td>
-
-            <td>Service Time Finish</td><%! /*SERVICE-TIME-FINISH*/ %>
-            <td><input type="text" name="finishTime" value="<%=allFields.getProperty("serviceEndTime")%>" size="4"</td>
-
-       </tr>
-       --%>
-
-        <tr>
-            <td class="bCellData" colspan="4">
-                <div id="DEBITREQUEST">
-                    Select sequence number you would like to debit <input name="debitRequestSeqNum" type="text"
-                                                                          maxlength="7" size="7"
-                                                                          value="${carlos:forHtmlAttribute(adjust.debit().sequence())}"/>
-                    </br><fmt:message key="billing.billingCorrection.msgSelectMSPReceivedDate"/> <input
-                        id="debitRequestDate" name="debitRequestDate" type="text" maxlength="8" size="8"
-                        value="${carlos:forHtmlAttribute(adjust.debit().day())}"/>
-                    <a id="hlADate"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
-                    <!--Date Received MSP <input type="text" />-->
-                </div>
-            </td>
-        </tr>
-
-
-        <tr>
-
-            <td class="bCellData">Correspondence Code</td><!--CORRESPONDENCE-CODE-->
-            <td class="bCellData">
-                <select name="correspondenceCode" onChange="correspondenceNote();">
-                    <option value="0" <%=allFields.getProperty("correspondenceCode").equals("0") ? "selected" : ""%>>
-                        None
-                    </option>
-                    <option value="C" <%=allFields.getProperty("correspondenceCode").equals("C") ? "selected" : ""%>>
-                        Paper Note
-                    </option>
-                    <option value="N" <%=allFields.getProperty("correspondenceCode").equals("N") ? "selected" : ""%>>
-                        Elec Note
-                    </option>
-                    <option value="B" <%=allFields.getProperty("correspondenceCode").equals("B") ? "selected" : ""%>>
-                        Both
-                    </option>
-                </select>
-            </td>
-            <td class="bCellData">Insurer Code</td><!--OIN-INSURER-C0DE-->
-            <td class="bCellData">
-                <select name="insurerCode">
-                    <option value="" <%=allFields.getProperty("oinInsurerCode").equals("0") ? "selected" : ""%>>None
-                    </option>
-                    <option value="IN" <%=allFields.getProperty("oinInsurerCode").equals("IN") ? "selected" : ""%>>
-                        Institutional Claim
-                    </option>
-                    <option value="PP" <%=allFields.getProperty("oinInsurerCode").equals("PP") ? "selected" : ""%>>Pay
-                        Patient
-                    </option>
-                    <option value="WC" <%=allFields.getProperty("oinInsurerCode").equals("WC") ? "selected" : ""%>>WCB
-                    </option>
-                </select>
-            </td>
-        </tr>
-        <tr>
-            <td class="bCellData">Claim Short Comment</td><!--CLAIM-SHORT-COMMENT-->
-            <td><input type="text" name="shortComment" value="<carlos:encode value='<%= allFields.getProperty("claimComment", "") %>' context="htmlAttribute"/>" size="20"
-                       maxlength="20"/></td>
-            <td class="bCellData">Note</td>
-            <td>
-                <div id="CORRESPONDENCENOTE">
-                    <textarea cols="60" rows="5" name="notes"
-                              onKeyUp="checkTextLimit(this.form.notes,400);"><carlos:encode value='<%= StringUtils.noNull(corrNote) %>' context="html"/></textarea>
-                </div>
-            </td>
-
-        </tr>
-        <tr valign="top">
-            <td>
-                <table width="100%">
-                    <tr bgcolor="#CCCCFF">
-                        <td class="bCellData"><label for="messageNotes">Billing Notes</label></td>
-                    </tr>
-                    <tr>
-
-                        <!--CLAIM-SHORT-COMMENT-->
-                        <td colspan="3">
-                            <c:set var="__enc_3"><carlos:encode value='<%= String.valueOf(bill.getDemographicNo()) %>' context="uriComponent"/></c:set>
-                            <c:set var="__enc_4"><carlos:encode value='<%= allFields.getProperty("billingCode", "") %>' context="uriComponent"/></c:set>
-                            <%-- The scriptlet expression must be the whole attribute value. With text in front
-                                 of it, Jasper passes the code itself to the tag as a literal string, and saving
-                                 would store that text as the note. --%>
-                            <textarea cols="60" rows="5" id="messageNotes" name="messageNotes"><carlos:encode value='<%= StringUtils.noNull(messageNotes) %>' context="html"/></textarea>
-                        </td>
-                        <td></td>
-
-                </table>
-
-            <td colspan="3">
-                <jsp:include flush="false" page="billTransactions.jsp">
-                    <jsp:param name="billMasterNo" value='<%= billingmasterNo != null ? billingmasterNo : "" %>'/>
-                </jsp:include>
-            </td>
-
-    </table>
-
-    <script type="text/javascript">
-        function callReplacementWebService(url, id) {
-            var ran_number = Math.round(Math.random() * 1000000);
-            // forUriComponent encodes URL parameter values, forJavaScript wraps for JS string context; rand busts cache
-            var params = "demographicNo=<carlos:encode value='${__enc_3}' context="javaScript"/>&wcb=&billingcode=<carlos:encode value='${__enc_4}' context="javaScript"/>&rand=" + ran_number;
-            CarlosAjax.updater(id, url, {method: 'get', parameters: params});
-        }
-
-        function replaceWCB(id) {
-            oscarLog("In replaceWCB");
-            var ur = "<%= request.getContextPath() %>/billing/CA/BC/ViewWcbForms?wcbid=" + id;
-            callReplacementWebService(ur, 'wcbForms');
-            oscarLog("replaceWCB out == " + ur);
-        }
-
-        // A report that was saved in its own window. This one can show another patient by now, or a bill without a list of reports.
-        window.addEventListener('carlos:form-saved', event => {
-            const {form, record, demographicNo} = event.detail ?? {};
-            if (form === 'bc-wcb' && /^[1-9]\d*$/.test(record)
-                && String(demographicNo) === "<carlos:encode value='${__enc_3}' context="javaScript"/>"
-                && document.getElementById('wcbForms').childElementCount) replaceWCB(record);
-        });
-
-        function toggleWCB() {
-            var statusType = document.getElementById('status');
-            //alert(statusType.value);
-
-            if (statusType.value == "W") {
-                oscarLog("Replacing WCB element");
-                replaceWCB('0');
-            } else {
-                document.getElementById('wcbForms').innerHTML = "";
-            }
-
-        }
-
-
-        <%if(bill.getBillingtype().equals("WCB")){ %>
-        oscarLog("DOES THIS LOG");
-        replaceWCB('<carlos:encode value='<%= String.valueOf(billingmaster.getWcbId()) %>' context="javaScriptBlock"/>');
-
-        <%}%>
-    </script>
-    <div id="wcbForms"></div>
-
-
-    <%--<tr>
-    <td>Facility Num</td><%! /*FACILITY-NUM*/ %>
-    <td><input type="text" name="facilityNum" value="<%=allFields.getProperty("facilityNo")%>" size="5"/></td>
-    <td>Facility Sub Num</td><%! /*FACILITY-SUB-NUM*/%>
-    <td><input type="text" name="facilitySubNum" value="<%=allFields.getProperty("facilitySubNo")%>" size="5"/></td>
-    </tr>--%>
-
-    <%--<tr>
-
-
-    <td>Registration Num</td><%!/*OIN-REGISTRATION-NUM*/%>
-    <td><input type="text" name="registrationNum" value="<%=allFields.getProperty("oinRegistrationNo")%>" size="12"/></td>
-    </tr>--%>
-    <%--
-    <tr>
-    <td>First Name</td><%/*OIN-FIRST-NAME*/%>
-    <td><input type="text" name="firstName" value="<%=allFields.getProperty("oinFirstName")%>" size="12"/></td>
-
-    <td>Surname</td><%/*OIN-SURNAME*/%>
-    <td><input type="text" name="surname" value="<%=allFields.getProperty("oinSurname")%>" size="18"/></td>
-    </tr>
-    <tr>
-    <td>SEX</td>
-    <td><input type="text" name="sex" value="<%=allFields.getProperty("oinSexCode")%>" size="1"/></td>
-    <td>Birth date</td><%/*OIN-BIRTHDATE*/%>
-    <td><input type="text" name="birthdate" value="<%=allFields.getProperty("oinBirthdate")%>" size="8"/></td>
-    </tr>
-    <tr>
-
-    <td>Address 1 WCB Date Of Injury</td><%/*OIN-ADDRESS-1		WCB DATE OF INJURY*/%>
-    <td colspan="3"><input type="text" name="address1" value="<%=allFields.getProperty("oinAddress")%>" size="25"/></td>
-    </tr>
-    <tr>
-    <td>Address 2 WCB AREA OF INJURY</td><%/*OIN-ADDRESS-2 WCB AREA OF INJURY ANATOMICAL-POSITION*/%>
-    <td colspan="3"><input type="text" name="address2" value="<%=allFields.getProperty("oinAddress2")%>" size="25"/></td>
-    </tr>
-    <tr>
-    <Td>Address 3 WCB NATURE OF INJURY</td><%/*OIN-ADDRESS-3 WCB NATURE OF INJURY*/%>
-    <td colspan="3"><input type="text" name="address3" value="<%=allFields.getProperty("oinAddress3")%>" size="25" /></td>
-    </tr>
-    <tr>
-    <td>Address 4 WCB Claim Number</td><%/*OIN-ADDRESS-4 WCB CLAIM NUMBER*/%>
-    <td colspan="3"><input type="text" name="address4" value="<%=allFields.getProperty("oinAddress4")%>" size="25" /></td>
-    </tr>
-    <tr>
-    <td>Postal Code</td><%/*OIN-POSTAL-CODE*/%>
-    <td colspan="3"><input type="text" name="postalCode" value="<%=allFields.getProperty("oinPostalcode")%>" size="6"/></td>
-    </tr>
-    --%>
-
-
-    <%
-        if (!BillType.equals("S")) {
-    %>
-    <tr>
-        <td colspan="4" class="bCellData">
-            <button type="submit" id="saveBill"><fmt:message key='billing.billingCorrection.btnReprocessBill'/></button>
-            <button type="submit" id="resubmitBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmit"><fmt:message key='billing.billingCorrection.btnResubmitBill'/></button>
-            <button type="submit" id="reprocessAndReSubmitBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmitAndClose"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
-            <button type="submit" id="settleBill" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillSettle"><fmt:message key='billing.billingCorrection.btnSettleBill'/></button>
-
-        </td>
-    </tr>
-    <%} else {%>
-    <tr>
-        <td colspan="4" class="bCellData">
-            <button type="submit" id="submitButton" style="display:none;" disabled
-                    formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmitAndClose"><fmt:message key='billing.billingCorrection.btnReprocessAndResubmitBill'/></button>
-            <% if (!bill.getBillingtype().equals("Pri")) { %>
-            <button type="submit" id="revertToPwe" formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillRevertToPaidWithExplanation"><fmt:message key='billing.billingCorrection.btnRevertToPWE'/></button>
-            <% } %>
-        </td>
-    </tr>
-
-    <%}%>
-
-
-    </table>
-</form>
-<a href="javascript: function myFunction() {return false; }" onClick="javascript: showRecord();"><fmt:message key="billing.billingCorrection.btnViewFullRecord"/></a>
-<div style="display: none;" id="SENDRECORD">
-    <table border=1>
-        <tr>
-            <td>Name</td>
-            <td>Value</td>
-            <td>Size</td>
-            <td>Shown</td>
-        </tr>
-        <tr>
-            <!--REC-CODE-IN-->
-            <td>Data-Center</td><!--DATA-CENTRE-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("datacenter", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <!--DATA-CENTER-SEQNUM-->
-            <td>PAYEE-NUM</td><!--PAYEE-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("payeeNo", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Practitioner Number</td><!--PRACTITIONER-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("practitionerNo", "") %>' context="html"/>
-            </td><!--MSP PHN-->
-            <td>5</td>
-            <td></td>
-        </tr>
-        <tr>
-            <td>PHN</td><!--PRACTITIONER-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("phn", "") %>' context="html"/>
-            </td><!--MSP PHN-->
-            <td>10</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Name Verify</td><!--NAME-VERIFY-->
-            <td><carlos:encode value='<%= allFields.getProperty("nameVerify", "") %>' context="html"/>
-            </td>
-            <td>4</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Dependent Number</td><!--DEPENDENT-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("dependentNum", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Billed Units</td><!--BILLED-SRV-UNITS-->
-            <td><carlos:encode value='<%= allFields.getProperty("billingUnit", "") %>' context="html"/>
-            </td>
-            <td>3</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Service Clarification code</td><!--SERVICE CLARIFICATION CODE-->
-            <Td><carlos:encode value='<%= allFields.getProperty("clarificationCode", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Anatomical Area</td><!--MSP SERVICE ANATOMICAL AREA-->
-            <td><carlos:encode value='<%= allFields.getProperty("anatomicalArea", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>After Hours</td><!--AFTER HOURS SERVICE IND-->
-            <td><carlos:encode value='<%= allFields.getProperty("afterHour", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>New Program Ind</td><!--NEW PROGRAM IND-->
-            <td><carlos:encode value='<%= allFields.getProperty("newProgram", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Billed Fee Item</td><!--BILLED-FEE-ITEM-->
-            <td><carlos:encode value='<%= allFields.getProperty("billingCode", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Billed Amount</td><!--BILLED-AMOUNT-->
-            <td><carlos:encode value='<%= allFields.getProperty("billAmount", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Payment Mode</td><!--PAYMENT MODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("paymentMode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Service Date</td><!--SERVICE-DATE-->
-            <td><carlos:encode value='<%= allFields.getProperty("serviceDate", "") %>' context="html"/>
-            </td>
-            <td>8</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Service to Day</td><!--SERVICE-TO-DAY-->
-            <td><carlos:encode value='<%= allFields.getProperty("serviceToDay", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Submission Code</td><!--SUBMISSION-CODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("submissionCode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Ex Submission Code</td><!--EXTENDED SUBMISSION CODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("extendedSubmissionCode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td></td>
-        </tr>
-        <tr>
-
-            <td>Diag Code 1</td><!--DIAGNOSTIC-CODE-1-->
-            <td><carlos:encode value='<%= allFields.getProperty("dxCode1", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Diag Code 2</td><!--DIAGNOSTIC-CODE-2-->
-            <td><carlos:encode value='<%= allFields.getProperty("dxCode2", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Diag Code 3</td><!--DIAGNOSTIC-CODE-3-->
-            <td><carlos:encode value='<%= allFields.getProperty("dxCode3", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Diag Expansion</td><!--DIAGNOSTIC EXPANSION-->
-            <td><carlos:encode value='<%= allFields.getProperty("dxExpansion", "") %>' context="html"/>
-            </td>
-            <td>15</td>
-            <td></td>
-        </tr>
-        <tr>
-
-            <td>Service Location</td><!--SERVICE-LOCATION-CD-->
-            <td><carlos:encode value='<%= allFields.getProperty("serviceLocation", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td></td>
-        </tr>
-        <tr>
-
-            <td>Referal Practitioner CD</td><!--REF-PRACT-1-CD-->
-            <Td><carlos:encode value='<%= allFields.getProperty("referralFlag1", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Referal Practitioner</td><!--REF-PRACT-1-->
-            <td><carlos:encode value='<%= allFields.getProperty("referralNo1", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Referal Practitioner CD</td><!--REF-PRACT-2-CD-->
-            <Td><carlos:encode value='<%= allFields.getProperty("referralFlag2", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Referal Practitioner</td><!--REF-PRACT-2-->
-            <td><carlos:encode value='<%= allFields.getProperty("referralNo2", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Time Call Received</td><!--TIME-CALL-RECVD-SRV-->
-            <td><carlos:encode value='<%= allFields.getProperty("timeCall", "") %>' context="html"/>
-            </td>
-            <td>4</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Service Time Start</td><!--SERVICE-TIME-START-->
-            <td><carlos:encode value='<%= allFields.getProperty("serviceStartTime", "") %>' context="html"/>
-            </td>
-            <td>4</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Service Time Finish</td><!--SERVICE-TIME-FINISH-->
-            <td><carlos:encode value='<%= allFields.getProperty("serviceEndTime", "") %>' context="html"/>
-            </td>
-            <td>4</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Birth Date</td><!--BIRTH-DATE-->
-            <td><carlos:encode value='<%= allFields.getProperty("birthDate", "") %>' context="html"/>
-            </td>
-            <td>8</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Office Number</td><!--OFFICE-FOLIO-NUMBER-->
-            <td><carlos:encode value='<%= allFields.getProperty("officeNumber", "") %>' context="html"/>
-            </td>
-            <td>7</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Correspondence Code</td><!--CORRESPONDENCE-CODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("correspondenceCode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Claim Short Comment</td><!--CLAIM-SHORT-COMMENT-->
-            <td><carlos:encode value='<%= allFields.getProperty("claimComment", "") %>' context="html"/>
-            </td>
-            <td>20</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>MVA Claim Code</td><!--MVA-CLAIM-CODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("mvaClaimCode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>ICBC Claim Num</td><!--ICBC-CLAIM-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("icbcClaimNo", "") %>' context="html"/>
-            </td>
-            <td>8</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>MSP File Num</td><!--ORG-MSP-FILE-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("originalClaim", "") %>' context="html"/>
-            </td>
-            <td>20</td>
-            <td></td>
-        </tr>
-        <tr>
-            <td>Facility Num</td><!--FACILITY-NUM-->facility_no
-            <td><carlos:encode value='<%= allFields.getProperty("facilityNo", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Facility Sub Num</td><!--FACILITY-SUB-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("facilitySubNo", "") %>' context="html"/>
-            </td>
-            <td>5</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Insurer Code</td><!--OIN-INSURER-C0DE-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinInsurerCode", "") %>' context="html"/>
-            </td>
-            <td>2</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Registration Num</td><!--OIN-REGISTRATION-NUM-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinRegistrationNo", "") %>' context="html"/>
-            </td>
-            <td>12</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Birth date</td><!--OIN-BIRTHDATE-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinBirthdate", "") %>' context="html"/>
-            </td>
-            <td>8</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>First Name</td><!--OIN-FIRST-NAME-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinFirstName", "") %>' context="html"/>
-            </td>
-            <td>12</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-            <td>Second Name</td><!--OIN-SECOND-NAME-INITIAL-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinSecondName", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Surname</td><!--OIN-SURNAME-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinSurname", "") %>' context="html"/>
-            </td>
-            <td>18</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>SEX</td>
-            <td><carlos:encode value='<%= allFields.getProperty("oinSexCode", "") %>' context="html"/>
-            </td>
-            <td>1</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Address 1 WCB Date Of Injury</td><!--OIN-ADDRESS-1		WCB DATE OF INJURY-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinAddress", "") %>' context="html"/>
-            </td>
-            <td>25</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Address 2 WCB AREA OF INJURY</td><!--OIN-ADDRESS-2 WCB AREA OF INJURY ANATOMICAL-POSITION-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinAddress2", "") %>' context="html"/>
-            </td>
-            <td>25</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <Td>Address 3 WCB NATURE OF INJURY</td><!--OIN-ADDRESS-3 WCB NATURE OF INJURY-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinAddress3", "") %>' context="html"/>
-            </td>
-            <td>25</td>
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Address 4 WCB Claim Number</td><!--OIN-ADDRESS-4 WCB CLAIM NUMBER-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinAddress4", "") %>' context="html"/>
-            </td>
-            <td>25</td>
-            a
-            <td>Y</td>
-        </tr>
-        <tr>
-
-            <td>Postal Code</td><!--OIN-POSTAL-CODE-->
-            <td><carlos:encode value='<%= allFields.getProperty("oinPostalcode", "") %>' context="html"/>
-            </td>
-            <td>6</td>
-            <td>Y</td>
-        </tr>
-
-    </table>
-</div>
-<script language='javascript'>
-    Calendar.setup({
-        inputField: "serviceDate",
-        ifFormat: "%Y%m%d",
-        showsTime: false,
-        button: "hlSDate",
-        singleClick: true,
-        step: 1
-    });
-    Calendar.setup({
-        inputField: "debitRequestDate",
-        ifFormat: "%Y%m%d",
-        showsTime: false,
-        button: "hlADate",
-        singleClick: true,
-        step: 1
-    });
-</script>
+<c:choose>
+    <c:when test="${not adjustPage.found()}">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+                <td height="40" width="10%"><carlos:encode value="${msgNoRecordFound}"/></td>
+            </tr>
+        </table>
+    </c:when>
+    <c:otherwise>
+        <table width="100%" border="0" class="bc-adjust-white-bg">
+            <tr>
+                <td align="left" class="bCellData"><carlos:encode value="${msgOfficeClaimNo}"/></td>
+                <td class="bCellData"><carlos:encode value="${adjustPage.billingMasterNo()}" context="html"/></td>
+                <td align="left" class="bCellData">
+                    <span class="bc-adjust-last-update"><carlos:encode value="${msgLastUpdate}"/>: <carlos:encode value="${adjustPage.updateDate()}" context="html"/></span>
+                </td>
+                <td align="right" class="bCellData">
+                    <carlos:encode value="${msgCreator}"/>: <carlos:encode value="${adjustPage.creatorName()}" context="html"/>
+                </td>
+            </tr>
+        </table>
+
+        <table>
+            <c:forEach var="rejReason" items="${adjustPage.rejectionRecords()}">
+                <tr>
+                    <td><carlos:encode value="${rejReason}" context="html"/></td>
+                </tr>
+            </c:forEach>
+        </table>
+
+        <form name="reprocessBilling"
+              action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillSave"
+              method="post"
+              data-on-submit="billing.bc.adjustBill.checkSubmit">
+            <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(adjust.version())}"/>
+            <table width="100%" border="0">
+                <tr class="bc-adjust-section-row">
+                    <td height="21" colspan="2" class="bCellData">
+                        <carlos:encode value="${msgPatientInfo}"/>
+                        <input type="hidden" name="billingmasterNo" value="${carlos:forHtmlAttribute(adjustPage.billingMasterNo())}"/>
+                        <c:if test="${adjustPage.showViewInvoice()}">
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/billingViewReceipt?billing_no=${carlos:forUriComponent(adjustPage.invoiceNo())}"
+                               data-on-click="open-window" data-window="attachment" data-window-size="800x800">View Invoice</a>
+                        </c:if>
+                    </td>
+                </tr>
+                <tr>
+                    <td width="54%" class="bCellData">
+                        Patient Name:
+                        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(adjustPage.demoNo())}"
+                           data-on-click="open-window"
+                           data-window="${carlos:forHtmlAttribute(popupWindowName)}"
+                           data-window-size="800x700"
+                           title="${carlos:forHtmlAttribute(msgMasterFile)}">
+                            <carlos:encode value="${adjustPage.demoName()}" context="html"/>
+                        </a>
+                        <input type="hidden" name="demo_name" value="${carlos:forHtmlAttribute(adjustPage.demoName())}"/>
+                    </td>
+                    <td width="46%" class="bCellData">Health# :
+                        <carlos:encode value="${adjustPage.healthDisplay()}" context="html"/>
+                        Type
+                        <carlos:encode value="${adjustPage.hcType()}" context="html"/>
+                    </td>
+                </tr>
+                <tr class="bc-adjust-alt-row">
+                    <td class="bCellData">
+                        Sex: <carlos:encode value="${adjustPage.demoSex()}" context="html"/>
+                        <input type="hidden" name="demo_sex" value="${carlos:forHtmlAttribute(adjustPage.demoSex())}"/>
+                        <input type="hidden" name="hc_sex" value="${carlos:forHtmlAttribute(adjustPage.hcSex())}"/>
+                    </td>
+                    <td class="bCellData">
+                        D.O.B. : <carlos:encode value="${adjustPage.demoDob()}" context="html"/>
+                        <input type="hidden" name="xml_dob" value="${carlos:forHtmlAttribute(adjustPage.demoDob())}"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">
+                        Address: <carlos:encode value="${adjustPage.demoAddress()}" context="html"/>
+                        <input type="hidden" name="demo_address" value="${carlos:forHtmlAttribute(adjustPage.demoAddress())}"/>
+                    </td>
+                    <td class="bCellData">
+                        City: <carlos:encode value="${adjustPage.demoCity()}" context="html"/>
+                        <input type="hidden" name="demo_city" value="${carlos:forHtmlAttribute(adjustPage.demoCity())}"/>
+                    </td>
+                </tr>
+                <tr class="bc-adjust-alt-row">
+                    <td class="bCellData">
+                        Province: <carlos:encode value="${adjustPage.demoProvince()}" context="html"/>
+                        <input type="hidden" name="demo_province" value="${carlos:forHtmlAttribute(adjustPage.demoProvince())}"/>
+                    </td>
+                    <td class="bCellData">
+                        Postal Code: <carlos:encode value="${adjustPage.demoPostal()}" context="html"/>
+                        <input type="hidden" name="demo_postal" value="${carlos:forHtmlAttribute(adjustPage.demoPostal())}"/>
+                    </td>
+                </tr>
+            </table>
+
+            <table width="100%" border="0">
+                <tr class="bc-adjust-section-row">
+                    <td colspan="2" class="bCellData">
+                        <carlos:encode value="${msgBillingInfo}"/>
+                        Data Center <carlos:encode value="${adjustPage.fields()['datacenter']}" context="html"/>
+                        Payee Number: <carlos:encode value="${adjustPage.fields()['payeeNo']}" context="html"/>
+                        Practitioner Number: <carlos:encode value="${adjustPage.fields()['practitionerNo']}" context="html"/>
+                        Bill Type: <carlos:encode value="${adjustPage.invoiceBillingType()}" context="html"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">
+                        <!-- includes the Billing Type Drop Down List -->
+                        <jsp:include flush="false" page="billType_frag.jsp">
+                            <jsp:param name="BillType" value="${adjustPage.billType()}"/>
+                        </jsp:include>
+                    </td>
+                    <td class="bCellData">
+                        <table>
+                            <tr>
+                                <td><a href="#" id="hlSDate">Billing Date:</a></td>
+                                <td>To:</td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <input type="text" class="bc-adjust-small" id="serviceDate" name="serviceDate"
+                                           value="${carlos:forHtmlAttribute(adjustPage.fields()['serviceDate'])}"/>
+                                </td>
+                                <td>
+                                    <input type="text" name="serviceToDay"
+                                           value="${carlos:forHtmlAttribute(adjustPage.fields()['serviceToDay'])}"
+                                           size="2" maxlength="2"/>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr class="bc-adjust-alt-row">
+                    <td width="54%" class="bCellData">
+                        Clarification Code:
+                        <input type="text" name="locationVisit"
+                               value="${carlos:forHtmlAttribute(adjustPage.fields()['clarificationCode'])}"
+                               maxlength="2" size="2"/>
+                    </td>
+                    <td width="46%" class="bCellData">
+                        Billing Physician#:
+                        <select class="bc-adjust-small" name="providerNo" id="providerNo">
+                            <option value="">--- Select Provider ---</option>
+                            <c:forEach var="physician" items="${adjustPage.physicians()}">
+                                <option value="${carlos:forHtmlAttribute(physician.code())}"<c:if test="${physician.picked()}"> selected="selected"</c:if>><carlos:encode value="${physician.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                        <input type="hidden" name="xml_provider_no" value="${carlos:forHtmlAttribute(adjustPage.providerNo())}"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td width="54%" class="bCellData">
+                        Visit Type:
+                        <input type="hidden" name="xml_visittype" value="${carlos:forHtmlAttribute(adjustPage.visitType())}"/>
+                        <select name="serviceLocation" class="bc-adjust-visit-select">
+                            <c:forEach var="visit" items="${adjustPage.visitTypes()}">
+                                <option value="${carlos:forHtmlAttribute(visit.code())}"<c:if test="${visit.picked()}"> selected="selected"</c:if>><carlos:encode value="${visit.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td width="46%" class="bCellData">
+                        <input type="hidden" name="xml_visitdate" value="${carlos:forHtmlAttribute(adjustPage.visitDate())}"/>
+                        <a href="#" data-on-click="billing.bc.adjustBill.calendarPopup">Admission Date:</a>
+                        <input type="text" class="bc-adjust-small" name="xml_vdate" value="${carlos:forHtmlAttribute(adjustPage.visitDate())}"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Dependent Number:
+                        <select name="dependentNo">
+                            <c:forEach var="opt" items="${adjustPage.dependentOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td class="bCellData">New Program Ind:
+                        <input type="text" name="newProgram" value="${carlos:forHtmlAttribute(adjustPage.fields()['newProgram'])}" size="2" maxlength="2"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">After Hours:
+                        <select name="afterHours">
+                            <c:forEach var="opt" items="${adjustPage.afterHoursOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td class="bCellData">Time Call Received
+                        <input type="text" name="timeCallRec" value="${carlos:forHtmlAttribute(adjustPage.fields()['timeCall'])}" size="4" maxlength="4"/>
+                        <input type="hidden" name="anatomicalArea" value="${carlos:forHtmlAttribute(adjustPage.fields()['anatomicalArea'])}"/>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Service Time Start
+                        <input type="text" name="startTime" value="${carlos:forHtmlAttribute(adjustPage.fields()['serviceStartTime'])}" size="4" maxlength="4"/></td>
+                    <td class="bCellData">Service Time Finish
+                        <input type="text" name="finishTime" value="${carlos:forHtmlAttribute(adjustPage.fields()['serviceEndTime'])}" size="4" maxlength="4"/></td>
+                </tr>
+                <tr>
+                    <td class="bCellData">MVA
+                        <select name="mvaClaim">
+                            <c:forEach var="opt" items="${adjustPage.mvaOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td class="bCellData">ICBC Claim Num:
+                        <input type="text" name="icbcClaim" value="${carlos:forHtmlAttribute(adjustPage.fields()['icbcClaimNo'])}" size="8" maxlength="8"/></td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Facility Number
+                        <input type="text" name="facilityNum" value="${carlos:forHtmlAttribute(adjustPage.fields()['facilityNo'])}" size="5" maxlength="5"/></td>
+                    <td class="bCellData">Facility Sub Number
+                        <input type="text" name="facilitySubNum" value="${carlos:forHtmlAttribute(adjustPage.fields()['facilitySubNo'])}" size="5" maxlength="5"/></td>
+                </tr>
+            </table>
+
+            <table width="100%" border="1">
+                <tr class="bc-adjust-section-row">
+                    <td class="bCellData"><carlos:encode value="${msgServiceCode}"/></td>
+                    <td width="50%" class="bCellData"><carlos:encode value="${msgDescription}"/></td>
+                    <td class="bCellData"><carlos:encode value="${msgUnit}"/></td>
+                    <td class="bCellData">
+                        <div align="right"><carlos:encode value="${msgFee}"/></div>
+                    </td>
+                    <td class="bCellData"><carlos:encode value="${msgInternalAdj}"/></td>
+                </tr>
+                <tr>
+                    <td class="bCellData">
+                        <input type="text" class="bc-adjust-small" name="service_code"
+                               value="${carlos:forHtmlAttribute(adjustPage.fields()['billingCode'])}" size="10"/>
+                        <input type="button"
+                               data-on-click="billing.bc.adjustBill.searchFeeItem"
+                               value="${carlos:forHtmlAttribute(msgSearchUpdate)}"/>
+                    </td>
+                    <td width="50%" class="bCellData">
+                        <span id="description"><carlos:encode value="${adjustPage.serviceDesc()}" context="html"/></span>
+                        ($<span id="valueDisplay"><carlos:encode value="${adjustPage.billValue()}" context="html"/></span>)
+                        <input type="hidden" value="${carlos:forHtmlAttribute(adjustPage.billValue())}" id="billValue"/>
+                        <input type="hidden" value="${carlos:forHtmlAttribute(adjustPage.gstFlag())}" id="isGst"/>
+                        <input type="button" value="${carlos:forHtmlAttribute(msgRecalculate)}" data-on-click="billing.bc.adjustBill.recalculate"/>
+                        <small class="${adjustPage.gstFlag() ? 'bc-adjust-gst' : 'bc-adjust-gst-hidden'}" id="currentGST"><carlos:encode value="${adjustPage.gstDisplay()}" context="html"/></small>
+                        <input type="hidden" name="gstTotal" id="gstTotal" value="${carlos:forHtmlAttribute(adjustPage.gstTotal())}"/>
+                    </td>
+                    <td class="bCellData">
+                        <input type="text" class="bc-adjust-small" name="billingUnit"
+                               value="${carlos:forHtmlAttribute(adjustPage.fields()['billingUnit'])}" size="6" maxlength="6" id="billingUnit"/>
+                    </td>
+                    <td class="bCellData" nowrap="nowrap">
+                        <div align="right">
+                            <input type="text" class="bc-adjust-small" size="8" maxlength="8" name="billingAmount"
+                                   value="${carlos:forHtmlAttribute(adjustPage.fields()['billAmount'])}"
+                                   data-on-change="billing.bc.adjustBill.validateAndGst" id="billingAmount"/>
+                        </div>
+                    </td>
+                    <td>
+                        <label>
+                            <carlos:encode value="${msgLabelAmount}"/>
+                            <input name="adjAmount" type="text" size="7" maxlength="7"/>
+                        </label>
+                        <label>
+                            <input type="checkbox" name="adjType" value="1"/>
+                            <carlos:encode value="${msgLabelDebit}"/>
+                        </label>
+                    </td>
+                </tr>
+            </table>
+
+            <table width="100%" border="1">
+                <tr>
+                    <td colspan="2" width="75%">
+                        <table width="100%">
+                            <tr class="bc-adjust-section-row">
+                                <td colspan="2" class="bCellData"><carlos:encode value="${msgDiagnosticCode}"/></td>
+                            </tr>
+                            <tr>
+                                <td class="bCellData">
+                                    <a href="#" data-on-click="billing.bc.adjustBill.attachDx" data-field="dx1"><carlos:encode value="${msgDx1}"/></a>
+                                    <input type="text" name="dx1"
+                                           data-on-click="billing.bc.adjustBill.checkSubmitClick"
+                                           value="${carlos:forHtmlAttribute(adjustPage.fields()['dxCode1'])}"
+                                           size="10"/>
+                                </td>
+                                <td><carlos:encode value="${adjustPage.dx1Desc()}" context="html"/></td>
+                            </tr>
+                            <tr>
+                                <td class="bCellData">
+                                    <a href="#" data-on-click="billing.bc.adjustBill.attachDx" data-field="dx2"><carlos:encode value="${msgDx2}"/></a>
+                                    <input type="text" name="dx2"
+                                           data-on-click="billing.bc.adjustBill.checkSubmitClick"
+                                           value="${carlos:forHtmlAttribute(adjustPage.fields()['dxCode2'])}"
+                                           size="10"/>
+                                </td>
+                                <td><carlos:encode value="${adjustPage.dx2Desc()}" context="html"/></td>
+                            </tr>
+                            <tr>
+                                <td class="bCellData">
+                                    <a href="#" data-on-click="billing.bc.adjustBill.attachDx" data-field="dx3"><carlos:encode value="${msgDx3}"/></a>
+                                    <input type="text" name="dx3"
+                                           data-on-click="billing.bc.adjustBill.checkSubmitClick"
+                                           value="${carlos:forHtmlAttribute(adjustPage.fields()['dxCode3'])}"
+                                           size="10"/>
+                                </td>
+                                <td><carlos:encode value="${adjustPage.dx3Desc()}" context="html"/></td>
+                            </tr>
+                        </table>
+                    </td>
+                    <td colspan="2" valign="top">
+                        <table width="100%">
+                            <tr class="bc-adjust-section-row">
+                                <td colspan="2" class="bCellData">Referrals</td>
+                            </tr>
+                            <tr>
+                                <td class="bCellData">1.
+                                    <select name="referalPracCD1">
+                                        <c:forEach var="opt" items="${adjustPage.referralCd1Options()}">
+                                            <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                                        </c:forEach>
+                                    </select>
+                                </td>
+                                <td class="bCellData">
+                                    <input type="button" data-on-click="billing.bc.adjustBill.attachReferral" data-field="referalPrac1" value="Search"/>
+                                    <input type="text" name="referalPrac1" value="${carlos:forHtmlAttribute(adjustPage.fields()['referralNo1'])}" size="5" maxlength="5"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="bCellData">2.
+                                    <select name="referalPracCD2">
+                                        <c:forEach var="opt" items="${adjustPage.referralCd2Options()}">
+                                            <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                                        </c:forEach>
+                                    </select>
+                                </td>
+                                <td class="bCellData">
+                                    <input type="button" data-on-click="billing.bc.adjustBill.attachReferral" data-field="referalPrac2" value="Search"/>
+                                    <input type="text" name="referalPrac2" value="${carlos:forHtmlAttribute(adjustPage.fields()['referralNo2'])}" size="5" maxlength="5"/>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Payment Mode</td>
+                    <td class="bCellData">
+                        <select name="paymentMode">
+                            <c:forEach var="opt" items="${adjustPage.paymentModeOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td class="bCellData">Submission Code</td>
+                    <td class="bCellData">
+                        <select name="submissionCode" data-on-change="billing.bc.adjustBill.checkDebitRequest">
+                            <c:forEach var="opt" items="${adjustPage.submissionCodeOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData" colspan="4">
+                        <div id="DEBITREQUEST">
+                            Select sequence number you would like to debit
+                            <input name="debitRequestSeqNum" type="text" maxlength="7" size="7"
+                                   value="${carlos:forHtmlAttribute(adjust.debit().sequence())}"/>
+                            <br/>
+                            <carlos:encode value="${msgSelectMspReceivedDate}"/>
+                            <input id="debitRequestDate" name="debitRequestDate" type="text" maxlength="8" size="8"
+                                   value="${carlos:forHtmlAttribute(adjust.debit().day())}"/>
+                            <a id="hlADate"><img title="Calendar" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/cal.gif" alt="Calendar" border="0"/></a>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Correspondence Code</td>
+                    <td class="bCellData">
+                        <select name="correspondenceCode" data-on-change="billing.bc.adjustBill.correspondenceNote">
+                            <c:forEach var="opt" items="${adjustPage.correspondenceCodeOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                    <td class="bCellData">Insurer Code</td>
+                    <td class="bCellData">
+                        <select name="insurerCode">
+                            <c:forEach var="opt" items="${adjustPage.insurerCodeOptions()}">
+                                <option value="${carlos:forHtmlAttribute(opt.code())}"<c:if test="${opt.picked()}"> selected="selected"</c:if>><carlos:encode value="${opt.label()}" context="html"/></option>
+                            </c:forEach>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="bCellData">Claim Short Comment</td>
+                    <td><input type="text" name="shortComment" value="${carlos:forHtmlAttribute(adjustPage.fields()['claimComment'])}" size="20" maxlength="20"/></td>
+                    <td class="bCellData">Note</td>
+                    <td>
+                        <div id="CORRESPONDENCENOTE">
+                            <textarea cols="60" rows="5" name="notes" data-on-keyup="billing.bc.adjustBill.checkTextLimit" data-max-length="400"><carlos:encode value="${adjustPage.correspondenceNote()}" context="html"/></textarea>
+                        </div>
+                    </td>
+                </tr>
+                <tr valign="top">
+                    <td>
+                        <table width="100%">
+                            <tr class="bc-adjust-section-row">
+                                <td class="bCellData"><label for="messageNotes">Billing Notes</label></td>
+                            </tr>
+                            <tr>
+                                <td colspan="3">
+                                    <textarea cols="60" rows="5" id="messageNotes" name="messageNotes"><carlos:encode value="${adjustPage.messageNotes()}" context="html"/></textarea>
+                                </td>
+                                <td></td>
+                            </tr>
+                        </table>
+                    </td>
+                    <td colspan="3">
+                        <jsp:include flush="false" page="billTransactions.jsp">
+                            <jsp:param name="billMasterNo" value="${adjustPage.billingMasterNo()}"/>
+                        </jsp:include>
+                    </td>
+                </tr>
+                <c:choose>
+                    <c:when test="${not adjustPage.settled()}">
+                        <tr>
+                            <td colspan="4" class="bCellData">
+                                <button type="submit" id="saveBill"><carlos:encode value="${msgReprocessBill}"/></button>
+                                <button type="submit" id="resubmitBill" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillResubmit"><carlos:encode value="${msgResubmitBill}"/></button>
+                                <button type="submit" id="reprocessAndReSubmitBill" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillResubmitAndClose"><carlos:encode value="${msgReprocessAndResubmitBill}"/></button>
+                                <button type="submit" id="settleBill" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillSettle"><carlos:encode value="${msgSettleBill}"/></button>
+                            </td>
+                        </tr>
+                    </c:when>
+                    <c:otherwise>
+                        <tr>
+                            <td colspan="4" class="bCellData">
+                                <button type="submit" id="submitButton" class="bc-adjust-hidden" disabled="disabled"
+                                        formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillResubmitAndClose"><carlos:encode value="${msgReprocessAndResubmitBill}"/></button>
+                                <c:if test="${not adjustPage.privateBill()}">
+                                    <button type="submit" id="revertToPwe" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/reprocessBillRevertToPaidWithExplanation"><carlos:encode value="${msgRevertToPwe}"/></button>
+                                </c:if>
+                            </td>
+                        </tr>
+                    </c:otherwise>
+                </c:choose>
+            </table>
+            <div id="wcbForms"></div>
+        </form>
+
+        <a href="#" data-on-click="billing.bc.adjustBill.showRecord"><carlos:encode value="${msgViewFullRecord}"/></a>
+        <div class="bc-adjust-hidden" id="SENDRECORD">
+            <table border="1">
+                <tr>
+                    <td>Name</td>
+                    <td>Value</td>
+                    <td>Size</td>
+                    <td>Shown</td>
+                </tr>
+                <tr><td>Data-Center</td><td><carlos:encode value="${adjustPage.fields()['datacenter']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>PAYEE-NUM</td><td><carlos:encode value="${adjustPage.fields()['payeeNo']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Practitioner Number</td><td><carlos:encode value="${adjustPage.fields()['practitionerNo']}" context="html"/></td><td>5</td><td></td></tr>
+                <tr><td>PHN</td><td><carlos:encode value="${adjustPage.fields()['phn']}" context="html"/></td><td>10</td><td>Y</td></tr>
+                <tr><td>Name Verify</td><td><carlos:encode value="${adjustPage.fields()['nameVerify']}" context="html"/></td><td>4</td><td>Y</td></tr>
+                <tr><td>Dependent Number</td><td><carlos:encode value="${adjustPage.fields()['dependentNum']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>Billed Units</td><td><carlos:encode value="${adjustPage.fields()['billingUnit']}" context="html"/></td><td>3</td><td>Y</td></tr>
+                <tr><td>Service Clarification code</td><td><carlos:encode value="${adjustPage.fields()['clarificationCode']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>Anatomical Area</td><td><carlos:encode value="${adjustPage.fields()['anatomicalArea']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>After Hours</td><td><carlos:encode value="${adjustPage.fields()['afterHour']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>New Program Ind</td><td><carlos:encode value="${adjustPage.fields()['newProgram']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>Billed Fee Item</td><td><carlos:encode value="${adjustPage.fields()['billingCode']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Billed Amount</td><td><carlos:encode value="${adjustPage.fields()['billAmount']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Payment Mode</td><td><carlos:encode value="${adjustPage.fields()['paymentMode']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Service Date</td><td><carlos:encode value="${adjustPage.fields()['serviceDate']}" context="html"/></td><td>8</td><td>Y</td></tr>
+                <tr><td>Service to Day</td><td><carlos:encode value="${adjustPage.fields()['serviceToDay']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>Submission Code</td><td><carlos:encode value="${adjustPage.fields()['submissionCode']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Ex Submission Code</td><td><carlos:encode value="${adjustPage.fields()['extendedSubmissionCode']}" context="html"/></td><td>1</td><td></td></tr>
+                <tr><td>Diag Code 1</td><td><carlos:encode value="${adjustPage.fields()['dxCode1']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Diag Code 2</td><td><carlos:encode value="${adjustPage.fields()['dxCode2']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Diag Code 3</td><td><carlos:encode value="${adjustPage.fields()['dxCode3']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Diag Expansion</td><td><carlos:encode value="${adjustPage.fields()['dxExpansion']}" context="html"/></td><td>15</td><td></td></tr>
+                <tr><td>Service Location</td><td><carlos:encode value="${adjustPage.fields()['serviceLocation']}" context="html"/></td><td>1</td><td></td></tr>
+                <tr><td>Referal Practitioner CD</td><td><carlos:encode value="${adjustPage.fields()['referralFlag1']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Referal Practitioner</td><td><carlos:encode value="${adjustPage.fields()['referralNo1']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Referal Practitioner CD</td><td><carlos:encode value="${adjustPage.fields()['referralFlag2']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Referal Practitioner</td><td><carlos:encode value="${adjustPage.fields()['referralNo2']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Time Call Received</td><td><carlos:encode value="${adjustPage.fields()['timeCall']}" context="html"/></td><td>4</td><td>Y</td></tr>
+                <tr><td>Service Time Start</td><td><carlos:encode value="${adjustPage.fields()['serviceStartTime']}" context="html"/></td><td>4</td><td>Y</td></tr>
+                <tr><td>Service Time Finish</td><td><carlos:encode value="${adjustPage.fields()['serviceEndTime']}" context="html"/></td><td>4</td><td>Y</td></tr>
+                <tr><td>Birth Date</td><td><carlos:encode value="${adjustPage.fields()['birthDate']}" context="html"/></td><td>8</td><td>Y</td></tr>
+                <tr><td>Office Number</td><td><carlos:encode value="${adjustPage.fields()['officeNumber']}" context="html"/></td><td>7</td><td>Y</td></tr>
+                <tr><td>Correspondence Code</td><td><carlos:encode value="${adjustPage.fields()['correspondenceCode']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Claim Short Comment</td><td><carlos:encode value="${adjustPage.fields()['claimComment']}" context="html"/></td><td>20</td><td>Y</td></tr>
+                <tr><td>MVA Claim Code</td><td><carlos:encode value="${adjustPage.fields()['mvaClaimCode']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>ICBC Claim Num</td><td><carlos:encode value="${adjustPage.fields()['icbcClaimNo']}" context="html"/></td><td>8</td><td>Y</td></tr>
+                <tr><td>MSP File Num</td><td><carlos:encode value="${adjustPage.fields()['originalClaim']}" context="html"/></td><td>20</td><td></td></tr>
+                <tr><td>Facility Num</td><td><carlos:encode value="${adjustPage.fields()['facilityNo']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Facility Sub Num</td><td><carlos:encode value="${adjustPage.fields()['facilitySubNo']}" context="html"/></td><td>5</td><td>Y</td></tr>
+                <tr><td>Insurer Code</td><td><carlos:encode value="${adjustPage.fields()['oinInsurerCode']}" context="html"/></td><td>2</td><td>Y</td></tr>
+                <tr><td>Registration Num</td><td><carlos:encode value="${adjustPage.fields()['oinRegistrationNo']}" context="html"/></td><td>12</td><td>Y</td></tr>
+                <tr><td>Birth date</td><td><carlos:encode value="${adjustPage.fields()['oinBirthdate']}" context="html"/></td><td>8</td><td>Y</td></tr>
+                <tr><td>First Name</td><td><carlos:encode value="${adjustPage.fields()['oinFirstName']}" context="html"/></td><td>12</td><td>Y</td></tr>
+                <tr><td>Second Name</td><td><carlos:encode value="${adjustPage.fields()['oinSecondName']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Surname</td><td><carlos:encode value="${adjustPage.fields()['oinSurname']}" context="html"/></td><td>18</td><td>Y</td></tr>
+                <tr><td>SEX</td><td><carlos:encode value="${adjustPage.fields()['oinSexCode']}" context="html"/></td><td>1</td><td>Y</td></tr>
+                <tr><td>Address 1 WCB Date Of Injury</td><td><carlos:encode value="${adjustPage.fields()['oinAddress']}" context="html"/></td><td>25</td><td>Y</td></tr>
+                <tr><td>Address 2 WCB AREA OF INJURY</td><td><carlos:encode value="${adjustPage.fields()['oinAddress2']}" context="html"/></td><td>25</td><td>Y</td></tr>
+                <tr><td>Address 3 WCB NATURE OF INJURY</td><td><carlos:encode value="${adjustPage.fields()['oinAddress3']}" context="html"/></td><td>25</td><td>Y</td></tr>
+                <tr><td>Address 4 WCB Claim Number</td><td><carlos:encode value="${adjustPage.fields()['oinAddress4']}" context="html"/></td><td>25</td><td>Y</td></tr>
+                <tr><td>Postal Code</td><td><carlos:encode value="${adjustPage.fields()['oinPostalcode']}" context="html"/></td><td>6</td><td>Y</td></tr>
+            </table>
+        </div>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

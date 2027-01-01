@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS22;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,6 +49,7 @@ class TeleplanAmountPagesJspIntegrationTest {
 
     @TempDir
     static Path directory;
+    private static RemittanceViewModelAssembler assembler;
     private static JspRenderServer server;
 
     @BeforeAll
@@ -99,11 +101,13 @@ class TeleplanAmountPagesJspIntegrationTest {
         when(lines.search_taS00(anyInt(), anyString(), anyString())).thenReturn(List.of());
         when(lines.findByOfficeNumbers(anyList())).thenReturn(List.of(line));
 
+        TeleplanS25Dao messages = mock(TeleplanS25Dao.class);
+        assembler = new RemittanceViewModelAssembler(remittances, lines, practitioners, adjustments, messages);
         server = JspRenderServer.builder(directory).jsp(LIST, SUMMARY, DETAIL, BILLED, CLAIM).grantRole("admin", "w")
                 .bean(TeleplanS21Dao.class, remittances)
                 .bean(TeleplanS22Dao.class, practitioners)
                 .bean(TeleplanS23Dao.class, adjustments)
-                .bean(TeleplanS25Dao.class, mock(TeleplanS25Dao.class))
+                .bean(TeleplanS25Dao.class, messages)
                 .bean(TeleplanS00Dao.class, lines)
                 .start();
     }
@@ -121,6 +125,17 @@ class TeleplanAmountPagesJspIntegrationTest {
                     request.setAttribute("rano", 9);
                     request.setAttribute("proNo", "");
                     request.setAttribute("officeNo", "41");
+                    if (LIST.equals(page)) {
+                        request.setAttribute("reconcileReports", assembler.reconcileReports());
+                    } else if (DETAIL.equals(page)) {
+                        request.setAttribute("remittanceView", assembler.explainedClaims(9, ""));
+                    } else if (BILLED.equals(page)) {
+                        request.setAttribute("remittanceView", assembler.paidAsBilledClaims(9, ""));
+                    } else if (SUMMARY.equals(page)) {
+                        request.setAttribute("remittanceSummary", assembler.summary(9, ""));
+                    } else if (CLAIM.equals(page)) {
+                        request.setAttribute("claimHistory", assembler.claimHistory("41"));
+                    }
                     request.getSession().setAttribute("userrole", "admin");
                     request.getSession().setAttribute("user", "999998");
                 }).assertOk().document();

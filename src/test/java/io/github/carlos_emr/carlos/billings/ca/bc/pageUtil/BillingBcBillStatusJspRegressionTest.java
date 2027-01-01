@@ -45,18 +45,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("BC Bill Status JSP status choice")
 class BillingBcBillStatusJspRegressionTest {
 
-    private static final Path BILL_STATUS_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billStatus.jsp");
-    private static final String STATUS_READ = "String billTypes = request.getParameter(\"billTypes\");";
+    private static final Path BILL_STATUS_SOURCE = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/adjust/BillStatusViewModelAssembler.java");
+    private static final String STATUS_READ = "String rawBillTypes = request.getParameter(\"billTypes\");";
 
-    /** The scriptlet that settles which status the page searches and ticks, up to its closing tag. */
+    /** The block that settles which status the page searches and ticks. */
     private static String statusChoice() throws IOException {
-        String page = Files.readString(BILL_STATUS_JSP, StandardCharsets.UTF_8);
-        int start = page.indexOf(STATUS_READ);
-        assertThat(start).as("the page reads the billTypes parameter").isNotNegative();
-        int end = page.indexOf("%>", start);
-        assertThat(end).as("the status scriptlet closes").isGreaterThan(start);
-        assertThat(page.indexOf(STATUS_READ, end)).as("the page reads billTypes once").isNegative();
-        return page.substring(start, end);
+        String source = Files.readString(BILL_STATUS_SOURCE, StandardCharsets.UTF_8);
+        int start = source.indexOf(STATUS_READ);
+        assertThat(start).as("the assembler reads the billTypes parameter").isNotNegative();
+        int end = source.indexOf("boolean adminAccess", start);
+        assertThat(end).as("the status selection block closes").isGreaterThan(start);
+        assertThat(source.indexOf(STATUS_READ, end)).as("the assembler reads billTypes once").isNegative();
+        return source.substring(start, end);
     }
 
     /**
@@ -69,7 +70,7 @@ class BillingBcBillStatusJspRegressionTest {
         String choice = statusChoice();
 
         assertThat(choice).containsPattern(Pattern.compile(
-                "if \\(\"true\"\\.equals\\(readonly\\)\\) \\{"
+                "if \\(filterPatient\\) \\{"
                         + "(?:\\s*//[^\\n]*)*"
                         + "\\s*if \\(billTypes == null \\|\\| billTypes\\.isBlank\\(\\)\\) \\{"
                         + "\\s*billTypes = \"%\";"
@@ -93,7 +94,7 @@ class BillingBcBillStatusJspRegressionTest {
         assertThat(Pattern.compile("billTypes = MSPReconcile\\.REJECTED;").matcher(choice).results().count())
                 .as("Rejected is the default in one place")
                 .isEqualTo(1);
-        assertThat(choice.indexOf("if (\"true\".equals(readonly)) {"))
+        assertThat(choice.indexOf("if (filterPatient) {"))
                 .as("the patient view is settled before the clinic-wide default")
                 .isLessThan(choice.indexOf("billTypes = MSPReconcile.REJECTED;"));
     }

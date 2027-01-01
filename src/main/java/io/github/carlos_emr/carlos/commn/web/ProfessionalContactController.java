@@ -180,6 +180,8 @@ public class ProfessionalContactController {
         model.addAttribute("demographicContactId", memberId);
         model.addAttribute("contactRole", role);
         model.addAttribute("specialties", specialtyDao.findAll());
+        model.addAttribute("healthCareTeamEnabled",
+                CarlosProperties.getInstance().isPropertyActive("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM"));
         return EDITOR;
     }
 

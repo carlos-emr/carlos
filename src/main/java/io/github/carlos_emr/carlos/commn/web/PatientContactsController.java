@@ -54,7 +54,9 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
+import io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.PersonalContactRowViewModel;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ProContactRowViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,12 +79,15 @@ public class PatientContactsController {
     private final PatientContactService contacts;
     private final SecurityInfoManager security;
     private final ManageHealthCareTeamViewModelAssembler teamEditor;
+    private final HealthCareTeamDisplayViewModelAssembler teamDisplay;
 
     public PatientContactsController(PatientContactService contacts, SecurityInfoManager security,
-            ManageHealthCareTeamViewModelAssembler teamEditor) {
+            ManageHealthCareTeamViewModelAssembler teamEditor,
+            HealthCareTeamDisplayViewModelAssembler teamDisplay) {
         this.contacts = contacts;
         this.security = security;
         this.teamEditor = teamEditor;
+        this.teamDisplay = teamDisplay;
     }
 
     @GetMapping(value = "/demographic/Contact", params = {"method!=addContact", "method!=addProContact",
@@ -100,7 +105,9 @@ public class PatientContactsController {
     /** One empty row, which the script of the window puts at the end of the list. */
     @GetMapping("/demographic/ViewContact")
     @RequiresPrivilege("_demographic")
-    public String addPersonalRow() {
+    public String addPersonalRow(@RequestParam(required = false) String id,
+            @RequestParam(required = false) String search, Model model) {
+        model.addAttribute("page", PersonalContactRowViewModel.of(id, search));
         return "demographic/contact";
     }
 
@@ -143,8 +150,9 @@ public class PatientContactsController {
     }
 
     @GetMapping("/demographic/ViewDisplayHealthCareTeam")
-    public String showTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user) {
+    public String showTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user, Model model) {
         PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, SecurityInfoManager.READ);
+        model.addAttribute("teamDisplay", teamDisplay.assemble(patient));
         return "demographic/displayHealthCareTeam";
     }
 

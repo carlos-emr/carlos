@@ -25,134 +25,66 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@page import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.commn.model.*, io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-<%@ page import="io.github.carlos_emr.Misc" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-
-
-    String form = request.getParameter("form");
-    String field = request.getParameter("field");
-    String info = request.getParameter("info");
-    String feeField = request.getParameter("feeField");
-    if (form != null && !form.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { form = ""; }
-    if (field != null && !field.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { field = ""; }
-    if (feeField != null && !feeField.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { feeField = ""; }
-    String searchStr = request.getParameter("searchStr");
-    String serviceDate = request.getParameter("serviceDate");
-    Date serDate = UtilDateUtilities.StringToDate(serviceDate, "yyyyMMdd");
-
-    if (serDate == null) {
-        serDate = new Date();
-    }
-
-    if (searchStr == null) {
-        searchStr = "%";
-    } else {
-        searchStr = "%" + searchStr + "%";
-    }
-    searchStr = Misc.mysqlEscape(searchStr);
-    BillingCodeData bcd = new BillingCodeData();
-    List<BillingService> billServiceList = bcd.search(searchStr, serDate);
-    boolean color = false;
-%>
-
-<html>
-    <head>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <title>CARLOS Billing Fee Item</title>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
-    </head>
-
-
-    <script language="JavaScript">
-    function posttoText(index){
-    <%if (form == null || form.isEmpty() || field == null || field.isEmpty()) {%>
-    alert("Error: Missing form configuration. Cannot transfer the selected code.");
-    return;
-    <%} else {%>
-    self.close();
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= field %>' context="javaScriptBlock"/>"].value = index;
-    opener.focus();
-    <%}%>
-    }
-    <%if (request.getParameter("corrections") != null) {%>
-    function updateFeeCodeValues(code,description,fee){
-    <%if (form == null || form.isEmpty() || field == null || field.isEmpty()) {%>
-    alert("Error: Missing form configuration. Cannot transfer the selected code.");
-    return;
-    <%} else {%>
-    self.close();
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= field %>' context="javaScriptBlock"/>"].value = code;
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= StringUtils.noNull(feeField) %>' context="javaScriptBlock"/>"].value = fee;
-
-    var valueEle = opener.document.getElementById('billValue');
-    if (valueEle){
-    valueEle.value = fee;
-    }
-
-    var valDisp = opener.document.getElementById('valueDisplay');
-    if (valDisp){
-    valDisp.textContent = fee;
-    }
-
-    opener.focus();
-    <%}%>
-    }
-    <%}%>
-
-    </script>
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <table width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#D3D3D3">
+    <carlos:stylesheet href="/share/css/oscar.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/supportPicker.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/supportPicker.js" defer="defer"/>
+</head>
+<body class="carlos-support-body">
+<table class="carlos-support-banner">
     <tr>
-    <td height="40" width="25"></td>
-    <td width="90%" align="left">
-    <p><font face="Verdana" color="#4D4D4D"><b><font size="4">oscar<font size="3">Billing Fee Items</font></font></b></font>
-    </p>
-    </td>
+        <td class="carlos-support-banner-spacer"></td>
+        <td class="carlos-support-banner-title">CARLOS Billing Fee Items</td>
     </tr>
-    </table>
-    <br>
-    <table width="100%" border="0" cellspacing="5" cellpadding="0">
-    <tr bgcolor="#D4D4D4">
-    <td>Link</td>
-    <td>Description</td>
+</table>
+<br/>
+<table class="carlos-support-table"
+       data-start="billing.supportPicker"
+       data-form-name="${carlos:forHtmlAttribute(page.formName())}"
+       data-field-name="${carlos:forHtmlAttribute(page.fieldName())}"
+       data-fee-field-name="${carlos:forHtmlAttribute(page.feeFieldName())}">
+    <tr class="carlos-support-header">
+        <td>Link</td>
+        <td>Description</td>
     </tr>
-
-    <%for (BillingService code : billServiceList) {%>
-    <tr <%=((color) ? "bgcolor=\"#F6F6F6\"" : "")%> align="left" valign="top">
-    <td class="SmallerText">
-    <%if (request.getParameter("corrections") == null) {%>
-    <a href=# onClick="posttoText('<carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="html"/></a>
-    <%} else {%>
-    <a href=# onClick="updateFeeCodeValues('<carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="javaScriptAttribute"/>',' ','<carlos:encode value='<%= StringUtils.noNull(code.getValue()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="html"/></a>
-    <%}%>
-    </td>
-    <td class="SmallerText"><carlos:encode value='<%= StringUtils.noNull(code.getDescription()) %>' context="html"/> (<carlos:encode value='<%= StringUtils.noNull(code.getValue()) %>' context="html"/>) </td>
+    <c:forEach var="row" items="${page.rows()}" varStatus="ctr">
+        <tr class="carlos-support-row ${ctr.index % 2 == 1 ? 'carlos-support-row-alt' : ''}">
+            <td class="SmallerText">
+                <c:choose>
+                    <c:when test="${page.correctionsMode()}">
+                        <a href="#"
+                           data-on-click="billing.supportPicker.pickFee"
+                           data-code="${carlos:forHtmlAttribute(row.code())}"
+                           data-fee="${carlos:forHtmlAttribute(row.feeValue())}"><carlos:encode value="${row.code()}"/></a>
+                    </c:when>
+                    <c:otherwise>
+                        <a href="#"
+                           data-on-click="billing.supportPicker.pick"
+                           data-code="${carlos:forHtmlAttribute(row.code())}"><carlos:encode value="${row.code()}"/></a>
+                    </c:otherwise>
+                </c:choose>
+            </td>
+            <td class="SmallerText"><carlos:encode value="${row.description()}"/> (<carlos:encode value="${row.feeValue()}"/>)</td>
+        </tr>
+    </c:forEach>
+    <tr class="carlos-support-header">
+        <td colspan="2">&nbsp;</td>
     </tr>
-    <%
-            color = !(color);
-        }
-    %>
-    <tr bgcolor="#D4D4D4">
-    <td colspan="5">&nbsp</td>
-    </tr>
-
-    </table>
-    </body>
-    </html>
+</table>
+</body>
+</html>

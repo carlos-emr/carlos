@@ -61,7 +61,7 @@ class BcAccountReportsRegressionTest {
     void shouldPostReportForm_toMappedRoute() throws IOException {
         // The page sets <base href> to the application root, so a relative action resolves there.
         assertThat(read(PAGE)).contains(
-                "<form action=\"<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction\" method=\"post\">");
+                "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/createBillingReportAction\" method=\"post\"");
         assertThat(PageRoutes.of("/billing/CA/BC/createBillingReportAction").controllerType())
                 .isEqualTo(AccountReportController.class);
     }

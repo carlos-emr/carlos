@@ -119,7 +119,7 @@ async function workflow(s) {
     const search=await popup(editor,editor.locator('a[onclick*="doPersonalSearch"]').first(),'shared-directory-search');
     await search.locator('input[name="keyword"][type="text"]').fill(name);
     await ui.clickAndAwaitReload(search,search.locator('input[type="submit"]').first());
-    await ui.clickAndAwaitClose(search,search.locator('tr[onclick]').filter({hasText:name}));
+    await ui.clickAndAwaitClose(search,search.locator('tr[data-on-click="contact-search.select"]').filter({hasText:name}));
     h.assert(await field(editor,'contactId').inputValue()===contact,'Search selected a different directory contact');
     await field(editor,'role').selectOption(role);await field(editor,'sdm').setChecked(sdm);await field(editor,'ec').setChecked(ec);
     await field(editor,'consentToContact').selectOption(consent);await field(editor,'note').fill(`${marker}-${id}`);await save(editor);

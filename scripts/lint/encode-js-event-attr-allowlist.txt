@@ -5,11 +5,5 @@
 # inside double-quoted HTML event attributes (Class E, #6878 / #6644).
 # Remove entries as files are migrated to forJavaScriptAttribute; never add new entries.
 
-src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
-src/main/webapp/WEB-INF/jsp/casemgmt/search.jsp
-src/main/webapp/WEB-INF/jsp/demographic/add-form-clinical.jsp
-src/main/webapp/WEB-INF/jsp/demographic/demographicsearchresults.jsp
-src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
-src/main/webapp/WEB-INF/jsp/eform/efmformmanager.jsp
 src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp
 src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp

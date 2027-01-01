@@ -2,8 +2,13 @@
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.web.AdministrationIndexViewModelAssembler;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
@@ -11,6 +16,7 @@ import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminCategoriesViewMod
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminCategoriesViewModel.SubClassRuleRow;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.AlertSummary;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchReportsViewModel.Outcome;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.RecordComponent;
@@ -46,11 +52,16 @@ class HrmPagesIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static AdministrationIndexViewModelAssembler adminIndexViews;
 
     @BeforeAll
     static void startServer() throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), any(), any(), nullable(String.class)))
+                .thenAnswer(call -> SecurityInfoManager.READ.equals(call.getArgument(2)));
+        adminIndexViews = new AdministrationIndexViewModelAssembler(security);
         server = JspRenderServer.builder(directory).jsp(SETTINGS, CATEGORIES, FETCH, ADMINISTRATION, INBOX)
-                .grantRole("FAKE clerk", "r").start();
+                .grantRole("FAKE clerk", "r", security).start();
     }
 
     @AfterAll
@@ -227,6 +238,9 @@ class HrmPagesIntegrationTest {
             request.getSession().setAttribute("userrole", "FAKE clerk");
             request.getSession().setAttribute("user", "999998");
             request.setAttribute("hrmOpenAlertCount", openAlerts);
+            if (ADMINISTRATION.equals(page)) {
+                request.setAttribute("page", adminIndexViews.assemble(request, login));
+            }
         }).assertOk().document().select(".hrm-open-alerts").eachText();
     }
 

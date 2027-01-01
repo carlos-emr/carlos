@@ -25,6 +25,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModel.ClaimHistoryView;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModel.ClaimListView;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModel.ReconcileReportListView;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModel.SummaryView;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 
@@ -39,13 +43,22 @@ class RemittanceControllerUnitTest {
     /** The rights of the user, each as object and level. */
     private final Set<String> held = new HashSet<>();
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final RemittanceViewModelAssembler views = mock(RemittanceViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, RemittanceController.class,
-            () -> new RemittanceController(rights));
+            () -> new RemittanceController(rights, views));
 
     @BeforeEach
     void setUp() {
         when(rights.hasPrivilege(any(), anyString(), anyString(), isNull())).thenAnswer(
                 asked -> held.contains(asked.getArgument(1) + ":" + asked.getArgument(2)));
+        when(views.reconcileReports()).thenReturn(new ReconcileReportListView(List.of()));
+        when(views.explainedClaims(9, "")).thenReturn(new ClaimListView("9", "", false, List.of(), List.of()));
+        when(views.explainedClaims(9, "FAKE1")).thenReturn(new ClaimListView("9", "FAKE1", false, List.of(), List.of()));
+        when(views.paidAsBilledClaims(9, "")).thenReturn(new ClaimListView("9", "", false, List.of(), List.of()));
+        when(views.paidAsBilledClaims(9, "FAKE1")).thenReturn(new ClaimListView("9", "FAKE1", false, List.of(), List.of()));
+        when(views.summary(9, "")).thenReturn(new SummaryView("9", "", false, List.of(), List.of(), List.of(), List.of()));
+        when(views.summary(9, "FAKE1")).thenReturn(new SummaryView("9", "FAKE1", false, List.of(), List.of(), List.of(), List.of()));
+        when(views.claimHistory("0000041")).thenReturn(new ClaimHistoryView("0000041", List.of(), 0));
     }
 
     @AfterEach

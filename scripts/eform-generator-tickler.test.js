@@ -84,7 +84,7 @@ On Save this form will create a tickler for the MRP of Normal urgency for <input
 function between(source, start, end) {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from);
-  assert.ok(from >= 0 && to > from, `Not found in eformGenerator.jsp: ${start}`);
+  assert.ok(from >= 0 && to > from, `Not found in eformGenerator.js: ${start}`);
   return source.slice(from, to);
 }
 
@@ -95,15 +95,19 @@ function decode(html) {
 
 /** The form the generator writes now, with a weeks box the clinician can change. */
 function generatedForm() {
-  const source = read('WEB-INF/jsp/eform/eformGenerator.jsp')
-    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
-    .replace(/\$\{carlos:forJavaScript\(ticklerNotCreatedMessage\)\}/g, NOT_CREATED.replace(/"/g, '\\x22'));
+  const source = read('js/eform/eformGenerator.js');
   const settings = {
     includeTicklerControl: { checked: true }, endUserTicklerWeekAdj: { checked: true }, AddSignature: { checked: false },
     tickler_send_to: { value: 'doctor_provider_no' }, tickler_weeks: { value: '6' },
     tickler_priority: { value: 'Normal' }, tickler_message: { value: '' },
   };
-  const context = { textTop: '', textBottom: '', BGHeight: 100, document: { getElementById: (id) => settings[id] } };
+  const context = {
+    textTop: '',
+    textBottom: '',
+    BGHeight: 100,
+    generatorSettings: { contextPath: '/carlos', ticklerNotCreatedMessage: NOT_CREATED },
+    document: { getElementById: (id) => settings[id] },
+  };
   vm.runInNewContext([
     between(source, 'function htmlEncode(str) {', 'function getCheckedValue('),
     between(source, '// Tickler Support', '//maximize window script'),

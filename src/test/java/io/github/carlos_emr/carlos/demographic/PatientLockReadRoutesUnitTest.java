@@ -61,8 +61,21 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private String execute(Route route)throws Exception{return switch(route){
         case BILLING->{var lookup=new BillingPatientLookupController(demographics,security);
             DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
-        case ENROLLMENT->page(new MasterRecordWindowController(security,mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler.class)),"showEnrolments");
-        case LABEL->page(new PatientLabelController(null,null,security),"askForLabelSheet");};}
+        case ENROLLMENT->page(new MasterRecordWindowController(
+                security,
+                mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler.class),
+                mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsDisplayViewModelAssembler.class)),
+                "showEnrolments");
+        case LABEL->page(new PatientLabelController(
+                null,
+                null,
+                security,
+                mock(DemographicLabelPrintSettingViewModelAssembler.class),
+                mock(DemographicPrintLabelSheetViewModelAssembler.class),
+                mock(DemographicPdfLabelViewModelAssembler.class)),
+                "askForLabelSheet");};}
     /** The answer of the page servlet: the handler after the declared right, and the status of a refused number. */
     private String page(Object controller,String handler)throws Exception{
         try{return PageRequests.answer(controller,handler,security,request,response,model);}
@@ -109,13 +122,31 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
-        String jsp=java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("user.dir"),
+        java.nio.file.Path root=java.nio.file.Path.of(System.getProperty("user.dir"));
+        String controller=java.nio.file.Files.readString(root.resolve(
+                "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerWindowController.java"));
+        String assembler=java.nio.file.Files.readString(root.resolve(
+                "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/TicklerAddViewModelAssembler.java"));
+        String jsp=java.nio.file.Files.readString(root.resolve(
                 "src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp"));
-        int dropped=jsp.indexOf("if (!patientDroppedForDocument)");
-        int guard=jsp.indexOf("PatientReadAccess.authorizedOptionalPatient(");
-        int read=jsp.indexOf("demographicDao.getDemographic(requestDemographicNo)");
-        assertThat(dropped).isPositive();assertThat(guard).isGreaterThan(dropped);assertThat(read).isGreaterThan(guard);
-        assertThat(jsp).contains("Demographic demographic = requestDemographicNo == null ? null : demographicDao.getDemographic(requestDemographicNo)");
+        int createAbout=controller.indexOf("public String createAbout(");
+        int dropped=controller.indexOf("if (patientDropped)",createAbout);
+        int elseBranch=controller.indexOf("} else {",dropped);
+        int guard=controller.indexOf("PatientReadAccess.authorizedOptionalPatient(",elseBranch);
+        int callAssembler=controller.indexOf("addPageModel(user, patientDropped, authorizedPatient, request, model);",guard);
+        assertThat(createAbout).isPositive();
+        assertThat(dropped).isGreaterThan(createAbout);
+        assertThat(elseBranch).isGreaterThan(dropped);
+        assertThat(guard).isGreaterThan(elseBranch);
+        assertThat(callAssembler).isGreaterThan(guard);
+        assertThat(controller).contains("String authorizedPatient = null;")
+                .contains("addView.assemble(user, patientDropped, authorizedPatient, params,")
+                .doesNotContain("demographicDao.getDemographic(");
+        int cleared=assembler.indexOf("String requestDemographicNo = patientDroppedForDocument ? null : authorizedDemographicNo;");
+        int read=assembler.indexOf("Demographic demographic = requestDemographicNo == null ? null : demographicDao.getDemographic(requestDemographicNo);");
+        assertThat(cleared).isPositive();
+        assertThat(read).isGreaterThan(cleared);
+        assertThat(jsp).doesNotContain("demographicDao.getDemographic(");
     }
 
 }

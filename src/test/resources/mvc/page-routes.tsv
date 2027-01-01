@@ -396,7 +396,7 @@
 /billing/CA/BC/ViewBillingCodeNewSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchServiceCodes	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodeNewSearch.jsp view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp
 /billing/CA/BC/ViewBillingCorrection	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#open	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrection.jsp
 /billing/CA/BC/ViewBillingCorrectionReview	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#review	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionReview.jsp view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp
-/billing/CA/BC/ViewBillingCorrectionValid	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#check	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp
+/billing/CA/BC/ViewBillingCorrectionValid	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#check	right:_billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/ViewBillingCorrectionReview
 /billing/CA/BC/ViewBillingDigNewSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchDiagnoses	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDigNewSearch.jsp
 /billing/CA/BC/ViewBillingDigSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchDiagnosisForCorrection	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDigSearch.jsp
 /billing/CA/BC/ViewBillingDigUpdate	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#updateDiagnosisForCorrection	right:_admin.billing,_admin:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodeUpdated.jsp
@@ -704,11 +704,11 @@
 /casemgmt/ViewCaseManagementEntry	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#entry	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 /casemgmt/ViewChartNotes	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#notes	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/ChartNotes.jsp
 /casemgmt/ViewError	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#error	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/error.jsp
-/casemgmt/ViewForward	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#openChart	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/forward.jsp
+/casemgmt/ViewForward	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#openChart	right:_eChart:r	redirect:/CaseManagementEntrySetUpMainEncounter
 /casemgmt/ViewGroupNoteSelect	GET	io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectController#show	sign-in	view:/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp
 /casemgmt/ViewGroupNoteSelectAction	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#closeGroupNote	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp
-/casemgmt/ViewNoteBrowser	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#noteBrowser	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/noteBrowser.jsp
-/casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#patientPhoto	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
+/casemgmt/ViewNoteBrowser	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#noteBrowser	right:_eChart:r	redirect:/logoutPage redirect:/noRights.html view:/WEB-INF/jsp/casemgmt/noteBrowser.jsp
+/casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#patientPhoto	right:_eChart:r	redirect:/securityError?type=_demographic view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
 /chooseConsultationAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForConsultation	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp
 /chooseEFormAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForEForm	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp
 /chooseTicklerAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForTickler	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp

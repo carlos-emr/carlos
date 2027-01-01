@@ -55,11 +55,15 @@ class BcReconcileReportLinksUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp");
     /** The base the page writes: the context root. */
-    private static final Pattern CONTEXT_ROOT_BASE = Pattern.compile("<base href=[^>]*getContextPath\\(\\)\\s*\\+\\s*\"/\"");
+    private static final Pattern CONTEXT_ROOT_BASE = Pattern.compile(
+            "<base href=[^>]*(?:getContextPath\\(\\)\\s*\\+\\s*\"/\"|carlos:forHtmlAttribute\\(pageContext\\.request\\.contextPath\\)\\}/)");
     /** Every link to the report action, with what comes before the action's name in its href. */
     private static final Pattern REPORT_LINK = Pattern.compile("href=\"([^\"]*?)createBillingReportAction\\?[^\"]*repType=(\\w+)");
     /** What goes before the action's route in a link that resolves under any base: the context path, as scriptlet or EL. */
-    private static final List<String> CONTEXT_PATH = List.of("<%= request.getContextPath() %>/", "${pageContext.request.contextPath}/");
+    private static final List<String> CONTEXT_PATH = List.of(
+            "<%= request.getContextPath() %>/",
+            "${pageContext.request.contextPath}/",
+            "${carlos:forHtmlAttribute(pageContext.request.contextPath)}/");
 
     /** The source without its HTML and JSP comments: a commented-out link is never followed. */
     private static String withoutComments(String source) {

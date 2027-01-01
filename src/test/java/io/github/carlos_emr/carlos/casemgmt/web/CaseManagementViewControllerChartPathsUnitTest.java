@@ -60,8 +60,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -93,6 +95,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
+        createAndRegisterMock(SecObjPrivilegeDao.class);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
@@ -160,6 +163,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         request.setParameter("tab", "Search");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         createAndRegisterMock(DemographicDao.class);
+        createAndRegisterMock(DemographicManager.class);
         RolesManager roles = mock(RolesManager.class);
         when(roles.getRoles()).thenReturn(List.of());
         registerMock(RolesManager.class, roles);

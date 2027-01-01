@@ -101,7 +101,8 @@ class ClientImageUploadJspIntegrationTest {
         Document page = answer.document();
         assertThat(page.select(".alert-danger ul.errorMessage li").eachText()).containsExactly(reason);
         assertThat(page.select("form input[name=demographicNo]").eachAttr("value")).containsExactly(PATIENT, PATIENT);
-        assertThat(page.select("script").html()).doesNotContain("opener.location.reload()");
+        assertThat(page.body().attr("data-upload-success")).isEqualTo("false");
+        assertThat(page.select("script[src*='/js/casemgmt/uploadimage.js']")).hasSize(1);
         verifyNoInteractions(IMAGES);
     }
 
@@ -122,6 +123,7 @@ class ClientImageUploadJspIntegrationTest {
         Document page = answer.assertOk().document();
         verify(IMAGES).saveClientImage(PATIENT, "FAKE photo".getBytes(StandardCharsets.UTF_8), "jpeg");
         assertThat(page.select(".alert-danger")).isEmpty();
-        assertThat(page.select("script").html()).containsSubsequence("opener.location.reload();", "self.close();");
+        assertThat(page.body().attr("data-upload-success")).isEqualTo("true");
+        assertThat(page.select("script[src*='/js/casemgmt/uploadimage.js']")).hasSize(1);
     }
 }

@@ -40,6 +40,10 @@ const EXTERNAL_KEY = {
     file: '../src/main/webapp/js/schedule/scheduleedittemplate.js',
     action: 'schedule.blockEnter',
   },
+  'admin/providertemplate.jsp': {
+    file: '../src/main/webapp/js/admin/providertemplate.js',
+    action: 'admin.providertemplate.blockEnter',
+  },
 };
 
 for (const [page, name] of Object.entries(FORMS)) {
@@ -48,7 +52,7 @@ for (const [page, name] of Object.entries(FORMS)) {
   let goesOn;
   if (EXTERNAL_KEY[page]) {
     const { file, action } = EXTERNAL_KEY[page];
-    assert.match(form, new RegExp(`data-on-keydown="${action.replace('.', '\\.')}"`));
+    assert.match(form, new RegExp(`data-on-keydown="${action.replaceAll('.', '\\.')}"`));
     const js = fs.readFileSync(path.join(__dirname, file), 'utf8');
     let handler;
     vm.runInNewContext(js, {

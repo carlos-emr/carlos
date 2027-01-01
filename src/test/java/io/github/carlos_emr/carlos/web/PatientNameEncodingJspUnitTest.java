@@ -56,13 +56,13 @@ class PatientNameEncodingJspUnitTest {
     static Stream<Arguments> sinks() {
         return Stream.of(
                 Arguments.of("tickler/ticklerDemoMain.jsp", "<%=d.getLastName()%>",
-                        "<%= SafeEncode.forHtmlContent(d.getLastName()) %>"),
+                        "<carlos:encode value=\"${row.demographicName}\"/>"),
                 Arguments.of("tickler/ticklerDemoMain.jsp", "<%=d.getFirstName()%>",
-                        "<%= SafeEncode.forHtmlContent(d.getFirstName()) %>"),
+                        "<carlos:encode value=\"${row.demographicName}\"/>"),
                 Arguments.of("tickler/ticklerDemoMain.jsp", "<%=provider%>",
-                        "<%= SafeEncode.forHtmlContent(provider) %>"),
+                        "<carlos:encode value=\"${row.doctorName}\"/>"),
                 Arguments.of("tickler/ticklerDemoMain.jsp", "<%=taskAssignedTo%>",
-                        "<%= SafeEncode.forHtmlContent(taskAssignedTo) %>"),
+                        "<carlos:encode value=\"${row.assignedToName}\"/>"),
                 Arguments.of("rx/PrintDrugProfile2.jsp", "<%=surname%>, <%=firstName%>",
                         "<carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/>"),
                 Arguments.of("rx/PrintDrugProfile2.jsp", "<%=address%>", "<carlos:encode value='<%= address %>'/>"),

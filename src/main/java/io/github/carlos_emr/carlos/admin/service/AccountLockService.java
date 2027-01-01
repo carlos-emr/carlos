@@ -92,6 +92,18 @@ public class AccountLockService {
     }
 
     /**
+     * Whether {@code user} holds write privilege to unlock accounts, matching {@code UnLockController#unlock}.
+     *
+     * @param user LoggedInInfo signed-in user
+     * @return boolean {@code true} when any unlocking privilege grants write access
+     */
+    public boolean canUnlock(LoggedInInfo user) {
+        return user != null && (rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                || rights.hasPrivilege(user, "_admin.userAdmin", SecurityInfoManager.WRITE, null)
+                || rights.hasPrivilege(user, "_admin.unlockAccount", SecurityInfoManager.WRITE, null));
+    }
+
+    /**
      * Takes an entry out of the list and records who did it.
      *
      * @param address the client address of the user, for the audit

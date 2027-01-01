@@ -89,23 +89,22 @@ class HealthCareTeamPagesJspIntegrationTest {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
+        var directoryService = new ContactDirectoryService(contacts, professionals, links, demographics,
+                mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class));
         var assembler = new io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler(
-                new ContactDirectoryService(contacts, professionals, links, demographics,
-                        mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)),
-                demographics, mock(ProviderDao.class), mock(ContactSpecialtyDao.class));
+                directoryService, demographics, mock(ProviderDao.class), mock(ContactSpecialtyDao.class));
+        var displayAssembler = new io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler(
+                directoryService, demographics);
         server = JspRenderServer.builder(directory)
                 .jsp(MANAGE, DISPLAY)
                 .grantRole("doctor", "x")
-                .bean(ContactDirectoryService.class, new ContactDirectoryService(contacts, professionals, links, demographics,
-                        mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)))
-                .bean(DemographicDao.class, demographics)
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
                 .start();
         teamEditor = assembler.assemble(String.valueOf(PATIENT));
+        teamDisplay = displayAssembler.assemble(String.valueOf(PATIENT));
     }
 
     private static io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModel teamEditor;
+    private static io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModel teamDisplay;
 
     @AfterAll
     static void stopServer() throws Exception {
@@ -127,6 +126,7 @@ class HealthCareTeamPagesJspIntegrationTest {
     private static Document open(JspRenderServer.Request request) throws Exception {
         return request.render(call -> {
             call.setAttribute("teamEditor", teamEditor);
+            call.setAttribute("teamDisplay", teamDisplay);
             call.getSession().setAttribute("user", "999998");
             call.getSession().setAttribute("userrole", "doctor");
             LoggedInInfo login = new LoggedInInfo();

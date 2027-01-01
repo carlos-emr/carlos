@@ -32,6 +32,7 @@ const EFORM_REPORT_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/admin
 const REPORT_INR_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp');
 const REPORT_INR_JS = path.join(REPO_ROOT, 'src/main/webapp/js/billing/CA/ON/inr/reportINR.js');
 const NOTE_BROWSER_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp');
+const NOTE_BROWSER_JS = path.join(REPO_ROOT, 'src/main/webapp/js/casemgmt/noteBrowser.js');
 const SCHEDULE_JSP = path.join(REPO_ROOT, 'src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp');
 const CALENDAR_POPUP_JS = path.join(REPO_ROOT, 'src/main/webapp/js/share/CalendarPopup.js');
 
@@ -114,6 +115,7 @@ h.runCheck({
     const reportInrSrc = readRepoFile(REPORT_INR_JSP);
     const reportInrJsSrc = readRepoFile(REPORT_INR_JS);
     const noteBrowserSrc = readRepoFile(NOTE_BROWSER_JSP);
+    const noteBrowserJsSrc = readRepoFile(NOTE_BROWSER_JS);
     const scheduleSrc = readRepoFile(SCHEDULE_JSP);
     const calendarPopupSrc = readRepoFile(CALENDAR_POPUP_JS);
 
@@ -121,7 +123,7 @@ h.runCheck({
     h.assert(!oscarJsCode.includes('eval('), 'Oscar.js must not call eval()');
     h.assert(!reportInrSrc.includes('eval(') && !reportInrJsSrc.includes('eval('), 'reportINR.jsp/js must not call eval()');
     h.assert(!scheduleSrc.includes('eval('), 'Schedule.jsp must not call eval()');
-    h.assert(!noteBrowserSrc.includes('.innerHTML ='), 'noteBrowser.jsp must not use innerHTML iframe assembly');
+    h.assert(!noteBrowserSrc.includes('.innerHTML =') && !noteBrowserJsSrc.includes('.innerHTML ='), 'noteBrowser.jsp/js must not use innerHTML iframe assembly');
     h.assert(flowsheetMgrSrc.includes(".text(fs.displayName"), 'FlowsheetManager.jsp must use text-safe DOM builder');
     h.assert(eformReportSrc.includes(".text(e.name"), 'eformReportTool.jsp must use text-safe DOM builder');
     h.assert(calendarPopupSrc.includes('targetForm.elements.namedItem('), 'CalendarPopup.js must use namedItem()');
@@ -290,7 +292,7 @@ h.runCheck({
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
     const jumpMenuFn = extractFunction(reportInrJsSrc, 'jumpMenu');
-    const buildPreviewIframeFn = extractFunction(noteBrowserSrc, 'buildPreviewIframe');
+    const buildPreviewIframeFn = extractFunction(noteBrowserJsSrc, 'buildPreviewIframe');
     const grabEnterFn = extractFunction(oscarJsCode, 'grabEnter');
     const returnEditFn = extractFunction(scheduleSrc, 'returnEdit')
       .replace(/<fmt:message key="encounter\.immunization\.Schedule\.msgRefused"\/>/g, 'Refused');

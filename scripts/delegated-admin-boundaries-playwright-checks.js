@@ -96,11 +96,14 @@ function verifySourceContracts() {
       && !providerPrivilegeJsp.includes('secObjPrivilegeDao.remove('),
     'providerPrivilege.jsp must not execute direct secObjPrivilegeDao mutations in scriptlets',
   );
+  const providerPrivilegeAssembler = readRepoFile(
+    'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderPrivilegeViewModelAssembler.java',
+  );
   assert(
-    providerPrivilegeJsp.includes('UserAdminTargetValidator')
+    providerPrivilegeAssembler.includes('UserAdminTargetValidator')
       && providerPrivilegeJsp.includes('<c:forEach items="${privilegeResults}" var="result"')
       && providerPrivilegeJsp.includes('<carlos:encode value="${result}"/>'),
-    'providerPrivilege.jsp must show the results of RoleController encoded and scope UI via UserAdminTargetValidator',
+    'providerPrivilege.jsp must show the results of RoleController encoded and ProviderPrivilegeViewModelAssembler must scope UI via UserAdminTargetValidator',
   );
 
   // #6603 / #6546: every change of a role has its own address, so a request cannot ask for two of them, and
@@ -135,11 +138,11 @@ function verifySourceContracts() {
     'ProviderRecordValidator must enforce boundaries via UserAdminTargetValidator',
   );
   for (const rel of [
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providersearchresults.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'securityaddarecord.jsp'],
+    ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderSearchViewModelAssembler.java'],
+    ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'SecurityAddFormViewModelAssembler.java'],
     ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'LoginSearchViewModelAssembler.java'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'adminnewgroup.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'adminsavemygroup.jsp'],
+    ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'AdminScheduleGroupViewModelAssembler.java'],
+    ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'AdminScheduleGroupService.java'],
   ]) {
     const content = readRepoFile(...rel);
     assert(
@@ -148,11 +151,11 @@ function verifySourceContracts() {
     );
   }
 
-  // #6612: groupPreferences.jsp requires _admin write
-  const groupPrefs = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'groupPreferences.jsp');
+  // #6612: GroupPreferenceController requires _admin write
+  const groupPrefsController = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'GroupPreferenceController.java');
   assert(
-    groupPrefs.includes('objectName="_admin" rights="w"'),
-    'groupPreferences.jsp must require _admin w privilege',
+    groupPrefsController.includes('@RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)'),
+    'GroupPreferenceController must require _admin w privilege',
   );
 
   // #6649: the admin and clinical-program pages bind flat form types, never an entity, and edit forms submit explicit IDs

@@ -22,122 +22,57 @@
     Hamilton
     Ontario, Canada
 
-
+    Modifications by CARLOS Contributors, 2027: migrated to script-free JSTL/EL rendering with external JS/CSS.
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="java.util.*, java.sql.*" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao" %>
-
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS22" %>
-<%@page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25" %>
+<%--
+  Page role: Displays BC MSP Teleplan remittance practitioner totals (S22), adjustments (S23), and messages (S25).
+  Expected request model data: remittanceSummary (RemittanceViewModel.SummaryView).
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    TeleplanS00Dao teleplanS00Dao = SpringUtils.getBean(TeleplanS00Dao.class);
-    TeleplanS22Dao teleplanS22Dao = SpringUtils.getBean(TeleplanS22Dao.class);
-    TeleplanS23Dao teleplanS23Dao = SpringUtils.getBean(TeleplanS23Dao.class);
-    TeleplanS25Dao teleplanS25Dao = SpringUtils.getBean(TeleplanS25Dao.class);
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css">
+    <carlos:stylesheet href="/billing/billing.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/remittanceReports.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title>Teleplan Reconcilliation</title>
 </head>
-
-<body bgcolor="#EBF4F5" text="#000000" leftmargin="0" topmargin="0"
-      marginwidth="0" marginheight="0">
-
+<body class="bc-remittance-body">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align='LEFT'><input type='button' name='print' value='Print'
-                                onClick='window.print()'></th>
-        <th align='CENTER'><font face="Arial, Helvetica, sans-serif"
-                                 color="#FFFFFF">Teleplan Reconcilliation - Summary Report</font></th>
-        <th align='RIGHT'><input type='button' name='close' value='Close'
-                                 onClick='window.close()'></th>
+    <tr class="bc-remittance-banner">
+        <th align="left"><input type="button" name="print" value="Print" data-on-click="print-page"/></th>
+        <th align="center"><span class="bc-remittance-banner-title">Teleplan Reconcilliation - Summary Report</span></th>
+        <th align="right"><input type="button" name="close" value="Close" data-on-click="close-window"/></th>
     </tr>
 </table>
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    String nowDate = String.valueOf(curYear) + "/" + String.valueOf(curMonth) + "/" + String.valueOf(curDay);
-%>
-
-<% String raNo = "", plast = "", pfirst = "", pohipno = "", proNo = "";
-    String filepath = "", filename = "", header = "", headerCount = "", total = "", paymentdate = "", payable = "", totalStatus = "", deposit = ""; //request.getParameter("filename");
-    String transactiontype = "", providerno = "", specialty = "", account = "", patient_last = "", patient_first = "", provincecode = "", hin = "", ver = "", billtype = "", location = "";
-    String servicedate = "", serviceno = "", servicecode = "", amountsubmit = "", amountpay = "", amountpaysign = "", explain = "", error = "";
-    String proFirst = "", proLast = "", demoFirst = "", demoLast = "", apptDate = "", apptTime = "", checkAccount = "";
-
-
-    proNo = (String) request.getAttribute("proNo");
-    raNo = String.valueOf(request.getAttribute("rano"));
-%>
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#333333">
-        <th align='CENTRE'>
-            <form action="<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS22"><input type="hidden" name="rano"
-                                               value="<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="htmlAttribute"/>"> <select name="proNo">
-                <option value="all" <%=proNo.equals("all") ? "selected" : ""%>>All
-                    Providers
-                </option>
-                <%
-                    ResultSet rsdemo3 = null;
-                    ResultSet rsdemo2 = null;
-                    for (Object[] result : teleplanS00Dao.search_taprovider(Integer.parseInt(raNo))) {
-
-                        pohipno = (String) result[0];
-                        plast = (String) result[1];
-                        pfirst = (String) result[2];
-                %>
-                <option value="<carlos:encode value='<%= StringUtils.noNull(pohipno) %>' context="htmlAttribute"/>" <%=proNo.equals(pohipno) ? "selected" : ""%>><carlos:encode value='<%= StringUtils.noNull(plast) %>' context="html"/>,<carlos:encode value='<%= StringUtils.noNull(pfirst) %>' context="html"/>
-                </option>
-                <% } %>
-            </select> <input type=submit name=submit value=Generate></form>
+    <tr class="bc-remittance-filter-bar">
+        <th align="center">
+            <form method="get" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS22">
+                <input type="hidden" name="rano" value="${carlos:forHtmlAttribute(remittanceSummary.raNo())}"/>
+                <select name="proNo">
+                    <option value="all"<c:if test="${remittanceSummary.allPicked()}"> selected="selected"</c:if>>All Providers</option>
+                    <c:forEach var="provider" items="${remittanceSummary.providers()}">
+                        <option value="${carlos:forHtmlAttribute(provider.practitionerNo())}"<c:if test="${provider.picked()}"> selected="selected"</c:if>><carlos:encode value="${provider.lastName()}"/>,<carlos:encode value="${provider.firstName()}"/></option>
+                    </c:forEach>
+                </select>
+                <input type="submit" name="submit" value="Generate"/>
+            </form>
         </th>
     </tr>
 </table>
-
-
-<% if (proNo.isEmpty() || proNo.equals("all")) {
-    proNo = "%";
-}%>
-<table width="100%" border="1" cellspacing="0" cellpadding="0"
-       bgcolor="#EFEFEF">
+<table width="100%" border="1" cellspacing="0" cellpadding="0" class="bc-remittance-table">
     <tr>
         <td width="10%" height="16">Payment Date</td>
         <td width="10%" height="16">Practitioner #</td>
@@ -145,44 +80,19 @@
         <td width="10%" height="16" align="right">Billed</td>
         <td width="10%" height="16" align="right">Paid</td>
         <td width="50%" height="16">Status &nbsp;</td>
-
-
     </tr>
-    <%
-
-        String[] param0 = new String[2];
-
-        for (TeleplanS22 result : teleplanS22Dao.search_taS22(Integer.parseInt(raNo), "S01", proNo)) {
-
-    %>
-    <tr>
-
-
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPayment()) %>' context="html"/>
-        </td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPractitionerNo()) %>' context="html"/>
-        </td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPractitionerName()) %>' context="html"/>
-        </td>
-        <td width="10%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getAmountBilled()) %>' context="html"/>
-        </td>
-        <td width="10%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getAmountPaid()) %>' context="html"/>
-        </td>
-        <td width="50%"
-            height="16"><%=String.valueOf(result.getLineCode()).compareTo("Y") == 0 ? "Practitioner Totals within Payee" : ""%>
-        </td>
-
-    </tr>
-
-
-    <%
-        }
-    %>
-
-
+    <c:forEach var="row" items="${remittanceSummary.practitionerTotals()}">
+        <tr>
+            <td width="10%" height="16"><carlos:encode value="${row.payment()}" context="html"/></td>
+            <td width="10%" height="16"><carlos:encode value="${row.practitionerNo()}" context="html"/></td>
+            <td width="10%" height="16"><carlos:encode value="${row.practitionerName()}" context="html"/></td>
+            <td width="10%" height="16" align="right"><carlos:encode value="${row.amountBilled()}" context="html"/></td>
+            <td width="10%" height="16" align="right"><carlos:encode value="${row.amountPaid()}" context="html"/></td>
+            <td width="50%" height="16"><carlos:encode value="${row.statusLabel()}" context="html"/></td>
+        </tr>
+    </c:forEach>
 </table>
-<table width="100%" border="1" cellspacing="0" cellpadding="0"
-       bgcolor="#EFEFEF">
+<table width="100%" border="1" cellspacing="0" cellpadding="0" class="bc-remittance-table">
     <tr>
         <td width="10%" height="16">Payment Date</td>
         <td width="5%" height="16">Payee</td>
@@ -198,72 +108,41 @@
         <td width="5%" height="16">Balance FWD.</td>
         <td width="10%" height="16">AJ. Made</td>
         <td width="10%" height="16">AJ. Outstanding</td>
-
-
     </tr>
-    <%
-
-        for (TeleplanS23 result : teleplanS23Dao.search_taS23(Integer.parseInt(raNo), "S01", proNo)) {
-
-    %>
-    <tr>
-
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPayment()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPayeeNo()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getAjc()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getAji()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getAjm()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getCalcMethod()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getrPercent()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getoPercent()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getgAmount()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getrAmount()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getoAmount()) %>' context="html"/>&nbsp;</td>
-        <td width="5%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getBalanceForward()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getAdjMade()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16" align="right"><carlos:encode value='<%= moneyFormat(result.getAdjOutstanding()) %>' context="html"/>&nbsp;</td>
-    </tr>
-
-
-    <% } %>
+    <c:forEach var="adj" items="${remittanceSummary.adjustments()}">
+        <tr>
+            <td width="10%" height="16"><carlos:encode value="${adj.payment()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${adj.payeeNo()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16"><carlos:encode value="${adj.ajc()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16"><carlos:encode value="${adj.aji()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16"><carlos:encode value="${adj.ajm()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16"><carlos:encode value="${adj.calcMethod()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.regularPercent()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.oneTimePercent()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.netAmount()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.regularAmount()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.oneTimeAmount()}" context="html"/>&nbsp;</td>
+            <td width="5%" height="16" align="right"><carlos:encode value="${adj.balanceForward()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16" align="right"><carlos:encode value="${adj.adjMade()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16" align="right"><carlos:encode value="${adj.adjOutstanding()}" context="html"/>&nbsp;</td>
+        </tr>
+    </c:forEach>
 </table>
-
-<table width="100%" border="1" cellspacing="0" cellpadding="0"
-       bgcolor="#EFEFEF">
+<table width="100%" border="1" cellspacing="0" cellpadding="0" class="bc-remittance-table">
     <tr>
         <td width="10%" height="16">Payment Date</td>
         <td width="10%" height="16">Payee</td>
         <td width="10%" height="16">Practitioner</td>
         <td width="70%" height="16">Message</td>
-
-
     </tr>
-    <%
-
-
-        String[] param2 = new String[3];
-
-
-        for (TeleplanS25 result : teleplanS25Dao.search_taS25(Integer.parseInt(raNo), "S01", proNo)) {
-
-    %>
-    <tr>
-
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPayment()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPayeeNo()) %>' context="html"/>&nbsp;</td>
-        <td width="10%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getPractitionerNo()) %>' context="html"/>&nbsp;</td>
-        <td width="70%" height="16"><carlos:encode value='<%= StringUtils.noNull(result.getMessage()) %>' context="html"/>&nbsp;</td>
-    </tr>
-
-
-    <% } %>
+    <c:forEach var="msg" items="${remittanceSummary.messages()}">
+        <tr>
+            <td width="10%" height="16"><carlos:encode value="${msg.payment()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16"><carlos:encode value="${msg.payeeNo()}" context="html"/>&nbsp;</td>
+            <td width="10%" height="16"><carlos:encode value="${msg.practitionerNo()}" context="html"/>&nbsp;</td>
+            <td width="70%" height="16"><carlos:encode value="${msg.message()}" context="html"/>&nbsp;</td>
+        </tr>
+    </c:forEach>
 </table>
-
-
 </body>
 </html>
-<%!
-    String moneyFormat(String str) {
-        return TeleplanAmount.plain(str);
-    }
-%>

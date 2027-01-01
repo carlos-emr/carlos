@@ -31,108 +31,40 @@
 <%--
     The roles of the providers. ProviderRoleController shows the page and does what its buttons ask for.
 --%>
-<!DOCTYPE html>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean authed = true;
-%>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<html>
+<fmt:message key="admin.providerrole.formSearch" var="searchPlaceholder"/>
+<fmt:message key="admin.providerrole.filter" var="filterLabel"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-    <link href="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" href="${ pageContext.request.contextPath }/css/fontawesome-all.min.css">
-
-    <script src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js"></script>
-
+    <meta charset="UTF-8">
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/admin/providerRole.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/providerRole.js" defer="defer"/>
     <title><fmt:message key="global.update"/> <fmt:message key="admin.admin.provider"/> <fmt:message key="role"/></title>
-
-    <script>
-
-        function setfocus() {
-            this.focus();
-            document.forms[0].keyword.select();
-	    window.scrollTo( 0,  '<carlos:encode value="${param.scrollPosition}" context="javaScriptBlock"/>');
-        }
-
-        var items = new Array();
-        <%-- Only an active role can be made the primary role. --%>
-        <c:forEach items="${roleList.entries}" var="entry"><c:if test="${entry.mayLead}">
-        items.push({
-            providerNo: "<carlos:encode value="${entry.providerNo}" context="javaScriptBlock"/>",
-            role_id: "<carlos:encode value="${entry.roleId}" context="javaScriptBlock"/>",
-            roleName: "<carlos:encode value="${entry.roleName}" context="javaScriptBlock"/>"
-        });
-        </c:if></c:forEach>
-
-        document.addEventListener('DOMContentLoaded', function () {
-            const provider = document.getElementById('primaryRoleProvider');
-            if (provider) {
-                provider.value = "";
-            }
-        });
-
-        function primaryRoleChooseProvider() {
-            $("#primaryRoleRole").find('option').remove();
-            var provider = document.getElementById('primaryRoleProvider').value;
-            for (var i = 0; i < items.length; i++) {
-                    if(items[i].providerNo === provider && items[i].role_id !== "") {
-                    // Built with DOM APIs so a role name stays text, whatever characters it holds.
-                    $("#primaryRoleRole").append($('<option>').val(items[i].roleName).text(items[i].roleName));
-                }
-            }
-        }
-
-        function setPrimaryRole() {
-            var providerNo = document.getElementById('primaryRoleProvider').value;
-            var roleName = document.getElementById('primaryRoleRole').value;
-            if(providerNo !== '' && roleName !== '') {
-                return true;
-            } else {
-                alert('Please enter in a provider and a corresponding role');
-                return false;
-            }
-        }
-
-	/*
-	 * allow the addition of a role only if the role selection does not
-	 * equal any of the roles already selected for the target providers.
-	 */
-    function enableAddRoleButton(e) {
-		// get the originally selected values from all the other
-        // roles set for this provider.
-	    const forms = document.getElementsByClassName(e.form.attributes.class.value);
-	    const SELECTED_ROLE_VALUES = [];
-	    for(let i=0;i<forms.length;i++) {
-		    SELECTED_ROLE_VALUES.push(forms[i].elements.roleNew.dataset.org);
-	    }
-
-		// Compare the value being selected against the values already selected.
-        // Unlock the add button if not already selected.
-	    Array.from(e.form.elements).find(button => button.classList.contains('add-role')).disabled = SELECTED_ROLE_VALUES.includes(e.value);
-	    SELECTED_ROLE_VALUES.length = 0;
-    }
-    </script>
-
 </head>
-<body onLoad="setfocus()">
+<body data-start="admin.providerRole" data-scroll-position="${carlos:forHtmlAttribute(param.scrollPosition)}">
+
+<div id="primaryRoleItems" hidden>
+    <%-- Only an active role can be made the primary role. --%>
+    <c:forEach items="${roleList.entries}" var="entry"><c:if test="${entry.mayLead}">
+        <span data-primary-role-item
+              data-provider-no="${carlos:forHtmlAttribute(entry.providerNo)}"
+              data-role-id="${carlos:forHtmlAttribute(entry.roleId)}"
+              data-role-name="${carlos:forHtmlAttribute(entry.roleName)}"></span>
+    </c:if></c:forEach>
+</div>
 
 <div id="header" class="navbar">
     <div class="container-fluid">
@@ -140,27 +72,24 @@
     </div>
 </div>
 
-
-<form name="myform" action="${pageContext.request.contextPath}/admin/ProviderRole" method="POST">
+<form name="myform" action="${ctx}/admin/ProviderRole" method="POST">
 
     <c:if test="${not empty roleResult or not empty roleList.withoutPrimary}">
     <div class="alert alert-info">
         <carlos:encode value="${roleResult}"/>
         <c:forEach items="${roleList.withoutPrimary}" var="provider">
-        <br><span style="color:red;">WARNING: Provider <carlos:encode value="${provider}"/> requires a primary role assignment.</span>
+        <br><span class="provider-role-warning">WARNING: Provider <carlos:encode value="${provider}"/> requires a primary role assignment.</span>
         </c:forEach>
     </div>
     </c:if>
     <div class="card card-body bg-body-tertiary">
-
         <div>
             <div class="input-group">
-                <input type="text" placeholder="<fmt:message key="admin.providerrole.formSearch"/>" name="keyword"
-                       value="<carlos:encode value="${roleList.keyword}" context="htmlAttribute"/>"/>
-                <input type="submit" class="btn btn-primary" name="search" value="<fmt:message key='admin.providerrole.filter'/>" >
+                <input type="text" placeholder="${carlos:forHtmlAttribute(searchPlaceholder)}" name="keyword"
+                       value="${carlos:forHtmlAttribute(roleList.keyword)}"/>
+                <input type="submit" class="btn btn-primary" name="search" value="${carlos:forHtmlAttribute(filterLabel)}">
             </div>
         </div>
-
     </div>
 </form>
 
@@ -170,9 +99,7 @@
         <th><fmt:message key="admin.admin.provider"/></th>
         <th><fmt:message key="admin.provider.formFirstName"/></th>
         <th><fmt:message key="admin.provider.formLastName"/></th>
-        <th>
-            <fmt:message key="role"/>
-        </th>
+        <th><fmt:message key="role"/></th>
         <c:if test="${roleList.primaryRolesUsed}">
         <th>
             <fmt:message key="demographic.demographiceditdemographic.primaryEMR"/> <fmt:message key="role"/>
@@ -183,9 +110,8 @@
     </thead>
     <tbody>
     <c:forEach items="${roleList.entries}" var="entry" varStatus="row">
-      <form name="myform" class="myform myform-<carlos:encode value="${entry.providerNo}" context="htmlAttribute"/>" action="${pageContext.request.contextPath}/admin/ProviderRoleUpdate" method="POST" onSubmit="this.scrollPosition.value=window.scrollY">
+      <form name="myform" class="myform myform-${carlos:forHtmlAttribute(entry.providerNo)}" action="${ctx}/admin/ProviderRoleUpdate" method="POST" data-on-submit="admin.providerRole.recordScroll">
         <tr>
-
               <td><carlos:encode value="${entry.providerNo}"/></td>
               <td><carlos:encode value="${entry.firstName}"/></td>
               <td><carlos:encode value="${entry.lastName}"/></td>
@@ -193,10 +119,10 @@
               <%-- One role select per row, so each needs its own id to be labelled. The label is
                    visually hidden because the column header already carries the visible text. --%>
               <label class="visually-hidden" for="roleNew-${row.index}"><fmt:message key="role"/></label>
-              <select id="roleNew-${row.index}" name="roleNew" onchange="enableAddRoleButton(this)" data-org="<carlos:encode value="${entry.roleName}" context="htmlAttribute"/>">
+              <select id="roleNew-${row.index}" name="roleNew" data-on-change="admin.providerRole.toggleAddButton" data-org="${carlos:forHtmlAttribute(entry.roleName)}">
                     <option value="-">-</option>
                     <c:forEach items="${roleList.assignableRoles}" var="role">
-                      <option value="<carlos:encode value="${role}" context="htmlAttribute"/>" ${role eq entry.roleName ? 'selected' : ''}><carlos:encode value="${role}"/></option>
+                      <option value="${carlos:forHtmlAttribute(role)}" ${role eq entry.roleName ? 'selected' : ''}><carlos:encode value="${role}"/></option>
                     </c:forEach>
                 </select>
             </td>
@@ -207,18 +133,17 @@
             </c:if>
 
             <td>
-                <input type="hidden" name="scrollPosition" class="scrollPosition" />
-                <input type="hidden" name="keyword" value="<carlos:encode value="${roleList.keyword}" context="htmlAttribute"/>"/>
-              <input type="hidden" name="providerId" value="<carlos:encode value="${entry.providerNo}" context="htmlAttribute"/>">
-                <input type="hidden" name="roleId" value="<carlos:encode value="${entry.roleId}" context="htmlAttribute"/>">
-                <input type="hidden" name="roleOld"
-                       value="<carlos:encode value="${entry.roleName}" context="htmlAttribute"/>">
+                <input type="hidden" name="scrollPosition" class="scrollPosition"/>
+                <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(roleList.keyword)}"/>
+                <input type="hidden" name="providerId" value="${carlos:forHtmlAttribute(entry.providerNo)}">
+                <input type="hidden" name="roleId" value="${carlos:forHtmlAttribute(entry.roleId)}">
+                <input type="hidden" name="roleOld" value="${carlos:forHtmlAttribute(entry.roleName)}">
                 <div class="button-group">
-                    <button type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderRoleAdd" class="btn btn-primary add-role"
+                    <button type="submit" formaction="${ctx}/admin/ProviderRoleAdd" class="btn btn-primary add-role"
                            disabled="disabled"><fmt:message key="global.btnAdd"/></button>
-                    <button type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderRoleUpdate" class="btn btn-info update-role"
+                    <button type="submit" formaction="${ctx}/admin/ProviderRoleUpdate" class="btn btn-info update-role"
                            ${empty entry.roleId ? 'disabled' : ''}><fmt:message key="global.update"/></button>
-                    <button type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderRoleDelete" class="btn btn-link delete-role" style="color:red;"
+                    <button type="submit" formaction="${ctx}/admin/ProviderRoleDelete" class="btn btn-link delete-role provider-role-delete-btn"
                            ${empty entry.roleId ? 'disabled' : ''}><fmt:message key="global.btnDelete"/></button>
                 </div>
             </td>
@@ -230,35 +155,33 @@
 
 <c:if test="${roleList.primaryRolesUsed}">
 <div class="card card-body bg-body-tertiary">
-       <form name="myform" action="${pageContext.request.contextPath}/admin/ProviderRoleSetPrimary" method="POST" onSubmit="this.scrollPosition.value=window.scrollY">
-        <table>
+       <form name="myform" action="${ctx}/admin/ProviderRoleSetPrimary" method="POST" data-on-submit="admin.providerRole.recordScroll">
+        <table role="presentation">
             <tr>
                 <td><fmt:message key="global.update"/>&nbsp;<fmt:message key="demographic.demographiceditdemographic.primaryEMR"/>&nbsp;<fmt:message key="role"/></td>
             </tr>
             <tr>
                 <td>
                     <label class="form-label" for="primaryRoleProvider"><fmt:message key="admin.admin.provider"/>:</label>
-                    <select id="primaryRoleProvider" name="primaryRoleProvider" onChange="primaryRoleChooseProvider()">
+                    <select id="primaryRoleProvider" name="primaryRoleProvider" data-on-change="admin.providerRole.chooseProvider">
                         <option value=""><fmt:message key="admin.providerupdateprovider.selectBelow"/></option>
                         <c:forEach items="${roleList.providers}" var="provider">
-                        <option value="<carlos:encode value="${provider.providerNo}" context="htmlAttribute"/>"><carlos:encode value="${provider.lastName},${provider.firstName}"/></option>
+                        <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.lastName},${provider.firstName}"/></option>
                         </c:forEach>
                     </select>
                 </td>
             </tr>
-
             <tr>
                 <td>
                     <label class="form-label" for="primaryRoleRole"><fmt:message key="role"/>:</label>
-                    <select id="primaryRoleRole" name="primaryRoleRole">
-                    </select>
+                    <select id="primaryRoleRole" name="primaryRoleRole"></select>
                 </td>
             </tr>
             <tr>
                 <td>
-                    <input type="hidden" name="scrollPosition" class="scrollPosition" />
-                    <input type="hidden" name="keyword" value="<carlos:encode value="${roleList.keyword}" context="htmlAttribute"/>"/>
-                    <button type="submit" class="btn btn-primary set-primary-role" onClick="return setPrimaryRole();"><fmt:message key="global.update"/>&nbsp;<fmt:message key="demographic.demographiceditdemographic.primaryEMR"/>&nbsp;<fmt:message key="role"/></button>
+                    <input type="hidden" name="scrollPosition" class="scrollPosition"/>
+                    <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(roleList.keyword)}"/>
+                    <button type="submit" class="btn btn-primary set-primary-role" data-on-click="admin.providerRole.validatePrimary"><fmt:message key="global.update"/>&nbsp;<fmt:message key="demographic.demographiceditdemographic.primaryEMR"/>&nbsp;<fmt:message key="role"/></button>
                 </td>
             </tr>
         </table>

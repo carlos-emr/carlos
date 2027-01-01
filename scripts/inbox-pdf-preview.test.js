@@ -112,14 +112,9 @@ test('shouldLeaveTheContainerAlone_whenThePreviewIsNotOnThePage', () => {
 // application renders nothing. Comments may name the elements; markup with attributes and
 // elements built in script may not.
 //
-// Three billing pages still carry Internet Explorer's ActiveX print control in the else branch
-// of `if (window.print)`, which no supported browser takes. They are listed here, not fixed with
-// this preview, and the list must shrink when they go.
+// The IE ActiveX print control fallback previously kept in billing pages has been removed.
 const IE_PRINT_FALLBACK = '<OBJECT ID="WebBrowser1" WIDTH=0 HEIGHT=0 CLASSID="CLSID:8856F961-340A-11D0-A96B-00C04FD705A2">';
-const UNREACHABLE = new Set([
-  'src/main/webapp/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp',
-  'src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCorrection.jsp',
-]);
+const UNREACHABLE = new Set();
 
 test('shouldUseNoElementThePolicyRefuses_inTheWebApplication', () => {
   const offenders = [];

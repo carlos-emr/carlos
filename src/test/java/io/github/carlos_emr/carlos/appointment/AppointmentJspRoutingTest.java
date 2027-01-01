@@ -144,8 +144,13 @@ class AppointmentJspRoutingTest {
         assertThat(dayScript).contains("return ctx + '/appointment/addappointment'");
         assertThat(providerDay + dayAssembler + dayScript).doesNotContain("/appointment/addappointment.jsp");
 
-        assertThat(demographicApptHistory).contains("/appointment/editappointment?demographic_no=");
-        assertThat(demographicApptHistory).doesNotContain("/appointment/appointmentcontrol");
+        String apptHistoryAssembler = readJspContent(
+                "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicApptHistoryViewModelAssembler.java");
+        assertThat(apptHistoryAssembler).containsSubsequence(
+                "LocalAddress.of(\"/appointment/editappointment\")",
+                ".with(\"demographic_no\", canonicalPatient)");
+        assertThat(demographicApptHistory).contains("data-url=\"${carlos:forHtmlAttribute(row.editUrl)}\"");
+        assertThat(demographicApptHistory + apptHistoryAssembler).doesNotContain("/appointment/appointmentcontrol");
 
         assertThat(ticklerAdd).contains("action=\"${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient\"");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");

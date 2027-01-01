@@ -72,11 +72,33 @@ class BcBillingAdminPageLinksRegressionTest {
         List<String> found = new ArrayList<>();
         Matcher matcher = WRITER_ROUTE.matcher(source);
         while (matcher.find()) {
-            int lineStart = source.lastIndexOf('\n', matcher.start()) + 1;
-            int lineEnd = source.indexOf('\n', matcher.end());
-            String line = source.substring(lineStart, lineEnd < 0 ? source.length() : lineEnd);
-            boolean postFormAction = line.contains("<form") && line.contains("action=") && line.contains("method=\"post\"");
+            int tagStart = source.lastIndexOf('<', matcher.start());
+            int prevClose = source.lastIndexOf('>', matcher.start());
+            int tagEnd = source.indexOf('>', matcher.end());
+            int nextOpen = source.indexOf('<', matcher.end());
+            boolean singleOpenTag = tagStart > prevClose && tagEnd > matcher.end()
+                    && (nextOpen < 0 || nextOpen > tagEnd);
+            boolean postFormAction = false;
+            if (singleOpenTag) {
+                String tag = source.substring(tagStart, tagEnd + 1);
+                int relStart = matcher.start() - tagStart;
+                int relEnd = matcher.end() - tagStart;
+                Matcher action = Pattern.compile("\\baction\\s*=\\s*\"[^\"]*\"", Pattern.CASE_INSENSITIVE).matcher(tag);
+                boolean isActionTarget = false;
+                while (action.find()) {
+                    if (relStart >= action.start() && relEnd <= action.end()) {
+                        isActionTarget = true;
+                        break;
+                    }
+                }
+                postFormAction = Pattern.compile("^<form\\s", Pattern.CASE_INSENSITIVE).matcher(tag).find()
+                        && isActionTarget
+                        && Pattern.compile("\\bmethod\\s*=\\s*\"post\"", Pattern.CASE_INSENSITIVE).matcher(tag).find();
+            }
             if (!postFormAction) {
+                int lineStart = source.lastIndexOf('\n', matcher.start()) + 1;
+                int lineEnd = source.indexOf('\n', matcher.end());
+                String line = source.substring(lineStart, lineEnd < 0 ? source.length() : lineEnd);
                 found.add(line.trim());
             }
         }
@@ -100,10 +122,10 @@ class BcBillingAdminPageLinksRegressionTest {
     void shouldPointAdminPagePopups_atGates() throws IOException {
         String admin = read(ADMIN_JSP);
         assertThat(admin)
-                .contains("/billing/CA/BC/ViewBillingPrivateCodeAdjust\");return false;'><fmt:message key=\"admin.admin.ManagePrivFrm\"/>")
-                .contains("/billing/CA/BC/ViewBillingCodeAdjust\");return false;'><fmt:message key=\"admin.admin.ManageBillCo")
-                .contains("/billing/CA/BC/ViewBillingManageReferralDoc\");")
-                .contains("/billing/CA/BC/ViewReconcileReports\");");
+                .contains("/billing/CA/BC/ViewBillingPrivateCodeAdjust\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewBillingCodeAdjust\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewBillingManageReferralDoc\" data-on-click=\"open-window\"")
+                .contains("/billing/CA/BC/ViewReconcileReports\" data-on-click=\"open-window\"");
         assertThat(getMentionsOfWriters(admin)).isEmpty();
     }
 
@@ -140,7 +162,7 @@ class BcBillingAdminPageLinksRegressionTest {
     void shouldKeepSearch_onCodeListSortLink() throws IOException {
         // The code list shows only the codes matching bCode; a sort link without it opens an empty list.
         assertThat(read(BC_JSP_DIR.resolve("billingCodeAdjust.jsp"))).contains(
-                "/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=<%=newOrder%>&bCode=<carlos:encode value='<%= bCode %>' context=\"uriComponent\"/>");
+                "/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=${carlos:forUriComponent(newOrder)}&amp;bCode=${carlos:forUriComponent(param.bCode)}");
     }
 
     @Test
@@ -151,8 +173,8 @@ class BcBillingAdminPageLinksRegressionTest {
                 .contains("rel=\"${ctx}/billing/CA/BC/GenerateTeleplanFile\"><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
                 .contains("rel=\"${ctx}/billing/CA/BC/SimulateTeleplanFile\"><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
         assertThat(read(ADMIN_JSP))
-                .contains("/billing/CA/BC/GenerateTeleplanFile\");return false;'><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
-                .contains("/billing/CA/BC/SimulateTeleplanFile\");return false;'><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
+                .contains("/billing/CA/BC/GenerateTeleplanFile\" data-on-click=\"open-window\" data-window=\"groupno\" data-window-size=\"1000x700\"><fmt:message key=\"admin.admin.genTeleplanFile2\"/>")
+                .contains("/billing/CA/BC/SimulateTeleplanFile\" data-on-click=\"open-window\" data-window=\"groupno\" data-window-size=\"720x800\"><fmt:message key=\"admin.admin.simulateSubFile2\"/>");
     }
 
     @Test

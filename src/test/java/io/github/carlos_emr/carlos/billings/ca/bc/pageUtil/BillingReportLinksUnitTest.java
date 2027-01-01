@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 @Tag("billing")
 class BillingReportLinksUnitTest {
 
-    private static final Pattern ADDRESS = Pattern.compile("getContextPath\\(\\) %>(/[\\w/]+)");
+    private static final Pattern ADDRESS = Pattern.compile("\\$\\{pageContext\\.request\\.contextPath\\}(/[\\w/]+)");
 
     /** The report of flu shots sent every other bill to an address that nothing answers. */
     @ParameterizedTest

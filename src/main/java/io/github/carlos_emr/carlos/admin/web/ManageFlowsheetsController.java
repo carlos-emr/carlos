@@ -133,7 +133,7 @@ public class ManageFlowsheetsController {
     }
 
     private static String change(String name, boolean enabled) {
-        if (name.isEmpty()) {
+        if (name.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();

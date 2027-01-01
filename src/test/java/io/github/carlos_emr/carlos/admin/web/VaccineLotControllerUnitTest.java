@@ -174,8 +174,8 @@ class VaccineLotControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({",LOT123", "Flu,", ","})
-    void shouldAskForBothValues_whenOneIsMissing(String prevention, String lotNumber) {
+    @CsvSource({",LOT123", "Flu,", ",", "'',LOT123", "Flu,''", "'   ',LOT123", "Flu,'   '"})
+    void shouldAskForBothValues_whenOneIsMissingOrBlank(String prevention, String lotNumber) {
         controller.add(prevention, lotNumber, user, model);
         assertThat(model.getAttribute("resultMsg")).isEqualTo("Both prevention type and lot number are required.");
 
@@ -183,5 +183,52 @@ class VaccineLotControllerUnitTest {
         assertThat(model.getAttribute("resultMsg")).isEqualTo("Both prevention type and lot number are required.");
 
         verifyNoInteractions(lots);
+    }
+
+    @Test
+    void shouldPopulateDeleteFormValues_whenOpenedWithParameters() {
+        assertThat(controller.showDeleteForm("Flu", "LOT123", model)).isEqualTo("admin/lotnrdeleterecordhtm");
+        assertThat(model.getAttribute("prevention")).isEqualTo("Flu");
+        assertThat(model.getAttribute("lotnr")).isEqualTo("LOT123");
+
+        assertThat(controller.showDeleteForm(null, null, model)).isEqualTo("admin/lotnrdeleterecordhtm");
+        assertThat(model.getAttribute("prevention")).isEqualTo("");
+        assertThat(model.getAttribute("lotnr")).isEqualTo("");
+    }
+
+    @Test
+    void shouldPopulateSearchModel_withLowercasedPrefixAndSafeBounds() {
+        PreventionsLotNrs rec = new PreventionsLotNrs();
+        rec.setPreventionType("Flu");
+        rec.setLotNr("LOT123");
+        when(lots.findPagedData("flu%", false, 0, 10)).thenReturn(java.util.List.of(rec));
+
+        assertThat(controller.search("  Flu ", "search_prev", "invalid", "-5", model))
+                .isEqualTo("admin/lotnrsearchresults");
+
+        VaccineLotSearchModel view = (VaccineLotSearchModel) model.getAttribute("lotSearch");
+        assertThat(view).isNotNull();
+        assertThat(view.keyword()).isEqualTo("  Flu ");
+        assertThat(view.searchMode()).isEqualTo("search_prev");
+        assertThat(view.limit1()).isEqualTo(0);
+        assertThat(view.limit2()).isEqualTo(10);
+        assertThat(view.lastPageOffset()).isEqualTo(-10);
+        assertThat(view.nextPageOffset()).isEqualTo(10);
+        assertThat(view.rows()).containsExactly(new VaccineLotSearchModel.Row("Flu", "LOT123"));
+    }
+
+    @Test
+    void shouldClampLargeOffsets_withoutOverflowingNextPageOffset() {
+        when(lots.findPagedData("%", false, Integer.MAX_VALUE - 1000, 1000)).thenReturn(java.util.List.of());
+
+        assertThat(controller.search(null, null, String.valueOf(Integer.MAX_VALUE), "5000", model))
+                .isEqualTo("admin/lotnrsearchresults");
+
+        VaccineLotSearchModel view = (VaccineLotSearchModel) model.getAttribute("lotSearch");
+        assertThat(view).isNotNull();
+        assertThat(view.limit1()).isEqualTo(Integer.MAX_VALUE - 1000);
+        assertThat(view.limit2()).isEqualTo(1000);
+        assertThat(view.nextPageOffset()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(view.rows()).isEmpty();
     }
 }

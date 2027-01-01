@@ -477,6 +477,7 @@ test('a window opened by a link tells the page behind it and closes', async () =
   await open('<a id="open" href="/child" data-on-click="open-window" data-window="notes" data-window-size="500x400">x</a>',
     `window.addEventListener('carlos:note-signed', (event) => seen.push(event.detail));`);
   const [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
+  await child.waitForLoadState();
   assert.equal(await child.evaluate(() => window.name), 'notes');
   await Promise.all([child.waitForEvent('close'), child.click('#done')]);
   assert.deepEqual(await seen(), [{note: 17, tags: ['a']}]);

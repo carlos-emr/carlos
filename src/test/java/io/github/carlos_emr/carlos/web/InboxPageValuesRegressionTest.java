@@ -93,7 +93,7 @@ class InboxPageValuesRegressionTest {
         assertThat(jsp).doesNotContain("<%=result.getPatientName()");
         for (String link : reportLinks(jsp)) {
             assertThat(link).as(link.strip())
-                    .contains("${carlos:forHtml(row.patientName())}");
+                    .contains("<carlos:encode value=\"${row.patientName()}\"/>");
         }
     }
 

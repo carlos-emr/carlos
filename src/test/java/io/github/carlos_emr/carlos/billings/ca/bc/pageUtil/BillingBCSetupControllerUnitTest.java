@@ -92,6 +92,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
         registerMock(BillingPatientNameLoader.class, new BillingPatientNameLoader(patients));
         security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(BillingBcFormViewModelAssembler.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);

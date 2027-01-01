@@ -20,12 +20,13 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  * Modifications by CARLOS Contributors, 2026: rewritten from GenTa2Action.java.
+ * Modifications by CARLOS Contributors, 2027: populate billStatus and reconcileReports view models.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
@@ -46,8 +47,11 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanReportFileService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -64,10 +68,24 @@ public class RemittanceImportController {
 
     private final TeleplanReportFileService files;
     private final TeleplanRemittanceImportService remittances;
+    private final RemittanceViewModelAssembler remittanceViews;
+    private final BillStatusViewModelAssembler billStatusViews;
 
-    public RemittanceImportController(TeleplanReportFileService files, TeleplanRemittanceImportService remittances) {
+    /**
+     * Constructs the controller with file storage, import service, and view model assemblers.
+     *
+     * @param files           TeleplanReportFileService remittance file storage service
+     * @param remittances     TeleplanRemittanceImportService remittance import service
+     * @param remittanceViews RemittanceViewModelAssembler reconciliation list view model builder
+     * @param billStatusViews BillStatusViewModelAssembler bill status view model builder
+     */
+    public RemittanceImportController(TeleplanReportFileService files, TeleplanRemittanceImportService remittances,
+                                      RemittanceViewModelAssembler remittanceViews,
+                                      BillStatusViewModelAssembler billStatusViews) {
         this.files = files;
         this.remittances = remittances;
+        this.remittanceViews = remittanceViews;
+        this.billStatusViews = billStatusViews;
     }
 
     @PostMapping("/billing/CA/BC/TeleplanReportUpload")
@@ -111,7 +129,14 @@ public class RemittanceImportController {
     /** @return the list of the remittances, or the state of the bills if the file has claims that MSP refused */
     private String importFile(String name, HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            return remittances.importFile(name) ? "billing/CA/BC/billStatus" : "billing/CA/BC/viewReconcileReports";
+            if (remittances.importFile(name)) {
+                LoggedInInfo user = request.getSession(false) == null ? null
+                        : LoggedInInfo.getLoggedInInfoFromSession(request);
+                request.setAttribute("billStatus", billStatusViews.assemble(request, user));
+                return "billing/CA/BC/billStatus";
+            }
+            request.setAttribute("reconcileReports", remittanceViews.reconcileReports());
+            return "billing/CA/BC/viewReconcileReports";
         } catch (TeleplanRemittanceFields.IncompleteSplitException _) {
             return refuse(request, response, "error.refusal.teleplanSplit",
                     "No records from this file were imported. A stored payment has fewer summaries than this file. "

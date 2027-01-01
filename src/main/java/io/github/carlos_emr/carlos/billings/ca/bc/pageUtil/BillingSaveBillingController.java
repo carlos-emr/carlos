@@ -102,6 +102,7 @@ public class BillingSaveBillingController {
 
     private final BcBillSaveService billSaveService;
     private final BillingServiceDao billingServiceDao;
+    private final BillingBcFormViewModelAssembler billingBcForms;
 
     private enum SaveAction {
         SAVE,
@@ -112,12 +113,15 @@ public class BillingSaveBillingController {
     /**
      * Creates the BC billing save controller.
      *
-     * @param billSaveService BcBillSaveService transactional persistence service
+     * @param billSaveService   BcBillSaveService transactional persistence service
      * @param billingServiceDao BillingServiceDao used to verify validation rule availability before writing
+     * @param billingBcForms    BillingBcFormViewModelAssembler building the {@code billingBC.jsp} view model
      */
-    public BillingSaveBillingController(BcBillSaveService billSaveService, BillingServiceDao billingServiceDao) {
+    public BillingSaveBillingController(BcBillSaveService billSaveService, BillingServiceDao billingServiceDao,
+            BillingBcFormViewModelAssembler billingBcForms) {
         this.billSaveService = billSaveService;
         this.billingServiceDao = billingServiceDao;
+        this.billingBcForms = billingBcForms;
     }
 
     /**
@@ -280,6 +284,7 @@ public class BillingSaveBillingController {
                 return reportNewerDraft(request, response);
             }
             claim.saved(ANOTHER_BILL_RESULT);
+            request.setAttribute("billingBcForm", billingBcForms.assemble(request, loggedInInfo));
             return BILLING_FORM_VIEW;
         }
 
@@ -316,6 +321,8 @@ public class BillingSaveBillingController {
                 BcBillingSessionSupport.rejectExpiredBillingSession(request, response);
                 return null;
             }
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            request.setAttribute("billingBcForm", billingBcForms.assemble(request, loggedInInfo));
             return BILLING_FORM_VIEW;
         }
         return SAVED_VIEW;

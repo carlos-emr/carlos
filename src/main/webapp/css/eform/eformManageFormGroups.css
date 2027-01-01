@@ -1,0 +1,22 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.contentLink {
+    display: block;
+    width: 100%;
+}
+
+#eformSelect {
+    width: 400px;
+    font-size: 18px;
+    padding: 2px;
+}
+
+.eform-inline-form {
+    display: inline;
+}
+
+.eform-modal-center {
+    text-align: center;
+}

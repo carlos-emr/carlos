@@ -368,7 +368,9 @@ class GroupNoteVersionsJspIntegrationTest {
                 .render(GroupNoteVersionsJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(html.getElementById("injected")).isNull();
-        assertThat(html.select("script").html()).contains("window.opener.groupNoteShared('").doesNotContain("1');</");
+        assertThat(html.body().attr("data-group-note-id")).isEqualTo(hostile);
+        assertThat(html.body().attr("data-group-note-charts")).isEqualTo(hostile);
+        assertThat(html.select("script[src*='/js/casemgmt/groupNoteSelectAction.js']")).hasSize(1);
     }
 
     private static void groupNotes(boolean enabled) {

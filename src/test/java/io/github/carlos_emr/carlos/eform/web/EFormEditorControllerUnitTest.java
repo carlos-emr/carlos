@@ -78,9 +78,12 @@ class EFormEditorControllerUnitTest extends CarlosUnitTestBase {
         return pages.send(request);
     }
 
+    private final EFormLibraryViewModelAssembler assembler = mock(EFormLibraryViewModelAssembler.class);
+
     @BeforeEach
     void open() {
-        pages = PageServletFixture.with(rights, EFormEditorController.class, () -> new EFormEditorController(library));
+        pages = PageServletFixture.with(rights, EFormEditorController.class,
+                () -> new EFormEditorController(library, assembler));
         when(library.find(anyInt())).thenReturn(Optional.empty());
         when(library.update(anyInt(), any())).thenReturn(Optional.empty());
     }
@@ -210,7 +213,7 @@ class EFormEditorControllerUnitTest extends CarlosUnitTestBase {
         PageMessages messages = PageRequests.messages();
         UploadRefusedException refusal = new UploadRefusedException(
                 List.of(new UploadRefusal("upload.refused.emptyFile", List.of("form.html"))));
-        assertThat(new EFormEditorController(library).refused(refusal, messages)).isEqualTo("common/uploadRejected");
+        assertThat(new EFormEditorController(library, assembler).refused(refusal, messages)).isEqualTo("common/uploadRejected");
         assertThat(messages.errors()).hasSize(1);
     }
 }

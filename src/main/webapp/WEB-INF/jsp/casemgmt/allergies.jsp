@@ -30,26 +30,11 @@
 
 
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_allergy" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_allergy");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<div><source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="AllergiesAndAdverseReactions"/></div>
+<c:if test="${page.canReadAllergies()}">
+<div><source:cdsSourceFields demographicNo="${page.demographicNo()}" category="AllergiesAndAdverseReactions"/></div>
 <table width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
     <tr class="title">
@@ -57,11 +42,12 @@
         <td>Allergy description</td>
         <td>Reaction</td>
     </tr>
-    <c:forEach var="allergy" items="${Allergies}">
+    <c:forEach var="allergy" items="${page.allergies()}">
         <tr>
-            <td bgcolor="white"><c:out value="${AllergyRecordedLabels[allergy.id]}"/></td>
-            <td bgcolor="white">${carlos:forHtml(allergy.description)}</td>
-            <td bgcolor="white">${carlos:forHtml(allergy.reaction)}</td>
+            <td bgcolor="white"><carlos:encode value="${allergy.recordedLabel()}"/></td>
+            <td bgcolor="white"><carlos:encode value="${allergy.description()}"/></td>
+            <td bgcolor="white"><carlos:encode value="${allergy.reaction()}"/></td>
         </tr>
     </c:forEach>
 </table>
+</c:if>

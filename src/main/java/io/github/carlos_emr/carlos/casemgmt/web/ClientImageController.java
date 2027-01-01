@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.persistence.PersistenceException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.DataAccessException;
@@ -81,6 +82,7 @@ public class ClientImageController {
     public String save(@RequestParam(required = false) List<String> demographicNo,
             @RequestParam(required = false) MultipartFile clientImage, LoggedInInfo user, PageMessages messages,
             HttpServletResponse response, Model model) {
+        model.addAttribute("photoDemographicNo", ClientPhotoTarget.validPatientNo(demographicNo));
         String patient = patient(demographicNo, user);
         if (patient == null) {
             return refuse(NO_PATIENT, HttpServletResponse.SC_BAD_REQUEST, messages, response);
@@ -105,6 +107,7 @@ public class ClientImageController {
     @PostMapping("/ClientImageDelete")
     public String delete(@RequestParam(required = false) List<String> demographicNo, LoggedInInfo user,
             PageMessages messages, HttpServletResponse response, Model model) {
+        model.addAttribute("photoDemographicNo", ClientPhotoTarget.validPatientNo(demographicNo));
         String patient = patient(demographicNo, user);
         if (patient == null) {
             return refuse(NO_PATIENT, HttpServletResponse.SC_BAD_REQUEST, messages, response);
@@ -124,7 +127,10 @@ public class ClientImageController {
 
     /** A file that is empty, too large or did not arrive whole. The page stays with its patient. */
     @ExceptionHandler
-    public String refused(UploadRefusedException refused, PageMessages messages, HttpServletResponse response) {
+    public String refused(UploadRefusedException refused, PageMessages messages, HttpServletRequest request,
+            HttpServletResponse response) {
+        request.setAttribute("photoDemographicNo",
+                ClientPhotoTarget.validPatientNo(request.getParameterValues("demographicNo")));
         messages.addErrors(refused);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return PAGE;
@@ -138,8 +144,7 @@ public class ClientImageController {
 
     /** The one patient that the form names, whose record the user may change, or null if it names none or several. */
     private String patient(List<String> sent, LoggedInInfo user) {
-        String patient = sent == null || sent.size() != 1 ? null
-                : PatientRecordAccess.canonicalizePositiveDemographicNo(sent.getFirst());
+        String patient = ClientPhotoTarget.validPatientNo(sent);
         if (patient != null) {
             PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", SecurityInfoManager.WRITE);
         }

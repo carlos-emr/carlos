@@ -99,7 +99,7 @@ class AdminRoutesTest {
                 .thenThrow(new IllegalStateException("not a refusal"));
 
         try (PageServletFixture pages = PageServletFixture.with(rights, LoginRecordController.class,
-                () -> new LoginRecordController(null, null, null, null, null))) {
+                () -> new LoginRecordController(null, null, null, null, null, null, null, null))) {
             MockHttpServletResponse refused = pages.send(pages.signedIn("POST", "/admin/SecurityAddSecurity"));
             assertThat(refused.getForwardedUrl())
                     .as("admin should reuse the legacy CARLOS security-error page")
@@ -124,12 +124,18 @@ class AdminRoutesTest {
     @DisplayName("SecurityDelete result JSP should stay aligned with action security")
     void shouldAlignSecurityDeleteJsp_withActionSecurity() throws Exception {
         String jsp = readProjectFile(SECURITY_DELETE_JSP);
+        String stripped = jsp.replaceAll("(?s)<%--.*?--%>", "")
+                .replaceAll("(?s)<%@\\s*(?:page|taglib|include)\\b[^%]*%>", "");
 
-        assertThat(jsp)
+        assertThat(PageRoutes.of("/admin/SecurityDelete").flags())
                 .as("the address of this page requires admin write access")
-                .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"")
-                .as("result-only JSP should not load unused global JavaScript helpers")
-                .doesNotContain("/js/global.js");
+                .contains("right:_admin,_admin.userAdmin:w");
+        assertThat(jsp)
+                .as("the result-only JSP should delegate access checks to the controller and omit unused JS")
+                .doesNotContain("oscarSec", "/js/global.js");
+        assertThat(stripped)
+                .as("the result-only JSP should contain no JSP scriptlets or expressions")
+                .doesNotContain("<%");
     }
 
     private static String readProjectFile(Path relativePath) throws Exception {

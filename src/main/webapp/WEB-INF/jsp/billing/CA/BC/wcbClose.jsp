@@ -26,35 +26,25 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-
-<html>
-    <head>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <title>CARLOS BC Billing - WCB</title>
-        <script language="JavaScript">
-            function billingFormActive() {
-                oscarLog("billingFormActive")
-                if (window.opener && window.opener.replaceWCB) {
-                    oscarLog("Calling on replaceWCB");
-                    window.opener.replaceWCB('${WCBFormId}');
-                }
-                oscarLog("billingFormActiveEnd");
-                window.close();
-            }
-        </script>
-    </head>
-    <body onLoad="billingFormActive()" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <input type="button" value="Close" onclick="window.close();"/>
-    </body>
+    <title>CARLOS BC Billing - WCB</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/wcbClose.js" defer="defer"/>
+</head>
+<body data-start="billing.wcbClose" data-wcb-form-id="${carlos:forHtmlAttribute(WCBFormId)}">
+<fmt:message key="global.btnClose" var="closeLabel"/>
+<button type="button" data-on-click="close-window"><carlos:encode value="${closeLabel}"/></button>
+</body>
 </html>

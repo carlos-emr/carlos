@@ -12,17 +12,19 @@ const { launchTestChromium } = require('./lib/test-chromium');
 
 const GENERATOR = fs.readFileSync(
   path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/eform/eformGenerator.jsp'), 'utf8');
+const GENERATOR_JS = fs.readFileSync(
+  path.join(__dirname, '../src/main/webapp/js/eform/eformGenerator.js'), 'utf8');
 
-function only(pattern) {
-  const found = GENERATOR.match(pattern);
-  assert.ok(found, `Not found in eformGenerator.jsp: ${pattern}`);
+function only(source, label, pattern) {
+  const found = source.match(pattern);
+  assert.ok(found, `Not found in ${label}: ${pattern}`);
   return found[1];
 }
-const SAVE = only(/key="eFormGenerator\.generateSaveButton"\/>'\s*onclick="([^"]+)"/);
-const RESTORE = only(/key="eFormGenerator\.generateRestoreSaveButton"\/>'\s*onclick="([^"]+)"/);
-// The page's messages are shown here by the name of their text.
-const SCRIPT = only(/<script type="text\/javascript">((?:(?!<\/script>)[\s\S])*?function restoreSaved[\s\S]*?)<\/script>/)
-  .replace(/\$\{carlos:forJavaScript\((\w+)\)\}/g, '$1');
+const SAVE = only(GENERATOR, 'eformGenerator.jsp', /key="eFormGenerator\.generateSaveButton"\/>'\s*data-gen-action="([^"]+)"/);
+const RESTORE = only(GENERATOR, 'eformGenerator.jsp', /key="eFormGenerator\.generateRestoreSaveButton"\/>'\s*data-gen-action="([^"]+)"/);
+assert.ok(GENERATOR_JS.includes(`case '${SAVE}': saveLayout(); break;`));
+assert.ok(GENERATOR_JS.includes(`case '${RESTORE}': restoreSaved(); break;`));
+const SCRIPT = only(GENERATOR_JS, 'eformGenerator.js', /(var SAVED_LAYOUT =[\s\S]*?)\n\(function \(\) \{/);
 
 const row = (number, text) => `Text|10|${number}|80|20|field${number}|Arial, sans-serif|normal|normal|12|left|white||${text}||`;
 const LARGE = Array.from({ length: 80 }, (unused, number) => row(number, 'FAKE text'));
@@ -41,9 +43,11 @@ beforeEach(async () => {
   page.on('dialog', (dialog) => { messages.push(dialog.message()); return dialog.accept(); });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html>
-    <script>var DrawData = []; var inputCounter = 1; var drawn = 0; function RedrawAll() { drawn = DrawData.length; }</script>
-    <button id="save" onclick="${SAVE}"></button><button id="restore" onclick="${RESTORE}"></button>
-    <script>${SCRIPT}</script>` }));
+    <script>var DrawData = []; var inputCounter = 1; var drawn = 0; function RedrawAll() { drawn = DrawData.length; }
+    var generatorSettings = {layoutSavedMessage: 'layoutSavedMessage', layoutNotSavedMessage: 'layoutNotSavedMessage', layoutNotRestoredMessage: 'layoutNotRestoredMessage'};</script>
+    <button id="save" data-gen-action="${SAVE}"></button><button id="restore" data-gen-action="${RESTORE}"></button>
+    <script>${SCRIPT}</script>
+    <script>document.querySelectorAll('[data-gen-action]').forEach(function (el) { el.addEventListener('click', function () { window[el.dataset.genAction](); }); });</script>` }));
   await page.goto('http://carlos.invalid/carlos/eform/generator');
 });
 afterEach(async () => { await page.close(); });

@@ -84,7 +84,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -489,7 +488,7 @@ class FlowsheetPagesJspIntegrationTest {
 
     private List<String> linkedInTheOlderChart() throws Exception {
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
-        return open(OLDER_CHART_LINKS, "").document().select("a[onclick*=ViewTemplateFlowSheet]").eachText();
+        return open(OLDER_CHART_LINKS, "").document().select("a[data-url*=ViewTemplateFlowSheet]").eachText();
     }
 
     private String flowsheetPage(String template) throws Exception {
@@ -520,11 +519,28 @@ class FlowsheetPagesJspIntegrationTest {
                 .render(request -> {
                     logIn(request);
                     if (OLDER_CHART_LINKS.equals(page)) {
-                        // Its access tag asks the web application's own context.
-                        WebApplicationContext beans = mock(WebApplicationContext.class);
-                        when(beans.getBean(CaseManagementManager.class)).thenReturn(chartRights);
-                        request.getServletContext().setAttribute(
-                                WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+                        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModelAssembler assembler =
+                                new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModelAssembler(
+                                        rights(),
+                                        mock(io.github.carlos_emr.carlos.managers.SelectedRoleAccess.class),
+                                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                io.github.carlos_emr.carlos.managers.DemographicManager.class),
+                                        chartRights,
+                                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class),
+                                        mock(io.github.carlos_emr.carlos.prevention.PreventionDS.class));
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.NavigationData nav =
+                                assembler.buildNavigation(request, request.getSession(), user, PATIENT, "0", null);
+                        io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.ClientHistoryData history =
+                                new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel.ClientHistoryData(
+                                        "", "", "", "", "", "", "", "", "", "", "");
+                        request.setAttribute("page", new io.github.carlos_emr.carlos.casemgmt.web.ClassicChartViewModel(
+                                JspRenderServer.CONTEXT_PATH, PATIENT, PROVIDER, null, null, "Current Issues",
+                                List.of(), "", "", "", "", "", false, true, true, true, false, false,
+                                true, true, true, true, true, false, "summary", "", "", true, false,
+                                List.of(), List.of(), List.of(), history, List.of(), List.of(), List.of(),
+                                List.of(), List.of(), List.of(), List.of(), nav));
                     }
                 }).assertOk();
     }

@@ -24,6 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -46,11 +49,29 @@ class BillFormWindowControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingmasterDAO claims = mock(BillingmasterDAO.class);
     private final DxReferenceViewModelAssembler dxReferences = mock(DxReferenceViewModelAssembler.class);
-    private final PageServletFixture pages = PageServletFixture.with(rights, BillFormWindowController.class,
-            () -> new BillFormWindowController(claims, dxReferences), BillingReportController.class);
+    private final WcbFormsViewModelAssembler wcbFormsAssembler = mock(WcbFormsViewModelAssembler.class);
+    private final SupportPickerViewModelAssembler supportPickers = mock(SupportPickerViewModelAssembler.class);
+    private final BcBillingReportViewModelAssembler reports = mock(BcBillingReportViewModelAssembler.class);
+    private final BillingAccountReportsViewModelAssembler accountReports = mock(BillingAccountReportsViewModelAssembler.class);
+    private final ApplicationContext rightsRoot = PageServletFixture.root(rights);
+    private final GenericApplicationContext beansRoot = createBeansRoot();
+    private final PageServletFixture pages = new PageServletFixture(
+            beansRoot, BillFormWindowController.class, BillingReportController.class);
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+
+    private GenericApplicationContext createBeansRoot() {
+        GenericApplicationContext context = new GenericApplicationContext(rightsRoot);
+        context.registerBean("billingmasterDAO", BillingmasterDAO.class, () -> claims);
+        context.registerBean(DxReferenceViewModelAssembler.class, () -> dxReferences);
+        context.registerBean(WcbFormsViewModelAssembler.class, () -> wcbFormsAssembler);
+        context.registerBean(SupportPickerViewModelAssembler.class, () -> supportPickers);
+        context.registerBean(BcBillingReportViewModelAssembler.class, () -> reports);
+        context.registerBean(BillingAccountReportsViewModelAssembler.class, () -> accountReports);
+        context.refresh();
+        return context;
+    }
 
     @BeforeEach
     void setUp() {
@@ -61,6 +82,10 @@ class BillFormWindowControllerUnitTest {
     @AfterEach
     void tearDown() {
         pages.close();
+        beansRoot.close();
+        if (rightsRoot instanceof ConfigurableApplicationContext configurable) {
+            configurable.close();
+        }
         settings.close();
     }
 

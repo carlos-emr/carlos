@@ -64,14 +64,11 @@ class BillReceiptJspRegressionTest {
         String page = page();
         int link = page.indexOf("viewReceivePaymentAction?lineNo=");
         assertThat(link).as("the Receive Payment link").isNotNegative();
-        int billNoSource = page.lastIndexOf("<c:set var=\"__enc_1\">", link);
-        assertThat(billNoSource).as("the link's bill number").isNotNegative();
-
-        assertThat(page.substring(billNoSource, link)).contains("bi.invoice()");
-
-        int linkEnd = page.indexOf('\n', link);
+        int linkEnd = page.indexOf('>', link);
         assertThat(page.substring(link, linkEnd))
-                .as("the link passes that value, not another bill number")
-                .contains("billNo=<carlos:encode value='${__enc_1}'");
+                .as("the link passes each line's own claim and invoice number")
+                .contains("lineNo=${carlos:forUriComponent(line.claimNo)}")
+                .contains("billNo=${carlos:forUriComponent(line.invoiceNo)}")
+                .contains("data-on-click=\"open-window\"");
     }
 }

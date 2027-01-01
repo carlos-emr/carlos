@@ -64,11 +64,33 @@ public class PatientLabelController {
     private final PatientLabelLoader labels;
     private final ProgramManager2 programs;
     private final SecurityInfoManager security;
+    private final DemographicLabelPrintSettingViewModelAssembler labelSettingAssembler;
+    private final DemographicPrintLabelSheetViewModelAssembler printLabelSheetAssembler;
+    private final DemographicPdfLabelViewModelAssembler pdfLabelAssembler;
 
-    public PatientLabelController(PatientLabelLoader labels, ProgramManager2 programs, SecurityInfoManager security) {
+    /**
+     * Creates the patient label and printable sheet controller.
+     *
+     * @param labels PatientLabelLoader for printer and template settings
+     * @param programs ProgramManager2 for current program lookup on chart labels
+     * @param security SecurityInfoManager for demographic read checks
+     * @param labelSettingAssembler DemographicLabelPrintSettingViewModelAssembler for label settings
+     * @param printLabelSheetAssembler DemographicPrintLabelSheetViewModelAssembler for HTML label sheet
+     * @param pdfLabelAssembler DemographicPdfLabelViewModelAssembler for PDF summary sheet
+     */
+    public PatientLabelController(
+            PatientLabelLoader labels,
+            ProgramManager2 programs,
+            SecurityInfoManager security,
+            DemographicLabelPrintSettingViewModelAssembler labelSettingAssembler,
+            DemographicPrintLabelSheetViewModelAssembler printLabelSheetAssembler,
+            DemographicPdfLabelViewModelAssembler pdfLabelAssembler) {
         this.labels = labels;
         this.programs = programs;
         this.security = security;
+        this.labelSettingAssembler = labelSettingAssembler;
+        this.printLabelSheetAssembler = printLabelSheetAssembler;
+        this.pdfLabelAssembler = pdfLabelAssembler;
     }
 
     @GetMapping("/demographic/ViewPrintDemoLabel")
@@ -236,23 +258,27 @@ public class PatientLabelController {
     @GetMapping("/demographic/ViewDemographicLabelPrintSetting")
     @RequiresPrivilege("_demographic")
     public String askForLabelSheet(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE,
-                PatientReadAccess.requireNamedPatient(request, security, user));
+        String patient = PatientReadAccess.requireNamedPatient(request, security, user);
+        model.addAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE, patient);
+        model.addAttribute("page", labelSettingAssembler.assemble(patient));
         return "demographic/demographiclabelprintsetting";
     }
 
     @PostMapping("/demographic/ViewDemographicPrintDemographic")
     @RequiresPrivilege("_demographic")
-    public String showLabelSheet() {
+    public String showLabelSheet(HttpServletRequest request, Model model) {
+        model.addAttribute("page", printLabelSheetAssembler.assemble(request));
         return "demographic/demographicprintdemographic";
     }
 
     /** What the record says about the patient, for a message that takes it along as a PDF. */
     @GetOrPostMapping("/demographic/DemographicPdfLabel")
     @RequiresSignIn("checks _demographic, for the patient when the request names one")
-    public String showPatientSheet(HttpServletRequest request, LoggedInInfo user) {
+    public String showPatientSheet(HttpServletRequest request, LoggedInInfo user, Model model) {
         PatientRecordAccess.requireCanonicalOrGeneral(security, user, request.getParameter("demographic_no"), DEMOGRAPHIC,
                 SecurityInfoManager.READ);
+        model.addAttribute("page", pdfLabelAssembler.assemble(
+                request.getParameter("demographic_no"), request.getSession(false)));
         return "demographic/demographicpdflabel";
     }
 }

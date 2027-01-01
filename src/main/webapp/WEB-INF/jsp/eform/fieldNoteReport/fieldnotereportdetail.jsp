@@ -28,385 +28,236 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     Field Note resident detail: displays counts and note contents, or downloads the same
-    report as a Word-compatible document. The view gate requires _admin.fieldnote read
-    access. Only the requested resident's current notes are loaded for this request.
-    Parameters: residentId identifies the resident; residentName labels the report;
-    method=download selects an attachment (otherwise render the view); date_start and
-    date_end are required inclusive ISO calendar dates. Invalid/reversed dates return 400.
-    @since 2026-10-02 (request-local resident reporting and strict date validation)
+    report as a Word-compatible document using FieldNoteReportViewModel.Detail.
+    @since 2026-10-02
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.service.FieldNoteManager" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.EFormValue" %>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    FieldNoteManager fieldNoteManager = (FieldNoteManager) request.getAttribute("fieldNotes");
-    String residentId = request.getParameter("residentId");
-    String residentName = request.getParameter("residentName");
-    boolean download = request.getAttribute("download") != null;
-    String dateStart = request.getParameter("date_start");
-    String dateEnd = request.getParameter("date_end");
-
-    if (StringUtils.empty(residentName)) residentName = "no name";
-
-    HashMap<String, String> purposes = new HashMap<String, String>();
-    HashMap<String, String> roleSkills = new HashMap<String, String>();
-    HashMap<String, String> impressions = new HashMap<String, String>();
-    HashMap<String, String> clinicalDomains = new HashMap<String, String>();
-
-    purposes.put("case.discussion", "Case Discussion");
-    purposes.put("direct.observation", "Direct Observation");
-    purposes.put("chart.review", "Chart Review");
-
-    roleSkills.put("fm.expert", "FM Expert");
-    roleSkills.put("knowledge", "Knowledge");
-    roleSkills.put("comprehensiveness", "Comprehensiveness");
-    roleSkills.put("communicator", "Communicator");
-    roleSkills.put("collaborator", "Collaborator");
-    roleSkills.put("professional", "Professional");
-    roleSkills.put("advocate", "Advocate");
-    roleSkills.put("scholar", "Scholar");
-    roleSkills.put("manager", "Manager");
-
-    //added numbering to keys for sorting purpose
-    impressions.put("can.teach", "Can Teach");
-    impressions.put("performs.with.independence", "Performs with Independence");
-    impressions.put("minimal.supervision", "Minimal Supervision");
-    impressions.put("close.supervision", "Close Supervision");
-    impressions.put("supervisor.takeover", "Supervisor Required to Take Over");
-
-    //added numbering to key "n/a" to put it at first
-    clinicalDomains.put("n/a", "N/A");
-    clinicalDomains.put("adults", "Adults");
-    clinicalDomains.put("care of the elderly", "Care of the Elderly");
-    clinicalDomains.put("children and adolescents", "Children and Adolescents");
-    clinicalDomains.put("mental health", "Mental Health/Behavioural Science");
-    clinicalDomains.put("newborn", "Newborn");
-    clinicalDomains.put("obstetrics", "Obstetrics");
-    clinicalDomains.put("palliative care", "Palliative Care");
-    clinicalDomains.put("vulnerable population", "Vulnerable Population");
-    clinicalDomains.put("women's health", "Women's Health");
-
-    HashMap<Integer, List<EFormValue>> residentFieldNoteValues = fieldNoteManager.getResidentFieldNoteValues(residentId);
-%>
-<html>
+<fmt:message key="admin.fieldNote.close" var="closeLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.fieldNote.report"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/eformStyle.css">
-        <style>
-            td {
-                font-size: small;
-            }
-        </style>
-
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:stylesheet href="/share/css/eformStyle.css"/>
+        <carlos:stylesheet href="/css/eform/fieldNoteReport.css"/>
+        <c:if test="${not page.isDownload()}">
+            <carlos:script src="/js/global.js"/>
+            <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+            <carlos:script src="/library/jquery/jquery-compat.js"/>
+            <carlos:script src="/js/carlosPage.js" defer="defer"/>
+            <carlos:script src="/js/eform/eformFieldNoteReport.js" defer="defer"/>
+        </c:if>
     </head>
-
     <body>
+    <div data-start="eform.fieldNoteDetail">
     <div class="eformInputHeading" align="center"><fmt:message key="admin.fieldNote.report"/></div>
 
-    <% if (download) { //if-start
-    %>
-    <table width="100%">
-        <tr>
-            <td>
-                Resident : <carlos:encode value='<%= residentName %>' context="html"/><br/>
-                Report dates : <carlos:encode value='<%= dateStart %>' context="html"/> ~ <carlos:encode value='<%= dateEnd %>' context="html"/><br/>
-                Total field notes : <%= fieldNoteManager.getTotalNumberOfFieldNotes(residentId) %><br/>
-                <br/>
-                <% for (String purpose : purposes.keySet()) {
-                %>            <%= purposes.get(purpose) %>
-                : <%= fieldNoteManager.countItem(residentFieldNoteValues, purpose) %><br/>
-                <% }
-                %>            MHBS tutorial
-                : <%= fieldNoteManager.countItem(residentFieldNoteValues, "location", "BS tutorial") %>
-            </td>
-            <td>
-                <% for (String roleSkill : roleSkills.keySet()) {
-                %>        <%= roleSkills.get(roleSkill) %>
-                : <%= fieldNoteManager.countItem(residentFieldNoteValues, roleSkill) %><br/>
-                <% }
-                %></td>
-        </tr>
-    </table>
+    <c:choose>
+        <c:when test="${page.isDownload()}">
+            <table width="100%">
+                <tr>
+                    <td>
+                        Resident : <carlos:encode value="${page.residentName}"/><br/>
+                        Report dates : <carlos:encode value="${page.dateStart}"/> ~ <carlos:encode value="${page.dateEnd}"/><br/>
+                        Total field notes : <carlos:encode value="${page.totalNotes}"/><br/>
+                        <br/>
+                        <c:forEach items="${page.purposes}" var="item">
+                            <carlos:encode value="${item.label}"/> : <carlos:encode value="${item.count}"/><br/>
+                        </c:forEach>
+                    </td>
+                    <td>
+                        <c:forEach items="${page.roleSkills}" var="item">
+                            <carlos:encode value="${item.label}"/> : <carlos:encode value="${item.count}"/><br/>
+                        </c:forEach>
+                    </td>
+                </tr>
+            </table>
 
-    <% for (String impression : impressions.keySet()) {
-        HashMap<Integer, List<EFormValue>> fieldNoteValues_impression = fieldNoteManager.filterResidentFieldNoteValues(residentFieldNoteValues, impression);
-    %>
-    <hr/>
-    <%= impressions.get(impression) %> (<%= fieldNoteValues_impression.size() %>)<br/>
-    <br/>
-    <% if (fieldNoteValues_impression.isEmpty()) {
-    %>
-    <div style="color: #707070;">No field note</div>
-    <% continue;
-    }
-        for (String clinicalDomain : clinicalDomains.keySet()) {
-            HashMap<Integer, List<EFormValue>> fieldNoteValues_clinicalDomain = fieldNoteManager.filterResidentFieldNoteValues(fieldNoteValues_impression, "clinical_domain", clinicalDomain);
-            if (fieldNoteValues_clinicalDomain.isEmpty()) continue;
-    %>
-    <div style="font-weight: bold;" colspan="2">
-        Clinical Domain : <%= clinicalDomains.get(clinicalDomain) %> (<%= fieldNoteValues_clinicalDomain.size() %>)
+            <c:forEach items="${page.impressions}" var="impression">
+                <hr/>
+                <carlos:encode value="${impression.label}"/> (<carlos:encode value="${impression.count}"/>)<br/>
+                <br/>
+                <c:choose>
+                    <c:when test="${not impression.isHasNotes()}">
+                        <div class="fieldnote-muted">No field note</div>
+                    </c:when>
+                    <c:otherwise>
+                        <c:forEach items="${impression.domains}" var="domain">
+                            <div class="fieldnote-domain-heading">
+                                Clinical Domain : <carlos:encode value="${domain.label}"/> (<carlos:encode value="${domain.count}"/>)
+                            </div>
+                            <c:forEach items="${domain.notes}" var="note">
+                                <table width="100%" class="fieldnote-note-row">
+                                    <tr>
+                                        <td width="15%">Topic(s):</td>
+                                        <td><carlos:encode value="${note.topic}"/></td>
+                                    </tr>
+                                    <c:if test="${note.isHasRoleSkills()}">
+                                        <tr>
+                                            <td>Role/Skill(s):</td>
+                                            <td><carlos:encode value="${note.roleSkills}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasDoneWell()}">
+                                        <tr>
+                                            <td>Done well:</td>
+                                            <td><carlos:encode value="${note.doneWell}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasWorkOn()}">
+                                        <tr>
+                                            <td>Work on:</td>
+                                            <td><carlos:encode value="${note.workOn}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasFollowUp()}">
+                                        <tr>
+                                            <td>Follow-up:</td>
+                                            <td><carlos:encode value="${note.followUp}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <tr>
+                                        <td>Date:</td>
+                                        <td><carlos:encode value="${note.apptDate}"/></td>
+                                    </tr>
+                                </table>
+                                <br/>
+                            </c:forEach>
+                        </c:forEach>
+                    </c:otherwise>
+                </c:choose>
+            </c:forEach>
+        </c:when>
+        <c:otherwise>
+            <table width="100%">
+                <tr>
+                    <td valign="top">
+                        <input type="button" value="${carlos:forHtmlAttribute(closeLabel)}" data-on-click="close-window"/>
+                    </td>
+                    <td>
+                        <table>
+                            <tr>
+                                <td>Resident</td>
+                                <td>:</td>
+                                <td><carlos:encode value="${page.residentName}"/></td>
+                            </tr>
+                            <tr>
+                                <td>Report dates</td>
+                                <td>:</td>
+                                <td><carlos:encode value="${page.dateStart}"/> ~ <carlos:encode value="${page.dateEnd}"/></td>
+                            </tr>
+                            <tr>
+                                <td>Total field notes</td>
+                                <td>:</td>
+                                <td><carlos:encode value="${page.totalNotes}"/></td>
+                            </tr>
+                        </table>
+                        <br/>
+                        <table>
+                            <c:forEach items="${page.purposes}" var="item">
+                                <tr>
+                                    <td><carlos:encode value="${item.label}"/></td>
+                                    <td>:</td>
+                                    <td><carlos:encode value="${item.count}"/></td>
+                                </tr>
+                            </c:forEach>
+                        </table>
+                    </td>
+                    <td valign="top">
+                        <table>
+                            <c:forEach items="${page.roleSkills}" var="item">
+                                <tr>
+                                    <td><carlos:encode value="${item.label}"/></td>
+                                    <td>:</td>
+                                    <td><carlos:encode value="${item.count}"/></td>
+                                </tr>
+                            </c:forEach>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+            <br/>
+
+            <table width="100%">
+                <c:forEach items="${page.impressions}" var="impression">
+                    <tr>
+                        <td class="eformInputHeadingActive" colspan="2">
+                            <carlos:encode value="${impression.label}"/> (<carlos:encode value="${impression.count}"/>)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td width="10%">&nbsp;</td>
+                    </tr>
+                    <c:choose>
+                        <c:when test="${not impression.isHasNotes()}">
+                            <tr>
+                                <td colspan="2"><div class="fieldnote-muted">No field note</div></td>
+                            </tr>
+                            <tr>
+                                <td>&nbsp;</td>
+                            </tr>
+                        </c:when>
+                        <c:otherwise>
+                            <c:forEach items="${impression.domains}" var="domain">
+                                <tr>
+                                    <td class="fieldnote-domain-heading" colspan="2">
+                                        Clinical Domain : <carlos:encode value="${domain.label}"/> (<carlos:encode value="${domain.count}"/>)
+                                    </td>
+                                </tr>
+                                <c:forEach items="${domain.notes}" var="note">
+                                    <tr class="fieldnote-note-row">
+                                        <td>Topic(s):</td>
+                                        <td><carlos:encode value="${note.topic}"/></td>
+                                    </tr>
+                                    <c:if test="${note.isHasRoleSkills()}">
+                                        <tr class="fieldnote-note-row">
+                                            <td>Role/Skill(s):</td>
+                                            <td><carlos:encode value="${note.roleSkills}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasDoneWell()}">
+                                        <tr class="fieldnote-note-row">
+                                            <td>Done well:</td>
+                                            <td><carlos:encode value="${note.doneWell}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasWorkOn()}">
+                                        <tr class="fieldnote-note-row">
+                                            <td>Work on:</td>
+                                            <td><carlos:encode value="${note.workOn}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:if test="${note.isHasFollowUp()}">
+                                        <tr class="fieldnote-note-row">
+                                            <td>Follow-up:</td>
+                                            <td><carlos:encode value="${note.followUp}"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <tr class="fieldnote-note-row">
+                                        <td>Date:</td>
+                                        <td><carlos:encode value="${note.apptDate}"/></td>
+                                    </tr>
+                                    <tr>
+                                        <td>&nbsp;</td>
+                                    </tr>
+                                </c:forEach>
+                            </c:forEach>
+                        </c:otherwise>
+                    </c:choose>
+                </c:forEach>
+            </table>
+            <br/>
+            <input type="button" value="${carlos:forHtmlAttribute(closeLabel)}" data-on-click="close-window"/>
+        </c:otherwise>
+    </c:choose>
     </div>
-
-    <% for (Integer fdid : fieldNoteValues_clinicalDomain.keySet()) {
-        String topic = fieldNoteManager.getValues(fieldNoteValues_clinicalDomain.get(fdid), "clinical.topic", "clinical.topic2", "clinical.topic3", "clinical.topic4");
-        String doneWell = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "done.well");
-        String workOn = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "work.on");
-        String followUp = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "follow-up");
-        String apptDate = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "dateField");
-
-        String residentRoleSkill = new String();
-        for (EFormValue eformValue : fieldNoteValues_clinicalDomain.get(fdid)) {
-            if (roleSkills.containsKey(eformValue.getVarName())) {
-                if (StringUtils.empty(residentRoleSkill)) residentRoleSkill = roleSkills.get(eformValue.getVarName());
-                else residentRoleSkill += ", " + roleSkills.get(eformValue.getVarName());
-            }
-        }
-
-    %>
-    <table width="100%" style="background-color: #F2F2F2;">
-        <tr>
-            <td width="15%">Topic(s):</td>
-            <td><carlos:encode value='<%= topic %>' context="html"/>
-        </tr>
-        <% if (StringUtils.filled(residentRoleSkill)) {
-        %>
-        <tr>
-            <td>Role/Skill(s):</td>
-            <td><carlos:encode value='<%= residentRoleSkill %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(doneWell)) {
-        %>
-        <tr>
-            <td>Done well:</td>
-            <td><carlos:encode value='<%= doneWell %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(workOn)) {
-        %>
-        <tr>
-            <td>Work on:</td>
-            <td><carlos:encode value='<%= workOn %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(followUp)) {
-        %>
-        <tr>
-            <td>Follow-up:</td>
-            <td><carlos:encode value='<%= followUp %>' context="html"/>
-        </tr>
-        <% }
-        %>
-        <tr>
-            <td>Date:</td>
-            <td><carlos:encode value='<%= apptDate %>' context="html"/>
-        </tr>
-    </table>
-    <br/>
-    <% }
-    }
-    }
-    %>
-
-    <% } else {
-    %>
-    <table width="100%">
-        <tr>
-            <td valign="top">
-                <input type="button" value="<fmt:message key="admin.fieldNote.close"/>" onclick="window.close();"/>
-            </td>
-            <td>
-                <table>
-                    <tr>
-                        <td>Resident</td>
-                        <td>:</td>
-                        <td><carlos:encode value='<%= residentName %>' context="html"/>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>Report dates</td>
-                        <td>:</td>
-                        <td><carlos:encode value='<%= dateStart %>' context="html"/> ~ <carlos:encode value='<%= dateEnd %>' context="html"/>
-                    </tr>
-                    <tr>
-                        <td>Total field notes</td>
-                        <td>:</td>
-                        <td><%= fieldNoteManager.getTotalNumberOfFieldNotes(residentId) %>
-                        </td>
-                    </tr>
-                </table>
-                <br/>
-                <table>
-
-                    <% for (String purpose : purposes.keySet()) {
-                    %>
-                    <tr>
-                        <td><%= purposes.get(purpose) %>
-                        </td>
-                        <td>:</td>
-                        <td><%= fieldNoteManager.countItem(residentFieldNoteValues, purpose) %>
-                        </td>
-                    </tr>
-                    <% }
-                    %>
-                    <tr>
-                        <td>MHBS tutorial</td>
-                        <td>:</td>
-                        <td><%= fieldNoteManager.countItem(residentFieldNoteValues, "location", "BS tutorial") %>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-            <td valign="top">
-                <table>
-
-                    <% for (String roleSkill : roleSkills.keySet()) {
-                    %>
-                    <tr>
-                        <td><%= roleSkills.get(roleSkill) %>
-                        </td>
-                        <td>:</td>
-                        <td><%= fieldNoteManager.countItem(residentFieldNoteValues, roleSkill) %>
-                        </td>
-                    </tr>
-                    <% }
-                    %></table>
-            </td>
-        </tr>
-    </table>
-    <br/>
-
-    <table width="100%">
-        <% for (String impression : impressions.keySet()) {
-            HashMap<Integer, List<EFormValue>> fieldNoteValues_impression = fieldNoteManager.filterResidentFieldNoteValues(residentFieldNoteValues, impression);
-        %>
-        <tr>
-            <td class="eformInputHeadingActive" colspan="2">
-                <%= impressions.get(impression) %>
-                (<%= fieldNoteValues_impression.size() %>)
-            </td>
-        </tr>
-        <tr>
-            <td width="10%">&nbsp;</td>
-        </tr>
-
-        <% if (fieldNoteValues_impression.isEmpty()) {
-        %>
-        <tr>
-            <td colspan="2">
-                <div style="color: #707070;">No field note</div>
-            </td>
-        </tr>
-        <tr>
-            <td>&nbsp;</td>
-        </tr>
-        <% continue;
-        }
-
-            for (String clinicalDomain : clinicalDomains.keySet()) {
-                HashMap<Integer, List<EFormValue>> fieldNoteValues_clinicalDomain = fieldNoteManager.filterResidentFieldNoteValues(fieldNoteValues_impression, "clinical_domain", clinicalDomain);
-                if (fieldNoteValues_clinicalDomain.isEmpty()) continue;
-        %>
-        <tr>
-            <td style="font-weight: bold;" colspan="2">
-                Clinical Domain : <%= clinicalDomains.get(clinicalDomain) %>
-                (<%= fieldNoteValues_clinicalDomain.size() %>)
-            </td>
-        </tr>
-        <% for (Integer fdid : fieldNoteValues_clinicalDomain.keySet()) {
-            String topic = fieldNoteManager.getValues(fieldNoteValues_clinicalDomain.get(fdid), "clinical.topic", "clinical.topic2", "clinical.topic3", "clinical.topic4");
-            String doneWell = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "done.well");
-            String workOn = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "work.on");
-            String followUp = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "follow-up");
-            String apptDate = fieldNoteManager.getValue(fieldNoteValues_clinicalDomain.get(fdid), "dateField");
-
-            String residentRoleSkill = new String();
-            for (EFormValue eformValue : fieldNoteValues_clinicalDomain.get(fdid)) {
-                if (roleSkills.containsKey(eformValue.getVarName())) {
-                    if (StringUtils.empty(residentRoleSkill))
-                        residentRoleSkill = roleSkills.get(eformValue.getVarName());
-                    else residentRoleSkill += ", " + roleSkills.get(eformValue.getVarName());
-                }
-            }
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Topic(s):</td>
-            <td><carlos:encode value='<%= topic %>' context="html"/>
-        </tr>
-        <% if (StringUtils.filled(residentRoleSkill)) {
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Role/Skill(s):</td>
-            <td><carlos:encode value='<%= residentRoleSkill %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(doneWell)) {
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Done well:</td>
-            <td><carlos:encode value='<%= doneWell %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(workOn)) {
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Work on:</td>
-            <td><carlos:encode value='<%= workOn %>' context="html"/>
-        </tr>
-        <% }
-            if (StringUtils.filled(followUp)) {
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Follow-up:</td>
-            <td><carlos:encode value='<%= followUp %>' context="html"/>
-        </tr>
-        <% }
-        %>
-        <tr style="background-color: #F2F2F2;">
-            <td>Date:</td>
-            <td><carlos:encode value='<%= apptDate %>' context="html"/>
-        </tr>
-        <tr>
-            <td>&nbsp;</td>
-        </tr>
-        <% }
-        }
-        }
-        %>
-    </table>
-    <br/>
-
-    <input type="button" value="<fmt:message key="admin.fieldNote.close"/>" onclick="window.close();"/>
-    <% } //if-end
-    %>
-
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-    <script>
-        $(document).ready(function () {
-            // resizeIframe lives on the admin shell that frames this page. A page opened
-            // standalone, or framed by a different shell, has no such function, and an
-            // unguarded call throws out of the jQuery ready callback as
-            // "parent.parent.resizeIframe is not a function" (reported on alpha10).
-            if (parent && parent.parent && typeof parent.parent.resizeIframe === 'function') {
-                parent.parent.resizeIframe($('html').height());
-            }
-        });
-    </script>
     </body>
 </html>

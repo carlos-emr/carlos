@@ -36,6 +36,10 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel.Recipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillReceiptViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillReceiptViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesViewModelAssembler;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -281,12 +285,16 @@ class BcPrivateBillingCleanRoomUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProvider()).thenReturn(signedInProvider);
 
+        BillingPreferencesViewModel preferencesPage =
+                new BillingPreferencesViewModelAssembler(propertyDao, preferencesDao, resolver, clinicDao)
+                        .assemble(loggedInInfo);
+
+        String prefsCss = Files.readString(
+                Path.of("src/main/webapp/css/billing/CA/BC/billingPreferences.css"), StandardCharsets.UTF_8);
+        assertThat(prefsCss).contains("white-space: pre-line");
+
         try (JspRenderServer server = JspRenderServer.builder(tempDir)
                 .jsp(BILLING_PREFS_JSP)
-                .bean("propertyDao", propertyDao)
-                .bean("billingPreferencesDAO", preferencesDao)
-                .bean("bcPayeeAndClinicDisplayResolver", resolver)
-                .bean("clinicDAO", clinicDao)
                 .grantRole("doctor", "r")
                 .start()) {
             JspRenderServer.RenderedPage page = server.render(BILLING_PREFS_JSP, req -> {
@@ -298,11 +306,13 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.setAttribute("serviceLocationList", List.of());
                 req.setAttribute("providerList", List.of());
                 req.setAttribute("invoicePayeeInfo", "FAKE Payee <Corp>");
+                req.setAttribute("preferencesPage", preferencesPage);
             }).assertOk();
 
             assertThat(page.body())
                     .contains("Please Make Cheque Payable To:")
-                    .contains("white-space: pre-line")
+                    .contains("billingPreferences.css")
+                    .contains("payee-preline")
                     .contains("FAKE Payee &lt;Corp&gt;")
                     .contains("FAKE Clinic")
                     .contains("Telephone: 604-555-0100")
@@ -369,16 +379,15 @@ class BcPrivateBillingCleanRoomUnitTest {
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
+        BcBillReceiptViewModel receiptPage =
+                new BcBillReceiptViewModelAssembler(billingHistoryDao, clinicDao, resolver).assemble(bill);
+
+        String receiptCss = Files.readString(
+                Path.of("src/main/webapp/css/billing/CA/BC/billReceipt.css"), StandardCharsets.UTF_8);
+        assertThat(receiptCss).contains("white-space: pre-line");
+
         try (JspRenderServer server = JspRenderServer.builder(tempDir)
                 .jsp(BILL_RECEIPT_JSP)
-                .bean("bcPayeeAndClinicDisplayResolver", resolver)
-                .bean("billingPaymentTypeDao", paymentTypeDao)
-                .bean("billingHistoryDao", billingHistoryDao)
-                .bean("demographicCustDao", demographicCustDao)
-                .bean("demographicManager", demographicManager)
-                .bean("clinicDAO", clinicDao)
-                .bean("diagnosticCodeDao", diagnosticCodeDao)
-                .bean("providerDao", providerDao)
                 .grantRole("doctor", "r")
                 .start()) {
             JspRenderServer.RenderedPage page = server.render(BILL_RECEIPT_JSP, req -> {
@@ -386,6 +395,7 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.getSession().setAttribute("user", "999998");
                 LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
                 req.setAttribute("billView", bill);
+                req.setAttribute("receiptPage", receiptPage);
             }).assertOk();
 
             Document html = page.document();
@@ -397,7 +407,8 @@ class BcPrivateBillingCleanRoomUnitTest {
             assertThat(faxCell.text()).contains("604-555-0299");
 
             assertThat(page.body())
-                    .contains("white-space: pre-line")
+                    .contains("billReceipt.css")
+                    .contains("payeePreline")
                     .contains("Please Make Cheque Payable")
                     .contains("Dr. FAKE &lt;Payee&gt;")
                     .doesNotContain("Dr. FAKE <Payee>");

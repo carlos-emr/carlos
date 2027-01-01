@@ -103,19 +103,24 @@ class RoleJspIntegrationTest {
         RoleCache roleCache = new RoleCache(
                 mock(SecroleDao.class), mock(DefaultRoleAccessDAO.class), mock(CaisiAccessTypeDao.class));
 
+        ProviderDataDao providerData = mock(ProviderDataDao.class);
         server = JspRenderServer.builder(Files.createDirectory(directory.resolve("web")))
                 .jsp("/WEB-INF/jsp/admin/providerAddRole.jsp", "/WEB-INF/jsp/admin/providerPrivilege.jsp")
                 .grantRole("doctor", "x", RIGHTS_OF_USER)
                 .bean(SecRoleDao.class, roles)
                 .bean(SecPrivilegeDao.class, letters)
                 .bean(SecObjectNameDaoImpl.class, objects)
-                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
+                .bean(ProviderDataDao.class, providerData)
                 .bean(UserAdminTargetValidator.class, TARGETS)
-                .controller(RoleController.class, () -> new RoleController(new RoleCatalogueService(roles, TARGETS),
-                        new ProviderPrivilegeService(SpringUtils.getBean(SecObjPrivilegeDao.class), roles,
-                                mock(RecycleBinDao.class), TARGETS, mock(SecUserRoleDao.class),
-                                mock(SmartGrantRevocationCollaborator.class)),
-                        mock(PrivilegeChangeNotificationService.class), RIGHTS_OF_USER, roleCache))
+                .controller(RoleController.class, () -> {
+                    SecObjPrivilegeDao stored = SpringUtils.getBean(SecObjPrivilegeDao.class);
+                    return new RoleController(new RoleCatalogueService(roles, TARGETS),
+                            new ProviderPrivilegeService(stored, roles,
+                                    mock(RecycleBinDao.class), TARGETS, mock(SecUserRoleDao.class),
+                                    mock(SmartGrantRevocationCollaborator.class)),
+                            mock(PrivilegeChangeNotificationService.class), RIGHTS_OF_USER, roleCache,
+                            new ProviderPrivilegeViewModelAssembler(roles, letters, objects, providerData, stored, TARGETS));
+                })
                 .start();
 
         SecObjPrivilegeDao stored = SpringUtils.getBean(SecObjPrivilegeDao.class);
@@ -208,7 +213,7 @@ class RoleJspIntegrationTest {
         assertThat(catalogue).containsKey("FAKE team").hasSize(3);
         assertThat(answer.expectFirst("span.alert").text()).startsWith(saved);
         assertThat(answer.select(".save-role")).isEmpty();
-        assertThat(answer.select("script").html()).contains("\"FAKE\\x20team\"");
+        assertThat(answer.expectFirst("[data-roles]").attr("data-roles")).contains("\"FAKE team\"");
         if (search != null) {
             assertThat(page.expectFirst(".search-role").text()).isEqualTo(search);
             assertThat(found.expectFirst(".save-role").text()).isEqualTo(save);

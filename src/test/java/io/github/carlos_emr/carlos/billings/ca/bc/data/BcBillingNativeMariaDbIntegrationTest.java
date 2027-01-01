@@ -349,7 +349,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
         try {
-            new RemittanceImportController(new TeleplanReportFileService(), importer(headers)).importFetched(request, response);
+            new RemittanceImportController(new TeleplanReportFileService(), importer(headers),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModelAssembler.class),
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler.class))
+                    .importFetched(request, response);
             return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");

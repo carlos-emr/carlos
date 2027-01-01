@@ -48,9 +48,13 @@ class BillingPreferencesControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingPreferencesService preferences = mock(BillingPreferencesService.class);
+    private final BillingPreferencesViewModelAssembler preferencesViewModel =
+            mock(BillingPreferencesViewModelAssembler.class);
+    private final BillingPreferencesViewModel pageModel = new BillingPreferencesViewModel(
+            false, false, false, "", false, "", "", "", "", "", "clinicdefault");
     private final ClinicSettings settings = new ClinicSettings().set("billregion", "BC");
     private final PageServletFixture pages = PageServletFixture.with(rights, BillingPreferencesController.class,
-            () -> new BillingPreferencesController(preferences));
+            () -> new BillingPreferencesController(preferences, preferencesViewModel));
     private MockHttpServletRequest request;
 
     @BeforeEach
@@ -58,6 +62,7 @@ class BillingPreferencesControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         when(preferences.of(any())).thenReturn(STORED);
         when(preferences.billingProviders(any())).thenReturn(List.of());
+        when(preferencesViewModel.assemble(any())).thenReturn(pageModel);
     }
 
     @AfterEach
@@ -81,6 +86,7 @@ class BillingPreferencesControllerUnitTest {
         for (String list : List.of("billingProviderList", "billingFormList", "serviceLocationList", "providerList")) {
             assertThat(request.getAttribute(list)).as(list).isInstanceOf(List.class);
         }
+        assertThat(request.getAttribute("preferencesPage")).isSameAs(pageModel);
     }
 
     /** The number of a provider was once taken from the request (issue #4936). */

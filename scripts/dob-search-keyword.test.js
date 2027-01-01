@@ -161,10 +161,10 @@ test('the DAO binds the parsed segments, not a raw split of the keyword', () => 
 function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demographicsearch2apptresults.jsp') {
   const sourcePath = jsp.startsWith('admin/')
     ? path.join(ROOT, 'src/main/webapp/js/admin/demographicmergerecord.js')
-    : path.join(ROOT, 'src/main/webapp/WEB-INF/jsp', jsp);
+    : path.join(ROOT, 'src/main/webapp/js/demographic/demographicsearch2apptresults.js');
   const source = fs.readFileSync(sourcePath, 'utf8');
   const start = source.indexOf('function checkTypeIn() {');
-  const end = source.indexOf(jsp.startsWith('admin/') ? 'function confirmMerge()' : 'function searchInactive()', start);
+  const end = source.indexOf(jsp.startsWith('admin/') ? 'function confirmMerge()' : 'function addName(', start);
   assert.ok(start >= 0 && end > start);
   const alerts = [];
   const form = { keyword: { value: keyword }, search_mode: { value: mode } };
@@ -172,10 +172,12 @@ function appointmentSubmit(keyword, mode = 'search_dob', jsp = 'demographic/demo
   for (let i = 0; i < 7; i++) form.search_mode[i] = { selected: false, checked: jsp.startsWith('admin/') && i === 2 && mode === 'search_dob' };
   const context = {
     document: { titlesearch: form }, CarlosDobSearch: dob,
+    window: { CarlosDobSearch: dob },
+    config: { dobFormatMessage: 'localized DOB guidance' },
     DOB_FORMAT_MESSAGE: 'localized DOB guidance', dobFormatMessage: 'localized DOB guidance',
     alert: message => alerts.push(message),
   };
-  require('node:vm').runInNewContext(source.slice(start, end).replace(/<fmt:message[^>]+\/>/g, 'localized DOB guidance'), context);
+  require('node:vm').runInNewContext(source.slice(start, end), context);
   return { accepted: context.checkTypeIn(), alerts, form };
 }
 

@@ -1,10 +1,16 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
+import io.github.carlos_emr.carlos.eform.viewmodel.EFormAttachmentsViewModel;
+import io.github.carlos_emr.carlos.eform.web.EFormListViewModelAssembler;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
@@ -24,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -40,6 +47,7 @@ class AttachEformJspIntegrationTest {
     private static final LoggedInInfo READER = new LoggedInInfo();
     private static final LoggedInInfo RESTRICTED = new LoggedInInfo();
     private static JspRenderServer server;
+    private static EFormListViewModelAssembler assembler;
 
     @BeforeAll
     static void start(@TempDir Path directory) throws Exception {
@@ -62,6 +70,15 @@ class AttachEformJspIntegrationTest {
         }
         when(security.hasPrivilege(READER, "_lab", "r", 123)).thenReturn(true);
         when(attachments.getAllLabsSortedByVersions(READER, "123")).thenReturn(labs());
+        assembler = new EFormListViewModelAssembler(
+                security,
+                mock(DemographicManager.class),
+                mock(UserPropertyDAO.class),
+                mock(ProviderDao.class),
+                forms,
+                attachments,
+                mock(FormsManager.class),
+                mock(EmailComposeManager.class));
         server = JspRenderServer.builder(directory).jsp(LETTER).jsp(PICKER).jsp(PANEL)
                 .grantRole("doctor", "x", security)
                 .bean(EFormDataDao.class, forms)
@@ -81,10 +98,22 @@ class AttachEformJspIntegrationTest {
         if (server != null) server.close();
     }
 
+    private static EFormAttachmentsViewModel.Picker pick(LoggedInInfo user, String fdid, String language) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("demo", "123");
+        req.setParameter("requestId", fdid);
+        req.addHeader("Accept-Language", language);
+        return assembler.assembleAttachmentPicker(user, req);
+    }
+
     private static JspRenderServer.RenderedPage letter(LoggedInInfo user, String fdid, String language) throws Exception {
+        EFormAttachmentsViewModel.Picker model = pick(user, fdid, language);
         return server.request(LETTER).parameter("demo", "123").parameter("requestId", fdid)
                 .header("Accept-Language", language)
-                .render(request -> LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user));
+                .render(request -> {
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+                    request.setAttribute("page", model);
+                });
     }
 
     @ParameterizedTest
@@ -118,8 +147,12 @@ class AttachEformJspIntegrationTest {
     }
 
     private static JspRenderServer.RenderedPage panel(LoggedInInfo user, String fdid) throws Exception {
+        EFormAttachmentsViewModel.Panel model = assembler.assembleAttachedFilesPanel(user, fdid);
         return server.request(PANEL).parameter("requestId", fdid)
-                .render(request -> LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user));
+                .render(request -> {
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+                    request.setAttribute("page", model);
+                });
     }
 
     @Test
@@ -137,23 +170,25 @@ class AttachEformJspIntegrationTest {
     }
 
     @Test
-    void shouldDenyAttachmentPanel_whenStoredPatientIsInaccessible() throws Exception {
-        assertThat(panel(READER, "67").status()).isEqualTo(403);
+    void shouldDenyAttachmentPanel_whenStoredPatientIsInaccessible() {
+        assertThat(assembler.assembleAttachedFilesPanel(READER, "67")).isNull();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "0", "-1", "undefined", "2147483648"})
     void shouldRequestSaveBeforeOfferingAttachments_whenInstanceIdIsInvalid(String fdid) throws Exception {
-        var page = letter(READER, fdid, "en");
-        assertThat(page.status()).isEqualTo(400);
+        EFormAttachmentsViewModel.Picker model = pick(READER, fdid, "en");
+        assertThat(model.state()).isEqualTo("NEEDS_SAVE");
+        var page = server.request(LETTER).parameter("demo", "123").parameter("requestId", fdid)
+                .render(request -> request.setAttribute("page", model));
         assertThat(page.document().text()).contains("Save the letter");
         assertThat(page.document().select("form")).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"67", "68"})
-    void shouldDenyTheLetter_whenTheFormDoesNotBelongToThePatient(String fdid) throws Exception {
-        assertThat(letter(READER, fdid, "en").status()).isEqualTo(403);
+    void shouldDenyTheLetter_whenTheFormDoesNotBelongToThePatient(String fdid) {
+        assertThat(pick(READER, fdid, "en").state()).isEqualTo("FORBIDDEN");
     }
 
     @ParameterizedTest

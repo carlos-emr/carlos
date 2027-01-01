@@ -23,6 +23,8 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -103,5 +105,18 @@ public class VaccineLotService {
         lot.setDeleted(true);
         lots.merge(lot);
         return DeleteResult.DELETED;
+    }
+
+    /**
+     * Returns one page of active vaccine lot records matching the given lower-case prevention prefix.
+     *
+     * @param preventionPrefix String lower-case prevention prefix ending with {@code %}
+     * @param offset int zero-based start index
+     * @param limit int maximum number of rows to return
+     * @return List&lt;PreventionsLotNrs&gt; matching active vaccine lot records
+     */
+    @Transactional(readOnly = true)
+    public List<PreventionsLotNrs> searchPaged(String preventionPrefix, int offset, int limit) {
+        return lots.findPagedData(preventionPrefix, false, offset, limit);
     }
 }

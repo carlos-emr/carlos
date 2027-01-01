@@ -32,6 +32,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -63,14 +65,17 @@ public class EFormEditorController {
     private static final String NO_DATE = "--";
 
     private final EFormLibraryService library;
+    private final EFormLibraryViewModelAssembler assembler;
 
-    public EFormEditorController(EFormLibraryService library) {
+    public EFormEditorController(EFormLibraryService library, EFormLibraryViewModelAssembler assembler) {
         this.library = library;
+        this.assembler = assembler;
     }
 
     /** Stores the form of the editor, or shows it again and says why not. */
     @PostMapping("/eform/editForm")
-    public String edit(@ModelAttribute EFormEditorForm form, PageMessages messages, Model model) {
+    public String edit(
+            @ModelAttribute EFormEditorForm form, PageMessages messages, Model model, HttpServletRequest request) {
         Map<String, String> errors = new HashMap<>();
         if (StringUtils.isEmpty(form.formName())) {
             errors.put("formNameMissing", "eform.errors.form_name.missing.regular");
@@ -78,18 +83,22 @@ public class EFormEditorController {
             errors.put("formNameExists", "eform.errors.form_name.exists.regular");
         }
         Optional<EForm> stored;
+        boolean saved = false;
         if (!errors.isEmpty()) {
             stored = form.fid() == null ? Optional.empty() : library.find(form.fid());
         } else {
             stored = form.fid() == null ? Optional.of(library.add(form.template())) : library.update(form.fid(), form.template());
             if (stored.isPresent()) {
                 model.addAttribute("success", "true");
+                saved = true;
             } else {
                 messages.addError("eform.errors.form_gone");
             }
         }
+        Map<String, Object> submitted = submitted(form, stored);
         model.addAttribute("errors", errors);
-        model.addAttribute("submitted", submitted(form, stored));
+        model.addAttribute("submitted", submitted);
+        model.addAttribute("page", assembler.assembleEditorFromSubmission(submitted, errors, saved, request));
         return EDITOR;
     }
 

@@ -47,40 +47,42 @@ class ProviderRoleAssetRegressionTest {
 
     private static final Path PROVIDER_ROLE_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "admin", "providerRole.jsp");
+    private static final Path PROVIDER_ROLE_JS =
+            Path.of("src", "main", "webapp", "js", "admin", "providerRole.js");
 
     @Test
     @DisplayName("should only draw what its controller hands over, also the roles that may be given")
     void shouldReadNothingItself_forTheListAndItsChoices() throws IOException {
-        assertThat(readProviderRoleJsp())
+        assertThat(readFile(PROVIDER_ROLE_JSP))
                 .contains("<c:forEach items=\"${roleList.assignableRoles}\" var=\"role\">")
                 .doesNotContain("SpringUtils").doesNotContain("LogAction").doesNotContain("Dao");
     }
 
     @Test
-    @DisplayName("should write the primary-role script's provider and role values through the JavaScript encoder")
+    @DisplayName("should write the primary-role provider and role values through the HTML attribute encoder")
     void shouldEncodeScriptItemValues_inPrimaryRoleScript() throws IOException {
-        String jsp = readProviderRoleJsp();
+        String jsp = readFile(PROVIDER_ROLE_JSP);
 
-        // Each row becomes a JavaScript string literal in the items array, so every value needs the block encoder.
+        // Each active row is emitted as encoded data attributes read by providerRole.js.
         assertThat(jsp)
-                .contains("providerNo: \"<carlos:encode value=\"${entry.providerNo}\" context=\"javaScriptBlock\"/>\"")
-                .contains("role_id: \"<carlos:encode value=\"${entry.roleId}\" context=\"javaScriptBlock\"/>\"")
-                .contains("roleName: \"<carlos:encode value=\"${entry.roleName}\" context=\"javaScriptBlock\"/>\"")
-                .doesNotContainPattern("(providerNo|role_id|roleName): \"(<%=|\\$)");
+                .contains("data-provider-no=\"${carlos:forHtmlAttribute(entry.providerNo)}\"")
+                .contains("data-role-id=\"${carlos:forHtmlAttribute(entry.roleId)}\"")
+                .contains("data-role-name=\"${carlos:forHtmlAttribute(entry.roleName)}\"")
+                .doesNotContain("<script>");
     }
 
     @Test
     @DisplayName("should build the primary-role options with DOM APIs so a role name stays text")
     void shouldBuildPrimaryRoleOptions_withDomApis() throws IOException {
-        String jsp = readProviderRoleJsp();
+        String js = readFile(PROVIDER_ROLE_JS);
 
-        // roleName is decoded back to its stored characters in the script, so it must not be pasted into HTML.
-        assertThat(jsp)
-                .contains("$(\"#primaryRoleRole\").append($('<option>').val(items[i].roleName).text(items[i].roleName));")
+        // roleName is read back to its stored characters, so it must not be pasted into HTML.
+        assertThat(js)
+                .contains("roleSelect.append(window.jQuery('<option>').val(items[i].roleName).text(items[i].roleName));")
                 .doesNotContain("'<option value=\"' + items[i].roleName");
     }
 
-    private static String readProviderRoleJsp() throws IOException {
-        return Files.readString(PROVIDER_ROLE_JSP, StandardCharsets.UTF_8);
+    private static String readFile(Path path) throws IOException {
+        return Files.readString(path, StandardCharsets.UTF_8);
     }
 }

@@ -38,36 +38,13 @@
 --%>
 
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/casemgmt/classicChart.js" defer="defer"/>
 
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.issues" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_casemgmt.issues");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
-
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.IssueDisplay" %>
-
-<%@page import="java.util.Map" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
-
-
-<%
-    Map dxMap = (Map) request.getAttribute("dxMap");
-%>
-<b>Issue Filter Create Report View:</b> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="ProblemList"/>
+<c:if test="${page.canReadIssues()}">
+<b>Issue Filter Create Report View:</b> <source:cdsSourceFields demographicNo="${page.demographicNo()}" category="ProblemList"/>
 
 <table width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
@@ -83,74 +60,46 @@
         <th scope="col">type</th>
         <th scope="col">Action</th>
     </tr>
-    <%
-        int index = 0;
-        String bgcolor = "white";
-    %>
-    <c:forEach var="issue" items="${Issues}">
-        <%
-
-            if (index++ % 2 != 0) {
-                bgcolor = "white";
-            } else {
-                bgcolor = "#EEEEFF";
-            }
-        %>
-
-        <tr bgcolor="<%=bgcolor %>" align="center">
-            <%
-                String checked = "";
-                CheckBoxBean checkBoxBean = (CheckBoxBean) pageContext.getAttribute("issue");
-                IssueDisplay issue = checkBoxBean.getIssueDisplay();
-                String issueCompositeId = issue.codeType + "." + issue.code;
-                String[] checkedIssues = request.getParameterValues("check_issue");
-                if (checkedIssues != null) {
-                    for (int x = 0; x < checkedIssues.length; x++) {
-                        if (checkedIssues[x].equals(issueCompositeId)) {
-                            checked = "CHECKED";
-                        }
-                    }
-                }
-                String priority = "";
-                if ("allergy".equals(issue.priority))
-                    priority = "yellow";
-            %>
+    <c:forEach var="issue" items="${page.issues()}">
+        <tr bgcolor="${issue.evenRow() ? '#EEEEFF' : 'white'}" align="center">
             <td>
-                <input type="checkbox" name="check_issue" aria-label="<%=SafeEncode.forHtmlAttribute("Select issue " + issue.code + ": " + issue.description)%>" value="<%=SafeEncode.forHtmlAttribute(issueCompositeId)%>" <%=checked%>
-                       onclick="document.caseManagementViewForm.submit();"/>
+                <input type="checkbox" name="check_issue"
+                       aria-label="${carlos:forHtmlAttribute('Select issue '.concat(issue.code()).concat(': ').concat(issue.description()))}"
+                       value="${carlos:forHtmlAttribute(issue.compositeId())}"
+                       ${issue.checked() ? 'CHECKED' : ''}
+                       data-on-change="casemgmt.chart.submitForm"/>
             </td>
-            <td><carlos:encode value="${issue.issueDisplay.code}"/></td>
-            <td bgcolor="<%=priority%>"><carlos:encode value="${issue.issueDisplay.description}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.location}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.acute}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.certain}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.major}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.resolved}"/></td>
-            <td><carlos:encode value="${issue.issueDisplay.role}"/></td>
+            <td><carlos:encode value="${issue.code()}"/></td>
+            <td bgcolor="${issue.allergyPriority() ? 'yellow' : ''}"><carlos:encode value="${issue.description()}"/></td>
+            <td><carlos:encode value="${issue.location()}"/></td>
+            <td><carlos:encode value="${issue.acute()}"/></td>
+            <td><carlos:encode value="${issue.certain()}"/></td>
+            <td><carlos:encode value="${issue.major()}"/></td>
+            <td><carlos:encode value="${issue.resolved()}"/></td>
+            <td><carlos:encode value="${issue.role()}"/></td>
             <td>
-                <%
-                    if ("major".equals(issue.major)) {
-                        if (dxMap.get(issue.code) != null) {
-                %>Dx<%
-            } else {
-            %><button type="button"
-                    style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewAddToDiseaseRegistry';document.caseManagementViewForm.issue_code.value='<%=SafeEncode.forJavaScriptAttribute(issue.code)%>';document.caseManagementViewForm.submit(); return false;">+Dx</button>
-                <%
-                        }
-                    }
-                %>
+                <c:if test="${issue.majorIssue()}">
+                    <c:choose>
+                        <c:when test="${issue.inDxRegistry()}">Dx</c:when>
+                        <c:otherwise>
+                            <button type="button"
+                                    style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
+                                    data-on-click="casemgmt.chart.addDx"
+                                    data-action="${pageContext.request.contextPath}/CaseManagementViewAddToDiseaseRegistry"
+                                    data-issue-code="${carlos:forHtmlAttribute(issue.code())}">+Dx</button>
+                        </c:otherwise>
+                    </c:choose>
+                </c:if>
             </td>
         </tr>
     </c:forEach>
 </table>
-<c:if test="${resolvedIssuesHidden}">
-	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.submit(); return false;">show
-	resolved issues</button>
+<c:if test="${page.resolvedIssuesHidden()}">
+    <button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
+            data-on-click="casemgmt.chart.toggleResolved" data-hide="false">show resolved issues</button>
 </c:if>
-<c:if test="${not resolvedIssuesHidden}">
-	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.hideActiveIssue.value='true';document.caseManagementViewForm.submit(); return false;">hide
-	resolved issues</button>
+<c:if test="${not page.resolvedIssuesHidden()}">
+    <button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
+            data-on-click="casemgmt.chart.toggleResolved" data-hide="true">hide resolved issues</button>
+</c:if>
 </c:if>

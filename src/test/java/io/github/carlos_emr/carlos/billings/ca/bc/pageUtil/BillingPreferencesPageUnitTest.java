@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The BC Billing Preferences page shows the saved values. A select that does not would store its first option with
  * every Save: a billing-provider override and a payee nobody chose. The payee text, the "display clinic information"
- * and "auto-populate" boxes and the script's warning are checked here as well (issue #4936).
+ * and "auto-populate" boxes, output encoding, and the script's warning are checked here as well (issue #4936).
  *
  * @since 2026-10-18
  */
@@ -53,17 +53,19 @@ class BillingPreferencesPageUnitTest {
         return Files.readString(PAGE, StandardCharsets.UTF_8);
     }
 
-    /** Each select marks the option equal to the stored preference as selected. */
+    /** Each select marks the option equal to the stored preference as selected and encodes option values and labels. */
     @ParameterizedTest
     @CsvSource({
-            "defaultBillingProvider, billing.providerNo",
-            "defaultBillingForm, billing.formCode",
-            "defaultServiceLocation, serviceLocation.visitType",
-            "payeeProviderNo, provider.providerNo",
+            "defaultBillingProvider, billing.providerNo, billing.fullName",
+            "defaultBillingForm, billing.formCode, billing.description",
+            "defaultServiceLocation, serviceLocation.visitType, serviceLocation.description",
+            "payeeProviderNo, provider.providerNo, provider.fullName",
     })
-    void shouldShowTheSavedPreference_inEachSelect(String property, String optionValue) throws IOException {
-        assertThat(page()).contains("<option value=\"${" + optionValue + "}\" ${" + optionValue + " == " + property
-                + " ? 'selected' : ''}>");
+    void shouldShowTheSavedPreference_inEachSelect(String property, String optionValue, String label) throws IOException {
+        assertThat(page())
+                .contains("<option value=\"${carlos:forHtmlAttribute(" + optionValue + ")}\" ${"
+                        + optionValue + " == " + property + " ? 'selected' : ''}>")
+                .contains("<carlos:encode value=\"${" + label + "}\"/>");
     }
 
     @Test
@@ -89,7 +91,8 @@ class BillingPreferencesPageUnitTest {
     void shouldLetTheProviderTickAutoPopulate_unlessTheClinicWideSettingIsOn() throws IOException {
         // disabled="false" still disables a box, and a disabled box is not posted, so every Save stored it as off.
         assertThat(page()).contains("name=\"autoPopulateRefer\" value=\"true\"")
-                .contains("<%= autoPopulateRefer ? \"checked\" : \"\" %> <%= globalAutoPopulateRefer ? \"disabled\" : \"\" %>")
+                .contains("<c:if test=\"${preferencesPage.autoPopulateRefer}\"> checked=\"checked\"</c:if>")
+                .contains("<c:if test=\"${preferencesPage.globalAutoPopulateRefer}\"> disabled=\"disabled\"</c:if>")
                 .doesNotContain("disabled=\"<%=globalAutoPopulateRefer%>\"");
     }
 

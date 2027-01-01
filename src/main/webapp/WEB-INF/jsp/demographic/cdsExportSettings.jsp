@@ -30,13 +30,14 @@
 <fmt:setBundle basename="oscarResources"/>
 <fmt:setBundle basename="cdsExportMessages" var="cdsx"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="settings.title" bundle="${cdsx}"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-body-tertiary">
 <main class="container py-4">

@@ -101,7 +101,7 @@
         </c:if>
         <input type="hidden" name="specialistEditVersion" value="${carlos:forHtmlAttribute(specialistEditVersion)}"/>
         <c:if test="${ contact.id gt 0 }">
-            <input type="hidden" name="id" value="${ contact.id }"/>
+            <input type="hidden" name="id" value="${carlos:forHtmlAttribute(contact.id)}"/>
         </c:if>
 
         <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(demographicContactId)}"/>
@@ -226,7 +226,8 @@
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.specialty"/></b></td>
                 <td>
-                    <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="true">
+                    <c:choose>
+                        <c:when test="${healthCareTeamEnabled}">
                         <c:set var="selectedSpecialty" value="${ not empty contactRole ? contactRole : contact.specialty }"/>
                         <select id="specialty" name="specialty">
                             <%-- The role may be text, as the Contacts editor writes it: compare as text and keep a role the list does not hold. --%>
@@ -234,7 +235,7 @@
                             <c:forEach items="${ specialties }" var="specialtyType">
                                 <c:set var="specialtyId" value="${ '' += specialtyType.id }"/>
                                 <c:if test="${ specialtyId eq selectedSpecialty }"><c:set var="specialtyListed" value="${ true }"/></c:if>
-                                <option value="${ specialtyId }" ${ specialtyId eq selectedSpecialty ? 'selected' : '' } >
+                                <option value="${carlos:forHtmlAttribute(specialtyId)}" ${ specialtyId eq selectedSpecialty ? 'selected' : '' } >
                                     ${carlos:forHtml(specialtyType.specialty)}
                                 </option>
                             </c:forEach>
@@ -242,11 +243,12 @@
                                 <option value="${carlos:forHtmlAttribute(selectedSpecialty)}" selected>${carlos:forHtmlContent(selectedSpecialty)}</option>
                             </c:if>
                         </select>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="false">
+                        </c:when>
+                        <c:otherwise>
                         <input type="text" name="specialty" value="${carlos:forHtmlAttribute(contact.specialty)}"
                                size="30">
-                    </oscar:oscarPropertiesCheck>
+                        </c:otherwise>
+                    </c:choose>
                 </td>
             </tr>
             <tr>

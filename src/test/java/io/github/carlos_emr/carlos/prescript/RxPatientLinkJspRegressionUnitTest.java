@@ -50,6 +50,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxPatientLinkJspRegressionUnitTest {
 
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
+    private static final Path CLASSIC_CHART_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ClassicChartViewModelAssembler.java");
     private static final Pattern STATIC_SCRIPT_LINK = Pattern.compile("/ViewStaticScript2\\?[^\"']*");
 
     private static final String DIRECT_BEAN_GUARD =
@@ -82,16 +84,29 @@ class RxPatientLinkJspRegressionUnitTest {
     @Test
     @DisplayName("should name the patient on every static-script link")
     void shouldNamePatient_onEveryStaticScriptLink() throws IOException {
-        for (String jsp : new String[] {"casemgmt/prescriptions.jsp", "rx/PrintDrugProfile2.jsp", "rx/ListDrugs.jsp",
+        for (String jsp : new String[] {"rx/PrintDrugProfile2.jsp", "rx/ListDrugs.jsp",
                 "casemgmt/ChartNotesAjax.jsp"}) {
-            Matcher links = STATIC_SCRIPT_LINK.matcher(read(jsp));
-            int found = 0;
-            while (links.find()) {
-                found++;
-                assertThat(links.group()).as(jsp).contains("demographicNo=");
-            }
-            assertThat(found).as(jsp).isPositive();
+            assertEveryStaticScriptLinkNamesPatient(jsp, read(jsp));
         }
+        String prescriptionsJsp = read("casemgmt/prescriptions.jsp");
+        assertThat(prescriptionsJsp).as("casemgmt/prescriptions.jsp")
+                .contains("href=\"${carlos:forHtmlAttribute(prescription.linkUrl())}\"");
+        Matcher prescriptionsLinks = STATIC_SCRIPT_LINK.matcher(prescriptionsJsp);
+        while (prescriptionsLinks.find()) {
+            assertThat(prescriptionsLinks.group()).as("casemgmt/prescriptions.jsp").contains("demographicNo=");
+        }
+        assertEveryStaticScriptLinkNamesPatient(CLASSIC_CHART_ASSEMBLER.toString(),
+                Files.readString(CLASSIC_CHART_ASSEMBLER, StandardCharsets.UTF_8));
+    }
+
+    private static void assertEveryStaticScriptLinkNamesPatient(String sourceName, String content) {
+        Matcher links = STATIC_SCRIPT_LINK.matcher(content);
+        int found = 0;
+        while (links.find()) {
+            found++;
+            assertThat(links.group()).as(sourceName).contains("demographicNo=");
+        }
+        assertThat(found).as(sourceName).isPositive();
     }
 
     @Test
@@ -105,12 +120,16 @@ class RxPatientLinkJspRegressionUnitTest {
                 "&regionalIdentifier=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getRegionalIdentifier()))",
                 "&cn=\" + SafeEncode.forUriComponent(StringUtils.noNull(rx.getCustomName()))");
         assertThat(read("casemgmt/prescriptions.jsp")).contains(
-                "rxModulePath = RxPageResolver.modulePath(prescriber)",
-                "ChartProgramContext.token(request)",
-                "\"&chartContext=\" + SafeEncode.forUriComponent(rxChartContext)",
-                "SafeEncode.forHtmlAttribute(request.getContextPath() + rxModulePath) %>/ViewStaticScript2?demographicNo=${carlos:forUriComponent(prescription.demographicId)}"
-                        + "&regionalIdentifier=${carlos:forUriComponent(prescription.regionalIdentifier)}"
-                        + "&cn=${carlos:forUriComponent(prescription.customName)}<c:if test=\"${prescription.demographicId eq requestScope.demographicNo}\"><%= SafeEncode.forHtmlAttribute(rxChartQuery) %></c:if>");
+                "href=\"${carlos:forHtmlAttribute(prescription.linkUrl())}\"");
+        assertThat(Files.readString(CLASSIC_CHART_ASSEMBLER, StandardCharsets.UTF_8)).contains(
+                "String rxModulePath = RxPageResolver.modulePath(user);",
+                "String chartContext = ChartProgramContext.token(request);",
+                "\"&chartContext=\" + SafeEncode.forUriComponent(chartContext)",
+                "patientNo.equals(String.valueOf(rx.getDemographicId())) ? rxChartQuery : \"\"",
+                "ctx + rxModulePath + \"/ViewStaticScript2?demographicNo=\"",
+                "+ SafeEncode.forUriComponent(String.valueOf(rx.getDemographicId()))",
+                "+ \"&regionalIdentifier=\" + SafeEncode.forUriComponent(StringUtils.defaultString(rx.getRegionalIdentifier()))",
+                "+ \"&cn=\" + SafeEncode.forUriComponent(StringUtils.defaultString(rx.getCustomName()))");
     }
 
     @Test

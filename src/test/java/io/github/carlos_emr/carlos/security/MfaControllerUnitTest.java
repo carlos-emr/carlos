@@ -82,7 +82,12 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSendWhatTheHandlerReads_fromThePageOfTheLogin() throws Exception {
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp")))
-                .contains("/securityRecord/mfaReset\"", "var params = 'securityId=' + ");
+                .contains("/js/admin/securityUpdateSecurity.js", "data-on-click=\"admin.securityUpdateSecurity.resetMfa\"");
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityEditFormViewModelAssembler.java")))
+                .contains("\"/securityRecord/mfaReset\"");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/admin/securityUpdateSecurity.js")))
+                .contains("settings.mfaResetUrl", "const params = 'securityId=' + ");
     }
 
     @Test

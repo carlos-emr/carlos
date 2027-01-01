@@ -29,7 +29,9 @@ import static org.mockito.Mockito.mock;
 class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
 
     private final ProviderRecordController controller = new ProviderRecordController(mock(UserAdminTargetValidator.class),
-            mock(ProviderRecordValidator.class), mock(ProviderRecordService.class));
+            mock(ProviderRecordValidator.class), mock(ProviderRecordService.class),
+            mock(ProviderAddFormViewModelAssembler.class), mock(ProviderSearchViewModelAssembler.class),
+            mock(ProviderUpdateFormViewModelAssembler.class));
 
     private static MockHttpServletRequest request(String method) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, "");

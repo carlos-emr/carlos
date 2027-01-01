@@ -80,10 +80,12 @@ class BillFormWindowPagesJspIntegrationTest {
     @ParameterizedTest
     @CsvSource({"2026, 12, 1, 2027-1, 31", "2026, 1, -1, 2025-12, 31", "2028, 2, 0, 2028-2, 29"})
     void shouldShowTheMonth_acrossTheTurnOfTheYear(int year, int month, int delta, String shown, int days) throws Exception {
+        BcBillingCalendarPopupViewModel calendar = BcBillingCalendarPopupViewModelAssembler.assemble(
+                year, month, delta, "service", "anyThing", "anyname");
         Document page = open(server.request(CALENDAR).parameter("type", "service"),
-                Map.of("year", year, "month", month, "delta", delta));
+                Map.of("year", year, "month", month, "delta", delta, "calendar", calendar));
 
         assertThat(page.selectFirst("span.title").text()).isEqualTo(shown);
-        assertThat(page.select("a[onclick^=typeSrvDate]")).hasSize(days);
+        assertThat(page.select("a[data-on-click=billing.bc.calendarPopup.pick][data-mode=service]")).hasSize(days);
     }
 }

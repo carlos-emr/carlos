@@ -527,10 +527,13 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         String leftNavJspf = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"),
                 StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(assembler)
+                .contains("hasAny(user, SecurityInfoManager.READ, \"_admin.hrm\", \"_hrm.administrator\")");
         assertThat(leftNavJspf)
                 .doesNotContain("objectName=\"_admin.hrm,_hrm.administrator\"")
-                .contains("objectName=\"_admin.hrm\"")
-                .contains("objectName=\"_hrm.administrator\"")
                 .contains("${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig")
                 .contains("${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmCategories");
     }

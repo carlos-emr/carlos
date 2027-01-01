@@ -8,7 +8,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
@@ -16,6 +18,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -39,16 +42,20 @@ class BillStatusJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final BillingDao BILLS = mock(BillingDao.class);
+    private static final ReportProviderDao REPORT_PROVIDERS = mock(ReportProviderDao.class);
+    private static BillStatusViewModelAssembler assembler;
     private static JspRenderServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
+        assembler = new BillStatusViewModelAssembler(REPORT_PROVIDERS,
+                mock(BillingPatientNameLoader.class), mock(SecurityInfoManager.class));
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
                 .bean(BillingmasterDAO.class, mock(BillingmasterDAO.class))
                 .bean(BillingDao.class, BILLS)
                 .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
                 .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
-                .bean(ReportProviderDao.class, mock(ReportProviderDao.class))
+                .bean(ReportProviderDao.class, REPORT_PROVIDERS)
                 .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
                 .bean(TeleplanS00Dao.class, mock(TeleplanS00Dao.class))
                 .start();
@@ -148,6 +155,7 @@ class BillStatusJspIntegrationTest {
         return server.request(PAGE).parameter("billTypes", "O").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
+            request.setAttribute("billStatus", assembler.assemble(request, null));
         }).assertOk().document();
     }
 
@@ -162,6 +170,7 @@ class BillStatusJspIntegrationTest {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
             request.setAttribute(AdjustBillController.NOT_SAVED, notSaved);
+            request.setAttribute("billStatus", assembler.assemble(request, null));
         }).assertOk().document().select("[role=alert]").eachText();
     }
 }

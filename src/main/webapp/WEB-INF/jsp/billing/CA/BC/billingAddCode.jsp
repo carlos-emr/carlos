@@ -26,100 +26,56 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="billing.bc.fee.invalidPrice" var="invalidPriceMessage"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
-
-
-    <head>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Add Billing Code</title>
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <script type="text/javascript">
-
-            // The server refuses the same prices (BcFeeScheduleService.isPrice).
-            function isPrice(text) {
-                var price = text.trim();
-                return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
-            }
-
-            function checkUnits() {
-                if (!isPrice(document.BillingAddCodeForm.value.value)) {
-                    alert('<carlos:encode value="${invalidPriceMessage}" context="javaScript"/>');
-                    document.BillingAddCodeForm.value.focus();
-                    return false;
-                }
-                return true;
-            }
-
-
-        </script>
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn">Billing</td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td>Add Billing Code</td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="javascript:popupStart(300,400,'<%=request.getContextPath()%>/encounter/ViewHelp')"><fmt:message key="global.help"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top">&nbsp; &nbsp;</td>
-            <td class="MainTableRightColumn" valign="top">
-                <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddCode" method="post" onsubmit="return checkUnits();">
-                <%
-                    if (request.getAttribute("returnMessage") != null) {
-                %>
-                <table>
-                    <tr>
-                        <td style="font-color: red;"><carlos:encode value="${returnMessage}"/>
-                        </td>
-                    </tr>
-                </table>
-                <%}%>
+    <title>Add Billing Code</title>
+    <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeAdmin.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingAddCode.js" defer="defer"/>
+</head>
+<body class="BodyStyle">
+<table class="MainTable" id="scrollNumber1">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn">Billing</td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td>Add Billing Code</td>
+                    <td>&nbsp;</td>
+                    <td style="text-align: right"><a
+                            href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewHelp"
+                            target="_blank" rel="noopener" data-on-click="open-window"
+                            data-window-size="400x300"><fmt:message key="global.help"/></a> | <%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn" valign="top">&nbsp; &nbsp;</td>
+        <td class="MainTableRightColumn" valign="top">
+            <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddCode" method="post" data-on-submit="billing.bc.fee.checkUnits" data-invalid-price-message="${carlos:forHtmlAttribute(invalidPriceMessage)}">
+                <c:if test="${not empty returnMessage}">
+                    <table>
+                        <tr>
+                            <td class="bc-fee-message"><carlos:encode value="${returnMessage}"/></td>
+                        </tr>
+                    </table>
+                </c:if>
                 <table width="50%">
-                    <!--<tr>
-                        <td>Code ID</td>
-                        <td><input type="text" name="codeId" id="codeId" /></td>
-                    </tr>-->
-
                     <tr>
                         <td width="23%"><strong>Service Code:</strong></td>
                         <td width="77%"><input type="text" name="code" maxlength="5" value="${carlos:forHtmlAttribute(serviceCodeForm.code)}" /></td>
@@ -136,15 +92,17 @@
                         <td>&nbsp;</td>
                         <td>
                             <input type="submit" value="Add" />
-                            <button type="button" onclick="document.location = '<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCodeAdjust'">Back</button>
+                            <button type="button" data-on-click="billing.bc.fee.back" data-back-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingCodeAdjust">Back</button>
+                        </td>
                     </tr>
                 </table>
-            </form></td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
-    </table>
-    </body>
+            </form>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn"></td>
+        <td class="MainTableBottomRowRightColumn"></td>
+    </tr>
+</table>
+</body>
 </html>

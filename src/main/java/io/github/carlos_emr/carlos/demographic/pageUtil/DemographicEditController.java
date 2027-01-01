@@ -99,6 +99,10 @@ public class DemographicEditController {
     private final MasterRecordViewModelAssembler pages;
     private final FirstNationsModuleViewModelAssembler firstNations;
     private final ManageHealthCareTeamViewModelAssembler teamEditor;
+    private final DemographicEditPageViewModelAssembler editPageAssembler;
+    private final MasterRecordReadViewModelAssembler readViewAssembler;
+    private final FirstNationsDisplayViewModelAssembler firstNationsDisplayAssembler;
+    private final HealthCareTeamDisplayViewModelAssembler teamDisplayAssembler;
     private final DemographicDao demographicDao;
     private final DemographicExtDao demographicExtDao;
     private final DemographicCustDao demographicCustDao;
@@ -132,11 +136,19 @@ public class DemographicEditController {
             DemographicManager demographicManager, ProgramManager programManager, ProgramDao programDao,
             WaitingListAvailabilityService waitingListAvailabilityService,
             FirstNationsModuleViewModelAssembler firstNations,
-            ManageHealthCareTeamViewModelAssembler teamEditor) {
+            ManageHealthCareTeamViewModelAssembler teamEditor,
+            DemographicEditPageViewModelAssembler editPageAssembler,
+            MasterRecordReadViewModelAssembler readViewAssembler,
+            FirstNationsDisplayViewModelAssembler firstNationsDisplayAssembler,
+            HealthCareTeamDisplayViewModelAssembler teamDisplayAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.pages = pages;
         this.firstNations = firstNations;
         this.teamEditor = teamEditor;
+        this.editPageAssembler = editPageAssembler;
+        this.readViewAssembler = readViewAssembler;
+        this.firstNationsDisplayAssembler = firstNationsDisplayAssembler;
+        this.teamDisplayAssembler = teamDisplayAssembler;
         this.demographicDao = demographicDao;
         this.demographicExtDao = demographicExtDao;
         this.demographicCustDao = demographicCustDao;
@@ -257,7 +269,72 @@ public class DemographicEditController {
         addCollaborators(model);
         if ("true".equals(settings.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM"))) {
             model.addAttribute("teamEditor", teamEditor.assemble(number));
+            model.addAttribute("teamDisplay", teamDisplayAssembler.assemble(number));
         }
+        String fnCommunity = (String) model.getAttribute("fncommunity");
+        if ("true".equals(settings.getProperty("FIRST_NATIONS_MODULE", "false"))) {
+            model.addAttribute("firstNationsDisplay", firstNationsDisplayAssembler.assemble(extensions, fnCommunity));
+        }
+        MasterRecordCountries.Option selectedCountry =
+                model.getAttribute("selectedCountry") instanceof MasterRecordCountries.Option opt ? opt : null;
+        @SuppressWarnings("unchecked")
+        List<Admission> serviceAdmissions = model.getAttribute("serviceAdmissions") instanceof List<?> list
+                ? (List<Admission>) list : List.of();
+        model.addAttribute("readView", readViewAssembler.assemble(new MasterRecordReadViewModelAssembler.Context(
+                user,
+                request.getLocale(),
+                request.getContextPath(),
+                number,
+                demographic,
+                extensions,
+                serviceAdmissions,
+                selectedCountry == null ? "" : selectedCountry.countryName(),
+                (String) model.getAttribute("birthYear"),
+                (String) model.getAttribute("birthMonth"),
+                (String) model.getAttribute("birthDate"),
+                (String) model.getAttribute("dateString"),
+                StringUtils.defaultString((String) model.getAttribute("userfirstname")),
+                StringUtils.defaultString((String) model.getAttribute("userlastname")),
+                (String) model.getAttribute("rd"),
+                (String) model.getAttribute("rdohip"),
+                (String) model.getAttribute("resident"),
+                (String) model.getAttribute("nurse"),
+                (String) model.getAttribute("midwife"),
+                (String) model.getAttribute("notes"),
+                (String) model.getAttribute("privacyConsent"),
+                (String) model.getAttribute("informedConsent"),
+                (String) model.getAttribute("usSigned"),
+                privateConsentEnabled,
+                (String) model.getAttribute("phuName"),
+                fnCommunity)));
+        model.addAttribute("editPage", editPageAssembler.assemble(
+                request.getContextPath(),
+                request.getLocale(),
+                user,
+                settings,
+                demographic,
+                extensions,
+                (String) model.getAttribute("birthYear"),
+                (String) model.getAttribute("birthMonth"),
+                (String) model.getAttribute("birthDate"),
+                (String) model.getAttribute("rd"),
+                (String) model.getAttribute("rdohip"),
+                (String) model.getAttribute("alert"),
+                (String) model.getAttribute("notes"),
+                (String) model.getAttribute("usSigned"),
+                (String) model.getAttribute("privacyConsent"),
+                (String) model.getAttribute("informedConsent"),
+                (LookupList) model.getAttribute("phuLookupList"),
+                selectableWaitingLists(model),
+                (String) model.getAttribute("prov"),
+                (String) model.getAttribute("curProvider_no"),
+                model.getAttribute("userfirstname"),
+                model.getAttribute("userlastname"),
+                (String) model.getAttribute("apptProvider"),
+                (String) model.getAttribute("appointment"),
+                (String) model.getAttribute("dateString"),
+                (String) model.getAttribute("noteReason"),
+                Boolean.TRUE.equals(model.getAttribute("isMobileOptimized"))));
 
         if (request.getAttribute("phoneMessagesByInput") == null) {
             return "demographic/edit";
@@ -360,12 +437,13 @@ public class DemographicEditController {
     }
 
     private void addUser(Model model, HttpServletRequest request, LoggedInInfo user) {
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
         model.addAttribute("curProvider_no", user.getLoggedInProviderNo());
-        model.addAttribute("userfirstname", session.getAttribute("userfirstname"));
-        model.addAttribute("userlastname", session.getAttribute("userlastname"));
-        model.addAttribute("isMobileOptimized", session.getAttribute("mobileOptimized") != null);
-        model.addAttribute("currentProgram", nameOfProgram(user, (String) session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID)));
+        model.addAttribute("userfirstname", session == null ? null : session.getAttribute("userfirstname"));
+        model.addAttribute("userlastname", session == null ? null : session.getAttribute("userlastname"));
+        model.addAttribute("isMobileOptimized", session != null && session.getAttribute("mobileOptimized") != null);
+        model.addAttribute("currentProgram",
+                nameOfProgram(user, session == null ? null : (String) session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID)));
         boolean hasNoReason = "yes".equals(CarlosProperties.getInstance().getProperty("disableTelProgressNoteTitleInEncouterNotes"));
         model.addAttribute("noteReason", hasNoReason ? ""
                 : ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("encounter.noteReason.TelProgress"));
@@ -438,5 +516,13 @@ public class DemographicEditController {
         model.addAttribute("programDao", programDao);
         model.addAttribute("admissionManager", admissionManager);
         model.addAttribute("providerDao", providerDao);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<io.github.carlos_emr.carlos.commn.model.WaitingListName> selectableWaitingLists(Model model) {
+        Object value = model.getAttribute("selectableWaitingLists");
+        return value instanceof List<?> list
+                ? (List<io.github.carlos_emr.carlos.commn.model.WaitingListName>) list
+                : List.of();
     }
 }

@@ -28,64 +28,34 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.*" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin,_admin.unlockAccount" rights="r"
-                   reverse="true">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin&type=_admin.unlockAccount");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%
-    @SuppressWarnings("unchecked")
-    List<String> vec = (List<String>) request.getAttribute("lockList");
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%--
+    Purpose: Administration > Unlock Account page (/admin/UnLock, /admin/UnLockAccount).
+    Access is enforced by UnLockController (read to list, write to unlock).
+    DEF-014: Unlock button is rendered only when canUnlock is true (write privilege).
+    Model: lockList, canUnlock, result, entry.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
         <title><fmt:message key="admin.admin.unlockAcct"/></title>
-        <script type="text/javascript" language="JavaScript">
-
-            <!--
-
-            function onSearch() {
-            }
-
-            //-->
-
-        </script>
     </head>
     <body>
-    <div width="100%">
-        <div id="header"><H4><i class="fa-solid fa-unlock"></i>&nbsp;<fmt:message key="admin.admin.unlockAcct"/></H4>
+    <div>
+        <div id="header"><h4><i class="fa-solid fa-unlock"></i>&nbsp;<fmt:message key="admin.admin.unlockAcct"/></h4>
         </div>
     </div>
 
-    <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/UnLockAccount">
+    <form method="post" name="baseurl" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/UnLockAccount">
         <c:if test="${not empty result}">
         <div class="alert alert-success">
             <fmt:message key="${result}" var="resultText"><fmt:param value="${entry}"/></fmt:message>
@@ -95,18 +65,14 @@
         <div class="card card-body bg-body-tertiary">
             <label for="locked-account"><fmt:message key="admin.providersearchresults.ID"/></label>
             <select id="locked-account" name="userName">
-                <% for (int i = 0; i < vec.size(); i++) { %>
-                <option value="<carlos:encode value='<%= vec.get(i) %>' context="htmlAttribute"/>"><carlos:encode value='<%= vec.get(i) %>' context="html"/>
-                </option>
-                <% } %>
+                <c:forEach var="lockedAccount" items="${lockList}">
+                <option value="${carlos:forHtmlAttribute(lockedAccount)}"><carlos:encode value="${lockedAccount}"/></option>
+                </c:forEach>
             </select>
-            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin,_admin.unlockAccount" rights="w">
-            <input type="submit" class="btn btn-primary"
-                             value="<fmt:message key="admin.admin.unlockAcct"/>"/>
-            </security:oscarSec>
+            <c:if test="${canUnlock}">
+            <input type="submit" class="btn btn-primary" value="<fmt:message key='admin.admin.unlockAcct'/>"/>
+            </c:if>
         </div>
-
-
     </form>
 
     </body>

@@ -42,6 +42,10 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModel.ReconcileReportListView;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanReportFileService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ClinicSettings;
@@ -60,13 +64,17 @@ class RemittanceImportControllerUnitTest {
     private ClinicSettings settings;
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final TeleplanRemittanceImportService remittances = mock(TeleplanRemittanceImportService.class);
+    private final RemittanceViewModelAssembler remittanceViews = mock(RemittanceViewModelAssembler.class);
+    private final BillStatusViewModelAssembler billStatusViews = mock(BillStatusViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, RemittanceImportController.class,
-            () -> new RemittanceImportController(new TeleplanReportFileService(), remittances));
+            () -> new RemittanceImportController(new TeleplanReportFileService(), remittances, remittanceViews, billStatusViews));
 
     @BeforeEach
     void administersBilling() {
         settings = new ClinicSettings().set("billregion", "BC").set("DOCUMENT_DIR", documents.toString());
         when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
+        when(remittanceViews.reconcileReports()).thenReturn(new ReconcileReportListView(java.util.List.of()));
+        when(billStatusViews.assemble(any(), any())).thenReturn(mock(BillStatusViewModel.class));
     }
 
     @AfterEach

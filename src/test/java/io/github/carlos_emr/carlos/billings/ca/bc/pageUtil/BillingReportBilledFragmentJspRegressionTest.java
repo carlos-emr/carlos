@@ -51,8 +51,9 @@ class BillingReportBilledFragmentJspRegressionTest {
                 .doesNotContain("No unbill items");
         // The headings come before the bill rows, and the "no results" row is the one written when none was listed.
         int headings = jspf.indexOf("SERVICE DATE");
-        int emptyRow = jspf.indexOf("if (rowCount == 0)");
-        int message = jspf.indexOf("<fmt:message key=\"" + NO_RESULTS_KEY + "\"/>");
+        int emptyRow = jspf.indexOf("<c:if test=\"${empty billingReportFragmentModel.billedRows}\">");
+        int message = jspf.indexOf("<carlos:encode value=\"${noResultsLabel}\"/>");
+        assertThat(jspf).contains("<fmt:message key=\"" + NO_RESULTS_KEY + "\" var=\"noResultsLabel\"/>");
         assertThat(headings).isPositive();
         assertThat(emptyRow).isGreaterThan(headings);
         assertThat(message).isGreaterThan(emptyRow);

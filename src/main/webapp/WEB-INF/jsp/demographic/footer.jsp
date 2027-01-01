@@ -36,13 +36,13 @@
 <hr width="100%" color="orange">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr>
-        <td><a href="<%= request.getContextPath() %>/demographic/ViewSearch"> <img src="<%= request.getContextPath() %>/images/leftarrow.gif"
+        <td><a href="${pageContext.request.contextPath}/demographic/ViewSearch"> <img src="${pageContext.request.contextPath}/images/leftarrow.gif"
                                        border="0" width="25" height="20" align="absmiddle"> <fmt:message key="demographic.footer.btnBack"/></a></td>
 
         <td align="right">
             <a href="#" data-record-click="close">
                     <fmt:message key="demographic.footer.btnClose"/><img
-                        src="<%= request.getContextPath() %>/images/rightarrow.gif" border="0" width="25" height="20"
+                        src="${pageContext.request.contextPath}/images/rightarrow.gif" border="0" width="25" height="20"
                         align="absmiddle"></a>
 
         </td>

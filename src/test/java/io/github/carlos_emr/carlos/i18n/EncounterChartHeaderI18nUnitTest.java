@@ -229,8 +229,11 @@ class EncounterChartHeaderI18nUnitTest {
         assertThat(read(MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/encounter/display/"
                 + "EchartHeaderViewModelAssembler.java")))
                 .contains("demographic.getAgeAsOf(new Date(), locale)");
+        assertThat(read(MODULE_ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/"
+                + "MasterRecordReadViewModelAssembler.java")))
+                .contains("demographic.getRosterStatusDisplay(locale)")
+                .doesNotContain("request.getLocale()");
         assertThat(stripComments(read(MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"))))
-                .contains("getRosterStatusDisplay(LocaleUtils.resolveBundleLocale(request))")
                 .doesNotContain("getRosterStatusDisplay(request.getLocale())");
     }
 
@@ -261,7 +264,6 @@ class EncounterChartHeaderI18nUnitTest {
     @DisplayName("should set the negotiated JSTL locale before loading each translated fragment's bundle")
     void shouldShareLocale_betweenJavaAndJstl() throws IOException {
         for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP,
-                MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"),
                 MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf"))) {
             String source = stripComments(read(jsp));
             int locale = source.indexOf("<fmt:setLocale value=\"<%= LocaleUtils.resolveBundleLocale(request) %>\"/>");

@@ -2369,10 +2369,10 @@ function includeHTML(elmnt) {
                 // carlos-eform-ui scopes the page's Bootstrap copy to the toolbar, so the eForm
                 // around it keeps its own styling (#3944).
                 toolbarWrapper.setAttribute("class", "carlos-eform-ui hidden-print DoNotPrint no-print");
-                // Same-origin JSP fragment (eform_floating_toolbar) with server-defined
-                // event handlers — innerHTML is required for toolbar functionality.
+                // Same-origin JSP fragment (eform_floating_toolbar) without inline event handlers.
                 toolbarWrapper.innerHTML = this.responseText; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method
                 elmnt.append(toolbarWrapper);
+                bindToolbarHandlers(toolbarWrapper);
                 window.__carlosEformTimerCompat?.labelNotice?.();
                 // Initialize only once the asynchronous toolbar input exists.
                 moveSubjectReverse();
@@ -2399,6 +2399,38 @@ function includeHTML(elmnt) {
     /* Exit the function: */
     return;
 
+}
+
+/**
+ * Wires event handlers for the floating toolbar fragment after injection.
+ * Replaces inline onclick/onsubmit attributes removed from eform_floating_toolbar.jspf.
+ */
+function bindToolbarHandlers(wrapper) {
+    const form = wrapper.querySelector('#eform_floating_toolbar_form');
+    if (form) {
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+        });
+    }
+    const bindings = [
+        ['#remoteSubmitButton', remoteSaveOnly],
+        ['#remotePrintButton', remotePrint],
+        ['#remotePrintPdfButton', remotePrintOnly],
+        ['#remoteSavePdfButton', remoteDownload],
+        ['#remoteDownloadButton', remoteDownload],
+        ['#remoteFaxButton', remoteFax],
+        ['#remoteSaveEdocumentButton', remoteEdocument],
+        ['#remoteEmailButton', remoteEmail],
+        ['#remoteCloseEformWindow', remoteClose],
+        ['#closeToolbarButton', closeToolbar],
+        ['#openToolbarButton', openToolbar]
+    ];
+    for (const [selector, handler] of bindings) {
+        const el = wrapper.querySelector(selector);
+        if (el) {
+            el.addEventListener('click', handler);
+        }
+    }
 }
 
 /**

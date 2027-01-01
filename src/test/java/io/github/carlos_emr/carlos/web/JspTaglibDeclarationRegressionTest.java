@@ -102,13 +102,14 @@ class JspTaglibDeclarationRegressionTest {
     }
 
     @Test
-    @DisplayName("should declare oscar taglib when zdemographicfulltitlesearch.jsp uses <oscar:oscarPropertiesCheck>")
+    @DisplayName("should declare core taglib and avoid oscar tags in zdemographicfulltitlesearch.jsp")
     void shouldDeclareOscarTaglib_forZdemographicFullTitleSearch() throws Exception {
         String jsp = readJsp("demographic/zdemographicfulltitlesearch.jsp");
 
         assertThat(jsp)
-                .contains("<oscar:oscarPropertiesCheck")
-                .contains("<%@ taglib uri=\"/WEB-INF/oscar-tag.tld\" prefix=\"oscar\" %>");
+                .contains("<c:if test=\"${searchBar.firstNationsModuleEnabled}\">")
+                .contains("<%@ taglib uri=\"jakarta.tags.core\" prefix=\"c\" %>")
+                .doesNotContain("<oscar:");
     }
 
     @Test

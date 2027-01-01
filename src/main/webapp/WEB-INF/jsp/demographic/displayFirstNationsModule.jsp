@@ -27,82 +27,36 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="java.util.*" %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtDao" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    String demographic_no = request.getParameter("demo");
-    DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    Map<String, String> demoExt = demographicExtDao.getAllValuesForDemo(Integer.valueOf(demographic_no));
-
-//Creates a hashmap to easily determine description of the ethnicity id in the demoExt map
-    Map<String, String> ethnicityMap = new HashMap<String, String>();
-    ethnicityMap.put("-1", "Not Set");
-    ethnicityMap.put("1", "On-reserve");
-    ethnicityMap.put("2", "Off-reserve");
-    ethnicityMap.put("3", "Non-status On-reserve");
-    ethnicityMap.put("4", "Non-status Off-reserve");
-    ethnicityMap.put("5", "Metis");
-    ethnicityMap.put("6", "Inuit");
-    ethnicityMap.put("11", "Homeless");
-    ethnicityMap.put("12", "Out of Country Residents");
-    ethnicityMap.put("13", "Other");
-
-    pageContext.setAttribute("demoExt", demoExt);
-    pageContext.setAttribute("ethnicityMap", ethnicityMap);
-
-%>
 <ul>
     <li><strong>First Nation Identity (INAC)</strong></li>
     <li>
         <span class="label">Status Number:</span>
-        <span class="info">${carlos:forHtml(demoExt["statusNum"])}</span>
+        <span class="info">${carlos:forHtml(firstNationsDisplay.statusNum)}</span>
     </li>
-    <% if ("false".equals(CarlosProperties.getInstance().getProperty("showBandNumberOnly", "true"))) { %>
-    <li>
-        <span class="label">First Nation Community: </span>
-        <span class="info">
-		${carlos:forHtml(param.fncommunity)}
-	</span>
-    </li>
-
-    <li>
-        <span class="label">Family Number: </span>
-        <span class="info">${carlos:forHtml(demoExt["fNationFamilyNumber"])}</span>
-    </li>
-
-    <li>
-        <span class="label">Family Position: </span>
-        <span class="info">${carlos:forHtml(demoExt["fNationFamilyPosition"])}</span>
-    </li>
-    <% } %>
+    <c:if test="${not firstNationsDisplay.showBandNumberOnly}">
+        <li>
+            <span class="label">First Nation Community: </span>
+            <span class="info">${carlos:forHtml(firstNationsDisplay.community)}</span>
+        </li>
+        <li>
+            <span class="label">Family Number: </span>
+            <span class="info">${carlos:forHtml(firstNationsDisplay.familyNumber)}</span>
+        </li>
+        <li>
+            <span class="label">Family Position: </span>
+            <span class="info">${carlos:forHtml(firstNationsDisplay.familyPosition)}</span>
+        </li>
+    </c:if>
     <li>
         <span class="label">First Nation Status: </span>
-        <span class="info">${carlos:forHtml(ethnicityMap[demoExt["ethnicity"]])}</span>
+        <span class="info">${carlos:forHtml(firstNationsDisplay.ethnicityLabel)}</span>
     </li>
-
 </ul>

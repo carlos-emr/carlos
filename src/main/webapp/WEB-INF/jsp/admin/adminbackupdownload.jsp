@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -37,11 +36,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
   <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.adminbackupdownload.title"/></title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
   </head>
   <body>
     <h3>
@@ -58,7 +59,7 @@
               <c:forEach var="file" items="${backups.files()}">
                 <tr>
                   <td><a href="${pageContext.request.contextPath}/servlet/BackupDownload?filename=${carlos:forUriComponent(file.name())}"><carlos:encode value="${file.name()}"/></a></td>
-                  <td align="right" title="${file.bytes()} bytes"><carlos:encode value="${file.size()}"/></td>
+                  <td align="right" title="${carlos:forHtmlAttribute(file.bytes())} bytes"><carlos:encode value="${file.size()}"/></td>
                 </tr>
               </c:forEach>
             </tbody>

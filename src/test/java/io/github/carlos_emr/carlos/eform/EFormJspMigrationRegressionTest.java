@@ -78,6 +78,10 @@ class EFormJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/eform/efmimagemanager.jsp");
     private static final Path ADMIN_LEFT_NAV_JSPF =
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
+    private static final Path ADMIN_INDEX_JSP =
+            Path.of("src/main/webapp/WEB-INF/jsp/administration/index.jsp");
+    private static final Path ADMIN_LEFT_NAV_JS =
+            Path.of("src/main/webapp/js/administration/leftNav.js");
     private static final Path RTL_ATTACHMENT_ROUTE_FIX_SQL =
             Path.of("database/mysql/updates/update-2026-06-29-rtl-attachment-route-fix.sql");
     private static final Path RTL_MODERNIZE_MIGRATION =
@@ -217,11 +221,13 @@ class EFormJspMigrationRegressionTest {
     @Test
     @DisplayName("eForm editor save should return the popup to the library without navigating the main CARLOS window")
     void shouldRedirectCurrentWindow_whenAdminEditorSaveSucceeds() throws IOException {
-        String jsp = Files.readString(EFM_FORM_MANAGER_EDIT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/eformFormManagerEdit.js"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormLibraryViewModelAssembler.java"), StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("window.location.href = '<%=request.getContextPath()%>/eform/efmformmanager';")
-                .doesNotContain("window.opener.location.href = '<%=request.getContextPath()%>/administration?show=Forms';");
+        assertThat(assembler).contains("ctx + \"/eform/efmformmanager\"");
+        assertThat(js)
+                .contains("window.location.href = settings.libraryUrl;")
+                .doesNotContain("window.opener.location");
     }
 
     @Test
@@ -257,10 +263,9 @@ class EFormJspMigrationRegressionTest {
         // administration page with no way back to the schedule. upload.jsp/import.jsp already did;
         // this path did not.
         assertThat(topNav)
-                .contains("String efmScheduleNavSuffix = \"1\".equals(request.getParameter(\"scheduleNav\"))")
-                .contains("/eform/efmimagemanager<%= efmScheduleNavSuffix %>");
+                .contains("/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}");
         assertThat(imageManager)
-                .contains("/eform/partials/upload_image<%= \"1\".equals(request.getParameter(\"scheduleNav\"))");
+                .contains("/eform/partials/upload_image${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}");
         assertThat(uploadImage)
                 .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                 .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"")
@@ -272,6 +277,8 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("administration deep links should survive an entry whose panel is named differently")
     void shouldSurviveMismatchedPanelName_whenDeepLinkingIntoAdministration() throws IOException {
         String leftNav = Files.readString(ADMIN_LEFT_NAV_JSPF, StandardCharsets.UTF_8);
+        String adminIndex = Files.readString(ADMIN_INDEX_JSP, StandardCharsets.UTF_8);
+        String leftNavJs = Files.readString(ADMIN_LEFT_NAV_JS, StandardCharsets.UTF_8);
 
         // ?show=X selects an ANCHOR by its .defaultX class, but expanded #collapseX -- and
         // .defaultImageUpload lives inside #collapseForms, so #collapseImageUpload does not exist.
@@ -279,6 +286,11 @@ class EFormJspMigrationRegressionTest {
         // died in the catch: an empty content pane with no explanation. That is what every eForm
         // image upload landed on.
         assertThat(leftNav)
+                .contains("/js/administration/leftNav.js")
+                .doesNotContain("bootstrap.Collapse.getOrCreateInstance(document.getElementById('collapse'+show)).show();");
+        assertThat(adminIndex)
+                .contains("<carlos:script src=\"/js/administration/leftNav.js\" defer=\"defer\"/>");
+        assertThat(leftNavJs)
                 .contains("$target.closest('.accordion-collapse').get(0)")
                 .contains("if (panel) {")
                 .doesNotContain("bootstrap.Collapse.getOrCreateInstance(document.getElementById('collapse'+show)).show();");
@@ -373,24 +385,28 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("SafeEncode.forHtmlAttribute(labLabelId + \" \" + labDateId)")
-                .contains("SafeEncode.forHtmlAttribute(labVersionLabelId + \" \" + labVersionDateId)")
-                .contains("SafeEncode.forHtmlAttribute(hrmLabelId + \" \" + hrmDateId)")
-                .contains("SafeEncode.forHtmlAttribute(eformLabelId)")
-                .contains("SafeEncode.forHtmlAttribute(formLabelId + \" \" + formDateId)");
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(lab.labelId)} ${carlos:forHtmlAttribute(lab.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(version.labelId)} ${carlos:forHtmlAttribute(version.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(hrm.labelId)} ${carlos:forHtmlAttribute(hrm.dateId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(eForm.labelId)}\"")
+                .contains("aria-labelledby=\"${carlos:forHtmlAttribute(form.labelId)} ${carlos:forHtmlAttribute(form.dateId)}\"");
     }
 
     @Test
     @DisplayName("attachment popup should preserve already-attached older encounter form revisions")
     void shouldPreserveAlreadyAttachedOlderEncounterForms_whenRenderingAttachPopup() throws IOException {
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormListViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, false, true)")
-                .contains("getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true)")
+        assertThat(assembler)
+                .contains("getEncounterFormsbyDemographicNumber(user, demographicNo, false, true)")
+                .contains("getEncounterFormsbyDemographicNumber(user, demographicNo, true, true)")
                 .contains("List<EctFormData.PatientForm> attachedOlderForms = new ArrayList<>()")
-                .contains("!currentFormIds.contains(attachedFormId)")
-                .contains("allForms.isEmpty() && attachedOlderForms.isEmpty()")
+                .contains("!currentFormIds.contains(attachedFormId)");
+        assertThat(jsp)
+                .contains("empty page.forms and empty page.olderForms")
                 .contains("Earlier version");
     }
 
@@ -400,27 +416,29 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp"), StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("SafeEncode.forHtmlAttribute(documentCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(documentId)")
-                .contains("SafeEncode.forHtmlAttribute(labCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(labVersionCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(hrmCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(eformCheckboxId)")
-                .contains("SafeEncode.forHtmlAttribute(formCheckboxId)");
+                .contains("id=\"${carlos:forHtmlAttribute(document.checkboxId)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(document.id)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(lab.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(version.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(hrm.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(eForm.checkboxId)}\"")
+                .contains("id=\"${carlos:forHtmlAttribute(form.checkboxId)}\"");
     }
 
     @Test
     @DisplayName("attached file sidebar should gate category lookups by category privileges")
     void shouldGateAttachedSidebarLookupsByCategoryPrivilege_whenRenderingDisplayAttachedFiles() throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/displayAttachedFiles.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormListViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("hasPrivilege(loggedInInfo, \"_edoc\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_lab\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_hrm\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_eform\", \"r\", null)")
-                .contains("hasPrivilege(loggedInInfo, \"_form\", \"r\", null)")
-                .contains("Collections.emptyList()");
+        assertThat(assembler)
+                .contains("hasPrivilege(user, \"_edoc\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_lab\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_hrm\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_eform\", SecurityInfoManager.READ, null)")
+                .contains("hasPrivilege(user, \"_form\", SecurityInfoManager.READ, null)")
+                .contains("List.of()");
     }
 
     @Test
@@ -444,14 +462,12 @@ class EFormJspMigrationRegressionTest {
     @Test
     @DisplayName("eForm editor should navigate current window to eForm library after save, not the opener window")
     void shouldNavigateCurrentWindow_afterSave() throws IOException {
-        String jsp = Files.readString(EFM_FORM_MANAGER_EDIT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/eformFormManagerEdit.js"), StandardCharsets.UTF_8);
 
-        // window.opener.location navigates the main CARLOS window (opener of the admin popup),
-        // which would replace Schedule/Search/Inbox with the admin page — "losing the Carlos menu"
-        assertThat(jsp)
-            .doesNotContain("window.opener.location.href")
-            .doesNotContain("window.opener.location")
-            .contains("window.location.href");
+        assertThat(js)
+                .doesNotContain("window.opener.location.href")
+                .doesNotContain("window.opener.location")
+                .contains("window.location.href");
     }
 
     @Test

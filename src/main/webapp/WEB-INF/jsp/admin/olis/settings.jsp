@@ -565,9 +565,10 @@
                         <td class="text-nowrap"><carlos:encode value="${olisTargetStarts[target.id]}"/></td>
                         <c:if test="${olisCanWrite}">
                             <td class="text-end">
+                                <fmt:message key="olis.settings.btn.editTarget" var="editTargetLabel"/>
                                 <a id="olisEditTarget${carlos:forHtmlAttribute(target.id)}"
                                    href="${carlos:forHtmlAttribute(ctx)}/admin/olis/settings?pollTarget=${carlos:forUriComponent(target.id)}#olisPollTargetHeading"
-                                   aria-label="<fmt:message key="olis.settings.btn.editTarget"/> ${carlos:forHtmlAttribute(target.licenseNumber)}"><fmt:message key="olis.settings.btn.editTarget"/></a>
+                                   aria-label="${carlos:forHtmlAttribute(editTargetLabel)} ${carlos:forHtmlAttribute(target.licenseNumber)}"><carlos:encode value="${editTargetLabel}" context="html"/></a>
                             </td>
                         </c:if>
                     </tr>

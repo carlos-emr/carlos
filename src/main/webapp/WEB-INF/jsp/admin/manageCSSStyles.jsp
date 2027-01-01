@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -33,240 +32,37 @@
     Purpose: Manage billing-code presentation styles.
     Features: Picker and manual declaration editing with lossless saves and visible validation.
     Parameters: selectedStyle identifies the database row; styleText contains the edited declarations.
+    Script: /js/admin/manageCSSStyles.js.
     @since 2026-10-05
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.manageCodeStyles.noStyleError" var="noStyleError"/>
+<fmt:message key="admin.manageCodeStyles.noStyleNameError" var="noStyleNameError"/>
+<fmt:message key="admin.manageCodeStyles.confirmDelete" var="confirmDelete"/>
+<fmt:message key="admin.manageCodeStyles.Edit" var="editLabel"/>
+<fmt:message key="admin.manageCodeStyles.Delete" var="deleteLabel"/>
+<fmt:message key="admin.manageCodeStyles.TextColour" var="textColourLabel"/>
+<fmt:message key="admin.manageCodeStyles.BackgroundColour" var="bgColourLabel"/>
+<fmt:message key="admin.manageCodeStyles.Apply" var="applyLabel"/>
+<fmt:message key="admin.manageCodeStyles.Clear" var="clearLabel"/>
+<fmt:message key="admin.manageCodeStyles.Save" var="saveLabel"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.admin.manageCodeStyles"/></title>
     <meta charset="UTF-8">
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-colour-picker.js"></script>
-    <script type="text/javascript">
-
-        function getEl(id) {
-            return document.getElementById(id);
-        }
-
-        function enableEdit(elem) {
-            if (elem.checked == true) {
-                getEl("styleText").readOnly = false;
-                getEl("apply-btn").style.display = 'block';
-            } else {
-                getEl("styleText").readOnly = true;
-                getEl("apply-btn").style.display = 'none';
-            }
-
-        }
-
-        function addStyle(id, option) {
-            var declarations = getEl("styleText").value.split(";").map(function (part) {
-                return part.trim();
-            }).filter(function (part) {
-                return part && part.split(":", 1)[0].trim().toLowerCase() !== id;
-            });
-            if (option.value !== "") declarations.push(id + ":" + option.value);
-            getEl("styleText").value = declarations.length ? declarations.join(";") + ";" : "";
-            getEl("example").style.cssText = getEl("styleText").value;
-        }
-
-        var color = "";
-        var bgcolor = "";
-        var colorPickerBinding = null;
-        var bgColorPickerBinding = null;
-
-        function normalizeSwatchHex(value, fallback) {
-            if (typeof CarlosColourPicker !== "undefined" && CarlosColourPicker.normalizeHex) {
-                return CarlosColourPicker.normalizeHex(value) || fallback;
-            }
-            var match = String(value || "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
-            if (!match) return fallback;
-            var hex = match[1].toLowerCase();
-            if (hex.length === 3) {
-                hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
-            }
-            return "#" + hex;
-        }
-
-        function syncColourSwatches() {
-            if (colorPickerBinding) {
-                colorPickerBinding.syncFromField();
-            } else {
-                var colorSwatch = getEl("colorSwatch");
-                if (colorSwatch) {
-                    colorSwatch.value = normalizeSwatchHex(getEl("color").value, "#000000");
-                }
-            }
-            if (bgColorPickerBinding) {
-                bgColorPickerBinding.syncFromField();
-            } else {
-                var bgSwatch = getEl("backgroundColorSwatch");
-                if (bgSwatch) {
-                    bgSwatch.value = normalizeSwatchHex(getEl("background-color").value, "#ffffff");
-                }
-            }
-        }
-
-        function bindColourSwatches() {
-            if (typeof CarlosColourPicker === "undefined" || typeof CarlosColourPicker.bind !== "function") {
-                syncColourSwatches();
-                return;
-            }
-            if (!colorPickerBinding && getEl("colorSwatch") && getEl("color")) {
-                colorPickerBinding = CarlosColourPicker.bind({
-                    swatch: getEl("colorSwatch"),
-                    field: getEl("color"),
-                    fallbackSwatch: "#000000",
-                    onChange: function () { checkColours(); }
-                });
-            }
-            if (!bgColorPickerBinding && getEl("backgroundColorSwatch") && getEl("background-color")) {
-                bgColorPickerBinding = CarlosColourPicker.bind({
-                    swatch: getEl("backgroundColorSwatch"),
-                    field: getEl("background-color"),
-                    fallbackSwatch: "#ffffff",
-                    onChange: function () { checkColours(); }
-                });
-            }
-        }
-
-        function pickColour(fieldId, hex) {
-            var field = getEl(fieldId);
-            if (!field) return;
-            field.value = String(hex || "").toUpperCase();
-            checkColours();
-        }
-
-        function checkColours() {
-            if (color != getEl("color").value) {
-                addStyle("color", getEl("color"));
-                color = getEl("color").value;
-            }
-
-            if (bgcolor != getEl("background-color").value) {
-                addStyle("background-color", getEl("background-color"));
-                bgcolor = getEl("background-color").value;
-            }
-
-            syncColourSwatches();
-        }
-
-        function edit() {
-            var index = getEl("style").selectedIndex;
-            var option = getEl("style").options[index];
-            reinit();
-            getEl("style").selectedIndex = index;
-            if (option.value === "-1") return;
-            var declarations = option.dataset.style;
-            declarations.split(";").forEach(function (declaration) {
-                var separator = declaration.indexOf(":");
-                if (separator < 0) return;
-                var name = declaration.substring(0, separator).trim().toLowerCase();
-                var value = declaration.substring(separator + 1).trim();
-                var picker = getEl(name);
-                if (!picker) return; // Unsupported legacy declarations remain visible for correction.
-                if (name === "color" || name === "background-color") picker.value = value;
-                else if (picker.options) {
-                    for (var i = 0; i < picker.options.length; i++) {
-                        if (picker.options[i].value === value) picker.selectedIndex = i;
-                    }
-                }
-            });
-            color = getEl("color").value;
-            bgcolor = getEl("background-color").value;
-            syncColourSwatches();
-            getEl("styleText").value = declarations;
-            getEl("example").style.cssText = declarations;
-            getEl("styleName").value = option.text;
-        }
-
-        function checkfields() {
-            checkColours();
-            var msg = "";
-
-            if (getEl("styleText").value.length == 0) {
-                msg = "<fmt:message key="admin.manageCodeStyles.noStyleError"/>";
-            }
-
-            if (getEl("styleName").value.trim().length == 0) {
-                msg += "\r\n<fmt:message key="admin.manageCodeStyles.noStyleNameError"/>";
-            }
-
-            if (msg.length > 0) {
-                alert(msg);
-                return false;
-            }
-
-            return true;
-
-        }
-
-        function deleteStyle() {
-
-            if (getEl("style").selectedIndex == 0) {
-                return false;
-            }
-
-            return confirm("<fmt:message key="admin.manageCodeStyles.confirmDelete"/>");
-        }
-
-        function applyStyle() {
-            getEl("example").style.cssText = getEl("styleText").value;
-        }
-
-        function reinit() {
-            getEl("style").selectedIndex = 0;
-            getEl("font-size").selectedIndex = 0;
-            getEl("font-style").selectedIndex = 0;
-            getEl("font-variant").selectedIndex = 0;
-            getEl("font-weight").selectedIndex = 0;
-            getEl("text-decoration").selectedIndex = 0;
-            getEl("styleName").value = "";
-            getEl("color").value = "";
-            getEl("background-color").value = "";
-            getEl("styleText").value = "";
-            getEl("example").style.cssText = "";
-            color = "";
-            bgcolor = "";
-            syncColourSwatches();
-        }
-
-        function init() {
-            bindColourSwatches();
-            reinit();
-            color = getEl("color").value;
-            bgcolor = getEl("background-color").value;
-        }
-
-        if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-            document.addEventListener("DOMContentLoaded", bindColourSwatches);
-        }
-
-    </script>
-    <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/share/javascript/carlos-colour-picker.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/manageCSSStyles.js" defer="defer"/>
 </head>
 <body>
 
@@ -278,19 +74,19 @@
 
 <div class="container-fluid d-flex flex-wrap align-items-center gap-2">
 
-    <%
-        String success = (String) request.getAttribute("success");
-        if ("true".equalsIgnoreCase(success)) {
-    %>
-    <div class="alert alert-success">
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        <strong><fmt:message key="admin.manageCodeStyles.success"/></strong> <fmt:message key="admin.manageCodeStyles.sucess"/>
-    </div>
-    <%
-        }
-    %>
+    <c:if test="${not empty requestScope.success and fn:toLowerCase(requestScope.success) eq 'true'}">
+        <div class="alert alert-success">
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            <strong><fmt:message key="admin.manageCodeStyles.success"/></strong> <fmt:message key="admin.manageCodeStyles.sucess"/>
+        </div>
+    </c:if>
 
-    <form action="${pageContext.request.contextPath}/admin/manageCSSStylesSave" method="post" accept-charset="UTF-8">
+    <form id="manageCssStylesForm" action="${pageContext.request.contextPath}/admin/manageCSSStylesSave"
+          method="post" accept-charset="UTF-8"
+          data-start="admin.manageCodeStyles"
+          data-no-style-error="${carlos:forHtmlAttribute(noStyleError)}"
+          data-no-style-name-error="${carlos:forHtmlAttribute(noStyleNameError)}"
+          data-confirm-delete="${carlos:forHtmlAttribute(confirmDelete)}">
         <div class="row card card-body bg-body-tertiary"><!--select existing styles-->
 
             <fmt:message key="admin.manageCodeStyles.CurrentStyles"/><br/>
@@ -303,29 +99,26 @@
                 </c:forEach>
             </select>
 
-            <input class="btn btn-secondary" type="button" onclick="edit();return false;"
-                   value="<fmt:message key="admin.manageCodeStyles.Edit"/>"/>
-            <input type="submit" name="submit" value="<fmt:message key="admin.manageCodeStyles.Delete"/>" class="btn btn-secondary" onclick="return deleteStyle();"
+            <input class="btn btn-secondary" type="button" data-on-click="admin.manageCodeStyles.edit"
+                   value="${carlos:forHtmlAttribute(editLabel)}"/>
+            <input type="submit" name="submit" value="${carlos:forHtmlAttribute(deleteLabel)}" class="btn btn-secondary"
+                   data-on-click="admin.manageCodeStyles.delete"
                    formaction="${pageContext.request.contextPath}/admin/manageCSSStylesDelete"/>
-
 
         </div>
         <!--select existing styles-->
-
 
         <div class="row">
 
             <label for="styleName"><fmt:message key="admin.manageCodeStyles.StyleName"/></label><br>
             <input type="text" id="styleName" name="styleName" maxlength="255" value="${carlos:forHtmlAttribute(styleName)}"/>
-            <!--<br><br>
-<small><fmt:message key="admin.manageCodeStyles.Instructions"/></small>-->
 
         </div>
 
         <div class="row">
             <div class="col-md-4">
                 <fmt:message key="admin.manageCodeStyles.FontSize"/><br>
-                <select id="font-size" onchange="addStyle(this.id, this.options[this.selectedIndex]);">
+                <select id="font-size" data-on-change="admin.manageCodeStyles.addStyle">
                     <option value=""><fmt:message key="admin.manageCodeStyles.NoneSelected"/></option>
                     <option value="xx-small"><fmt:message key="admin.manageCodeStyles.xxSmall"/></option>
                     <option value="x-small"><fmt:message key="admin.manageCodeStyles.xSmall"/></option>
@@ -337,7 +130,7 @@
                 <br>
 
                 <fmt:message key="admin.manageCodeStyles.FontStyle"/><br>
-                <select id="font-style" onchange="addStyle(this.id, this.options[this.selectedIndex]);">
+                <select id="font-style" data-on-change="admin.manageCodeStyles.addStyle">
                     <option value=""><fmt:message key="admin.manageCodeStyles.NoneSelected"/></option>
                     <option value="italic"><fmt:message key="admin.manageCodeStyles.italic"/></option>
                     <option value="oblique"><fmt:message key="admin.manageCodeStyles.oblique"/></option>
@@ -345,14 +138,14 @@
                 <br>
 
                 <fmt:message key="admin.manageCodeStyles.FontVariant"/><br>
-                <select id="font-variant" onchange="addStyle(this.id, this.options[this.selectedIndex]);">
+                <select id="font-variant" data-on-change="admin.manageCodeStyles.addStyle">
                     <option value=""><fmt:message key="admin.manageCodeStyles.NoneSelected"/></option>
                     <option value="small-caps"><fmt:message key="admin.manageCodeStyles.smallCaps"/></option>
                 </select>
                 <br>
 
                 <fmt:message key="admin.manageCodeStyles.FontWeight"/><br>
-                <select id="font-weight" onchange="addStyle(this.id, this.options[this.selectedIndex]);">
+                <select id="font-weight" data-on-change="admin.manageCodeStyles.addStyle">
                     <option value=""><fmt:message key="admin.manageCodeStyles.NoneSelected"/></option>
                     <option value="bold"><fmt:message key="admin.manageCodeStyles.bold"/></option>
                     <option value="bolder"><fmt:message key="admin.manageCodeStyles.bolder"/></option>
@@ -361,7 +154,7 @@
                 <br/>
 
                 <fmt:message key="admin.manageCodeStyles.TextDecoration"/><br>
-                <select id="text-decoration" onchange="addStyle(this.id, this.options[this.selectedIndex]);">
+                <select id="text-decoration" data-on-change="admin.manageCodeStyles.addStyle">
                     <option value=""><fmt:message key="admin.manageCodeStyles.NoneSelected"/></option>
                     <option value="underline"><fmt:message key="admin.manageCodeStyles.underline"/></option>
                     <option value="overline"><fmt:message key="admin.manageCodeStyles.overline"/></option>
@@ -371,29 +164,31 @@
 
                 <label for="color"><fmt:message key="admin.manageCodeStyles.TextColour"/></label><br>
                 <input id="colorSwatch" type="color" value="#000000"
-                       aria-label="<fmt:message key="admin.manageCodeStyles.TextColour"/>"/>
-                <input id="color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
+                       aria-label="${carlos:forHtmlAttribute(textColourLabel)}"/>
+                <input id="color" type="text" size="7"
+                       data-on-input="admin.manageCodeStyles.checkColours"
+                       data-on-change="admin.manageCodeStyles.checkColours"/>
                 <br>
 
                 <label for="background-color"><fmt:message key="admin.manageCodeStyles.BackgroundColour"/></label><br>
                 <input id="backgroundColorSwatch" type="color" value="#ffffff"
-                       aria-label="<fmt:message key="admin.manageCodeStyles.BackgroundColour"/>"/>
-                <input id="background-color" type="text" size="7" oninput="checkColours();" onchange="checkColours();"/>
+                       aria-label="${carlos:forHtmlAttribute(bgColourLabel)}"/>
+                <input id="background-color" type="text" size="7"
+                       data-on-input="admin.manageCodeStyles.checkColours"
+                       data-on-change="admin.manageCodeStyles.checkColours"/>
                 <br>
 
-
             </div><!--span4-->
-
 
             <div class="col-md-4">
 
                 <label for="styleText"><fmt:message key="admin.manageCodeStyles.StyleText"/></label>
                 <small><label for="manualEnter"><fmt:message key="admin.manageCodeStyles.ManualEnter"/></label>
-                    <input type="checkbox" id="manualEnter" onclick="enableEdit(this);"></small><br/>
-                <textarea rows="8" class="form-control" readonly="true" id="styleText" name="styleText">${carlos:forHtml(styleText)}</textarea>
-                <input class="btn btn-secondary" id="apply-btn" type="button"
-                       value="<fmt:message key="admin.manageCodeStyles.Apply"/>" onclick="applyStyle();return false;"
-                       style="display:none"/>
+                    <input type="checkbox" id="manualEnter" data-on-change="admin.manageCodeStyles.enableEdit"></small><br/>
+                <textarea rows="8" class="form-control" readonly="readonly" id="styleText" name="styleText">${carlos:forHtml(styleText)}</textarea>
+                <input class="btn btn-secondary d-none" id="apply-btn" type="button"
+                       value="${carlos:forHtmlAttribute(applyLabel)}"
+                       data-on-click="admin.manageCodeStyles.applyStyle"/>
 
                 <br><br>
 
@@ -404,17 +199,16 @@
         </div>
         <!-- row -->
 
-
-        <div class="col-md-10" style="text-align:right;">
+        <div class="col-md-10 text-end">
             <hr>
-            <input class="btn btn-lg" type="button" value="<fmt:message key="admin.manageCodeStyles.Clear"/>"
-                   onclick="reinit();return false;"/>
-            <input type="submit" name="submit" value="<fmt:message key="admin.manageCodeStyles.Save"/>" class="btn btn-lg btn-primary" onclick="return checkfields();" />
+            <input class="btn btn-lg" type="button" value="${carlos:forHtmlAttribute(clearLabel)}"
+                   data-on-click="admin.manageCodeStyles.clear"/>
+            <input type="submit" name="submit" value="${carlos:forHtmlAttribute(saveLabel)}"
+                   class="btn btn-lg btn-primary" data-on-click="admin.manageCodeStyles.save"/>
         </div>
 
     </form>
 </div>
-
 
 </body>
 

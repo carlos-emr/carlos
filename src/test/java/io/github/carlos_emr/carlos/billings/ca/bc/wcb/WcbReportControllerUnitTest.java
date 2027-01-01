@@ -25,8 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm;
+import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -83,7 +85,8 @@ class WcbReportControllerUnitTest {
             return null;
         }).when(reports).saveInTransaction(any(WCB.class));
         pages = PageServletFixture.with(rights, WcbReportController.class, () -> new WcbReportController(
-                new WcbReportService(originals, reports), new WcbReportLoader(patients, providers)));
+                new WcbReportService(originals, reports),
+                new WcbReportLoader(patients, providers, mock(WcbDao.class), mock(BillingBCDao.class))));
     }
 
     @AfterEach

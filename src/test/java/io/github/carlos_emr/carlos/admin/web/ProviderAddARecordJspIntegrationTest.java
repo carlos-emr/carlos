@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderBillCenter;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -133,6 +134,7 @@ class ProviderAddARecordJspIntegrationTest {
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderNumberValidator.class, new ProviderNumberValidator(roles, objects))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
+                .bean(SiteDao.class, mock(SiteDao.class))
                 .bean(ProviderArchiveDao.class, mock(ProviderArchiveDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ProviderBillCenterDao.class, billCentres)
@@ -175,7 +177,8 @@ class ProviderAddARecordJspIntegrationTest {
     }
 
     private Map<String, String> openForm() throws Exception {
-        Map<String, String> fields = fields(send(server.request(FORM)).assertOk().document(), "form[name=searchprovider]");
+        Map<String, String> fields = fields(send(server.open("/admin/ViewProviderAddARecordHtm")).assertOk().document(),
+                "form[name=searchprovider]");
         fields.put("provider_no", "990001");
         fields.put("last_name", "FAKE-Last");
         fields.put("first_name", "FAKE-First");
@@ -330,8 +333,8 @@ class ProviderAddARecordJspIntegrationTest {
 
     @Test
     void shouldAskForTheBirthDate_withADateField() throws Exception {
-        assertThat(send(server.request(FORM)).assertOk().document().select("input[name=dob]").attr("type"))
-                .isEqualTo("date");
+        assertThat(send(server.open("/admin/ViewProviderAddARecordHtm")).assertOk().document().select("input[name=dob]")
+                .attr("type")).isEqualTo("date");
     }
 
     @Test

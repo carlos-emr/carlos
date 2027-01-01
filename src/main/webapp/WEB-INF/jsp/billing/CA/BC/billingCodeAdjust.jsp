@@ -26,151 +26,109 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-
-<html>
-    <head>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Adjust Billing Codes</title>
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <script type="text/javascript">
-
-
-        </script>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-        <script>
-            function deletePrivateCode(code) {
-                var form = document.createElement('form');
-                form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/billing/CA/BC/DeletePrivateCode';
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'code';
-                input.value = code;
-                form.appendChild(input);
-                document.body.appendChild(form);
-                // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-                // into a runtime-built form in time (#4130).
-                carlosSubmitForm(form);
-            }
-        </script>
-    </head>
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td width="10%" class="MainTableTopRowLeftColumn">Billing</td>
-            <td width="88%" class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
+    <title>Adjust Billing Codes</title>
+    <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeAdmin.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingCodeAdjust.js" defer="defer"/>
+</head>
+<body class="BodyStyle">
+<table class="MainTable" id="scrollNumber1">
+    <tr class="MainTableTopRow">
+        <td width="10%" class="MainTableTopRowLeftColumn">Billing</td>
+        <td width="88%" class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td>Adjust Billing Codes</td>
+                    <td>&nbsp;</td>
+                    <td style="text-align: right"><a
+                            href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewHelp"
+                            target="_blank" rel="noopener" data-on-click="open-window"
+                            data-window-size="400x300"><fmt:message key="global.help"/></a> | <%@ include file="/WEB-INF/jsp/includes/about-license-links.jspf" %></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn" valign="top">&nbsp; <a
+                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingAddCode?addNew=true">Add Code</a></td>
+        <td class="MainTableRightColumn">
+            <form action="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCodeAdjust" method="get">
+                <c:if test="${not empty returnMessage}">
+                    <table>
+                        <tr>
+                            <td class="bc-fee-message"><carlos:encode value="${returnMessage}"/></td>
+                        </tr>
+                    </table>
+                </c:if>
+                <table>
                     <tr>
-                        <td>Adjust Billing Codes</td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="javascript:popupStart(300,400,'<%=request.getContextPath()%>/encounter/ViewHelp')"> <fmt:message key="global.help"/> </a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"> <fmt:message key="global.about"/> </a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"> <fmt:message key="global.license"/> </a></td>
+                        <td>Billing Code <input type="text" name="bCode" maxlength="5"/>
+                            <input type="submit" name="Search"/></td>
                     </tr>
                 </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top">&nbsp; <a
-                    href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingAddCode?addNew=true">Add Code</a></td>
-            <td class="MainTableRightColumn">
-                <form action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCodeAdjust" method="get">
-                    <%if (request.getAttribute("returnMessage") != null) { %>
-                    <table>
-                        <tr>
-                            <td style="font-color: red;"><carlos:encode value='<%= request.getAttribute("returnMessage") != null ? request.getAttribute("returnMessage").toString() : "" %>' context="html"/>
-                            </td>
-                        </tr>
-                    </table>
-                    <%} %>
-                    <table>
-                        <tr>
-                            <td>Billing Code <input type="text" name="bCode" maxlength="5"/>
-                                <input type="submit" name="Search"/></td>
-                        </tr>
-                    </table>
-                </form>
-                <%
-
-                    String sortOrder = request.getParameter("sortOrder") != null ? request.getParameter("sortOrder") : "";
-
-                    String bCode = request.getParameter("bCode");
-                    List list = (List) request.getAttribute("codes");
-                    if (list != null) {
-                        String arrow = "";
-                        String newOrder = "";
-                        if (sortOrder.equals("desc")) {
-                            newOrder = "";
-                            arrow = "&uarr;";
-                        } else if (sortOrder.equals("")) {
-                            newOrder = "desc";
-                            arrow = "&darr;";
-                        }
-                %>
-                <table border=1 width="80%">
+            </form>
+            <c:if test="${codes != null}">
+                <c:choose>
+                    <c:when test="${param.sortOrder eq 'desc'}">
+                        <c:set var="newOrder" value=""/>
+                        <c:set var="sortArrow" value="↑"/>
+                    </c:when>
+                    <c:when test="${empty param.sortOrder}">
+                        <c:set var="newOrder" value="desc"/>
+                        <c:set var="sortArrow" value="↓"/>
+                    </c:when>
+                    <c:otherwise>
+                        <c:set var="newOrder" value=""/>
+                        <c:set var="sortArrow" value=""/>
+                    </c:otherwise>
+                </c:choose>
+                <table border="1" width="80%">
                     <tr>
                         <%-- The list shows only codes matching bCode, so the sort link keeps the search. --%>
                         <th>Service Code<a
-                                href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=<%=newOrder%>&bCode=<carlos:encode value='<%= bCode %>' context="uriComponent"/>"><%=arrow%>
-                        </a></th>
+                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingCodeAdjust?sortOrder=${carlos:forUriComponent(newOrder)}&amp;bCode=${carlos:forUriComponent(param.bCode)}"><carlos:encode value="${sortArrow}"/></a></th>
                         <th>Description</th>
                         <th>Price</th>
                         <th>Options</th>
                     </tr>
-                    <%
-                        for (int i = 0; i < list.size(); i++) {
-                            BillingService bcd = (BillingService) list.get(i);
-                    %>
-                    <tr align="center">
-                        <td><strong><carlos:encode value='<%= bcd.getServiceCode() %>' context="html"/>
-                        </strong></td>
-                        <td><carlos:encode value='<%= bcd.getDescription() %>' context="html"/>
-                        </td>
-                        <td><carlos:encode value='<%= bcd.getValue() %>' context="html"/>
-                        </td>
-                        <td><a
-                                href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingEditCode?codeId=<carlos:encode value='<%= String.valueOf(bcd.getBillingserviceNo()) %>' context="uriComponent"/>">Edit</a>
-                            <br>
-                            <a href="javascript:void(0);" onclick="deletePrivateCode('<carlos:encode value='<%= String.valueOf(bcd.getBillingserviceNo()) %>' context="javaScriptAttribute"/>');">Delete</a></td>
-                    </tr>
-                    <%} %>
+                    <c:forEach var="bcd" items="${codes}">
+                        <tr align="center">
+                            <td><strong><carlos:encode value="${bcd.serviceCode}"/></strong></td>
+                            <td><carlos:encode value="${bcd.description}"/></td>
+                            <td><carlos:encode value="${bcd.value}"/></td>
+                            <td>
+                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingEditCode?codeId=${carlos:forUriComponent(bcd.billingserviceNo)}">Edit</a>
+                                <br>
+                                <a href="#" data-on-click="billing.bc.fee.delete"
+                                   data-code-id="${carlos:forHtmlAttribute(bcd.billingserviceNo)}"
+                                   data-delete-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/DeletePrivateCode">Delete</a>
+                            </td>
+                        </tr>
+                    </c:forEach>
                 </table>
-                <%} %>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
-    </table>
-    </body>
+            </c:if>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn"></td>
+        <td class="MainTableBottomRowRightColumn"></td>
+    </tr>
+</table>
+</body>
 </html>

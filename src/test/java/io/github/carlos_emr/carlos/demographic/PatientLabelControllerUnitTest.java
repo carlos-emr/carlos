@@ -120,7 +120,13 @@ class PatientLabelControllerUnitTest extends CarlosUnitTestBase {
                     String patient = invocation.getArgument(3);
                     return patient == null || PatientRecordAccess.canonicalizePositiveDemographicNo(patient) != null;
                 });
-        controller = new PatientLabelController(new PatientLabelLoader(preferences), programs, security);
+        controller = new PatientLabelController(
+                new PatientLabelLoader(preferences),
+                programs,
+                security,
+                mock(DemographicLabelPrintSettingViewModelAssembler.class),
+                mock(DemographicPrintLabelSheetViewModelAssembler.class),
+                mock(DemographicPdfLabelViewModelAssembler.class));
         pdf = mockStatic(DemographicLabelPdf.class);
     }
 
@@ -468,7 +474,8 @@ class PatientLabelControllerUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         request.setParameter("demographic_no", alias);
 
-        assertThrows(SecurityException.class, () -> controller.showPatientSheet(request, loggedInInfo));
+        assertThrows(SecurityException.class,
+                () -> controller.showPatientSheet(request, loggedInInfo, new org.springframework.ui.ExtendedModelMap()));
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -477,18 +484,22 @@ class PatientLabelControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowThePatientSheet_unlessTheRecordIsClosed() {
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 12345)).thenReturn(true, false);
 
-        assertThat(controller.showPatientSheet(request, loggedInInfo)).isEqualTo("demographic/demographicpdflabel");
-        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo)).isInstanceOf(SecurityException.class)
+        assertThat(controller.showPatientSheet(request, loggedInInfo, new org.springframework.ui.ExtendedModelMap()))
+                .isEqualTo("demographic/demographicpdflabel");
+        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo, new org.springframework.ui.ExtendedModelMap()))
+                .isInstanceOf(SecurityException.class)
                 .hasMessage("Patient record access denied");
     }
 
     @Test
     void shouldAskForTheRight_whenThePatientSheetNamesNobody() {
         request.removeParameter("demographic_no");
-        assertThat(controller.showPatientSheet(request, loggedInInfo)).isEqualTo("demographic/demographicpdflabel");
+        assertThat(controller.showPatientSheet(request, loggedInInfo, new org.springframework.ui.ExtendedModelMap()))
+                .isEqualTo("demographic/demographicpdflabel");
 
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo, new org.springframework.ui.ExtendedModelMap()))
+                .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }
 

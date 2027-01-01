@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.StagedCorrection;
@@ -73,10 +74,16 @@ public class BcCorrectionController {
 
     private final SecurityInfoManager rights;
     private final BillingCorrectionSubmitService corrections;
+    private final BcCorrectionViewModelAssembler correctionViewModel;
+    private final BcCorrectionValidationService validationService;
 
-    public BcCorrectionController(SecurityInfoManager rights, BillingCorrectionSubmitService corrections) {
+    public BcCorrectionController(SecurityInfoManager rights, BillingCorrectionSubmitService corrections,
+                                  BcCorrectionViewModelAssembler correctionViewModel,
+                                  BcCorrectionValidationService validationService) {
         this.rights = rights;
         this.corrections = corrections;
+        this.correctionViewModel = correctionViewModel;
+        this.validationService = validationService;
     }
 
     /** Shows the bill of the number that was entered. For anything else the page only asks for a number. */
@@ -85,35 +92,42 @@ public class BcCorrectionController {
     public String open(@RequestParam(name = "billing_no", required = false) String entered, LoggedInInfo user,
             Model model) {
         Integer invoice = BcCorrectionStaging.invoiceNumber(entered);
+        boolean loadInvoice = false;
         if (invoice != null) {
             String rowState = corrections.rowState(invoice);
             // Without a bill there is nothing to protect: the page stays empty and the number can be mended.
             if (rowState != null) {
                 requireAccess(user, corrections.invoicePatient(invoice));
+                loadInvoice = true;
             }
             model.addAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE, invoice);
             model.addAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         }
+        model.addAttribute("correctionPage", correctionViewModel.assemble(invoice, loadInvoice));
         return "billing/CA/BC/billingCorrection";
     }
 
     /**
-     * Hands what was entered to its page, which works out the amounts, keeps the correction and goes on to the review.
+     * Validates what was entered, works out the amounts, stages the correction, and redirects to the review page.
      *
      * @param rowState the state of the bill when it was shown
      */
     @PostMapping("/billing/CA/BC/ViewBillingCorrectionValid")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String check(@RequestParam("xml_billing_no") String entered,
-            @RequestParam(BcCorrectionStaging.ROW_STATE_ATTRIBUTE) String rowState, LoggedInInfo user, Model model) {
+            @RequestParam(BcCorrectionStaging.ROW_STATE_ATTRIBUTE) String rowState,
+            LoggedInInfo user, HttpServletRequest request) {
         Integer invoice = BcCorrectionStaging.invoiceNumber(entered);
         if (invoice == null || !ROW_STATE.matcher(rowState).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         requireAccess(user, corrections.invoicePatient(invoice));
-        model.addAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
-        model.addAttribute("privateBill", corrections.isPrivateBill(invoice));
-        return "billing/CA/BC/billingCorrectionValid";
+        boolean privateBill = corrections.isPrivateBill(invoice);
+        // Staged under its own key, never the login-wide session: another window must not replace it (issue #7114).
+        StagedCorrection staged = validationService.validate(request.getParameterMap(), privateBill, rowState);
+        String correctionKey = BcCorrectionStaging.stage(request, staged);
+        return "redirect:" + LocalAddress.of("/billing/CA/BC/ViewBillingCorrectionReview")
+                .with(BcCorrectionStaging.KEY_PARAMETER, correctionKey);
     }
 
     @GetMapping("/billing/CA/BC/ViewBillingCorrectionReview")
@@ -128,6 +142,7 @@ public class BcCorrectionController {
         model.addAttribute("billing", correction.billing());
         model.addAttribute("billingDataBean", correction.data());
         model.addAttribute("billingPatientDataBean", correction.patient());
+        model.addAttribute("reviewPage", BcCorrectionReviewViewModel.from(correction));
         model.addAttribute(BcCorrectionStaging.KEY_PARAMETER, key);
         model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_BC_CORRECTION, key));

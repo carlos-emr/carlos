@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.admin.web.AdministrationIndexViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -75,11 +76,13 @@ class OneIdSupervisedLinkJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static AdministrationIndexViewModelAssembler adminIndexViews;
 
     @BeforeAll
     static void start() throws Exception {
         SecObjPrivilegeDao privileges = onlyOneIdRecovery("receptionist");
         SecurityInfoManager rights = liveRoles(privileges);
+        adminIndexViews = new AdministrationIndexViewModelAssembler(rights);
         var mainMenuAssembler = new io.github.carlos_emr.carlos.provider.web.MainMenuViewModelAssembler(
                 rights,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class),
@@ -262,8 +265,11 @@ class OneIdSupervisedLinkJspIntegrationTest {
         assertThat(server.render(MENU_GATE_PAGE, request -> signedInAs(request, "nurse"))
                 .assertOk().document().select("#admin-panel")).isEmpty();
 
-        Document administration = server.render(ADMINISTRATION_PAGE, request -> signedInAs(request, "receptionist"))
-                .assertOk().document();
+        Document administration = server.render(ADMINISTRATION_PAGE, request -> {
+            signedInAs(request, "receptionist");
+            request.setAttribute("page", adminIndexViews.assemble(request,
+                    LoggedInInfo.getLoggedInInfoFromSession(request)));
+        }).assertOk().document();
         assertThat(administration.select("a.xlink").eachAttr("rel")).containsExactly("/carlos/admin/oneId/recovery");
     }
 

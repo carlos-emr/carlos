@@ -41,23 +41,28 @@
       - logText: The log of this day; absent if none was asked for or there is none.
       - problem: Why no log can be shown; absent if there is none.
 
+    Script: /js/admin/carlosLogging.js.
     @since 2026
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.oscarLogging.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
-    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/carlosLogging.js" defer="defer"/>
 </head>
 <body>
-
 
 <div class="pb-2 mt-4 mb-3 border-bottom">
     <h4>
@@ -65,7 +70,8 @@
     </h4>
 </div>
 
-<form id="logForm" action="${pageContext.request.contextPath}/admin/ViewOscarLogging" class="card card-body bg-body-tertiary">
+<form id="logForm" action="${pageContext.request.contextPath}/admin/ViewOscarLogging"
+      class="card card-body bg-body-tertiary" data-start="admin.carlosLogging">
 
     <fieldset>
         <h4>
@@ -73,14 +79,14 @@
             <small><fmt:message key="admin.oscarLogging.subheading"/></small>
         </h4>
         <div class="mb-3">
-            <label class="form-label"><fmt:message key="admin.oscarLogging.date"/></label>
+            <label for="reportDate" class="form-label"><fmt:message key="admin.oscarLogging.date"/></label>
             <div>
                 <input type="text" id="reportDate" name="reportDate" class="form-control"
-                       size="10" value="<carlos:encode value='${reportDate}' context="htmlAttribute"/>">
+                       size="10" value="${carlos:forHtmlAttribute(reportDate)}">
             </div>
         </div>
         <div class="mb-3">
-            <label class="form-label"><fmt:message key="admin.oscarLogging.selectReport"/></label>
+            <label for="reportType" class="form-label"><fmt:message key="admin.oscarLogging.selectReport"/></label>
             <div>
                 <select name="reportType" id="reportType" class="form-select">
                     <option value="general" <c:if test="${reportType eq 'general'}">selected</c:if>><fmt:message key="admin.oscarLogging.generalReport"/></option>
@@ -105,24 +111,5 @@
 <pre id="log-results"><carlos:encode value="${logText}"/></pre>
 </c:if>
 
-<script>
-    flatpickr("#reportDate", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#endDate", {dateFormat: "m/Y", allowInput: true});
-
-    $(document).ready(function () {
-        $('#logForm').validate(
-            {
-                rules: {
-                    reportDate: {
-                        required: true,
-                        oscarDate: true
-                    }
-                }
-            });
-    });
-
-    registerFormSubmit('logForm', 'dynamic-content');
-
-</script>
 </body>
 </html>

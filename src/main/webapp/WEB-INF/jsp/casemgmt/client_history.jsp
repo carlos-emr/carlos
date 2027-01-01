@@ -38,42 +38,26 @@
     @since 2006-12-16
 --%>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
-<input type="hidden" name="reminders" value="${carlos:forHtmlAttribute(requestScope.cpp.reminders)}"/>
-<input type="hidden" name="ongoingConcerns" value="${carlos:forHtmlAttribute(requestScope.cpp.ongoingConcerns)}"/>
-<div>Risk factors: <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="RiskFactors"/></div>
+<c:if test="${page.canReadChart()}">
+<input type="hidden" name="reminders" value="${carlos:forHtmlAttribute(page.history().reminders())}"/>
+<input type="hidden" name="ongoingConcerns" value="${carlos:forHtmlAttribute(page.history().ongoingConcerns())}"/>
+<div>Risk factors: <source:cdsSourceFields demographicNo="${page.demographicNo()}" category="RiskFactors"/></div>
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
     <tr>
         <td bgcolor="white"><label for="primaryPhysician">Primary Health Care Provider</label></td>
-        <td bgcolor="white"><input type="text" name="primaryPhysician" id="primaryPhysician" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryPhysician)}" /></td>
+        <td bgcolor="white"><input type="text" name="primaryPhysician" id="primaryPhysician" value="${carlos:forHtmlAttribute(page.history().primaryPhysician())}" /></td>
     </tr>
     <tr>
         <td bgcolor="white"><label for="primaryCounsellor">Primary Counsellor/Caseworker</label></td>
-        <td bgcolor="white"><input type="text" name="primaryCounsellor" id="primaryCounsellor" value="${carlos:forHtmlAttribute(requestScope.cpp.primaryCounsellor)}" /></td>
+        <td bgcolor="white"><input type="text" name="primaryCounsellor" id="primaryCounsellor" value="${carlos:forHtmlAttribute(page.history().primaryCounsellor())}" /></td>
     </tr>
     <tr>
         <td bgcolor="white"><label for="otherFileNumber">Other File Number</label></td>
-        <td bgcolor="white"><input type="text" name="otherFileNumber" id="otherFileNumber" value="${carlos:forHtmlAttribute(requestScope.cpp.otherFileNumber)}" /></td>
+        <td bgcolor="white"><input type="text" name="otherFileNumber" id="otherFileNumber" value="${carlos:forHtmlAttribute(page.history().otherFileNumber())}" /></td>
     </tr>
     <tr height="10">
         <td bgcolor="white" colspan="2">&nbsp;</td>
@@ -81,29 +65,27 @@
 
     <tr>
         <td bgcolor="white">Updated Last</td>
-        <td bgcolor="white"><carlos:encode
-                value="${requestScope.cpp.update_date}"/></td>
+        <td bgcolor="white"><carlos:encode value="${page.history().updateDate()}"/></td>
     </tr>
 
-
     <tr class="title">
-        <td><label for="socialHistory">Social History</label> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="PersonalHistory"/></td>
-        <td><label for="familyHistory">Family History</label> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="FamilyHistory"/></td>
+        <td><label for="socialHistory">Social History</label> <source:cdsSourceFields demographicNo="${page.demographicNo()}" category="PersonalHistory"/></td>
+        <td><label for="familyHistory">Family History</label> <source:cdsSourceFields demographicNo="${page.demographicNo()}" category="FamilyHistory"/></td>
     </tr>
     <tr>
-        <td bgcolor="white"><textarea id="socialHistory" name="socialHistory" rows="5" cols="45"><carlos:encode value="${requestScope.cpp.socialHistory}"/></textarea></td>
-        <td bgcolor="white"><textarea id="familyHistory" name="familyHistory" rows="5" cols="45"><carlos:encode value="${requestScope.cpp.familyHistory}"/></textarea></td>
+        <td bgcolor="white"><textarea id="socialHistory" name="socialHistory" rows="5" cols="45"><carlos:encode value="${page.history().socialHistory()}"/></textarea></td>
+        <td bgcolor="white"><textarea id="familyHistory" name="familyHistory" rows="5" cols="45"><carlos:encode value="${page.history().familyHistory()}"/></textarea></td>
     </tr>
 
     <tr class="title">
-        <td><label for="medicalHistory">Medical History</label> <source:cdsSourceFields demographicNo="${requestScope.demographicNo}" category="PastHealth"/></td>
+        <td><label for="medicalHistory">Medical History</label> <source:cdsSourceFields demographicNo="${page.demographicNo()}" category="PastHealth"/></td>
         <td><label for="pastMedications">Past Medications</label></td>
     </tr>
     <tr>
         <td bgcolor="white"><textarea id="medicalHistory" name="medicalHistory"
-                                      rows="5" cols="45"><carlos:encode value="${requestScope.cpp.medicalHistory}"/></textarea></td>
+                                      rows="5" cols="45"><carlos:encode value="${page.history().medicalHistory()}"/></textarea></td>
         <td bgcolor="white"><textarea id="pastMedications" name="pastMedications"
-                                      rows="5" cols="45"><carlos:encode value="${requestScope.cpp.pastMedications}"/></textarea></td>
+                                      rows="5" cols="45"><carlos:encode value="${page.history().pastMedications()}"/></textarea></td>
     </tr>
 
     <tr class="title">
@@ -111,13 +93,14 @@
     </tr>
     <tr>
         <td colspan="2" bgcolor="white"><textarea
-                id="otherSupportSystems" name="otherSupportSystems" rows="2" cols="95"><carlos:encode value="${requestScope.cpp.otherSupportSystems}"/></textarea></td>
+                id="otherSupportSystems" name="otherSupportSystems" rows="2" cols="95"><carlos:encode value="${page.history().otherSupportSystems()}"/></textarea></td>
     </tr>
 </table>
 <input type="submit" value="Save" formaction="${pageContext.request.contextPath}/CaseManagementViewClientHistorySave"/>
 <input type="submit" value="Print Preview" formaction="${pageContext.request.contextPath}/CaseManagementViewClientHistoryPrintPreview"/>
-<c:if test="${not empty requestScope.messages}">
-    <c:forEach var="message" items="${requestScope.messages}">
+<c:if test="${not empty page.messages()}">
+    <c:forEach var="message" items="${page.messages()}">
         <div style="color: blue"><I><carlos:encode value="${message}"/></I></div>
     </c:forEach>
+</c:if>
 </c:if>

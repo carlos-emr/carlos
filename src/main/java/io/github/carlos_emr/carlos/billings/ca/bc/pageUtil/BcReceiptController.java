@@ -98,10 +98,13 @@ public class BcReceiptController {
 
     private final BcBillViewLoader bills;
     private final BcReceiptService receipts;
+    private final BcBillReceiptViewModelAssembler receiptViewModel;
 
-    public BcReceiptController(BcBillViewLoader bills, BcReceiptService receipts) {
+    public BcReceiptController(BcBillViewLoader bills, BcReceiptService receipts,
+                               BcBillReceiptViewModelAssembler receiptViewModel) {
         this.bills = bills;
         this.receipts = receipts;
+        this.receiptViewModel = receiptViewModel;
     }
 
     /** The bill, as the reports open it. */
@@ -116,7 +119,9 @@ public class BcReceiptController {
     @GetMapping(RECEIPT)
     @RequiresPrivilege("_billing")
     public String receipt(@RequestParam(NUMBER) List<Integer> numbers, LoggedInInfo user, Model model) {
-        model.addAttribute(BILL, bill(user, numbers));
+        BcBillViewModel loaded = bill(user, numbers);
+        model.addAttribute(BILL, loaded);
+        model.addAttribute("receiptPage", receiptViewModel.assemble(loaded));
         return "billing/CA/BC/billReceipt";
     }
 

@@ -28,160 +28,80 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@page import="java.util.*,io.github.carlos_emr.carlos.eform.*" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
-
-<%
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String country = request.getLocale().getCountry();
-
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-
-    String orderByRequest = request.getParameter("orderby");
-    String orderBy = "";
-    if (orderByRequest == null) orderBy = EFormUtil.DATE;
-    else orderBy = orderByRequest;
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<html>
-
+<carlos:scriptPolicy/>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="eform.showmyform.msgViewFrm" var="viewFormTitle"/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="eform.showmyform.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/fontawesome-all.min.css">
-<%@ include file="eformBootstrapScript.jspf" %>
-
-        <script type="text/javascript">
-            function popupPage(varpage, windowname) {
-                var page = "" + varpage;
-                windowprops = "height=700,width=800,location=no,"
-                    + "scrollbars=yes,menubars=no,status=yes,toolbars=no,resizable=yes,top=10,left=200";
-                var popup = window.open(page, windowname, windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                    popup.focus();
-                }
-            }
-
-            function checkSelectBox() {
-                var selectVal = document.forms[0].group_view.value;
-                if (selectVal == "default") {
-                    return false;
-                }
-            }
-        </script>
-        <script>
-            function unRemoveIndependent(fdid) {
-                // orderby: sort order the post-restore redirect restores (PatientEFormController).
-                // carlosPostForm attaches the CSRF token, which CSRFGuard cannot
-                // inject into a runtime-built form in time (#4130).
-                carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/eform/unRemoveEForm', {callpage: 'independent', fdid: fdid,
-                    orderby: '<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(orderByRequest) %>'});
-            }
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+        <carlos:stylesheet href="/css/eform/eformList.css"/>
+        <%@ include file="eformBootstrapScript.jspf" %>
+        <carlos:script src="/js/carlosPage.js"/>
+        <carlos:script src="/js/eform/eformList.js"/>
     </head>
-
     <body>
+    <div data-start="eform.independentList" data-settings="${carlos:forJsonAttribute(page.settings)}">
     <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
     <%@ include file="efmTopNav.jspf" %>
 
-
     <div class="card card-body bg-body-tertiary">
-        <h3 style="display:inline"><fmt:message key="admin.admin.frmIndependent"/>s</h3> <i
-            class="fa-solid fa-circle-question"></i>
+        <h3><fmt:message key="admin.admin.frmIndependent"/>s <i class="fa-solid fa-circle-question"></i></h3>
 
-        <p>View: <a href="<%=request.getContextPath()%>/eform/efmmanageindependent"
+        <p>View: <a href="${pageContext.request.contextPath}/eform/efmmanageindependent"
                     class="contentLink"><fmt:message key="eform.independent.btnCurrent"/></a> | <fmt:message key="eform.independent.btnDeleted"/></p>
 
         <table id="scrollNumber1" name="encounterTable" class="table table-sm table-striped">
             <thead>
             <tr>
-                <th>
-                    <a href="<%=request.getContextPath()%>/eform/efmmanageindependent?orderby=<%=EFormUtil.NAME%>"
-                       class="contentLink">
-                        <fmt:message key="eform.showmyform.btnFormName"/>
-                    </a>
-                </th>
-                <th>
-                    <a href="<%=request.getContextPath()%>/eform/efmmanageindependent?orderby=<%=EFormUtil.SUBJECT%>"
-                       class="contentLink">
-                        <fmt:message key="eform.showmyform.btnSubject"/>
-                    </a>
-                </th>
-                <th>
-                    <a href="<%=request.getContextPath()%>/eform/efmmanageindependent?orderby=<%=EFormUtil.PROVIDER%>"
-                       class="contentLink">
-                        <fmt:message key="eform.showmyform.btnFormProvider"/>
-                    </a>
-                </th>
-                <th>
-                    <a href="<%=request.getContextPath()%>/eform/efmmanageindependent" class="contentLink">
-                        <fmt:message key="eform.showmyform.formDate"/>
-                    </a>
-                </th>
-                <th>
-                    <fmt:message key="eform.showmyform.msgAction"/>
-                </th>
+                <th><a href="${pageContext.request.contextPath}/eform/efmmanageindependent?orderby=form_name"
+                       class="contentLink"><fmt:message key="eform.showmyform.btnFormName"/></a></th>
+                <th><a href="${pageContext.request.contextPath}/eform/efmmanageindependent?orderby=subject"
+                       class="contentLink"><fmt:message key="eform.showmyform.btnSubject"/></a></th>
+                <th><a href="${pageContext.request.contextPath}/eform/efmmanageindependent?orderby=form_provider"
+                       class="contentLink"><fmt:message key="eform.showmyform.btnFormProvider"/></a></th>
+                <th><a href="${pageContext.request.contextPath}/eform/efmmanageindependent"
+                       class="contentLink"><fmt:message key="eform.showmyform.formDate"/></a></th>
+                <th><fmt:message key="eform.showmyform.msgAction"/></th>
             </tr>
             </thead>
-
             <tbody>
-            <%
-                ArrayList<HashMap<String, ? extends Object>> eForms;
-                eForms = EFormUtil.listPatientIndependentEForms(orderBy, EFormUtil.DELETED);
-
-                for (int i = 0; i < eForms.size(); i++) {
-                    HashMap<String, ? extends Object> curform = eForms.get(i);
-            %>
-            <tr bgcolor="<%=((i % 2) == 1)?"#F2F2F2":"white"%>">
-                <td><a href="#"
-                       ONCLICK="popupPage('<%=request.getContextPath()%>/eform/efmshowform_data?fdid=<%=curform.get("fdid")%>', '<%="FormP" + i%>'); return false;"
-                       TITLE="<fmt:message key="eform.showmyform.msgViewFrm"/>"
-                       onmouseover="window.status='<fmt:message key="eform.showmyform.msgViewFrm"/>'; return true"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent((String) curform.get("formName")) %>
-                </a></td>
-                <td><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent((String) curform.get("formSubject")) %>
-                </td>
-                <%-- Issue #3057: the provider name is stored text, encoded like the instance name. --%>
-                <td align='center'><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(providerDao.getProviderNameLastFirst((String) curform.get("providerNo"))) %>
-                </td>
-                <td align='center'><%=curform.get("formDate")%>
-                </td>
-                <td align='center'>
-                    <a href="javascript:void(0);"
-                       onClick="if(confirm('Are you sure you want to restore this eform?')){unRemoveIndependent('<%=curform.get("fdid")%>');}"
-                       class="contentLink"><fmt:message key="global.btnRestore"/></a>
-                </td>
-            </tr>
-            <%
-                }
-                if (eForms.size() <= 0) {
-            %>
-            <tr>
-                <td align='center' colspan='5'>
-                    <fmt:message key="eform.showmyform.msgNoData"/>
-                </td>
-            </tr>
-            <%
-                }
-            %>
+            <c:choose>
+                <c:when test="${empty page.forms}">
+                    <tr>
+                        <td align="center" colspan="5"><fmt:message key="eform.showmyform.msgNoData"/></td>
+                    </tr>
+                </c:when>
+                <c:otherwise>
+                    <c:forEach items="${page.forms}" var="curform" varStatus="loop">
+                    <tr class="${loop.index % 2 eq 1 ? 'eform-row-alt' : 'eform-row-plain'}">
+                        <td><a href="${pageContext.request.contextPath}/eform/efmshowform_data?fdid=${carlos:forUriComponent(curform.fdid)}"
+                               data-on-click="eform.openForm" data-window="FormP${loop.index}"
+                               title="${carlos:forHtmlAttribute(viewFormTitle)}"><carlos:encode value="${curform.formName}"/></a></td>
+                        <td><carlos:encode value="${curform.formSubject}"/></td>
+                        <td align="center"><carlos:encode value="${curform.providerName}"/></td>
+                        <td align="center"><carlos:encode value="${curform.formDate}"/></td>
+                        <td align="center">
+                            <button type="button" class="btn btn-link p-0 border-0 align-baseline contentLink"
+                                    data-on-click="eform.confirmRestoreIndependent"
+                                    data-fdid="${carlos:forHtmlAttribute(curform.fdid)}"><fmt:message key="global.btnRestore"/></button>
+                        </td>
+                    </tr>
+                    </c:forEach>
+                </c:otherwise>
+            </c:choose>
             </tbody>
         </table>
 
-
         <%@ include file="efmFooter.jspf" %>
     </div>
-
+    </div>
     </body>
 </html>

@@ -56,6 +56,10 @@ class WaitingListMasterRecordJspRegressionTest {
     private static final Path DEMOGRAPHIC_JSP_DIR = Path.of("src/main/webapp/WEB-INF/jsp/demographic");
     private static final Path EDIT_JSP = DEMOGRAPHIC_JSP_DIR.resolve("edit.jsp");
     private static final Path EDIT_FORM_CLINICAL_JSP = DEMOGRAPHIC_JSP_DIR.resolve("edit-form-clinical.jsp");
+    private static final Path DEMOGRAPHIC_EDIT_CONTROLLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditController.java");
+    private static final Path DEMOGRAPHIC_EDIT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditPageViewModelAssembler.java");
     private static final Path REPORT_INDEX_JSP = Path.of("src/main/webapp/WEB-INF/jsp/report/reportindex.jsp");
     private static final Path DISPLAY_WAITING_LIST_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp");
@@ -83,23 +87,31 @@ class WaitingListMasterRecordJspRegressionTest {
     @DisplayName("should show the Waiting List link as the controller decided")
     void shouldGateTheWaitingListLink_onTheControllersAttribute() throws IOException {
         String jsp = read(EDIT_JSP);
+        String controller = read(DEMOGRAPHIC_EDIT_CONTROLLER);
 
-        assertThat(jsp).contains("request.getAttribute(\"waitingListLinkVisible\")")
-                .contains("if (waitingListLinkVisible) {")
+        assertThat(jsp).contains("<c:if test=\"${requestScope.waitingListLinkVisible}\">")
+                .contains("/waitinglist/SetupDisplayPatientWaitingList?demographic_no=${carlos:forUriComponent(editPage.demographicNo)}")
                 .doesNotContain("WaitingList.getInstance()");
+        assertThat(controller)
+                .contains("model.addAttribute(\"waitingListLinkVisible\", waitingListAvailabilityService.hasCurrentLists());");
     }
 
     @Test
     @DisplayName("should offer and enable exactly the lists the controller supplies")
     void shouldOfferTheSuppliedLists_inTheEditForm() throws IOException {
         String jsp = read(EDIT_FORM_CLINICAL_JSP);
+        String controller = read(DEMOGRAPHIC_EDIT_CONTROLLER);
+        String assembler = read(DEMOGRAPHIC_EDIT_ASSEMBLER);
 
-        assertThat(jsp).contains("request.getAttribute(\"selectableWaitingLists\")")
-                .contains("String wLReadonly = selectableWaitingLists.isEmpty() ? \"readonly\" : \"\";")
-                .contains("for (WaitingListName wln : selectableWaitingLists)")
-                // The controller looks up the group. A cast in the page would throw a
+        assertThat(jsp).contains("<c:forEach items=\"${requestScope.selectableWaitingLists}\" var=\"wln\">")
+                .contains("${editPage.waitingListEditable ? '' : 'readonly'}")
+                // The controller looks up the group. Reading it in the page would throw a
                 // NullPointerException for a session without a provider preference.
                 .doesNotContain("waitingListNameDao.findCurrentByGroup(");
+        assertThat(controller)
+                .contains("model.addAttribute(\"selectableWaitingLists\", waitingListAvailabilityService.findSelectableLists(")
+                .contains("selectableWaitingLists(model),");
+        assertThat(assembler).contains("selectableWaitingLists != null && !selectableWaitingLists.isEmpty(),");
     }
 
     @Test
@@ -107,11 +119,17 @@ class WaitingListMasterRecordJspRegressionTest {
     void shouldEncodeWaitingListValues_inTheEditForm() throws IOException {
         String jsp = read(EDIT_FORM_CLINICAL_JSP);
 
-        assertThat(jsp).contains("<%=SafeEncode.forHtmlContent(wln.getName())%>")
-                .contains("value=\"<%=SafeEncode.forHtmlAttribute(wlnote)%>\"")
-                .contains("value=\"<%=SafeEncode.forHtmlAttribute(wlReferralDate)%>\"")
+        assertThat(jsp).contains("<carlos:encode value=\"${wln.name}\" context=\"html\"/>")
+                .contains("value=\"${carlos:forHtmlAttribute(wln.id)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(editPage.waitingListNote)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(editPage.waitingListReferralDate)}\"")
+                .doesNotContain(">${wln.name}")
                 .doesNotContain("<%=wln.getName()%>")
-                .doesNotContain("value=\"<%=wlnote%>\"");
+                .doesNotContain("value=\"${wln.id}\"")
+                .doesNotContain("value=\"${editPage.waitingListNote}\"")
+                .doesNotContain("value=\"${editPage.waitingListReferralDate}\"")
+                .doesNotContain("value=\"<%=wlnote%>\"")
+                .doesNotContain("value=\"<%=wlReferralDate%>\"");
     }
 
     @Test

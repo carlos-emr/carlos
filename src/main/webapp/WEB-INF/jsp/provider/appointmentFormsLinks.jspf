@@ -29,6 +29,8 @@
 
 --%>
 <%-- Renders pre-validated quick links prepared by ScheduleDayViewModelAssembler for the current appointment row. --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <c:forEach items="${appt.quickLinks}" var="qLink">
     <c:choose>
         <c:when test="${qLink.blocked}">

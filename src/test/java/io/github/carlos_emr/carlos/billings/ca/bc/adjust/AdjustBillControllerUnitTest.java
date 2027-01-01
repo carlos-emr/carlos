@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
@@ -64,9 +65,11 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
+import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -119,7 +122,9 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
     @Mock private BillingServiceDao fees;
     @Mock private GstSettingsService taxes;
     @Mock private DemographicManager patients;
+    @Mock private DemographicDao demographics;
     @Mock private ProviderDao providers;
+    @Mock private BillStatusViewModelAssembler billStatusViews;
     @Mock private PlatformTransactionManager transactions;
     private final Billingmaster claim = new Billingmaster();
     private final Billing invoice = new Billing();
@@ -143,6 +148,9 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingNoteDao.class, notes);
         registerMock(ProviderDao.class, providers);
         createAndRegisterMock(TeleplanS00Dao.class);
+        createAndRegisterMock(TeleplanC12Dao.class);
+        createAndRegisterMock(BillingBCDao.class);
+        registerMock(BillingServiceDao.class, fees);
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DiagnosticCodeDao.class);
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
@@ -151,9 +159,11 @@ class AdjustBillControllerUnitTest extends CarlosUnitTestBase {
         BillingStatusTypesDao statusTypes = createAndRegisterMock(BillingStatusTypesDao.class);
         pages = PageServletFixture.with(rights, AdjustBillController.class, () -> new AdjustBillController(
                 new AdjustBillLoader(mockBillingDao, mockBillingmasterDao, notes, rights, statusTypes,
-                        new BillTransactionsViewModelAssembler(rights, mockBillingHistoryDao, providers)),
+                        new BillTransactionsViewModelAssembler(rights, mockBillingHistoryDao, providers),
+                        demographics, providers, taxes),
                 AdjustBillPages.transactional(new AdjustBillService(mockBillingDao, mockBillingmasterDao, notes, patients,
-                        new BcFeeResolver(fees), taxes, rights), transactions)));
+                        new BcFeeResolver(fees), taxes, rights), transactions),
+                billStatusViews));
     }
 
     @AfterEach

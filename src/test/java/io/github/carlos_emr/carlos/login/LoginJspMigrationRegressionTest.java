@@ -354,11 +354,24 @@ class LoginJspMigrationRegressionTest {
                 .contains("data-menu-url=\"${carlos:forHtmlAttribute(menu.administrationUrl)}\" data-menu-section")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
+        String scheduleDayAssembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleDayViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
+        String appointmentDayJs = Files.readString(
+                Path.of("src/main/webapp/js/provider/appointmentDay.js"), StandardCharsets.UTF_8);
         assertThat(appointmentProviderAdminDay)
-                .contains("String scheduleAdministrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("openScheduleSection")
-                .contains("scheduleAdministrationUrlForJsAttribute")
-                .contains("newWindow(\"<%= request.getContextPath() %>/administration\", \"admin\")")
+                .contains("data-on-click=\"schedule.openSection\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(page.administrationUrl)}\"")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        assertThat(scheduleDayAssembler)
+                .contains("ctx + \"/administration\"")
+                .contains("menu.administrationUrl()")
+                .doesNotContain("/administration/")
+                .doesNotContain("/administration/index");
+        assertThat(appointmentDayJs)
+                .contains("'schedule.openSection'")
+                .contains("newWindow(s.adminUrl, 'admin');")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(administrationLeftNav)

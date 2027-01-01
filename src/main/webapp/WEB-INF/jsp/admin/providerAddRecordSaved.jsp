@@ -10,21 +10,22 @@
     @since 2026-12-25
 --%><%@ page contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.provideraddrecord.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css">
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:stylesheet href="/css/admin/providerRecords.css"/>
 </head>
 <body>
-<div style="text-align: center">
-    <table border="0" cellspacing="0" cellpadding="0" width="100%">
-        <tr bgcolor="#486ebd">
-            <th><span style="font-family: Helvetica; color: #FFFFFF">
-                <fmt:message key="admin.provideraddrecord.description"/>
-            </span></th>
+<div class="provider-record-page">
+    <table class="provider-record-banner" role="presentation">
+        <tr>
+            <th><fmt:message key="admin.provideraddrecord.description"/></th>
         </tr>
     </table>
     <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/></h1>

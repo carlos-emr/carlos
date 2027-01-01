@@ -23,26 +23,50 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.chartspace.ChartViewRoute;
+import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-/** The windows of a chart that show a page without preparing it. */
+/**
+ * The windows of a chart that show or forward a case-management view.
+ *
+ * <p>Performs session, privilege, and patient-lock checks before redirecting or assembling any view model so
+ * unauthorized requests never render or query data (DEF-260).</p>
+ */
 @Controller
 @RequiresPrivilege("_eChart")
 public class ChartWindowController {
 
-    private final NamedPatientAccess patients;
+    private static final String USER_ROLE = "userrole";
 
-    public ChartWindowController(NamedPatientAccess patients) {
+    private final NamedPatientAccess patients;
+    private final SecurityInfoManager securityInfoManager;
+    private final NoteBrowserViewModelAssembler noteBrowserAssembler;
+
+    /**
+     * Creates the controller with patient access checking, security evaluation, and Note Browser assembly.
+     *
+     * @param patients             NamedPatientAccess validates patient parameters and chart locks
+     * @param securityInfoManager  SecurityInfoManager verifies module privileges
+     * @param noteBrowserAssembler NoteBrowserViewModelAssembler builds {@code noteBrowser.jsp} page data
+     */
+    public ChartWindowController(NamedPatientAccess patients,
+            SecurityInfoManager securityInfoManager,
+            NoteBrowserViewModelAssembler noteBrowserAssembler) {
         this.patients = patients;
+        this.securityInfoManager = securityInfoManager;
+        this.noteBrowserAssembler = noteBrowserAssembler;
     }
 
     @GetMapping("/casemgmt/ViewCaseManagementEntry")
@@ -58,21 +82,86 @@ public class ChartWindowController {
         return "casemgmt/ChartNotes";
     }
 
+    /**
+     * Forwards encounter navigation to the case-management chart directly in Java without rendering {@code forward.jsp}.
+     *
+     * @param request HttpServletRequest carrying encounter navigation parameters
+     * @param user    LoggedInInfo authenticated clinician session
+     * @return String redirect destination targeting {@code /CaseManagementEntrySetUpMainEncounter}
+     */
     @GetMapping("/casemgmt/ViewForward")
     public String openChart(HttpServletRequest request, LoggedInInfo user) {
         patients.require(request, user);
-        return "casemgmt/forward";
+        LocalAddress target = LocalAddress.of("/CaseManagementEntrySetUpMainEncounter")
+                .with("from", "casemgmt")
+                .with("chain", "list")
+                .withOptional("chartContext", ChartProgramContext.token(request));
+        // An acknowledged Rx paste names its committed revision; retain the hint across this redirect.
+        String selectedNote = request.getParameter("noteId");
+        if (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")) {
+            target.with("noteId", selectedNote).with("openingNote", "true");
+        }
+        target.with("demographicNo", valueOrEmpty(request, "demographicNo"))
+                .with("providerNo", valueOrEmpty(request, "providerNo"))
+                .with("reason", valueOrEmpty(request, "reason"))
+                .withOptional("msgId", request.getParameter("msgId"))
+                .with("reasonCode", valueOrEmpty(request, "reasonCode"))
+                .with("appointmentNo", valueOrEmpty(request, "appointmentNo"))
+                .with("appointmentDate", valueOrEmpty(request, "appointmentDate"))
+                .with("start_time", valueOrEmpty(request, "start_time"))
+                .with("apptProvider", valueOrEmpty(request, "apptProvider"))
+                .with("providerview", valueOrEmpty(request, "providerview"));
+        if (ChartViewRoute.notesOnlyRequested(request)) {
+            target.with("chartspaceNotes", "true");
+        }
+        return "redirect:" + target;
     }
 
+    /**
+     * Displays the Note Browser popup after checking session, patient lock, and chart read privilege (DEF-260).
+     *
+     * @param request HttpServletRequest carrying {@code demographic_no} and filter parameters
+     * @param user    LoggedInInfo authenticated clinician session
+     * @param model   Model receiving {@code page} ({@link NoteBrowserViewModel})
+     * @return String view name or redirect destination
+     */
     @GetMapping("/casemgmt/ViewNoteBrowser")
-    public String noteBrowser(HttpServletRequest request, LoggedInInfo user) {
-        patients.require(request, user);
+    public String noteBrowser(HttpServletRequest request, LoggedInInfo user, Model model) {
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute(USER_ROLE) == null) {
+            return "redirect:/logoutPage";
+        }
+        Integer patientNumber = patients.require(request, user);
+        String demographicId = request.getParameter("demographic_no");
+        if (patientNumber == null || demographicId == null || !demographicId.matches("[0-9]+")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (user == null || !securityInfoManager.isAllowedAccessToPatientRecord(user, patientNumber)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (!securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, demographicId)) {
+            return "redirect:/noRights.html";
+        }
+        model.addAttribute("page", noteBrowserAssembler.assemble(request, user, patientNumber));
         return "casemgmt/noteBrowser";
     }
 
+    /**
+     * Displays the Client Image Manager popup for uploading or clearing a patient photo.
+     *
+     * @param request HttpServletRequest carrying optional {@code demographicNo}
+     * @param user    LoggedInInfo authenticated clinician session
+     * @param model   Model receiving {@code photoDemographicNo}
+     * @return String view name or security redirect
+     */
     @GetMapping("/casemgmt/ViewUploadimage")
-    public String patientPhoto(HttpServletRequest request, LoggedInInfo user) {
+    public String patientPhoto(HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        if (!securityInfoManager.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, null)) {
+            return "redirect:/securityError?type=_demographic";
+        }
+        model.addAttribute("photoDemographicNo",
+                ClientPhotoTarget.validPatientNo(request.getParameterValues("demographicNo")));
         return "casemgmt/uploadimage";
     }
 
@@ -86,5 +175,10 @@ public class ChartWindowController {
     public String error(HttpServletRequest request, LoggedInInfo user) {
         patients.require(request, user);
         return "casemgmt/error";
+    }
+
+    private static String valueOrEmpty(HttpServletRequest request, String name) {
+        String value = request.getParameter(name);
+        return value == null ? "" : value;
     }
 }

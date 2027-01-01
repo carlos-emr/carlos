@@ -145,6 +145,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("/WEB-INF/jsp/admin/sitesAdmin.jsp");
 
         assertThat(request.getAttribute("sites")).isEqualTo(sites);
+        assertThat(request.getAttribute("formalizeProviderId")).isEqualTo(false);
     }
 
     @Test
@@ -320,6 +321,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         assertThat(send("GET", "/admin/ManageSitesNew", Map.of()).getForwardedUrl()).isEqualTo(DETAILS);
 
         assertThat(shown().getSiteId()).isNull();
+        assertThat(request.getAttribute("formalizeProviderId")).isEqualTo(false);
         verifyNoInteractions(siteDao);
     }
 

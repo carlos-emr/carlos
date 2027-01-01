@@ -100,7 +100,7 @@ async function workflow(s) {
     // The patient's saved association is row 1; the new row is row 2.
     await editor.locator('a[onclick="addProContact();"]').click();
     const search = await openExternalSearch(2);
-    const result = search.locator('tr[onclick]').filter({ hasText: 'External' });
+    const result = search.locator('tr[data-on-click="procontact-search.select"]').filter({ hasText: 'External' });
     assert(await result.count() === 1, 'The External search did not list the contact that was just added');
     await clickAndAwaitClose(search, result);
     assert(await pro('contactName', 2).inputValue() === `${lastName},External`, 'The listed contact could not be chosen');

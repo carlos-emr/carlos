@@ -29,6 +29,8 @@
 
 --%>
 <%-- Renders AR1/AR2 links prepared by ScheduleDayViewModelAssembler for the current appointment row. --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <c:forEach items="${appt.pregnancyLinks}" var="pLink">
     |<a href="#" data-on-click="schedule.popupPage2"
         data-url="${carlos:forHtmlAttribute(pLink.url)}"><carlos:encode value="${pLink.label}"/></a>

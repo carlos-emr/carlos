@@ -5,8 +5,12 @@
 package io.github.carlos_emr.carlos.eform;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.eform.web.EFormLibraryViewModelAssembler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.net.URLDecoder;
@@ -42,12 +46,14 @@ class EFormImageListJspIntegrationTest {
     private static Path images;
     private static JspRenderServer server;
     private static String previousImages;
+    private static EFormLibraryViewModelAssembler assembler;
 
     @BeforeAll
     static void startServer() throws Exception {
         images = Files.createDirectory(directory.resolve("images"));
         previousImages = CarlosProperties.getInstance().getProperty("EFORM_IMAGES_DIR");
         CarlosProperties.getInstance().setProperty("EFORM_IMAGES_DIR", images.toString());
+        assembler = new EFormLibraryViewModelAssembler(mock(SecurityInfoManager.class), mock(SecRoleDao.class));
         server = JspRenderServer.builder(directory).jsp(PAGE).jsp(GENERATOR).grantRole("admin", "x").start();
     }
 
@@ -74,22 +80,25 @@ class EFormImageListJspIntegrationTest {
 
         assertThat(row.select("svg, img, script")).isEmpty();
         assertThat(row.child(0).attr("title")).isEqualTo(name);
-        assertThat(row.selectFirst("a.viewImage").text()).isEqualTo(name);
-        String click = row.selectFirst("a.viewImage").attr("onclick");
-        assertThat(click).startsWith("showImage('" + ADDRESS).endsWith("', 'image0'); return false;");
-        // Only the name's own value in the address: nothing that ends the parameter, the text or the attribute.
-        String value = click.substring(("showImage('" + ADDRESS).length(), click.length() - "', 'image0'); return false;".length());
+        Element link = row.selectFirst("a.viewImage");
+        assertThat(link.text()).isEqualTo(name);
+        assertThat(link.attr("data-on-click")).isEqualTo("eform.showImage");
+        String href = link.attr("href");
+        assertThat(href).startsWith(ADDRESS);
+        String value = href.substring(ADDRESS.length());
         assertThat(value).matches("[A-Za-z0-9%._~*!-]+");
         assertThat(URLDecoder.decode(value, StandardCharsets.UTF_8)).isEqualTo(name);
+        assertThat(row.selectFirst("button").attr("data-filename")).isEqualTo(name);
     }
 
     @Test
     void shouldOpenTheImage_forOrdinaryName() throws Exception {
         Element row = onlyRow("FAKE_logo-2.png");
 
-        assertThat(row.selectFirst("a.viewImage").attr("onclick"))
-                .isEqualTo("showImage('" + ADDRESS + "FAKE_logo-2.png', 'image0'); return false;");
-        assertThat(row.selectFirst("button").attr("onclick")).isEqualTo("deleteImg('FAKE_logo-2.png');");
+        assertThat(row.selectFirst("a.viewImage").attr("href"))
+                .isEqualTo(ADDRESS + "FAKE_logo-2.png");
+        assertThat(row.selectFirst("button").attr("data-on-click")).isEqualTo("eform.deleteImage");
+        assertThat(row.selectFirst("button").attr("data-filename")).isEqualTo("FAKE_logo-2.png");
     }
 
     @ParameterizedTest
@@ -102,7 +111,6 @@ class EFormImageListJspIntegrationTest {
         Document page = render(GENERATOR, name);
 
         assertThat(page.select("svg, [onerror]")).isEmpty();
-        // The first option is the invitation to choose one.
         assertThat(page.select("#imageName option")).hasSize(2);
         Element option = page.select("#imageName option").last();
         assertThat(option.children()).isEmpty();
@@ -132,6 +140,11 @@ class EFormImageListJspIntegrationTest {
             return server.render(page, request -> {
                 request.getSession().setAttribute("userrole", "admin");
                 request.getSession().setAttribute("user", "999998");
+                if (PAGE.equals(page)) {
+                    request.setAttribute("page", assembler.assembleImageManager(request));
+                } else {
+                    request.setAttribute("page", assembler.assembleGenerator(request));
+                }
             }).assertOk().document();
         } finally {
             Files.delete(image);

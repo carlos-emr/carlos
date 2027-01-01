@@ -51,16 +51,30 @@ public class BillToAddressController {
 
     private final BillingThirdPartyService addresses;
     private final OnThirdPartyAddressEditViewModelAssembler editor;
+    private final BcThirdPartyAddressSearchViewModelAssembler searchAssembler;
 
     public BillToAddressController(BillingThirdPartyService addresses,
-                                       OnThirdPartyAddressEditViewModelAssembler editor) {
+                                   OnThirdPartyAddressEditViewModelAssembler editor,
+                                   BcThirdPartyAddressSearchViewModelAssembler searchAssembler) {
         this.addresses = addresses;
         this.editor = editor;
+        this.searchAssembler = searchAssembler;
     }
 
     /** The page sends its own searches here too. */
     @GetOrPostMapping("/billing/CA/BC/ViewOnSearch3rdBillAddr")
-    public String showSearch() {
+    public String showSearch(
+            @RequestParam(name = "param", required = false) String param,
+            @RequestParam(name = "param2", required = false) String param2,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "search_mode", required = false) String searchMode,
+            @RequestParam(name = "orderby", required = false) String orderBy,
+            @RequestParam(name = "limit1", required = false) String limit1,
+            @RequestParam(name = "limit2", required = false) String limit2,
+            @RequestParam(name = "submit", required = false) String submit,
+            Model model) {
+        model.addAttribute("page", searchAssembler.assemble(
+                param, param2, keyword, searchMode, orderBy, limit1, limit2, submit));
         return "billing/CA/BC/onSearch3rdBillAddr";
     }
 

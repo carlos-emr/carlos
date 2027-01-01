@@ -60,15 +60,15 @@ class ServiceCodeAssocEditorPageUnitTest {
     /** Each box shows the association the action loaded (or the one a refused Save posted). */
     @ParameterizedTest
     @CsvSource({
-            "mode, mode",
-            "xml_other1, serviceCode",
-            "xml_diagnostic_detail1, dx[0]",
-            "xml_diagnostic_detail2, dx[1]",
-            "xml_diagnostic_detail3, dx[2]",
+            "mode, assocMode",
+            "xml_other1, assocServiceCode",
+            "xml_diagnostic_detail1, dx0",
+            "xml_diagnostic_detail2, dx1",
+            "xml_diagnostic_detail3, dx2",
     })
     void shouldShowTheAssociationsValue_inEachBox(String name, String value) throws IOException {
-        assertThat(page()).containsPattern("name=\"" + Pattern.quote(name) + "\"[^>]*value=\"<carlos:encode value='<%= "
-                + Pattern.quote(value) + " %>' context=\"htmlAttribute\"/>\"");
+        assertThat(page()).containsPattern("name=\"" + Pattern.quote(name) + "\"[^>]*value=\"\\$\\{carlos:forHtmlAttribute\\("
+                + Pattern.quote(value) + "\\)\\}\"");
     }
 
     @Test
@@ -80,18 +80,21 @@ class ServiceCodeAssocEditorPageUnitTest {
 
     @Test
     void shouldNameBothSearchIcons_withTheTranslatedSearchLabel() throws IOException {
-        assertThat(page().split("alt=\"<fmt:message key='global.btnSearch'/>\"", -1)).hasSize(3);
+        assertThat(page()).contains("<fmt:message key=\"global.btnSearch\" var=\"searchLabel\"/>");
+        assertThat(page().split("alt=\"\\$\\{carlos:forHtmlAttribute\\(searchLabel\\)\\}\"", -1)).hasSize(3);
     }
 
     @Test
     void shouldReadTheAssociation_fromTheRequest() throws IOException {
-        assertThat(page()).contains("(ServiceCodeAssociation) request.getAttribute(\"serviceCodeAssociation\")");
+        assertThat(page()).contains("${empty serviceCodeAssociation ? '' : serviceCodeAssociation.serviceCode()}")
+                .contains("${serviceCodeAssociation.dxCodes()}");
     }
 
     @Test
     void shouldMakeTheServiceCodeReadOnly_onlyWhileEditing() throws IOException {
         // readonly="false" still makes a box read-only; the attribute must be left out instead.
-        assertThat(page()).contains("<%= state ? \"readonly\" : \"\" %>").doesNotContain("readonly=\"<%=state%>\"");
+        assertThat(page()).contains("<c:if test=\"${assocMode eq 'edit'}\">readonly=\"readonly\"</c:if>")
+                .doesNotContain("readonly=\"<%=state%>\"");
     }
 
     /** The refused editor shows these messages; they are formatted first, so a lone apostrophe would be dropped. */

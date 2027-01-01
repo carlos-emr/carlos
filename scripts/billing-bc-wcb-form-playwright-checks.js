@@ -168,7 +168,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.reopen, async () => {
-    const view = await s.popup(form, form.locator(`#wcbForms a[onclick*="formId=${saved[0]}&"]`), 'wcb-form-saved');
+    const view = await s.popup(form, form.locator(`#wcbForms a[data-on-click="billing.wcbForms.openForm"][href*="formId=${saved[0]}&"]`), 'wcb-form-saved');
     await view.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(view, 'saved WCB form');
     h.assert(await view.locator('input[name="w_empname"]').inputValue() === 'FAKE-PW Employer', 'The saved form opens without its employer');

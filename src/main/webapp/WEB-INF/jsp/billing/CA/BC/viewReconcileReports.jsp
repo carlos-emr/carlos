@@ -22,204 +22,84 @@
     Hamilton
     Ontario, Canada
 
-
+    Modifications by CARLOS Contributors, 2027: migrated to script-free JSTL/EL rendering with external JS/CSS.
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting,_admin" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21" %>
-
-<%
-    TeleplanS21Dao teleplanS21Dao = SpringUtils.getBean(TeleplanS21Dao.class);
-%>
-
-<jsp:useBean id="documentBean" class="io.github.carlos_emr.DocumentBean" scope="request"/>
-
-
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    String nowDate = String.valueOf(curYear) + "/" + String.valueOf(curMonth) + "/" + String.valueOf(curDay);
-    String amtbilled = "", amtpaid = "", balancefwd = "", chequeamt = "", newbalance = "", raNo = "";
-    String paymentdate = "", payable = "";
-    String payeeNo = "";
-
-%>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%--
+  Page role: Lists imported BC MSP Teleplan reconciliation headers and links to detail/summary reports.
+  Expected request model data: reconcileReports (RemittanceViewModel.ReconcileReportListView).
+--%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<fmt:message key="billing.bc.remittance.paidAsBilled" var="paidAsBilledLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/billing/billing.css">
+    <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/"/>
+    <carlos:stylesheet href="/billing/billing.css"/>
+    <carlos:stylesheet href="/css/billing/CA/BC/remittanceReports.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title>Billing Reconcilliation</title>
-
-    <script language="JavaScript">
-        var remote = null;
-
-        function refresh() {
-            history.go(0);
-        }
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-        var awnd = null;
-
-        function popPage(url) {
-            awnd = rs('', url, 400, 200, 1);
-            awnd.focus();
-        }
-
-        function checkReconcile(url) {
-            if (confirm("You are about to reconcile the file, are you sure?")) {
-                var parts = url.split('?');
-                var form = document.createElement('form');
-                form.method = 'post';
-                form.action = parts[0];
-                if (parts[1]) {
-                    parts[1].split('&').forEach(function(pair) {
-                        var kv = pair.split('=');
-                        var input = document.createElement('input');
-                        input.type = 'hidden';
-                        input.name = decodeURIComponent(kv[0]);
-                        input.value = kv.length > 1 ? decodeURIComponent(kv.slice(1).join('=')) : '';
-                        form.appendChild(input);
-                    });
-                }
-                document.body.appendChild(form);
-                // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-                // into a runtime-built form in time (#4130).
-                carlosSubmitForm(form);
-            } else {
-                alert("You have cancel the action!");
-            }
-        }
-
-    </SCRIPT>
 </head>
-
-<body bgcolor="#EBF4F5" text="#000000" leftmargin="0" topmargin="0" marginwidth="0" marginheight="0">
-
+<body class="bc-remittance-body">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align='LEFT'>
-            <input type='button' name='print' value='Print' onClick='window.print()'>
+    <tr class="bc-remittance-banner">
+        <th align="left">
+            <input type="button" name="print" value="Print" data-on-click="print-page"/>
         </th>
-        <th align='CENTER'>
-            <font face="Arial, Helvetica, sans-serif" color="#FFFFFF">Billing Reconcilliation </font>
+        <th align="center">
+            <span class="bc-remittance-banner-title">Billing Reconcilliation</span>
         </th>
-        <th align='RIGHT'>
-            <input type='button' name='close' value='Close' onClick='window.close()'>
+        <th align="right">
+            <input type="button" name="close" value="Close" data-on-click="close-window"/>
         </th>
     </tr>
 </table>
-
-<table width="100%" border="1" cellspacing="0" cellpadding="0" bgcolor="#EFEFEF">
-    <form>
+<table width="100%" border="1" cellspacing="0" cellpadding="0" class="bc-remittance-table">
+    <tr>
+        <td width="5%" height="16">Payment Date</td>
+        <td width="10%" height="16" align="right">Payable</td>
+        <td width="10%" height="16" align="right">Amount Billed</td>
+        <td width="10%" height="16" align="right">Amount Paid</td>
+        <td width="10%" height="16" align="right">Balance Fwd</td>
+        <td width="10%" height="16" align="right">Cheque Amount</td>
+        <td width="10%" height="16" align="right">New Balance</td>
+        <td width="20%" height="16">Action</td>
+        <td width="5%" height="16">Status</td>
+    </tr>
+    <c:forEach var="row" items="${reconcileReports.rows()}">
         <tr>
-            <td width="5%" height="16">Payment Date</td>
-            <td width="10%" height="16" align="right">Payable</td>
-            <td width="10%" height="16" align="right">Amount Billed</td>
-            <td width="10%" height="16" align="right">Amount Paid</td>
-            <td width="10%" height="16" align="right">Balance Fwd</td>
-            <td width="10%" height="16" align="right">Cheque Amount</td>
-            <td width="10%" height="16" align="right">New Balance</td>
-            <td width="20%" height="16">Action</td>
-            <td width="5%" height="16">Status</td>
+            <td><carlos:encode value="${row.paymentDate()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.payable()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.amountBilled()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.amountPaid()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.balanceForward()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.chequeAmount()}" context="html"/></td>
+            <td align="right"><carlos:encode value="${row.newBalance()}" context="html"/></td>
+            <td>&nbsp;&nbsp;
+                Billed(
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/createBillingReportAction?docFormat=pdf&amp;repType=REP_MSPREM&amp;rano=${carlos:forUriComponent(row.raNo())}&amp;selPayee=${carlos:forUriComponent(row.payeeNo())}" target="_blank" rel="noopener">PDF</a>|<a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/createBillingReportAction?docFormat=csv&amp;repType=REP_MSPREM&amp;rano=${carlos:forUriComponent(row.raNo())}&amp;selPayee=${carlos:forUriComponent(row.payeeNo())}" target="_blank" rel="noopener">CSV</a>) |
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS00?rano=${carlos:forUriComponent(row.raNo())}&amp;proNo=" target="_blank" rel="noopener">Detail</a> |
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS01?rano=${carlos:forUriComponent(row.raNo())}&amp;proNo=" target="_blank" rel="noopener"><carlos:encode value="${paidAsBilledLabel}"/></a> |
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS22?rano=${carlos:forUriComponent(row.raNo())}&amp;proNo=" target="_blank" rel="noopener">Summary</a>
+                (
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/createBillingReportAction?docFormat=pdf&amp;repType=REP_MSPREMSUM&amp;rano=${carlos:forUriComponent(row.raNo())}&amp;proNo=" target="_blank" rel="noopener">PDF</a>|<a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/createBillingReportAction?docFormat=csv&amp;repType=REP_MSPREMSUM&amp;rano=${carlos:forUriComponent(row.raNo())}&amp;proNo=" target="_blank" rel="noopener">CSV</a>)
+            </td>
+            <td><carlos:encode value="${row.status()}" context="html"/></td>
         </tr>
-
-  <%
-    try {
-    for(TeleplanS21 result : teleplanS21Dao.search_all_tahd("D")) {
-        raNo  = result.getId().toString();
-        paymentdate = result.getPayment();
-        payable = result.getPayeeName();
-        amtbilled= result.getAmountBilled();
-		payeeNo= result.getPayeeNo();
-        amtpaid = result.getAmountPaid();
-        balancefwd = result.getBalanceForward();
-        chequeamt= result.getCheque();
-        newbalance = result.getNewBalance();
-   %>
-
-     <tr>
-        <td ><carlos:encode value='<%= StringUtils.noNull(paymentdate) %>' context="html"/>  </td>
-        <td align="right"><carlos:encode value='<%= StringUtils.noNull(payable) %>' context="html"/> </td>
-        <td align="right"><carlos:encode value='<%= moneyFormat(amtbilled) %>' context="html"/></td>
-        <td align="right"><carlos:encode value='<%= moneyFormat(amtpaid) %>' context="html"/></td>
-        <td align="right"><carlos:encode value='<%= moneyFormat(balancefwd) %>' context="html"/></td>
-        <td align="right"><carlos:encode value='<%= moneyFormat(chequeamt) %>' context="html"/></td>
-        <td align="right"><carlos:encode value='<%= moneyFormat(newbalance) %>' context="html"/></td>
-        <td >&nbsp;&nbsp;
-           Billed( <a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=pdf&repType=REP_MSPREM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&selPayee=<carlos:encode value='<%= StringUtils.noNull(payeeNo) %>' context="uriComponent"/>" target="_blank">PDF</a>|<a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=csv&repType=REP_MSPREM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&selPayee=<carlos:encode value='<%= StringUtils.noNull(payeeNo) %>' context="uriComponent"/>" target="_blank">CSV</a>) |
-           <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS00?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">Detail</a> |
-           <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewGenTAS01?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank"><fmt:message key="billing.bc.remittance.paidAsBilled"/></a> |
-           <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewGenTAS22?rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">Summary</a>
-           ( <a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=pdf&repType=REP_MSPREMSUM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">PDF</a>|<a href="<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction?docFormat=csv&repType=REP_MSPREMSUM&rano=<carlos:encode value='<%= StringUtils.noNull(raNo) %>' context="uriComponent"/>&proNo=" target="_blank">CSV</a>)
-        </td>
-        <td ><carlos:encode value='<%= String.valueOf(result.getStatus()) %>' context="html"/></td>
-     </tr>
-     <tr>
-        <td colspan="10" bgcolor="#EBF4F5">&nbsp;</td>
-     </tr>
-
- <% }
-} catch (Exception e) {
-		MiscUtils.getLogger().error("error", e);
-}
-%>
-
+        <tr>
+            <td colspan="10" class="bc-remittance-spacer">&nbsp;</td>
+        </tr>
+    </c:forEach>
 </table>
-
 </body>
 </html>
-<%!
-    String moneyFormat(String str) {
-        return TeleplanAmount.plain(str);
-    }
-%>

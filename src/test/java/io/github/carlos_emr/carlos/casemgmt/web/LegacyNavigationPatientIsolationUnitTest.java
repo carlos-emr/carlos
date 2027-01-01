@@ -65,72 +65,80 @@ class LegacyNavigationPatientIsolationUnitTest extends CarlosUnitTestBase {
         return HTML_COMMENT.matcher(withoutJsp).replaceAll("");
     }
 
+    private static final Path JAVA_DIR = Path.of(System.getProperty("basedir", ""))
+            .toAbsolutePath().resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web");
+
+    private static String assemblerSource() throws IOException {
+        return Files.readString(JAVA_DIR.resolve("ClassicChartViewModelAssembler.java"), StandardCharsets.UTF_8);
+    }
+
     @Test
     @DisplayName("should build the navigation from the request's own patient, never a session copy of another chart")
     void shouldBuildNavigation_fromTheRequestPatient() throws IOException {
-        String source = source("casemgmt/navigation.jsp");
+        String jsp = source("casemgmt/navigation.jsp");
+        String assembler = assemblerSource();
 
-        assertThat(source)
+        assertThat(jsp)
+                .doesNotContain("getAttribute(\"EctSessionBean\")")
+                .doesNotContain("casemgmt_bean_flag")
+                .doesNotContain("\"casemgmt_bean\"");
+        assertThat(assembler)
                 .doesNotContain("getAttribute(\"EctSessionBean\")")
                 .doesNotContain("casemgmt_bean_flag")
                 .doesNotContain("\"casemgmt_bean\"")
-                .contains("chartPatientNo = EncounterPatientContext.requireDemographicNo(request);")
-                .contains("EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);")
-                .contains("Demographic chartPatient = demographicManager.getDemographic(loggedInInfo, chartPatientNo);");
-        // The patient record (which checks _demographic read for this patient) is read before any link is built.
-        assertThat(source.indexOf("demographicManager.getDemographic(loggedInInfo, chartPatientNo)"))
-                .isLessThan(source.indexOf("Clinical Modules"));
+                .contains("EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, user, patientNo);")
+                .contains("Demographic chartPatient = demographicManager.getDemographic(user, patientNo);");
+        assertThat(assembler.indexOf("demographicManager.getDemographic(user, patientNo)"))
+                .isLessThan(assembler.indexOf("new ClassicChartViewModel.NavigationData("));
     }
 
     @Test
     @DisplayName("should open the immunization schedule of this chart's patient")
     void shouldNameThePatient_inImmunizationLinks() throws IOException {
-        String source = source("casemgmt/navigation.jsp");
+        String assembler = assemblerSource();
 
-        assertThat(source)
+        assertThat(assembler)
                 .doesNotContain("/encounter/immunization/loadSchedule')")
-                .contains("/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= chartPatientNo %>' context=\"uriComponent\"/>");
+                .contains("LocalAddress.of(\"/encounter/immunization/loadSchedule\")")
+                .contains(".with(\"demographic_no\", patientNo)");
     }
 
     @Test
     @DisplayName("should encode the patient's, user's and measurement groups' names wherever the navigation writes them")
     void shouldEncodeFreeTextNames_inNavigation() throws IOException {
-        String source = source("casemgmt/navigation.jsp");
+        String jsp = source("casemgmt/navigation.jsp");
 
-        assertThat(source)
+        assertThat(jsp)
                 .doesNotContainPattern("<%=\\s*bean\\.patient(Last|First)Name")
                 .doesNotContain("userName=<%=bean.userName%>")
                 .doesNotContain("<option value=\"<%=tmp%>\"><%=tmp %>")
-                .contains("<option value=\"<%= SafeEncode.forHtmlAttribute(tmp) %>\"><%= SafeEncode.forHtmlContent(tmp) %>")
-                .contains("userName=<%= SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(bean.userName)) %>");
+                .contains("<option value=\"${carlos:forHtmlAttribute(group.value())}\"><carlos:encode value=\"${group.label()}\"/></option>");
     }
 
     @Test
-    @DisplayName("should give the page's own links the request's patient through its own bean")
+    @DisplayName("should expose navigation links from the immutable ClassicChartViewModel")
     void shouldExposeRequestBean_toTheNavigationLinks() throws IOException {
-        String source = source("casemgmt/navigation.jsp");
+        String jsp = source("casemgmt/navigation.jsp");
 
-        // Its ${bean.demographicNo} and ${bean.providerNo} links (forms, labs) named no scoped bean,
-        // so they carried no patient or provider at all.
-        assertThat(source).contains("pageContext.setAttribute(\"bean\", bean);");
-        assertThat(source.indexOf("pageContext.setAttribute(\"bean\", bean);"))
-                .isLessThan(source.indexOf("${bean.demographicNo}"));
+        assertThat(jsp)
+                .contains("<c:set var=\"nav\" value=\"${page.navigation()}\"/>")
+                .contains("data-patient=\"${carlos:forHtmlAttribute(nav.demographicNo())}\"");
     }
 
     @Test
     @DisplayName("should list only this patient's messages, encoded, and only to a user who may read messages")
     void shouldListOwnPatientsMessages_inMessengerSelect() throws IOException {
-        String source = source("casemgmt/navigation.jsp");
+        String jsp = source("casemgmt/navigation.jsp");
+        String assembler = assemblerSource();
 
-        // The loop named the session-wide casemgmt_msgBeans (whichever chart's view loaded last) as a
-        // literal string, so every rendering failed there with a PropertyNotFoundException (a 500).
-        assertThat(source)
+        assertThat(jsp)
                 .doesNotContain("items=\"casemgmt_msgBeans\"")
                 .doesNotContain("casemgmt_msgBeans}")
-                .contains("securityInfoManager.hasPrivilege(loggedInInfo, \"_msg\", \"r\", null)")
-                .contains("caseManagementManager.getMsgBeans(Integer.valueOf(chartPatientNo))")
-                .contains("<c:forEach var=\"cmb\" items=\"${navigationMessages}\">")
-                .contains("<option value=\"<carlos:encode value='${cmb.label}' context=\"htmlAttribute\"/>\"><carlos:encode value='${cmb.value}'/></option>");
+                .contains("<c:forEach var=\"cmb\" items=\"${nav.messageOptions()}\">")
+                .contains("<option value=\"${carlos:forHtmlAttribute(cmb.value())}\"><carlos:encode value=\"${cmb.label()}\"/></option>");
+        assertThat(assembler)
+                .contains("securityInfoManager.hasPrivilege(user, \"_msg\", SecurityInfoManager.READ, null)")
+                .contains("caseManagementManager.getMsgBeans(Integer.valueOf(patientNo))");
     }
 
     @Test

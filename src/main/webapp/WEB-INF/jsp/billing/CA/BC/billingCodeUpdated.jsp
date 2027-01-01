@@ -38,14 +38,18 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.bc.title" var="billingTitle"/>
+<fmt:message key="billing.bc.codeList.msgSaved" var="savedMsg"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <title><fmt:message key="billing.bc.title"/></title>
+    <title><carlos:encode value="${billingTitle}"/></title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingCodeUpdated.js" defer="defer"/>
 </head>
-<body>
-<p><fmt:message key="billing.bc.codeList.msgSaved"/></p>
-<script>history.back();</script>
+<body data-start="billing.bc.codeUpdated">
+<p><carlos:encode value="${savedMsg}"/></p>
 </body>
 </html>

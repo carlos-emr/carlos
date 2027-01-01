@@ -29,21 +29,19 @@
 --%>
 
 
-<%@page isErrorPage="true" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
     <title>Doh!</title>
 </head>
-
+<body>
 An Error has occurred in this application.
-
-<% if (exception != null) { %>
-<pre>
-<% MiscUtils.getLogger().error("Error", exception); %>
-</pre>
-<% } %>
 Please check your log files for further information.
+</body>
+</html>

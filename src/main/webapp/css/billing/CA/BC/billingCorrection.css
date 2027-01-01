@@ -1,0 +1,14 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles extracted from billingCorrectionSubmit.jsp.
+ */
+
+.bc-correction-header-ok {
+    background-color: #486ebd;
+}
+
+.bc-correction-header-error {
+    background-color: #bd4848;
+}

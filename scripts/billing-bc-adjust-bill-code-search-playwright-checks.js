@@ -139,13 +139,13 @@ async function workflow(s) {
 
   await s.step(STEP.fee, async () => {
     await form(adjust).locator('input[name="service_code"]').fill(fee.code);
-    const search = form(adjust).locator('input[type="button"][onclick*="popFeeItemList(\'reprocessBilling\',\'service_code\')"]');
+    const search = form(adjust).locator('input[type="button"][data-on-click="billing.bc.adjustBill.searchFeeItem"]');
     h.assert(await search.count() === 1, 'The service code has no Search/Update button');
     const list = await s.popup(adjust, search, 'bc-fee-items');
     await list.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(list, 'BC fee item list');
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- feeTarget selects only a five-digit service code (REGEXP '^[0-9]{5}$')
-    const pick = list.locator('a[onclick^="updateFeeCodeValues("]').filter({ hasText: new RegExp(`^\\s*${fee.code}\\s*$`) });
+    const pick = list.locator('a[data-on-click="billing.supportPicker.pickFee"]').filter({ hasText: new RegExp(`^\\s*${fee.code}\\s*$`) });
     h.assert(await pick.count() === 1, `The fee item list does not list ${fee.code} once`);
     await Promise.all([list.waitForEvent('close', { timeout: TIMEOUT }), pick.click()]);
     h.assert(await form(adjust).locator('input[name="service_code"]').inputValue() === fee.code,
@@ -157,7 +157,7 @@ async function workflow(s) {
   await s.step(STEP.dx, async () => {
     const since = s.recorder.requestFailures.length;
     await form(adjust).locator('input[name="dx1"]').fill(dx.word);
-    const open = form(adjust).locator('a[href="javascript:ScriptAttach(\'dx1\')"]');
+    const open = form(adjust).locator('a[data-on-click="billing.bc.adjustBill.attachDx"][data-field="dx1"]');
     h.assert(await open.count() === 1, 'Dx 1 has no search link');
     const search = await s.popup(adjust, open, 'bc-dx-search');
     await search.waitForLoadState('domcontentloaded');

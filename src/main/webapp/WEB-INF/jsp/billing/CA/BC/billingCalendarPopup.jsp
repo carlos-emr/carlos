@@ -28,95 +28,40 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!--
+<%--
 Use returnForm and returnItem request params and this page will fill in that input item on that page
--->
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, java.lang.*" %>
-<%@ page import="io.github.carlos_emr.DateInMonthTable" %>
-<%
-    //to prepare calendar display
-    String type = request.getParameter("type");
-    if (type == null) {
-        type = "";
-    }
-
-    int year = (Integer) request.getAttribute("year");
-    int month = (Integer) request.getAttribute("month");
-    String returnForm = request.getParameter("returnForm");
-    if (returnForm == null) {
-        returnForm = "anyThing";
-    }
-    String returnItem = request.getParameter("returnItem");
-    if (returnItem == null) {
-        returnItem = "anyname";
-    }
-    //int day = now.get(Calendar.DATE);
-    int delta = (Integer) request.getAttribute("delta"); //add or minus month
-    GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
-
-    now.add(now.MONTH, delta);
-    year = now.get(Calendar.YEAR);
-    month = now.get(Calendar.MONTH) + 1;
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="pickMode" value="${calendar.mode()}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+    <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
     <title>CALENDAR</title>
-    <script language="JavaScript">
-
-
-        function typeInDate(year1, month1, day1) {
-            self.close();
-            opener.document.BillingCreateBillingForm.xml_vdate.value = year1 + "-" + month1 + "-" + day1;
-        }
-
-        function typeSrvDate(year1, month1, day1) {
-            self.close();
-            opener.document.BillingCreateBillingForm.xml_appointment_date.value = year1 + "-" + month1 + "-" + day1;
-        }
-
-        function typeMultiDate(year1, month1, day1) {
-            self.close();
-            opener.document
-        ['<carlos:encode value='<%= returnForm %>' context="javaScriptBlock"/>']['<carlos:encode value='<%= returnItem %>' context="javaScriptBlock"/>'].
-            value = year1 + "-" + month1 + "-" + day1;
-        }
-
-    </script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingCalendarPopup.js" defer="defer"/>
 </head>
-<body bgcolor="ivory" onLoad="setfocus()">
-<%
-    now.add(now.DATE, -1);
-    DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-    int[][] dateGrid = aDate.getMonthDateGrid();
-%>
+<body bgcolor="ivory" data-start="billing.bc.calendarPopup">
 <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
     <tr>
         <td BGCOLOR="#FFD7C4" width="50%" align="center"><a
-                href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCalendarPopup?year=<%=year%>&month=<%=month%>&delta=-1&type=<carlos:encode value='<%= type %>' context="uriComponent"/>&returnForm=<carlos:encode value='<%= returnForm %>' context="uriComponent"/>&returnItem=<carlos:encode value='<%= returnItem %>' context="uriComponent"/>">
-            &nbsp;&nbsp;<img src="<%= request.getContextPath() %>/images/previous.gif" WIDTH="10"
+                href="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCalendarPopup?year=${carlos:forUriComponent(calendar.year)}&amp;month=${carlos:forUriComponent(calendar.month)}&amp;delta=-1&amp;type=${carlos:forUriComponent(calendar.type)}&amp;returnForm=${carlos:forUriComponent(calendar.returnForm)}&amp;returnItem=${carlos:forUriComponent(calendar.returnItem)}">
+            &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10"
                              HEIGHT="9" BORDER="0" ALT="View Last Month" vspace="2"> last
-            month&nbsp;&nbsp; </a> <b><span CLASS=title><%=year%>-<%=month%></span></b>
+            month&nbsp;&nbsp; </a> <b><span class="title"><carlos:encode value="${calendar.year}"/>-<carlos:encode value="${calendar.month}"/></span></b>
             <a
-                    href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingCalendarPopup?year=<%=year%>&month=<%=month%>&delta=1&type=<carlos:encode value='<%= type %>' context="uriComponent"/>&returnForm=<carlos:encode value='<%= returnForm %>' context="uriComponent"/>&returnItem=<carlos:encode value='<%= returnItem %>' context="uriComponent"/>">
-                &nbsp;&nbsp;next month <img src="<%= request.getContextPath() %>/images/next.gif" WIDTH="10"
+                    href="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCalendarPopup?year=${carlos:forUriComponent(calendar.year)}&amp;month=${carlos:forUriComponent(calendar.month)}&amp;delta=1&amp;type=${carlos:forUriComponent(calendar.type)}&amp;returnForm=${carlos:forUriComponent(calendar.returnForm)}&amp;returnItem=${carlos:forUriComponent(calendar.returnItem)}">
+                &nbsp;&nbsp;next month <img src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10"
                                             HEIGHT="9" BORDER="0" ALT="View Next Month" vspace="2">&nbsp;&nbsp;</a></td>
-    </TR>
+    </tr>
 </table>
 <p>
 <table width="100%" border="1" cellspacing="0" cellpadding="2"
@@ -133,37 +78,27 @@ Use returnForm and returnItem request params and this page will fill in that inp
                                 color="green">Sat</font></td>
     </tr>
 
-    <%
-        for (int i = 0; i < dateGrid.length; i++) {
-            out.println("<tr>");
-            for (int j = 0; j < 7; j++) {
-                if (dateGrid[i][j] == 0) {
-                    out.println("<td></td>");
-                } else {
-                    now.add(now.DATE, 1);
-                    if (type.compareTo("admission") == 0) {
-    %>
-    <td align="center" bgcolor='#FBECF3'><a href="#"
-                                            onClick="typeInDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-        <%= dateGrid[i][j] %>
-    </a></td>
-    <% } else if (type.equals("service")) {%>
-    <td align="center" bgcolor='#FBECF3'><a href="#"
-                                            onClick="typeSrvDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-        <%= dateGrid[i][j] %>
-    </a></td>
-    <% } else { %>
-    <td align="center" bgcolor='#FBECF3'><a href="#"
-                                            onClick="typeMultiDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-        <%= dateGrid[i][j] %>
-    </a></td>
-    <% }
-    }
-
-    }
-        out.println("</tr>");
-    }
-    %>
+    <c:forEach var="week" items="${calendar.weeks}">
+        <tr>
+            <c:forEach var="day" items="${week}">
+                <c:choose>
+                    <c:when test="${day == 0}">
+                        <td></td>
+                    </c:when>
+                    <c:otherwise>
+                        <td align="center" bgcolor="#FBECF3"><a href="#"
+                                                                data-on-click="billing.bc.calendarPopup.pick"
+                                                                data-mode="${carlos:forHtmlAttribute(pickMode)}"
+                                                                data-year="${carlos:forHtmlAttribute(calendar.year)}"
+                                                                data-month="${carlos:forHtmlAttribute(calendar.month)}"
+                                                                data-day="${carlos:forHtmlAttribute(day)}"
+                                                                data-return-form="${carlos:forHtmlAttribute(calendar.returnForm)}"
+                                                                data-return-item="${carlos:forHtmlAttribute(calendar.returnItem)}"><carlos:encode value="${day}"/></a></td>
+                    </c:otherwise>
+                </c:choose>
+            </c:forEach>
+        </tr>
+    </c:forEach>
 
 </table>
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -173,7 +108,7 @@ Use returnForm and returnItem request params and this page will fill in that inp
     <tr>
         <td bgcolor="#FFD7C4">
             <div align="center"><input type="button" name="Cancel"
-                                       value=" Exit " onClick="window.close()"></div>
+                                       value=" Exit " data-on-click="close-window"></div>
         </td>
     </tr>
 </table>

@@ -82,9 +82,11 @@ public class ValidateSwipeCardController {
         HCValidator validator = HCValidationFactory.getHCValidator();
         HCValidationResult validationResult = validator.validate(hcMagneticStripe.getHealthNumber(), hcMagneticStripe.getCardVersion());
 
+        boolean localCardCheck = validator instanceof SimpleHCValidator;
         model.addAttribute("hcMagneticStripe", hcMagneticStripe);
-        model.addAttribute("localCardCheck", validator instanceof SimpleHCValidator);
+        model.addAttribute("localCardCheck", localCardCheck);
         model.addAttribute("validationResult", validationResult);
+        model.addAttribute("card", SwipeCardViewModel.of(hcMagneticStripe, validationResult, localCardCheck));
         return "demographic/demographicswipe";
     }
 }

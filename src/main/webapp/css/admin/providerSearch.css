@@ -1,0 +1,132 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles for Administration > Provider Search form and results pages.
+ */
+.provider-search-body {
+    margin: 0;
+}
+
+.provider-search-wrapper {
+    text-align: center;
+}
+
+.provider-search-banner {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #486ebd;
+    color: #ffffff;
+    font-family: Helvetica, sans-serif;
+}
+
+.provider-search-banner th {
+    text-align: center;
+}
+
+.provider-search-criteria-table {
+    width: 100%;
+    border: 0;
+    border-collapse: collapse;
+    background-color: #c4d9e7;
+}
+
+.provider-search-criteria-table td {
+    padding: 2px;
+    vertical-align: top;
+}
+
+.provider-search-criteria-label {
+    text-align: right;
+    vertical-align: middle;
+    font-family: Verdana, sans-serif;
+    color: #0000ff;
+}
+
+.provider-search-criteria-option {
+    white-space: nowrap;
+    font-size: x-small;
+    font-family: Verdana, sans-serif;
+    color: #0000ff;
+}
+
+.provider-search-criteria-input {
+    text-align: left;
+    vertical-align: middle;
+}
+
+.provider-search-results-card-table {
+    width: 100%;
+}
+
+.provider-search-results-label {
+    text-align: right;
+    vertical-align: middle;
+}
+
+.provider-search-results-option {
+    white-space: nowrap;
+}
+
+.provider-search-results-keyword-cell {
+    text-align: left;
+    vertical-align: middle;
+}
+
+.provider-search-results-keyword-input,
+.provider-search-results-submit {
+    height: 24px;
+}
+
+.provider-search-summary-cell {
+    text-align: left;
+}
+
+.provider-search-results-table {
+    width: 100%;
+}
+
+.provider-search-col-id {
+    text-align: center;
+    width: 10%;
+}
+
+.provider-search-col-name {
+    text-align: center;
+    width: 20%;
+    white-space: nowrap;
+}
+
+.provider-search-col-provider-no {
+    text-align: center;
+    width: 10%;
+}
+
+.provider-search-col-specialty {
+    text-align: center;
+    width: 18%;
+}
+
+.provider-search-col-team {
+    text-align: center;
+    width: 14%;
+}
+
+.provider-search-col-sex {
+    text-align: center;
+    width: 4%;
+}
+
+.provider-search-col-phone {
+    text-align: center;
+    width: 14%;
+}
+
+.provider-search-col-status {
+    text-align: center;
+    width: 10%;
+}
+
+.provider-search-cell-center {
+    text-align: center;
+}

@@ -1,0 +1,13 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.eform-add-data-errors {
+    position: relative;
+    z-index: 999;
+}
+
+.eform-add-data-error-text {
+    font-size: 10px;
+    color: darkred;
+}

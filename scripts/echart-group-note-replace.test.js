@@ -106,14 +106,20 @@ for (const [name, answer] of [['another note', { groupNoteId: '41', groupNoteCha
   });
 }
 
-/** Runs the closing page of the group window against its opener. */
+/** Runs the closing page's external script against its opener. */
 function runGroupWindowScript(opener, param) {
   const page = read('WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp');
-  const script = slice(page, '<script>', '</script>').slice('<script>'.length)
-    .replace(/\$\{carlos:forJavaScriptBlock\(param\.(\w+)\)\}/g, (expression, name) => param[name]);
+  assert.match(page, /<carlos:script\s+src="\/js\/casemgmt\/groupNoteSelectAction\.js"/);
+  assert.match(page, /data-group-note-id="\$\{carlos:forHtmlAttribute\(param\.groupNoteId\)\}"/);
+  assert.match(page, /data-group-note-charts="\$\{carlos:forHtmlAttribute\(param\.groupNoteCharts\)\}"/);
+  const script = read('js/casemgmt/groupNoteSelectAction.js');
   let closed = 0;
+  const document = {
+    readyState: 'loading',
+    body: { dataset: { groupNoteId: param.groupNoteId, groupNoteCharts: param.groupNoteCharts } },
+  };
   const window = { opener, close() { closed += 1; }, addEventListener: (type, listener) => listener() };
-  vm.runInNewContext(script, { window });
+  vm.runInNewContext(script, { window, document });
   assert.equal(closed, 1);
 }
 

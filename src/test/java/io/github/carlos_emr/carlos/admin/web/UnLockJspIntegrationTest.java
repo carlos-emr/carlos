@@ -92,6 +92,7 @@ class UnLockJspIntegrationTest {
     @BeforeEach
     void grantEveryRight() {
         privilege = "x";
+        when(LOCKS.canUnlock(any())).thenReturn(true);
     }
 
     private static Document answer(JspRenderServer.Request request, String language) throws Exception {
@@ -125,6 +126,7 @@ class UnLockJspIntegrationTest {
         assertThat(answer(server.open("/admin/UnLock"), "en").select("form [type=submit]")).hasSize(1);
 
         privilege = "r";
+        when(LOCKS.canUnlock(any())).thenReturn(false);
         Document page = answer(server.open("/admin/UnLock"), "en");
 
         assertThat(page.select("select[name=userName] option")).hasSize(2);

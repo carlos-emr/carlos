@@ -54,6 +54,7 @@ public class UnLockController {
     @RequiresPrivilege({"_admin", "_admin.userAdmin", "_admin.unlockAccount"})
     public String show(LoggedInInfo user, Model model) {
         model.addAttribute("lockList", locks.listFor(user));
+        model.addAttribute("canUnlock", locks.canUnlock(user));
         return PAGE;
     }
 

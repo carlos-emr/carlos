@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import static org.mockito.Mockito.mock;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
@@ -25,7 +26,8 @@ public final class AdjustBillPages {
     public static PageServletFixture with(SecurityInfoManager rights, DemographicManager patients, PlatformTransactionManager transactions) {
         return PageServletFixture.with(rights, AdjustBillController.class, () -> new AdjustBillController(
                 transactional(newController(AdjustBillLoader.class, rights), transactions),
-                transactional(newController(AdjustBillService.class, rights, patients), transactions)));
+                transactional(newController(AdjustBillService.class, rights, patients), transactions),
+                mock(BillStatusViewModelAssembler.class)));
     }
 
     /** The bean as Spring hands it out, so that each public method is one transaction. */

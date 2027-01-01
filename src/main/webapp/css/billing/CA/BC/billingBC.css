@@ -1,0 +1,298 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Modifications by CARLOS Contributors, 2026: extracted from billing/CA/BC/billingBC.jsp.
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+:root * {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    line-height: 1 !important;
+}
+
+/* Outranks the universal rule above so Font Awesome icons keep their glyph font (#6945). */
+:root .fa-solid,
+:root .fas,
+:root .fa-regular,
+:root .far {
+    font-family: "Font Awesome 6 Free";
+}
+
+:root *:not(h1, h2, h3) {
+    font-size: 12px;
+}
+
+body.carlos-bc-billing-body {
+    background-color: #FFFFFF;
+}
+
+table {
+    margin-bottom: unset !important;
+    width: 100%;
+}
+
+.btn {
+    font-size: 14px !important;
+    font-weight: normal;
+    line-height: 1.428571429 !important;
+}
+
+.container-fluid ul {
+    margin: 0;
+    padding: 0;
+}
+
+div.tool-table {
+    background-color: #fff;
+}
+
+div.tool-table table tr td {
+    padding: unset;
+}
+
+td > div.tool-table div.input-group,
+td > div.tool-table .form-control,
+td > div.tool-table div .form-control {
+    padding-bottom: 5px;
+}
+
+div.tool-table table tr td:nth-of-type(2) {
+    padding-left: 3px !important;
+}
+
+div.tool-table:last-of-type {
+    margin-right: 3px;
+}
+
+div.tool-table:first-of-type {
+    margin-left: 3px;
+}
+
+div#wcbForms p {
+    padding: 0;
+    margin: 0;
+}
+
+div#wcbForms table {
+    margin: 0 0 5px 0;
+}
+
+div#wcbForms table th {
+    font-weight: normal;
+}
+
+div#wcbForms pre {
+    display: none;
+}
+
+div#wcbForms table tr td,
+div#wcbForms table tr th,
+div#wcbForms table {
+    border-color: #ddd;
+}
+
+table.tool-bar tr td {
+    vertical-align: bottom;
+}
+
+strong,
+label {
+    font-weight: normal !important;
+    padding: 0 3px 0 0;
+}
+
+#billingPatientInfo {
+    margin-top: 5px;
+}
+
+.wrapper {
+    margin: auto 15px;
+}
+
+div#page-header {
+    position: sticky;
+    width: 100%;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100000;
+    border-bottom: 1px solid #ccc;
+    padding: 1px 5px;
+    background-color: #F3F3F3;
+    display: flex;
+    align-items: first baseline;
+    gap: 5px;
+}
+
+div#page-header h3 {
+    margin: 0;
+}
+
+table#billingFormTable table.tool-table tr td table {
+    background-color: whitesmoke;
+    margin: 4px 0;
+    border: #ccc thin solid;
+}
+
+table#billingFormTable table.tool-table tr:nth-of-type(2) td table {
+    margin: 0 0 4px 0;
+}
+
+table#billingFormTable table.tool-table {
+    background-color: whitesmoke;
+    margin-top: 5px;
+    border: #ccc thin solid;
+}
+
+table#billingFormTable table.tool-table tr td table tr:first-of-type td {
+    padding-top: 5px !important;
+}
+
+table#billingFormTable table.tool-table tr td table tr:last-of-type td {
+    padding-bottom: 5px !important;
+}
+
+.serviceCodesTable {
+    display: block;
+    display: -webkit-inline-box;
+    display: -webkit-box;
+    margin-bottom: 5px !important;
+    border-radius: 4px;
+}
+
+.serviceCodesTable tr:nth-child(even) {
+    background: #f5f5f5;
+}
+
+.serviceCodesTable tr:nth-child(odd) {
+    background: #FFF;
+}
+
+#billingFormTable table tr td {
+    padding: 1px 5px !important;
+}
+
+tr#buttonRow td {
+    padding-top: 15px !important;
+    padding-bottom: 15px !important;
+}
+
+.ui-autocomplete {
+    max-height: 200px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    width: 200px;
+}
+
+table.table-borderless tr td,
+table.table-borderless tr th,
+table.table-borderless {
+    border: none;
+    border: 0;
+}
+
+.is-invalid {
+    background-color: #f2dede;
+}
+
+table#billingFormTable tr td {
+    vertical-align: top;
+}
+
+.icon-container {
+    align-self: flex-start;
+    padding: 3px 10px;
+}
+
+.carlos-bc-hidden {
+    display: none;
+}
+
+.carlos-bc-date-input {
+    min-width: 100px;
+}
+
+.carlos-bc-coding-select {
+    min-width: 70px;
+}
+
+.carlos-bc-tools-row {
+    display: flex;
+    gap: 3px;
+}
+
+.carlos-bc-panel-25 {
+    width: 100%;
+    flex-basis: 25%;
+}
+
+.carlos-bc-panel-15 {
+    width: 100%;
+    flex-basis: 15%;
+}
+
+.carlos-bc-panel-10 {
+    width: 100%;
+    flex-basis: 10%;
+}
+
+.carlos-bc-recent-referrals {
+    max-height: 100px;
+    display: block;
+    overflow-y: scroll;
+}
+
+.carlos-bc-full-height {
+    height: 100%;
+}
+
+.carlos-bc-bottom-cell {
+    height: 100%;
+    vertical-align: bottom;
+}
+
+.carlos-bc-header-row {
+    background-color: #CCCCFF;
+}
+
+.carlos-bc-service-col {
+    width: 33%;
+}
+
+.carlos-bc-unit-col {
+    width: 40%;
+}
+
+.carlos-bc-dx-col {
+    width: 60%;
+}
+
+.carlos-bc-ref-odd {
+    background-color: #fff;
+}
+
+.carlos-bc-ref-even {
+    background-color: #ccc;
+}
+
+.carlos-bc-master-ref-header {
+    border-top: none;
+}

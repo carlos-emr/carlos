@@ -15,6 +15,10 @@ const MENU_JSP = fs.readFileSync(path.join(
 const BUNDLE = fs.readFileSync(path.join(
   __dirname, '..', 'src', 'main', 'resources', 'oscarResources_en.properties',
 ), 'utf8');
+const EDIT_PAGE_ASSEMBLER = fs.readFileSync(path.join(
+  __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'demographic', 'pageUtil', 'DemographicEditPageViewModelAssembler.java',
+), 'utf8');
 
 /** A minimal but structurally honest PDF, for the positive case. */
 function samplePdf(size = MINIMUM_PDF_BYTES + 100) {
@@ -66,7 +70,12 @@ test('the settings item is not asserted to be a PDF, because it is not one', () 
   const settings = MENU_ITEMS.find((item) => item.label === 'Print Label');
   assert.ok(settings, 'the label-layout settings item must stay in the list');
   assert.equal(settings.pdf, false);
-  assert.match(MENU_JSP, /printHtmlLbl = demoPath \+ "ViewDemographicLabelPrintSetting/);
+  assert.match(EDIT_PAGE_ASSEMBLER, /String printHtmlLbl = demoPath \+ "ViewDemographicLabelPrintSetting\?demographic_no=";/);
+  assert.match(EDIT_PAGE_ASSEMBLER, /\bprintHtmlLbl,/);
+  assert.match(
+    MENU_JSP,
+    /data-popup-url="\$\{carlos:forHtmlAttribute\(editPage\.printHtmlLabelUrl\)\}\$\{carlos:forUriComponent\(editPage\.demographicNo\)\}"[^>]*><fmt:message key="demographic\.demographiceditdemographic\.btnPrintLabel"\/>/,
+  );
   const pdfItems = MENU_ITEMS.filter((item) => item.pdf);
   assert.ok(pdfItems.length >= 5, 'most of this menu is generated PDFs and must be asserted as such');
 });
@@ -76,13 +85,24 @@ test('an optional item says why it may be absent', () => {
     assert.match(item.optional, /property|permission/,
       `${item.label} must name the property or permission that gates it`);
   }
-  // And that property really is what gates it in the JSP.
-  assert.match(MENU_JSP, /getProperty\("showSexualHealthLabel", "false"\)/);
+  // And that property really is what gates it in the assembler and JSP.
+  assert.match(EDIT_PAGE_ASSEMBLER, /"true"\.equals\(settings\.getProperty\("showSexualHealthLabel", "false"\)\)/);
+  assert.match(
+    MENU_JSP,
+    /<c:if test="\$\{editPage\.showSexualHealthLabel\}">\s*<li><a class="dropdown-item"[^>]*editPage\.printSexHealthLabelUrl[^>]*><fmt:message key="demographic\.demographiceditdemographic\.btnCreatePublicHealthLabel"\/>/,
+  );
   const letters = MENU_ITEMS.find((item) => item.label === 'Generate Letters');
   assert.ok(letters, 'the letters selection page must stay covered');
   assert.equal(letters.pdf, false, 'letter selection is HTML, not a generated PDF');
   assert.match(letters.optional, /_report read permission/);
-  assert.match(MENU_JSP, /objectName="_report" rights="r">/);
+  assert.match(
+    EDIT_PAGE_ASSEMBLER,
+    /securityInfoManager\.hasPrivilege\(user, "_report", SecurityInfoManager\.READ, null\)/,
+  );
+  assert.match(
+    MENU_JSP,
+    /<c:if test="\$\{editPage\.canReadReport\}">\s*<li><a class="dropdown-item"[^>]*\/report\/ViewGenerateLetters[^>]*><fmt:message key="report\.GenerateLetters\.title"\/>/,
+  );
 });
 
 test('a real PDF passes every gate', () => {

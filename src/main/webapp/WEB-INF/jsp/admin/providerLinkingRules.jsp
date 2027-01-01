@@ -43,22 +43,23 @@
     @since 2026-09-26
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<!DOCTYPE HTML>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<carlos:scriptPolicy/>
+<!DOCTYPE HTML>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.providerLinkingRules.title"/></title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <script type="text/javascript" src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/providerLinkingRules.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
 </head>
 
 <body class="BodyStyle">
-<div class="container-fluid" style="max-width: 760px;">
+<div class="container-fluid provider-linking-rules-container">
     <h4 class="mt-2"><fmt:message key="admin.providerLinkingRules.heading"/></h4>
 
     <p><fmt:message key="admin.providerLinkingRules.descriptionDefault"/></p>

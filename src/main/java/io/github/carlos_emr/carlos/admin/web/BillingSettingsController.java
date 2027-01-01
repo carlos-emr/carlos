@@ -55,6 +55,7 @@ public class BillingSettingsController {
     @GetMapping(value = "/admin/BillingSettings", params = "!dboperation")
     @RequiresPrivilege("_admin")
     public String show(LoggedInInfo user, Model model) {
+        model.addAttribute("ontarioBilling", CarlosProperties.getInstance().isOntarioBillingRegion());
         if (hasSettings()) {
             BillingFormData lists = new BillingFormData();
             model.addAttribute("settings", billingSettings.load());

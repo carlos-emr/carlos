@@ -28,114 +28,67 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
   Purpose: Render the administrator's prevention lot-number search form.
   Features: Keyword focus/normalization and repeated searches through the results
   action, with a CSRF token for the POST form.
   Parameters: The initial view requires no search parameters. The form submits
   keyword and search_mode to LotNrSearchResults; session roles control access.
+  Script: /js/admin/vaccineLot.js.
   @since 2026-09-17
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-<%
-    String curProvider_no = (String) session.getAttribute("user");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean isSiteAccessPrivacy = false;
-    boolean authed = true;
-%>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%isSiteAccessPrivacy = true; %>
-</security:oscarSec>
-
-
-<html>
+<fmt:message key="admin.lotnrsearch.btnSubmit" var="submitLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.lotnrsearchrecordshtm.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
-        <script LANGUAGE="JavaScript">
-            <!--
-
-            function setfocus() {
-                document.searchlotnr.keyword.focus();
-                document.searchlotnr.keyword.select();
-            }
-
-            function onsub() {
-
-                // make keyword lower case
-                var keyword = document.searchlotnr.keyword.value;
-                var keywordLowerCase = keyword.toLowerCase();
-                document.searchlotnr.keyword.value = keywordLowerCase;
-            }
-
-            function upCaseCtrl(ctrl) {
-                ctrl.value = ctrl.value.toUpperCase();
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/css/admin/vaccineLot.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/vaccineLot.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body class="lotnr-page">
     <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-                <th align="CENTER"><font face="Helvetica" color="#FFFFFF"><fmt:message key="admin.lotnrsearchrecordshtm.description"/></font></th>
+    <div class="lotnr-center">
+        <table class="lotnr-banner">
+            <tr class="lotnr-banner-primary">
+                <th><fmt:message key="admin.lotnrsearchrecordshtm.description"/></th>
             </tr>
         </table>
 
-        <table cellspacing="0" cellpadding="2" width="100%" border="0"
-               BGCOLOR="#C4D9E7">
-
-            <form method="post" action="${pageContext.request.contextPath}/admin/LotNrSearchResults" name="searchlotnr"
-                  onsubmit="return onsub();">
-                <tr valign="top">
-                    <td rowspan="2" align="right" valign="middle"><font
-                            face="Verdana" color="#0000FF"><b><i><fmt:message key="admin.search.formSearchCriteria"/></i></b></font></td>
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF">
-                        <input type="radio" checked name="search_mode" value="search_prev"
-                               onclick="document.forms['searchlotnr'].keyword.focus();"><fmt:message key="admin.lotnrsearch.prevention"/></font></td>
-
-
-                    <td valign="middle" rowspan="2" ALIGN="left"><input type="text"
-                                                                        NAME="keyword" SIZE="17" MAXLENGTH="100"> <INPUT
-                            TYPE="hidden" NAME="orderby" VALUE="prevention_type">
-
-                        <INPUT TYPE="hidden" NAME="limit1" VALUE="0"> <INPUT
-                                TYPE="hidden" NAME="limit2" VALUE="10"> <INPUT
-                                TYPE="SUBMIT" NAME="button"
-                                VALUE=
-                                    <fmt:message key="admin.lotnrsearch.btnSubmit"/> SIZE="17"></td>
+        <form method="post" action="${pageContext.request.contextPath}/admin/LotNrSearchResults" name="searchlotnr"
+              data-start="admin.lotnr.searchForm" data-on-submit="admin.lotnr.lowercaseKeyword">
+            <table class="lotnr-search-panel">
+                <tr>
+                    <td rowspan="2" class="lotnr-search-label"><b><i><fmt:message key="admin.search.formSearchCriteria"/></i></b></td>
+                    <td class="lotnr-search-mode">
+                        <label>
+                            <input type="radio" checked="checked" name="search_mode" value="search_prev"
+                                   data-on-click="admin.lotnr.focusKeyword">
+                            <fmt:message key="admin.lotnrsearch.prevention"/>
+                        </label>
+                    </td>
+                    <td rowspan="2">
+                        <input type="text" name="keyword" size="17" maxlength="100">
+                        <input type="hidden" name="orderby" value="prevention_type">
+                        <input type="hidden" name="limit1" value="0">
+                        <input type="hidden" name="limit2" value="10">
+                        <input type="submit" name="button" value="${carlos:forHtmlAttribute(submitLabel)}">
+                    </td>
                 </tr>
-            </form>
-        </table>
+            </table>
+        </form>
 
         <p><fmt:message key="admin.providersearchrecordshtm.msgInstructions"/></p>
-
-    </center>
+    </div>
     </body>
 </html>

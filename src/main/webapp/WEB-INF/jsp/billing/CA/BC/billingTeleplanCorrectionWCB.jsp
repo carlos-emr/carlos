@@ -28,45 +28,56 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.javascript.calendar" var="calendarLang"/>
+<fmt:message key="encounter.Index.popupPage2Window" var="popupPage2WindowLabel"/>
+<fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile" var="masterFileTitle"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.chartDetails" var="chartDetailsText"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.editAmount" var="editAmountText"/>
+<fmt:message key="encounter.search.demographicSearch.formBirthMonth" var="birthMonthLabel"/>
+<fmt:message key="encounter.search.demographicSearch.formBirthDay" var="birthDayLabel"/>
 <%-- Corrects or settles a claim to WorkSafeBC. "correction" is a WcbCorrectionViewModel. --%>
 <c:set var="claim" value="${correction.claim}"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <title>CARLOS Billing - Correction</title>
 
-        <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>
-
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/share/css/oscar.css">
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.request.contextPath}/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <script src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
-        <script src="${pageContext.request.contextPath}/share/calendar/calendar.js"></script>
-        <script
-                src="${pageContext.request.contextPath}/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"
-                type="text/javascript"></script>
-        <script src="${pageContext.request.contextPath}/share/calendar/calendar-setup.js"
-                type="text/javascript"></script>
-
-        <script type="text/javascript">
-            function openCorrectionCodes(action, fieldId, width) {
-                const field = document.getElementById(fieldId);
-                const url = new URL("support/" + action, window.location.href);
-                url.searchParams.set("form", field.form.name);
-                url.searchParams.set("field", field.name);
-                url.searchParams.set("searchStr", field.value);
-                popup(400, width, url.href, field.name);
-            }
-        </script>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:stylesheet href="/share/css/oscar.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <c:choose>
+            <c:when test="${calendarLang == 'calendar-fr.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang == 'calendar-es.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang == 'calendar-pl.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang == 'calendar-pt.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/BC/billingTeleplanCorrectionWCB.js" defer="defer"/>
     </head>
-    <body>
+    <body data-start="billing.bc.wcbCorrection">
     <form name="TeleplanCorrectionFormWCB" action="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCBSave" method="post">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr bgcolor="#000000">
@@ -81,19 +92,19 @@
         </table>
         <table width="100%">
             <tr>
-                <td colspan="2" class="SectionHead"><a href=#
-                                                       <c:set var="__enc_1"><carlos:encode value="${claim.demographicNumber}" context="uriComponent"/></c:set>
-                                                       onClick="popup(700,900,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>','
-                                                           <fmt:message key="encounter.Index.popupPage2Window"/>');return false;"
-                                                       title="<fmt:message key="provider.appointmentProviderAdminDay.msgMasterFile"/>">Patient
+                <td colspan="2" class="SectionHead"><a href="${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(claim.demographicNumber)}"
+                                                       data-on-click="open-window"
+                                                       data-window="${carlos:forHtmlAttribute(popupPage2WindowLabel)}"
+                                                       data-window-size="900x700"
+                                                       title="${carlos:forHtmlAttribute(masterFileTitle)}">Patient
                     Information</a>
                     <input type="hidden"
                            name="demographicNumber" id="demographicNumber"
-                        value="${carlos:forHtmlAttribute(claim.demographicNumber)}"/></td>
+                           value="${carlos:forHtmlAttribute(claim.demographicNumber)}"/></td>
             </tr>
             <tr>
                 <%-- The save copies these details from the chart, so typing here would be lost. --%>
-                <td colspan="2" id="chartDetailsNote"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.chartDetails"/></td>
+                <td colspan="2" id="chartDetailsNote"><carlos:encode value="${chartDetailsText}"/></td>
             </tr>
             <tr>
                 <td width="50%" align="left" valign="top">
@@ -115,9 +126,7 @@
                         </tr>
                         <tr>
                             <td class="FormLabel"><label for="yearOfBirth">Date Of Birth:</label></td>
-                            <td><fmt:message key="encounter.search.demographicSearch.formBirthMonth" var="birthMonthLabel"/>
-                                <fmt:message key="encounter.search.demographicSearch.formBirthDay" var="birthDayLabel"/>
-                                <input type="text" name="yearOfBirth" id="yearOfBirth" readonly
+                            <td><input type="text" name="yearOfBirth" id="yearOfBirth" readonly
                                            value="${carlos:forHtmlAttribute(claim.yearOfBirth)}" maxlength="4" size="4"/>
                                 <input type="text" name="monthOfBirth" aria-label="${carlos:forHtmlAttribute(birthMonthLabel)}" readonly value="${carlos:forHtmlAttribute(claim.monthOfBirth)}"
                                     maxlength="2" size="2"/> <input type="text" name="dayOfBirth" aria-label="${carlos:forHtmlAttribute(birthDayLabel)}" readonly
@@ -171,7 +180,6 @@
                         </tr>
                     </table>
                 </td>
-                <!-- -->
             </tr>
         </table>
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
@@ -251,19 +259,17 @@
                                 <option value="N" ${claim.w_tofollow eq 'N' ? 'selected' : ''}>No</option>
                             </select></td>
                         </tr>
-
-
+                        <tr>
+                            <td>Advisor:</td>
+                            <td><select name="w_wcbadvisor" id="w_wcbadvisor">
+                                <option value=""></option>
+                                <option value="Y" ${claim.w_wcbadvisor eq 'Y' ? 'selected' : ''}>Yes</option>
+                                <option value="N" ${claim.w_wcbadvisor eq 'N' ? 'selected' : ''}>No</option>
+                            </select></td>
+                        </tr>
+                    </table>
+                </td>
             </tr>
-            <td>Advisor:</td>
-            <td><select name="w_wcbadvisor" id="w_wcbadvisor">
-                <option value=""></option>
-                <option value="Y" ${claim.w_wcbadvisor eq 'Y' ? 'selected' : ''}>Yes</option>
-                <option value="N" ${claim.w_wcbadvisor eq 'N' ? 'selected' : ''}>No</option>
-            </select></td>
-            </tr>
-        </table>
-        </td>
-        </tr>
         </table>
         <table width="100%">
             <tr>
@@ -332,8 +338,11 @@
                             <td><input type="text" name="billingAmount" id="billingAmount" readonly
                                            value="${carlos:forHtmlAttribute(claim.billingAmount)}"/>
                                 <%-- A correction keeps the billed amount. --%>
-                                <a href="#" id="editBillAmount"
-                                   onclick="popup(700,1000,'${pageContext.request.contextPath}/billing/CA/BC/reprocessBill?billingmaster_no=${carlos:forUriComponent(claim.id)}','editBill');return false;"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.editAmount"/></a></td>
+                                <a href="${pageContext.request.contextPath}/billing/CA/BC/reprocessBill?billingmaster_no=${carlos:forUriComponent(claim.id)}"
+                                   id="editBillAmount"
+                                   data-on-click="open-window"
+                                   data-window="editBill"
+                                   data-window-size="1000x700"><carlos:encode value="${editAmountText}"/></a></td>
                         </tr>
                         <tr>
                             <td class="FormLabel" title="Internal Adjustment">Int. Adj.</td>
@@ -344,13 +353,13 @@
                         <tr>
                             <td class="FormLabel"><label for="w_icd9">ICD 9:</label></td>
                             <td><input type="text" name="w_icd9" id="w_icd9" maxlength="5" value="${carlos:forHtmlAttribute(claim.w_icd9)}" />
-                                <button type="button" onclick="openCorrectionCodes('Icd9', 'w_icd9', 575)">Codes</button>
+                                <button type="button" data-on-click="billing.bc.wcbCorrection.codes" data-code-action="Icd9" data-field-id="w_icd9" data-width="575">Codes</button>
                             </td>
                         </tr>
                         <tr>
                             <td class="FormLabel"><label for="w_bp">Body Part:</label></td>
                             <td><input type="text" name="w_bp" id="w_bp" maxlength="5" value="${carlos:forHtmlAttribute(claim.w_bp)}" />
-                                <button type="button" onclick="openCorrectionCodes('BodyPart', 'w_bp', 650)">Codes</button>
+                                <button type="button" data-on-click="billing.bc.wcbCorrection.codes" data-code-action="BodyPart" data-field-id="w_bp" data-width="650">Codes</button>
                             </td>
                         </tr>
                         <tr>
@@ -366,7 +375,7 @@
                         <tr>
                             <td class="FormLabel"><label for="w_noi">Nature Of Injury:</label></td>
                             <td><input type="text" name="w_noi" id="w_noi" maxlength="5" value="${carlos:forHtmlAttribute(claim.w_noi)}" />
-                                <button type="button" onclick="openCorrectionCodes('NatureInjury', 'w_noi', 800)">Codes</button>
+                                <button type="button" data-on-click="billing.bc.wcbCorrection.codes" data-code-action="NatureInjury" data-field-id="w_noi" data-width="800">Codes</button>
                             </td>
                         </tr>
                         <tr>
@@ -374,7 +383,7 @@
                             <td>
                                 <input type="text" id="wcbFeeItem" name="${correction.extraFee ? 'w_extrafeeitem' : 'w_feeitem'}" maxlength="5"
                                        value="${carlos:forHtmlAttribute(correction.extraFee ? claim.w_extrafeeitem : claim.w_feeitem)}"/>
-                                <button type="button" onclick="openCorrectionCodes('BillingFeeItem', 'wcbFeeItem', 575)">Codes</button>
+                                <button type="button" data-on-click="billing.bc.wcbCorrection.codes" data-code-action="BillingFeeItem" data-field-id="wcbFeeItem" data-width="575">Codes</button>
                             </td>
                         </tr>
                         <tr>
@@ -397,8 +406,6 @@
                                            value="${carlos:forHtmlAttribute(claim.w_reporttype)}"/></td>
                         </tr>
                         <tr>
-
-
                             <td colspan="2">
                                 <c:set var="billTypeFragment" value="${correction.billTypeFragment}" scope="request"/>
                                 <!-- includes the Billing Type Drop Down List -->
@@ -527,7 +534,7 @@
         </table>
         <table width="100%">
         </table>
-        <input type="hidden" name="correctionFormId" value="${correction.report}"/>
+        <input type="hidden" name="correctionFormId" value="${carlos:forHtmlAttribute(correction.report)}"/>
         <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(correction.correctionVersion)}"/>
         <input type="hidden" name="billingNo" id="billingNo" value="${carlos:forHtmlAttribute(claim.billingNo)}"/>
         <%-- The page's only id field: a repeated field arrives joined ("41, 41"), which the save cannot read. --%>
@@ -537,8 +544,8 @@
                 <td colspan="2" align="center" class="SectionHead"><a
                         href="${pageContext.request.contextPath}/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=${carlos:forUriComponent(claim.id)}">Refresh</a>
                     | <input type="button" name="Button" value="Close"
-                             onClick="window.close();"> | <input type="button"
-                                                                 name="Button" value="Print" onClick="window.print();">
+                             data-on-click="close-window"> | <input type="button"
+                                                                 name="Button" value="Print" data-on-click="print-page">
                     | <c:if test="${not correction.settled}">
                     <input type="submit" id="saveCorrection" value="Submit"/>
                     <%-- A settled claim is not sent again, so settling must not force an answer nobody has. --%>
@@ -548,68 +555,6 @@
                 </td>
             </tr>
         </table>
-        <script language='javascript'>
-
-            Calendar.setup({
-                inputField: "w_servicedate",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "hlSDate",
-                singleClick: true,
-                step: 1
-            });
-
-            //Calendar.setup({inputField:"w_servidedate",ifFormat:"y-mm-dd",button:"hlSDate",align:"Bl",singleClick:true});
-
-            //Calendar.setup({inputField:"w_doi",ifFormat:"y-mm-dd",button:"hlIDate",align:"Bl",singleClick:true});
-
-            Calendar.setup({
-                inputField: "w_doi",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "hlIDate",
-                singleClick: true,
-                step: 1
-            });
-
-
-            //Calendar.setup({inputField:"w_workdate",ifFormat:"y-mm-dd",button:"hlWDate",align:"Bl",singleClick:true});
-
-            Calendar.setup({
-                inputField: "w_workdate",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "hlWDate",
-                singleClick: true,
-                step: 1
-            });
-
-            //Calendar.setup({inputField:"w_estimatedate",ifFormat:"y-mm-dd",button:"hlEDate",align:"Bl",singleClick:true});
-
-            Calendar.setup({
-                inputField: "w_estimatedate",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "hlEDate",
-                singleClick: true,
-                step: 1
-            });
-
-            // WorkSafeBC wants these two answers only after a Yes. The save checks the same.
-            function requireAnswerAfterYes(questionId, answerId) {
-                const question = document.getElementById(questionId);
-                const answer = document.getElementById(answerId);
-                const update = () => {
-                    answer.required = question.value === "Y";
-                };
-                question.addEventListener("change", update);
-                update();
-            }
-
-            requireAnswerAfterYes("w_rphysician", "w_duration");
-            requireAnswerAfterYes("w_rehab", "w_rehabtype");
-
-        </script>
     </form>
     </body>
 </html>

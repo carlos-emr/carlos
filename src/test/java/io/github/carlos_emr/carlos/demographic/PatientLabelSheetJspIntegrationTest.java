@@ -46,10 +46,16 @@ class PatientLabelSheetJspIntegrationTest {
         patient.setPostal("V8V 1A1");
         DemographicDao demographicDao = mock(DemographicDao.class);
         when(demographicDao.getDemographic(DEMOGRAPHIC_NO)).thenReturn(patient);
+        ProviderDataDao providerDataDao = mock(ProviderDataDao.class);
         server = JspRenderServer.builder(directory).jsp(SETTINGS, SHEET).grantRole("doctor", "w")
                 .bean(DemographicDao.class, demographicDao)
-                .bean(ProviderDataDao.class, mock(ProviderDataDao.class)).start();
+                .bean(ProviderDataDao.class, providerDataDao).start();
+        labelSettings = new DemographicLabelPrintSettingViewModelAssembler(demographicDao, providerDataDao);
+        labelSheet = new DemographicPrintLabelSheetViewModelAssembler();
     }
+
+    private static DemographicLabelPrintSettingViewModelAssembler labelSettings;
+    private static DemographicPrintLabelSheetViewModelAssembler labelSheet;
 
     @AfterAll
     static void stopServer() throws Exception {
@@ -94,6 +100,7 @@ class PatientLabelSheetJspIntegrationTest {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
             request.setAttribute("authorizedPatientReadNo", DEMOGRAPHIC_NO);
+            request.setAttribute("page", labelSettings.assemble(DEMOGRAPHIC_NO));
         }).assertOk().document();
     }
 
@@ -109,6 +116,9 @@ class PatientLabelSheetJspIntegrationTest {
         for (int label = 1; label <= 5; label++) {
             form.parameter("label" + label + "checkbox", "checked").parameter("label" + label + "no", "1");
         }
-        return form.post().render(request -> request.getSession().setAttribute("user", "999998")).assertOk().document();
+        return form.post().render(request -> {
+            request.getSession().setAttribute("user", "999998");
+            request.setAttribute("page", labelSheet.assemble(request));
+        }).assertOk().document();
     }
 }

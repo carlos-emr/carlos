@@ -174,10 +174,20 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
     void shouldListAccounts_whenAnExistingAdministrationPrivilegeIsGranted(String privilege) throws Exception {
         grant(privilege, "r");
 
-        assertThat(listed(show())).isEqualTo(locks);
+        MockHttpServletRequest page = show();
+        assertThat(listed(page)).isEqualTo(locks);
+        assertThat(page.getAttribute("canUnlock")).isEqualTo(false);
         verifyNoInteractions(accounts);
         verify(loginChecks.constructed().get(0), never()).unlock(anyString());
         logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin", "_admin.userAdmin", "_admin.unlockAccount"})
+    void shouldAllowUnlockButton_whenCallerHasWritePrivilege(String privilege) throws Exception {
+        grant(privilege, "r", "w");
+
+        assertThat(show().getAttribute("canUnlock")).isEqualTo(true);
     }
 
     @Test

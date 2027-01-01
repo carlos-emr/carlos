@@ -1,0 +1,126 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ * Modifications by CARLOS Contributors, 2026: derived from admin/lotnr*.jsp.
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+body.lotnr-page {
+    margin: 0;
+}
+
+.lotnr-center {
+    text-align: center;
+}
+
+.lotnr-banner {
+    width: 100%;
+    border: 0;
+    border-collapse: collapse;
+}
+
+.lotnr-banner-primary {
+    background-color: #486ebd;
+    color: #ffffff;
+    font-family: Helvetica, sans-serif;
+}
+
+.lotnr-banner-deep {
+    background-color: #ccccff;
+}
+
+.lotnr-search-panel {
+    width: 100%;
+    border: 0;
+    border-collapse: collapse;
+    background-color: #c4d9e7;
+}
+
+.lotnr-search-panel-weak {
+    background-color: #eeeeff;
+}
+
+.lotnr-search-label {
+    color: #0000ff;
+    font-family: Verdana, sans-serif;
+}
+
+.lotnr-search-mode {
+    color: #0000ff;
+    font-family: Verdana, sans-serif;
+    font-size: x-small;
+    white-space: nowrap;
+}
+
+.lotnr-form-table {
+    width: 90%;
+    border: 0;
+    margin: 0 auto;
+}
+
+.lotnr-form-table td {
+    padding: 2px;
+}
+
+.lotnr-label-col {
+    width: 50%;
+    text-align: right;
+}
+
+.lotnr-required-mark {
+    color: red;
+}
+
+.lotnr-results-table {
+    width: 100%;
+    border: 0;
+    border-spacing: 2px;
+    background-color: ivory;
+}
+
+.lotnr-results-table th {
+    width: 25%;
+    text-align: center;
+    font-weight: bold;
+}
+
+.lotnr-results-table td {
+    padding: 2px;
+}
+
+.lotnr-row-odd {
+    background-color: #ffffff;
+}
+
+.lotnr-row-even {
+    background-color: #eeeeff;
+}
+
+.lotnr-keywords {
+    width: 100%;
+    border: 0;
+    text-align: left;
+}

@@ -275,12 +275,22 @@ class ChartIssueIdentityJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldOfferTheRoleOfTheNoteSearch_onlyWhenRolesArePublished(boolean published) throws Exception {
+        ClassicChartViewModel model = new ClassicChartViewModel(
+                JspRenderServer.CONTEXT_PATH, PATIENT, PROVIDER, null, null, "",
+                List.of(), "", "", "", "", "", false,
+                true, false, false, false, false,
+                false, false, false, false, false,
+                false, "summary", "", "", false, false,
+                List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(),
+                List.of(),
+                published ? List.of(new ClassicChartViewModel.OptionItem("2", "doctor")) : List.of(),
+                List.of(),
+                null);
         Document html = server.request(NOTE_SEARCH)
                 .render(request -> {
                     signIn(request);
-                    if (published) {
-                        request.setAttribute("roles", List.of(doctorRole()));
-                    }
+                    request.setAttribute("page", model);
                 })
                 .assertOk().document();
 

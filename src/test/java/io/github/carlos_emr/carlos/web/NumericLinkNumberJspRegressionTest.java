@@ -96,33 +96,32 @@ class NumericLinkNumberJspRegressionTest {
             "billing/CA/BC/genTAS00ByOfficeNo.jsp"})
     @DisplayName("should link an office number to its claim only when it is numeric")
     void shouldLinkOfficeNumber_onlyWhenNumeric(String page) throws IOException {
-        String jsp = read(page);
-        String declaration = "boolean officeNoLinked = result.getOfficeNo() != null && result.getOfficeNo().matches(";
-        int declaredAt = jsp.indexOf(declaration);
-        assertThat(declaredAt).as("the row decides whether its office number links").isNotNegative();
-        assertNumbersOnly(patternAt(jsp, declaredAt));
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/RemittanceViewModelAssembler.java"));
+        String declaration = "boolean numeric = result.getOfficeNo() != null && result.getOfficeNo().matches(";
+        int declaredAt = assembler.indexOf(declaration);
+        assertThat(declaredAt).as("the assembler decides whether its office number links").isNotNegative();
+        assertNumbersOnly(patternAt(assembler, declaredAt));
 
+        String jsp = read(page);
         int linkAt = jsp.indexOf("reprocessBill?billingmaster_no=");
-        assertThat(linkAt).as("the claim link").isGreaterThan(declaredAt);
+        assertThat(linkAt).as("the claim link").isPositive();
         assertThat(jsp.indexOf("reprocessBill?billingmaster_no=", linkAt + 1)).as("one claim link per row").isNegative();
-        int openAt = jsp.lastIndexOf("<% if (officeNoLinked) { %><a", linkAt);
-        assertThat(openAt).as("the link's start tag is written only when linked").isGreaterThan(declaredAt);
-        assertThat(jsp.substring(openAt, linkAt)).as("inside that check").doesNotContain("<% }");
-        int startTagEnd = jsp.indexOf("\">", linkAt);
-        assertThat(jsp.substring(startTagEnd)).as("the check ends with the start tag")
-                .startsWith("\"><% } %>")
-                .contains("<% if (officeNoLinked) { %></a><% } %>");
+        assertThat(jsp).contains("<c:when test=\"${row.officeNoLinked()}\"><a href=");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"billing/CA/BC/genTAS00.jsp", "billing/CA/BC/genTAS01.jsp"})
     @DisplayName("should keep a moved payee's numeric folio out of local claim links")
     void shouldLeaveTransferredFolioUnlinked_whenListingRemittanceDetails(String page) throws IOException {
-        String jsp = read(page);
-        int start = jsp.indexOf("boolean officeNoLinked = ");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/RemittanceViewModelAssembler.java"));
+        int start = assembler.indexOf("boolean officeNoLinked = ");
         assertThat(start).isNotNegative();
-        String condition = jsp.substring(start, jsp.indexOf(';', start));
-        assertThat(condition).contains("&& !\"S00\".equals(result.getS00Type())");
+        String condition = assembler.substring(start, assembler.indexOf(';', start));
+        assertThat(condition).contains("!RECORD_TYPE_TRANSFERRED.equals(s00Type)");
+        assertThat(assembler).contains("RECORD_TYPE_TRANSFERRED = \"S00\"");
+        assertThat(read(page)).contains("<c:when test=\"${row.officeNoLinked()}\">");
     }
 
     private static void assertNumbersOnly(Pattern numbers) {

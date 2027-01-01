@@ -12,10 +12,14 @@
  */
 package io.github.carlos_emr.carlos.eform.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
@@ -28,34 +32,46 @@ import org.springframework.web.bind.annotation.GetMapping;
 @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
 public class EFormLibraryPageController {
 
+    private final EFormLibraryViewModelAssembler assembler;
+
+    public EFormLibraryPageController(EFormLibraryViewModelAssembler assembler) {
+        this.assembler = assembler;
+    }
+
     @GetMapping("/eform/efmformmanager")
-    public String forms() {
+    public String forms(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleManager(user, request));
         return "eform/efmformmanager";
     }
 
     @GetMapping("/eform/efmformmanagerdeleted")
-    public String deletedForms() {
+    public String deletedForms(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleDeletedManager(user, request));
         return "eform/efmformmanagerdeleted";
     }
 
     /** The generator posts the form it has made, because it is too long for an address. Nothing is stored here. */
     @GetOrPostMapping("/eform/efmformmanageredit")
-    public String editor() {
+    public String editor(HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleEditor(request));
         return "eform/efmformmanageredit";
     }
 
     @GetMapping("/eform/efmimagemanager")
-    public String images() {
+    public String images(HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleImageManager(request));
         return "eform/efmimagemanager";
     }
 
     @GetMapping("/eform/efmmanageformgroups")
-    public String groups() {
+    public String groups(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleGroups(user, request));
         return "eform/efmmanageformgroups";
     }
 
     @GetMapping("/eform/eformGenerator")
-    public String generator() {
+    public String generator(HttpServletRequest request, Model model) {
+        model.addAttribute("page", assembler.assembleGenerator(request));
         return "eform/eformGenerator";
     }
 

@@ -28,428 +28,200 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.userAdmin" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%--
+    Purpose: Edit a Security (login) Record form (/admin/ViewSecurityUpdateSecurity).
+    Access is enforced by LoginRecordController#showEditForm.
+    Model: page (SecurityEditFormViewModel).
+    Script: /js/admin/securityUpdateSecurity.js.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Messages the script shows in alert() and confirm() boxes. Each is captured here (var= writes
-     nothing) and encoded for the JavaScript string it is used in, never written raw into one: a
-     translation may contain a quote (French "Nom d'utilisateur"), which ended the string and
-     stopped the whole script from parsing, so every check on the page was silently skipped in
-     that language. --%>
-<fmt:message key="admin.securityrecord.formUserName" var="userNameLabel"/>
-<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
-<fmt:message key="admin.securityrecord.msgAtMost" var="atMostMessage"/>
-<fmt:message key="admin.securityrecord.msgAlphaNumeric" var="alphaNumericMessage"/>
-<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
-<fmt:message key="admin.securityupdate.msgPasswordEncodingTooLong" var="passwordEncodingTooLongMessage"/>
-<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
-<fmt:message key="admin.securityrecord.formDate" var="dateLabel"/>
-<fmt:message key="admin.securityrecord.formPIN" var="pinLabel"/>
-<fmt:message key="admin.securityrecord.msgPinNotConfirmed" var="pinNotConfirmedMessage"/>
-<fmt:message key="admin.securityAddRecord.mfa.reset.confirm" var="mfaResetConfirmMessage"/>
-<fmt:message key="admin.securityupdate.msgPasswordTooLong" var="passwordTooLongMessage"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message>
-
-<%@ page import="java.lang.*, java.util.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityEditVersion" %>
-
-
-<%!
-    CarlosProperties op = CarlosProperties.getInstance();
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/checkPassword.js.jsp"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.securityupdatesecurity.title"/></title>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
-        <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-
-        <!-- main calendar program -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-
-        <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-
-        <!-- the following script defines the Calendar.setup helper function, which makes
-               adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
-        <script type="text/javascript">
-            <!--
-            function setfocus(el) {
-                this.focus();
-                document.updatearecord.elements[el].focus();
-                document.updatearecord.elements[el].select();
+        <carlos:stylesheet href="/form/bcArStyle.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css"/>
+        <carlos:stylesheet href="/web.css"/>
+        <style>
+            .mfa-reset-link {
+                margin-left: 4px;
+                font-size: small;
+                color: blue;
+                text-decoration: underline;
+                cursor: pointer;
             }
-
-            function onsub() {
-                if (document.updatearecord.user_name.value == "") {
-                    alert('${carlos:forJavaScript(userNameLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
-                    setfocus('user_name');
-                    return false;
-                }
-                if (document.updatearecord.user_name.value.length > 30) {
-                    alert('${carlos:forJavaScript(userNameLabel)}: ${carlos:forJavaScript(atMostMessage)} 30 ${carlos:forJavaScript(alphaNumericMessage)}');
-                    setfocus('user_name');
-                    return false;
-                }
-                if (document.updatearecord.password.value == "") {
-                    alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
-                    setfocus('password');
-                    return false;
-                }
-                // Keep the full entered value; report the limit instead of silently truncating it.
-                if (document.updatearecord.password.value.length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>) {
-                    alert('${carlos:forJavaScript(passwordTooLongMessage)}');
-                    setfocus('password');
-                    return false;
-                }
-                if (new TextEncoder().encode(document.updatearecord.password.value).length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_BYTES%>) {
-                    alert('${carlos:forJavaScript(passwordEncodingTooLongMessage)}');
-                    setfocus('password');
-                    return false;
-                }
-                if (document.updatearecord.password.value != "*********" && !validatePassword(document.updatearecord.password.value)) {
-                    setfocus('password');
-                    return false;
-                }
-                if (document.forms[0].password.value != document.forms[0].conPassword.value) {
-                    alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
-                    setfocus('conPassword');
-                    return false;
-                }
-                if (document.updatearecord.provider_no.value == "") {
-                    return false;
-                }
-                if (document.forms[0].b_ExpireSet.checked && document.forms[0].date_ExpireDate.value.length < 10) {
-                    alert('${carlos:forJavaScript(dateLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
-                    setfocus('date_ExpireDate');
-                    return false;
-                }
-                <% if (MfaManager.isOscarLegacyPinEnabled()) { %>
-                if (document.forms[0].b_RemoteLockSet.checked || document.forms[0].b_LocalLockSet.checked) {
-                    if (document.forms[0].pin.value == "") {
-                        alert('${carlos:forJavaScript(pinLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
-                        setfocus('pin');
-                        return false;
-                    }
-                }
-                if (document.forms[0].pin.value != "****" && !validatePin(document.forms[0].pin.value)) {
-                    setfocus('pin');
-                    return false;
-                }
-                if (document.forms[0].pin.value != document.forms[0].conPin.value) {
-                    alert('${carlos:forJavaScript(pinNotConfirmedMessage)}');
-                    setfocus('conPin');
-                    return false;
-                }
-                <% } %>
-                return true;
+            .mfa-note {
+                font-size: x-small;
+                color: darkslategray;
+                vertical-align: top;
             }
-
-
-	/**
-	 * Handles the change event of the MFA checkbox.
-	 * @param {HTMLInputElement} checkbox - The MFA checkbox element.
-	 */
-	function handleMfaChange(checkbox) {
-		updateMfaElementsVisibility(checkbox.checked, checkbox.checked);
-	}
-
-	function updatePinComponentsAccess(checked) {
-		let pinCheckbox = document.getElementsByName('b_RemoteLockSet')
-		let pinConfCheckbox = document.getElementsByName('b_LocalLockSet')
-		let lockMarker = document.getElementsByName('lockFlagsEditable')
-		let pinInput = document.getElementsByName('pin')
-		let pinConfInput = document.getElementsByName('conPin')
-
-		lockMarker[0].disabled = checked;
-		pinCheckbox[0].disabled = checked;
-		pinConfCheckbox[0].disabled = checked;
-		pinInput[0].disabled = checked;
-		pinConfInput[0].disabled = checked;
-	}
-
-	/**
-	 * Updates the visibility of MFA-related elements based on the provided flags.
-	 *
-	 * @param {boolean} showMfaNote - Whether to show the MFA note.
-	 * @param {boolean} showResetMfaLink - Whether to show the reset MFA link.
-	 */
-	function updateMfaElementsVisibility(showMfaNote, showResetMfaLink) {
-		let mfaNote = document.getElementById('mfaNote');
-		let resetMfa = document.getElementById('resetMfaLink');
-
-		if (resetMfa !== null)
-			resetMfa.style.display = showResetMfaLink ? 'inline' : 'none';
-		if (mfaNote !== null)
-			mfaNote.style.display = showMfaNote ? 'inline' : 'none';
-	}
-
-	<fmt:message key="admin.securityAddRecord.mfa.reset.failed" var="mfaResetFailedText"/>
-	var mfaResetFailedMessage = "${carlos:forJavaScript(mfaResetFailedText)}";
-
-	/**
-	 * Handles the reset MFA action for a given sec ID.
-	 *
-	 * @param {number} securityId - The ID of the sec record.
-	 */
-	function handleResetMfa(securityId) {
-		if (confirm("${carlos:forJavaScript(mfaResetConfirmMessage)}")) {
-			var url = "${pageContext.request.contextPath}/securityRecord/mfaReset";
-			var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-			var csrfToken = csrfEl ? csrfEl.value : '';
-			var params = 'securityId=' + encodeURIComponent(securityId);
-			fetch(url, {
-				method: 'POST',
-				credentials: 'same-origin',
-				headers: {
-					'Content-Type': 'application/x-www-form-urlencoded',
-					'X-Requested-With': 'XMLHttpRequest',
-					'CSRF-TOKEN': csrfToken
-				},
-				body: params
-			}).then(function(response) {
-				if (response.ok) {
-					updateMfaElementsVisibility(true, false);
-				} else {
-					// 409: the login changed after this page loaded; any other status: the reset
-					// and its grant revocation rolled back together. Either way nothing changed.
-					alert(mfaResetFailedMessage);
-				}
-			}).catch(function() {
-				alert(mfaResetFailedMessage);
-			});
-		}
-	}
-
-            //-->
-        </script>
+        </style>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <carlos:script src="/share/calendar/lang/${page.calendarLang}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/admin/securityUpdateSecurity.js" defer="defer"/>
     </head>
 
-    <body onLoad="setfocus('user_name')" topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-
-                <th align="CENTER"><font face="Helvetica" color="#FFFFFF"><fmt:message key="admin.securityupdatesecurity.description"/></font></th>
+    <body style="margin-top: 0; margin-left: 0; margin-right: 0;">
+    <div style="text-align: center;">
+        <table style="border: 0; border-spacing: 0; width: 100%;" role="presentation">
+            <tr style="background-color: #486ebd;">
+                <th style="text-align: center;"><span style="font-family: Helvetica, Arial, sans-serif; color: #FFFFFF;"><fmt:message key="admin.securityupdatesecurity.description"/></span></th>
             </tr>
         </table>
-        <table cellspacing="0" cellpadding="2" width="100%" border="0">
-            <form method="post" action="${pageContext.request.contextPath}/admin/SecurityUpdate" name="updatearecord" onsubmit="return onsub()">
-                <%
-                    SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-                    Integer securityId = (Integer) request.getAttribute("securityEditId");
-                    Security security = securityDao.find(securityId);
+        <form method="post"
+              action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/SecurityUpdate"
+              name="updatearecord"
+              data-start="admin.securityUpdateSecurity"
+              data-settings="${carlos:forJsonAttribute(page.settings)}"
+              data-on-submit="admin.securityUpdateSecurity.submit">
+            <table style="border: 0; border-spacing: 0; width: 100%;" role="presentation">
+                <c:choose>
+                    <c:when test="${not page.found}">
+                        <tr>
+                            <td><fmt:message key="admin.securityupdatesecurity.msgFailed"/></td>
+                        </tr>
+                    </c:when>
+                    <c:otherwise>
+                        <tr>
+                            <td style="width: 50%; text-align: right;"><label for="user_name"><fmt:message key="admin.securityrecord.formUserName"/>:</label></td>
+                            <td style="text-align: left;"><input type="text" id="user_name" name="user_name" maxlength="30"
+                                                                 value="${carlos:forHtmlAttribute(page.userName)}"></td>
+                        </tr>
+                        <tr>
+                            <td style="text-align: right; white-space: nowrap;"><label for="password"><fmt:message key="admin.securityrecord.formPassword"/>:</label></td>
+                            <td style="text-align: left;">
+                                <input type="password" id="password" name="password" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp">
+                                <span style="font-size: x-small;">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
+                                <carlos:encode value="${page.passwordMinLength}"/> <fmt:message key="admin.securityrecord.msgSymbols"/>)</span>
+                                <fmt:message key="admin.securityupdate.msgMaximumCharacters" var="maxCharsText">
+                                    <fmt:param value="${page.maxPasswordLength}"/>
+                                </fmt:message>
+                                <div id="passwordLengthHelp"><carlos:encode value="${maxCharsText}"/></div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="text-align: right;"><label for="conPassword"><fmt:message key="admin.securityrecord.formConfirm"/>:</label></td>
+                            <td style="text-align: left;"><input type="password" id="conPassword" name="conPassword" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp"></td>
+                        </tr>
+                        <tr>
+                            <td style="text-align: right;"><fmt:message key="admin.securityrecord.formProviderNo"/>:</td>
+                            <td style="text-align: left;"><carlos:encode value="${page.providerNo}"/>
+                                <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(page.providerNo)}"></td>
+                        </tr>
+                        <tr>
+                            <td style="text-align: right; white-space: nowrap;"><label for="b_ExpireSet"><fmt:message key="admin.securityrecord.formExpiryDate"/>:</label></td>
+                            <td style="text-align: left;">
+                                <input type="checkbox" id="b_ExpireSet" name="b_ExpireSet" value="1" ${page.expireSet ? 'checked="checked"' : ''}>
+                                <label for="date_ExpireDate"><fmt:message key="admin.securityrecord.formDate"/>:</label>
+                                <input type="text" name="date_ExpireDate" id="date_ExpireDate"
+                                       value="${carlos:forHtmlAttribute(page.dateExpireDate)}" size="10" readonly="readonly"/>
+                                <img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/cal.gif" id="date_ExpireDate_cal" alt=""/>
+                            </td>
+                        </tr>
 
-                    if (security == null) {
-                %>
-                <tr>
-                    <td><fmt:message key="admin.securityupdatesecurity.msgFailed"/></td>
-                </tr>
-                <%
-                } else {
-                %>
-                <tr>
-                    <td style="width: 50%; text-align: right;"><label for="user_name"><fmt:message key="admin.securityrecord.formUserName"/>:</label>
-                    </td>
-                    <td><input type="text" id="user_name" name="user_name" maxlength="30"
-                               value="<carlos:encode value='<%= security.getUserName() %>' context="htmlAttribute"/>"></td>
-                </tr>
-                <tr>
-                    <td align="right" nowrap><label for="password"><fmt:message key="admin.securityrecord.formPassword"/>:</label>
-                    </td>
-                    <td><input type="password" id="password" name="password" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp"> <span
-                            style="font-size: x-small">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
-                        <%=org.owasp.encoder.Encode.forHtml(op.getProperty("password_min_length"))%> <fmt:message key="admin.securityrecord.msgSymbols"/>)</span>
-                        <div id="passwordLengthHelp"><fmt:message key="admin.securityupdate.msgMaximumCharacters"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></div></td>
-                </tr>
-                <tr>
-                    <td align="right"><label for="conPassword"><fmt:message key="admin.securityrecord.formConfirm"/>:</label>
-                    </td>
-                    <td><input type="password" id="conPassword" name="conPassword" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp"></td>
-                </tr>
-                <tr>
-                    <td>
-                        <div align="right"><fmt:message key="admin.securityrecord.formProviderNo"/>:
-                        </div>
-                    </td>
-                    <td><carlos:encode value='<%= security.getProviderNo() %>' context="html"/>
-                        <input type="hidden" name="provider_no"
-                               value="<carlos:encode value='<%= security.getProviderNo() %>' context="htmlAttribute"/>"></td>
-                </tr>
-                <!-- new sec -->
-                <tr>
-                    <td style="text-align: right; white-space: nowrap;"><label for="b_ExpireSet"><fmt:message key="admin.securityrecord.formExpiryDate"/>:</label>
-                    </td>
-                    <td><input type="checkbox" id="b_ExpireSet" name="b_ExpireSet" value="1"
-                            <%= security.getBExpireset()==0?"":"checked" %>> <label for="date_ExpireDate"><fmt:message key="admin.securityrecord.formDate"/>:</label> <input
-                            type="text" name="date_ExpireDate" id="date_ExpireDate"
-                            value="<%=  security.getDateExpiredate() ==null?"": security.getDateExpiredate()  %>"
-                            size="10" readonly/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                      id="date_ExpireDate_cal"/></td>
-                </tr>
+                        <c:if test="${page.legacyPinEnabled}">
+                            <tr>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <%-- Posted only while the lock checkboxes are editable: an unticked or disabled
+                                         checkbox is not submitted, so the server needs this marker. --%>
+                                    <input type="hidden" name="lockFlagsEditable" value="1" ${page.lockFlagsDisabled ? 'disabled="disabled"' : ''}>
+                                    <label for="b_RemoteLockSet"><fmt:message key="admin.securityrecord.formRemotePIN"/>:</label>
+                                </td>
+                                <td style="text-align: left;">
+                                    <input type="checkbox" id="b_RemoteLockSet" name="b_RemoteLockSet" value="1"
+                                           ${page.lockFlagsDisabled ? 'disabled="disabled"' : ''}
+                                           ${page.remoteLockSet ? 'checked="checked"' : ''}>
+                                    <label for="b_LocalLockSet"><fmt:message key="admin.securityrecord.formLocalPIN"/>:</label>
+                                    <input type="checkbox" id="b_LocalLockSet" name="b_LocalLockSet" value="1"
+                                           ${page.lockFlagsDisabled ? 'disabled="disabled"' : ''}
+                                           ${page.localLockSet ? 'checked="checked"' : ''}>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="text-align: right; white-space: nowrap;"><label for="pin"><fmt:message key="admin.securityrecord.formPIN"/>:</label></td>
+                                <td style="text-align: left;">
+                                    <input type="password" id="pin" name="pin" value="****"
+                                           ${page.lockFlagsDisabled ? 'disabled="disabled"' : ''} size="6" maxlength="6">
+                                    <span style="font-size: x-small;">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
+                                    <carlos:encode value="${page.pinMinLength}"/> <fmt:message key="admin.securityrecord.msgDigits"/>)</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="text-align: right;"><label for="conPin"><fmt:message key="admin.securityrecord.formConfirm"/>:</label></td>
+                                <td style="text-align: left;">
+                                    <input type="password" id="conPin" name="conPin" value="****"
+                                           ${page.lockFlagsDisabled ? 'disabled="disabled"' : ''} size="6" maxlength="6"/>
+                                </td>
+                            </tr>
+                        </c:if>
 
-		<% if (MfaManager.isOscarLegacyPinEnabled()) { %>
+                        <c:if test="${not page.mandatoryPasswordReset}">
+                            <tr>
+                                <td style="text-align: right;"><label for="forcePasswordReset"><fmt:message key="admin.provider.forcePasswordReset"/>:</label></td>
+                                <td style="text-align: left;">
+                                    <select id="forcePasswordReset" name="forcePasswordReset">
+                                        <option value="1" ${page.forcePasswordReset eq true ? 'selected="selected"' : ''}>true</option>
+                                        <option value="0" ${page.forcePasswordReset eq false ? 'selected="selected"' : ''}>false</option>
+                                    </select>
+                                </td>
+                            </tr>
+                        </c:if>
 
-                <tr>
-                    <td align="right" nowrap>
-                        <%-- Posted only while the lock checkboxes are editable (see updatePinComponentsAccess):
-                             an unticked or disabled checkbox is not submitted, so the server needs this to
-                             tell "cleared" from "not editable". --%>
-                        <input type="hidden" name="lockFlagsEditable" value="1" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>>
-                        <label for="b_RemoteLockSet">
-                            <fmt:message key="admin.securityrecord.formRemotePIN"/>:
-                        </label>
-                    </td>
-                    <td>
-                        <input type="checkbox" id="b_RemoteLockSet" name="b_RemoteLockSet" value="1"
-                            <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>
-                            <%= security.getBRemotelockset()==0?"":"checked" %>>
-                        <label for="b_LocalLockSet">
-                            <fmt:message key="admin.securityrecord.formLocalPIN"/>:
-                        </label>
-                        <input type="checkbox" id="b_LocalLockSet" name="b_LocalLockSet" value="1"
-                                <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>
-                                <%= security.getBLocallockset()==0?"":"checked" %>>
-                    </td>
-                </tr>
-                <!-- new sec -->
-                <tr>
-                    <td style="text-align: right; white-space: nowrap;"><label for="pin"><fmt:message key="admin.securityrecord.formPIN"/>:</label>
-                    </td>
-                    <td><input type="password" id="pin" name="pin" value="****" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6"> <span
-                            style="font-size: x-small;">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
-                        <%=op.getProperty("password_pin_min_length")%> <fmt:message key="admin.securityrecord.msgDigits"/>)</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="text-align: right;"><label for="conPin"><fmt:message key="admin.securityrecord.formConfirm"/>:</label>
-                    </td>
-                    <td><input type="password" id="conPin" name="conPin" value="****" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6" /></td>
-                </tr>
+                        <c:if test="${page.mfaEnabled}">
+                            <tr>
+                                <td style="text-align: right;"><fmt:message key="admin.securityAddRecord.mfa.title"/>:</td>
+                                <td style="text-align: left;">
+                                    <label>
+                                        <input type="checkbox" name="enableMfa" value="1"
+                                               data-on-change="admin.securityUpdateSecurity.mfaChange"
+                                               ${page.usingMfa ? 'checked="checked"' : ''}/>
+                                        <fmt:message key="admin.securityAddRecord.mfa.description"/>
+                                    </label>
+                                    <c:if test="${page.showResetMfaLink}">
+                                        <a id="resetMfaLink" href="#" class="mfa-reset-link"
+                                           data-on-click="admin.securityUpdateSecurity.resetMfa"
+                                           data-security-id="${carlos:forHtmlAttribute(page.securityNo)}"><fmt:message key="admin.securityAddRecord.mfa.reset.link"/></a>
+                                    </c:if>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td></td>
+                                <td style="padding-left: 8px; text-align: left;">
+                                    <span id="mfaNote" class="mfa-note" style="display: ${page.showMfaNote ? 'inline' : 'none'};">
+                                        <fmt:message key="admin.securityAddRecord.mfa.note"/></span>
+                                </td>
+                            </tr>
+                        </c:if>
 
-		<% } %>
-
-                <%
-                    if (!CarlosProperties.getInstance().getBooleanProperty("mandatory_password_reset", "false")) {
-                %>
-                <tr>
-                    <td style="text-align: right;"><label for="forcePasswordReset"><fmt:message key="admin.provider.forcePasswordReset"/>:</label>
-                    </td>
-                    <td>
-                        <select id="forcePasswordReset" name="forcePasswordReset">
-                            <option value="1" <% if (security != null && security.isForcePasswordReset() != null && security.isForcePasswordReset()) { %>
-                                    SELECTED <%}%>>true
-                            </option>
-                            <option value="0" <% if (security != null && security.isForcePasswordReset() != null && !security.isForcePasswordReset()) { %>
-                                    SELECTED <%}%>>false
-                            </option>
-                        </select>
-                    </td>
-                </tr>
-                <%} %>
-
-			<%--	MFA Setting   --%>
-		<% if (MfaManager.isOscarMfaEnabled()) { %>
-		<tr>
-			<td style="text-align: right">
-				<fmt:message key="admin.securityAddRecord.mfa.title"/>:
-			</td>
-			<td style="">
-				<label>
-					<input type="checkbox" name="enableMfa" value="1"
-						   onchange="handleMfaChange(this);
-								   <%if (MfaManager.isOscarLegacyPinEnabled()) { %>
-								   updatePinComponentsAccess(this.checked);
-								   <% } %>"
-							<%= security.isUsingMfa() ? "checked" : "" %>/>
-					<fmt:message key="admin.securityAddRecord.mfa.description"/>
-				</label>
-				<% if (security.isUsingMfa() && !security.isMfaRegistrationNeeded()) { %>
-				<a id="resetMfaLink" onclick="handleResetMfa(<%=securityId%>)"
-				   style="margin-left: 4px; font-size: small; color: blue; text-decoration:
-				   underline; cursor: pointer;"><fmt:message key="admin.securityAddRecord.mfa.reset.link"/></a>
-				<% } %>
-			</td>
-		</tr>
-		<tr>
-			<td></td>
-			<td style="padding-left: 8px;">
-			<span id="mfaNote"
-				  style="font-size: x-small; color: darkslategray; vertical-align: top;
-				  display: <%= (security.isUsingMfa() && security.isMfaRegistrationNeeded()) ? "inline" : "none" %>">
-				<fmt:message key="admin.securityAddRecord.mfa.note"/></span>
-			</td>
-		</tr>
-		<% } %>
-
-                <tr>
-                    <td colspan="2" align="center">
-                        <input type="hidden" name="security_no" value="<carlos:encode value='<%= String.valueOf(security.getSecurityNo()) %>' context="htmlAttribute"/>">
-                        <%-- The version of the login this form shows (SecurityEditVersion): a save from a form
-                             opened before another save changed the login is refused instead of undoing it. --%>
-                        <input type="hidden" name="<%= SecurityEditVersion.PARAMETER %>" value="<carlos:encode value='<%= SecurityEditVersion.of(security) %>' context="htmlAttribute"/>">
-                        <input type="submit" name="subbutton"
-                               value='<fmt:message key="admin.securityupdatesecurity.btnSubmit"/>'>
-                        <input type="button" value="<fmt:message key="admin.securityupdatesecurity.btnDelete"/>"
-                               onclick="document.getElementById('deleteSecurityForm').submit()">
-                    </td>
-                </tr>
-                <%
-                    }
-                %>
+                        <tr>
+                            <td colspan="2" style="text-align: center;">
+                                <input type="hidden" name="security_no" value="${carlos:forHtmlAttribute(page.securityNo)}">
+                                <%-- Version of the login this form shows (SecurityEditVersion): refuses stale saves. --%>
+                                <input type="hidden" name="securityVersion" value="${carlos:forHtmlAttribute(page.securityVersion)}">
+                                <input type="submit" name="subbutton" value="<fmt:message key='admin.securityupdatesecurity.btnSubmit'/>">
+                                <input type="button" value="<fmt:message key='admin.securityupdatesecurity.btnDelete'/>"
+                                       data-on-click="admin.securityUpdateSecurity.delete">
+                            </td>
+                        </tr>
+                    </c:otherwise>
+                </c:choose>
+            </table>
+        </form>
+        <c:if test="${page.found}">
+            <form id="deleteSecurityForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/SecurityDelete" style="display:none">
+                <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(page.securityNo)}">
             </form>
-            <%
-                if (security != null) {
-            %>
-            <form id="deleteSecurityForm" method="post" action="${pageContext.request.contextPath}/admin/SecurityDelete" style="display:none">
-                <input type="hidden" name="keyword" value="<carlos:encode value='<%= String.valueOf(security.getSecurityNo()) %>' context="htmlAttribute"/>">
-            </form>
-            <%
-                }
-            %>
-        </table>
-
-        <p></p>
-    </center>
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "date_ExpireDate",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "date_ExpireDate_cal"
-        });
-    </script>
+        </c:if>
+    </div>
     </body>
 </html>

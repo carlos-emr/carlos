@@ -354,9 +354,9 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(41, "doctor", 1);
         hold(42, "nurse", 0);
 
-        String script = open(PAGE).select("script").html();
+        var roleIds = open(PAGE).select("[data-primary-role-item]").eachAttr("data-role-id");
 
-        assertThat(script).contains("role_id: \"41\"").doesNotContain("role_id: \"42\"");
+        assertThat(roleIds).contains("41").doesNotContain("42");
     }
 
     @Test

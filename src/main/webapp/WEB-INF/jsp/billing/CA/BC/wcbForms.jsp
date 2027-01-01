@@ -26,60 +26,27 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
-<%@page import="java.util.*, io.github.carlos_emr.carlos.entities.*" %>
-<%@ page import="io.github.carlos_emr.carlos.entities.WCB" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String demographicNo = request.getParameter("demographicNo");
-    String wcbid = request.getParameter("wcbid");
-    String billingcode = request.getParameter("billingcode");
-
-    // Pre-compute commonly used encoded values
-    String encodedDemoNo = SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(StringUtils.noNull(demographicNo)));
-    String encodedDemoNoJs = SafeEncode.forJavaScriptAttribute(StringUtils.noNull(demographicNo));
-    String encodedProvNo = SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(StringUtils.noNull((String) session.getAttribute("user"))));
-    String encodedBillingCode = SafeEncode.forJavaScriptAttribute(SafeEncode.forUriComponent(StringUtils.noNull(billingcode)));
-    // This list is inserted into the bill form at <ctx>/billing, so its links name the full route (#4864).
-    String encodedContextPath = SafeEncode.forJavaScriptAttribute(request.getContextPath());
-    String encodedUserJs = SafeEncode.forJavaScriptAttribute(StringUtils.noNull((String) session.getAttribute("user")));
-%>
-
+<fmt:message key="oscar.billing.CA.BC.billingBC.wcb.noForms" var="noWcbFormsMsg"/>
 <div>
     <div>
-        <label> WCB Forms available to attach.</label> <a
-            onclick="var billForm = document.BillingCreateBillingForm, physician = billForm && billForm.xml_provider ? billForm.xml_provider.value : ''; if (!physician || physician === 'none') { physician = '<%= encodedUserJs %>'; } popup(700,960,'<%= encodedContextPath %>/billing/CA/BC/viewformwcb?demographic_no=<%= encodedDemoNo %>&formId=0&provNo=' + encodeURIComponent(physician) + '&parentAjaxId=forms&hideToBill=true','<%= encodedDemoNoJs %>NEWWCB'); return false;"
-            href="javascript:void(0);">New WCB Form</a> <br>
+        <label>WCB Forms available to attach.</label>
+        <a href="#"
+           data-on-click="billing.wcbForms.newForm"
+           data-form-url="${pageContext.request.contextPath}/billing/CA/BC/viewformwcb"
+           data-demographic-no="${carlos:forHtmlAttribute(page.demographicNo())}"
+           data-default-provider="${carlos:forHtmlAttribute(page.userProviderNo())}">New WCB Form</a>
+        <br/>
     </div>
     <table class="table table-striped table-sm">
-        <tr bgcolor="#CCCCFF">
+        <tr class="table-primary">
             <td>&nbsp;</td>
             <td>&nbsp;</td>
             <th>Date of Injury</th>
@@ -88,74 +55,64 @@
             <th title="Verify Form Not Needed Errors">Verify FNN</th>
             <th title="Verify Form Needed Errors">Verify FN</th>
         </tr>
-        <%
-            @SuppressWarnings("unchecked") List<WCB> l = (List<WCB>) request.getAttribute("wcbForms");
-            if (l.isEmpty()) {
-        %>
-        <tr>
-            <td colspan="7"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.noForms"/></td>
-        </tr>
-        <%
-            }
-            for (WCB wcb : l) {
-                request.setAttribute("wcb", (Object) wcb);
-        %>
-        <tr>
-            <td><input type="radio" name="WCBid" value="<%=wcb.getId()%>" <%=checked(wcbid, wcb.getId())%> /></td>
-            <td><a href="javascript:void(0);"
-                   onclick="checkifSet('<carlos:encode value='<%= StringUtils.noNull(wcb.getW_icd9()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(wcb.getW_feeitem()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(wcb.getW_extrafeeitem()) %>' context="javaScriptAttribute"/>');">Populate</a>
-            </td>
-            <td align="middle">
-                <a onclick="popup(700,960,'<%= encodedContextPath %>/billing/CA/BC/viewformwcb?demographic_no=<%= encodedDemoNo %>&formId=<%=wcb.getId()%>&provNo=<%= encodedProvNo %>&parentAjaxId=forms&billingcode=<%= encodedBillingCode %>&hideToBill=true','<%= encodedDemoNoJs %>NEWWCB'); return false;"
-                   href="javascript:void(0);"><fmt:formatDate pattern="yyyy-MM-dd" value="${wcb.w_doi}"/></a>
-
-            </td>
-            <td><fmt:formatDate pattern="yyyy-MM-dd HH:mm" value="${wcb.formCreated}"/></td>
-            <td><carlos:encode value='<%= StringUtils.noNull(wcb.getW_diagnosis()) %>' context="html"/>&nbsp;</td>
-
-
-            <%
-                if (wcb.verifyFormNotNeeded() != null && wcb.verifyFormNotNeeded().size() > 0) {
-                    List<String> errs = wcb.verifyFormNotNeeded();
-            %>
-            <td data-carlos-tooltip-header="To bill WCB without a form the following is needed" data-carlos-tooltip-body="<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute((String) pageContext.getAttribute("tooltipMessage")) %>&#10;<%  }%>">
-                    <%}else{%>
-            <td>
-                <%}%>
-
-                <%=wcb.verifyFormNotNeeded().size()%>
-            </td>
-
-
-            <%
-                if (wcb.verifyEverythingOnForm() != null && wcb.verifyEverythingOnForm().size() > 0) {
-                    List<String> errs = wcb.verifyEverythingOnForm();
-            %>
-            <td data-carlos-tooltip-header="To bill WCB with a form the following is needed" data-carlos-tooltip-body="<%for (String s : errs) { %><fmt:message key="<%=s%>" var="tooltipMessage"/><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute((String) pageContext.getAttribute("tooltipMessage")) %>&#10;<%  }%>">
-                    <%}else{%>
-            <td>
-                <%}%>
-                <%=wcb.verifyEverythingOnForm().size()%>
-            </td>
-
-
-        </tr>
-        <%}%>
+        <c:choose>
+            <c:when test="${empty page.forms()}">
+                <tr>
+                    <td colspan="7"><carlos:encode value="${noWcbFormsMsg}"/></td>
+                </tr>
+            </c:when>
+            <c:otherwise>
+                <c:forEach var="entry" items="${page.forms()}">
+                    <tr>
+                        <td>
+                            <input type="radio"
+                                   name="WCBid"
+                                   value="${carlos:forHtmlAttribute(entry.id())}"
+                                   <c:if test="${entry.selected()}">checked="checked"</c:if>/>
+                        </td>
+                        <td>
+                            <a href="#"
+                               data-on-click="billing.wcbForms.populate"
+                               data-icd9="${carlos:forHtmlAttribute(entry.icd9())}"
+                               data-fee-item="${carlos:forHtmlAttribute(entry.feeItem())}"
+                               data-extra-fee-item="${carlos:forHtmlAttribute(entry.extraFeeItem())}">Populate</a>
+                        </td>
+                        <td class="text-center">
+                            <a href="${pageContext.request.contextPath}/billing/CA/BC/viewformwcb?demographic_no=${carlos:forUriComponent(page.demographicNo())}&amp;formId=${carlos:forUriComponent(entry.id())}&amp;provNo=${carlos:forUriComponent(page.userProviderNo())}&amp;parentAjaxId=forms&amp;billingcode=${carlos:forUriComponent(page.billingCode())}&amp;hideToBill=true"
+                               data-on-click="billing.wcbForms.openForm"
+                               data-window-name="${carlos:forHtmlAttribute(page.demographicNo())}NEWWCB">
+                                <fmt:formatDate pattern="yyyy-MM-dd" value="${entry.dateOfInjury()}"/>
+                            </a>
+                        </td>
+                        <td><fmt:formatDate pattern="yyyy-MM-dd HH:mm" value="${entry.formCreated()}"/></td>
+                        <td><carlos:encode value="${entry.diagnosis()}"/>&nbsp;</td>
+                        <c:choose>
+                            <c:when test="${entry.formNotNeededCount() > 0}">
+                                <td data-carlos-tooltip-header="To bill WCB without a form the following is needed"
+                                    data-carlos-tooltip-body="${carlos:forHtmlAttribute(entry.formNotNeededTooltip())}">
+                                    <carlos:encode value="${entry.formNotNeededCount()}"/>
+                                </td>
+                            </c:when>
+                            <c:otherwise>
+                                <td><carlos:encode value="${entry.formNotNeededCount()}"/></td>
+                            </c:otherwise>
+                        </c:choose>
+                        <c:choose>
+                            <c:when test="${entry.fullFormCount() > 0}">
+                                <td data-carlos-tooltip-header="To bill WCB with a form the following is needed"
+                                    data-carlos-tooltip-body="${carlos:forHtmlAttribute(entry.fullFormTooltip())}">
+                                    <carlos:encode value="${entry.fullFormCount()}"/>
+                                </td>
+                            </c:when>
+                            <c:otherwise>
+                                <td><carlos:encode value="${entry.fullFormCount()}"/></td>
+                            </c:otherwise>
+                        </c:choose>
+                    </tr>
+                </c:forEach>
+            </c:otherwise>
+        </c:choose>
     </table>
 </div>
-
-
-<%!
-    String checked(String s, int i) {
-        if (s == null || s.isEmpty()) return "";
-        try {
-            int b = Integer.parseInt(s);
-            if (b == i) {
-                return "checked";
-            }
-        } catch (NumberFormatException e) {
-            // wcbid parameter is not a valid integer -- default to unchecked
-        }
-        return "";
-    }
-%>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/billing/CA/BC/wcbForms.js" defer="defer"/>

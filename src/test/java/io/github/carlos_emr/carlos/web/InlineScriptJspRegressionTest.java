@@ -119,7 +119,8 @@ class InlineScriptJspRegressionTest {
                 // #4089 moved to linked scripts. Keep checking both paths through the same parser.
                 Path.of("src/main/webapp/js/demographic/waiting-list-confirm.js"),
                 Path.of("src/main/webapp/js/demographic/waiting-list-submit.js"),
-                Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp"),
+                // Externalized to a linked script; keep checking it through the same parser.
+                Path.of("src/main/webapp/js/casemgmt/noteBrowser.js"),
                 Path.of("src/main/webapp/js/documentManager/documentBrowser.js"));
     }
 
@@ -173,6 +174,19 @@ class InlineScriptJspRegressionTest {
                 StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContainPattern("/oscarMDS/Se\\s+archPatient");
+    }
+
+    @Test
+    @DisplayName("should load the external note browser script without inline script blocks")
+    void shouldLoadExternalScriptWithoutInlineBlocks_inNoteBrowserJsp() throws IOException {
+        Path noteBrowserJsp = Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp");
+        String source = Files.readString(noteBrowserJsp, StandardCharsets.UTF_8);
+
+        assertThat(inlineScriptBlocks(noteBrowserJsp))
+                .as("inline <script> blocks in %s", noteBrowserJsp)
+                .isEmpty();
+        assertThat(source)
+                .contains("<carlos:script src=\"/js/casemgmt/noteBrowser.js\"");
     }
 
     @Test

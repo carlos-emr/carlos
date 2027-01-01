@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
@@ -80,6 +81,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
         security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         request.setParameter("demographicNo", "101");
@@ -331,8 +333,10 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeaveTheSubmitFunctionOfTheForm_inTheTabOfTheSearch() throws Exception {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/search.jsp"));
+        String script = Files.readString(Path.of("src/main/webapp/js/casemgmt/classicChart.js"));
 
-        assertThat(page).contains("document.caseManagementViewForm.submit()").doesNotContain("name=\"submit\"");
+        assertThat(page).doesNotContain("name=\"submit\"").contains("/js/casemgmt/classicChart.js");
+        assertThat(script).contains("document.caseManagementViewForm.submit()");
     }
 
     /**
@@ -374,6 +378,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSearchByRole_onlyWhileProgramsAreOn(boolean programs) throws Exception {
+        createAndRegisterMock(DemographicManager.class);
         CaseManagementViewController chart = chart();
         request.setParameter("tab", "Search");
         request.setParameter("searchRoleId", "2");

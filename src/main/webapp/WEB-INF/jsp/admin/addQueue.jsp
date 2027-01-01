@@ -28,163 +28,80 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<!DOCTYPE HTML>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
-     encoded where it is used: a translation may contain a quote (French "Panneau d'administration"),
-     which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="admin.addQueue.documentTitle" var="addQueueDocumentTitle"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-
-<html lang="${pageContext.request.locale.language}">
+<fmt:message key="admin.addQueue.placeholder" var="queuePlaceholder"/>
+<fmt:message key="admin.addQueue.btnAdd" var="addBtnLabel"/>
+<fmt:message key="admin.addQueue.msgError" var="msgError"/>
+<fmt:message key="admin.addQueue.msgSuccess" var="msgSuccess"/>
+<fmt:message key="admin.addQueue.msgDefaultQueueError" var="msgDefaultQueueError"/>
+<fmt:message key="admin.addQueue.msgEmptyQueue" var="msgEmptyQueue"/>
+<fmt:message key="admin.addQueue.msgQueueAddedPrefix" var="msgQueueAddedPrefix"/>
+<fmt:message key="admin.addQueue.msgQueueAddedSuffix" var="msgQueueAddedSuffix"/>
+<fmt:message key="admin.addQueue.msgQueueNotAddedPrefix" var="msgQueueNotAddedPrefix"/>
+<fmt:message key="admin.addQueue.msgQueueNotAddedSuffix" var="msgQueueNotAddedSuffix"/>
+<fmt:message key="admin.addQueue.msgQueueContactPrefix" var="msgQueueContactPrefix"/>
+<fmt:message key="admin.addQueue.msgQueueContactSuffix" var="msgQueueContactSuffix"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE HTML>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.addQueue.title"/></title>
-
-    <style type="text/css">
-        .input-queue {
-            font-size: 18px !important;
-        }
-
-        .alert {
-            display: none;
-        }
-
-        .alert em {
-            font-size: 18px;
-        }
-    </style>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/admin/addQueue.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/addQueue.js" defer="defer"/>
 </head>
 
 <body>
+<div id="addQueuePage"
+     data-start="admin.addQueue"
+     data-document-title="${carlos:forHtmlAttribute(addQueueDocumentTitle)}"
+     data-add-queue-url="${pageContext.request.contextPath}/documentManager/InboxManageAddQueue"
+     data-msg-error="${carlos:forHtmlAttribute(msgError)}"
+     data-msg-success="${carlos:forHtmlAttribute(msgSuccess)}"
+     data-msg-default-queue-error="${carlos:forHtmlAttribute(msgDefaultQueueError)}"
+     data-msg-empty-queue="${carlos:forHtmlAttribute(msgEmptyQueue)}"
+     data-msg-queue-added-prefix="${carlos:forHtmlAttribute(msgQueueAddedPrefix)}"
+     data-msg-queue-added-suffix="${carlos:forHtmlAttribute(msgQueueAddedSuffix)}"
+     data-msg-queue-not-added-prefix="${carlos:forHtmlAttribute(msgQueueNotAddedPrefix)}"
+     data-msg-queue-not-added-suffix="${carlos:forHtmlAttribute(msgQueueNotAddedSuffix)}"
+     data-msg-queue-contact-prefix="${carlos:forHtmlAttribute(msgQueueContactPrefix)}"
+     data-msg-queue-contact-suffix="${carlos:forHtmlAttribute(msgQueueContactSuffix)}">
 
-<h3><fmt:message key="admin.addQueue.heading"/></h3>
+    <h3><fmt:message key="admin.addQueue.heading"/></h3>
 
-<div class="card card-body bg-body-tertiary">
-
-
-    <form class="d-flex flex-wrap align-items-center gap-2" id="addQueueForm">
-        <input type="text" id="newQueueName" class="form-control input-queue" placeholder="<fmt:message key='admin.addQueue.placeholder'/>" value=""/>
-        <input type="button" class="btn btn-primary" value="<fmt:message key='admin.addQueue.btnAdd'/>" id="add-btn"/>
-
-        <i class="fa-solid fa-circle-question" style="margin-left:20px;"></i>
-    </form>
-
-</div>
-
-<div class="alert">
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    <div id="addQueueSuccessMsg">
-        <strong><fmt:message key="admin.addQueue.msgWarning"/></strong> <fmt:message key="admin.addQueue.msgWarningBox"/>
+    <div class="card card-body bg-body-tertiary">
+        <form class="d-flex flex-wrap align-items-center gap-2" id="addQueueForm" data-on-submit="admin.addQueue.submit">
+            <input type="text" id="newQueueName" class="form-control input-queue"
+                   placeholder="${carlos:forHtmlAttribute(queuePlaceholder)}" value=""/>
+            <input type="button" class="btn btn-primary"
+                   value="${carlos:forHtmlAttribute(addBtnLabel)}" id="add-btn"
+                   data-on-click="admin.addQueue.add"/>
+            <i class="fa-solid fa-circle-question add-queue-help-icon"></i>
+        </form>
     </div>
+
+    <div id="addQueueAlert" class="alert add-queue-alert">
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        <div id="addQueueSuccessMsg">
+            <strong><fmt:message key="admin.addQueue.msgWarning"/></strong> <fmt:message key="admin.addQueue.msgWarningBox"/>
+        </div>
+    </div>
+
+    <h4><fmt:message key="admin.addQueue.existingQueues"/></h4>
+
+    <ol>
+        <c:forEach var="name" items="${page.names}">
+            <li><carlos:encode value="${name}"/></li>
+        </c:forEach>
+    </ol>
 </div>
-
-
-<h4><fmt:message key="admin.addQueue.existingQueues"/></h4>
-
-<ol>
-    <c:forEach var="name" items="${page.names}">
-        <li><carlos:encode value="${name}"/></li>
-    </c:forEach>
-</ol>
- 
 </body>
-
-<script type="text/javascript">
-
-    var pageTitle = document.title;
-    document.title = '${carlos:forJavaScript(addQueueDocumentTitle)}';
-
-    $(document).ready(function ($) {
-
-        $("#add-btn").click(function (e) {
-            e.preventDefault();
-
-            var qn = $('#newQueueName').val();
-            qn = qn.replace(/^\s+/g, "");
-            qn = qn.replace(/\s+$/g, "");
-
-            if (qn == "default") {
-                $('.alert').removeClass('alert-success');
-                $('.alert').addClass('alert-danger');
-                $('.alert').show();
-
-                $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgDefaultQueueError'/>");
-            } else {
-
-                if (qn.length > 0) {
-                    var data = { newQueueName: qn };
-                    var url = "${ctx}/documentManager/InboxManageAddQueue";
-
-                    $.ajax({
-                        url: url,
-                        method: 'POST',
-                        data: data,
-                        dataType: "json",
-                        success: function (data) {
-                            if (data && data.addNewQueue === true) {
-                                $('.alert').removeClass('alert-danger');
-                                $('.alert').addClass('alert-success');
-                                $('.alert').show();
-
-                                $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgSuccess'/></strong> <fmt:message key='admin.addQueue.msgQueueAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueAddedSuffix'/>");
-                                $('#newQueueName').val("");
-                            } else {
-                                $('.alert').removeClass('alert-success');
-                                $('.alert').addClass('alert-danger');
-                                $('.alert').show();
-
-                                $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgQueueNotAddedPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueNotAddedSuffix'/>");
-                            }
-                        },
-                        error: function (data) {
-                            $('.alert').removeClass('alert-success');
-                            $('.alert').addClass('alert-danger');
-                            $('.alert').show();
-
-                            $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgQueueContactPrefix'/> <em>" + $('<div/>').text(qn).html() + "</em> <fmt:message key='admin.addQueue.msgQueueContactSuffix'/>");
-                        }
-
-
-                    });
-
-
-                } else {
-                    $('.alert').removeClass('alert-success');
-                    $('.alert').addClass('alert-danger');
-                    $('.alert').show();
-
-                    $('#addQueueSuccessMsg').html("<strong><fmt:message key='admin.addQueue.msgError'/></strong> <fmt:message key='admin.addQueue.msgEmptyQueue'/>");
-                }
-
-            }//=default
-
-        });
-
-
-    });
-
-    registerFormSubmit('addQueueForm', 'dynamic-content');
-</script>
-
 </html>

@@ -166,6 +166,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(send("POST", "/admin/ManageFlowsheetsEnable").getStatus()).isEqualTo(400);
         assertThat(send("POST", "/admin/ManageFlowsheetsDisable", "name", "").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "/admin/ManageFlowsheetsEnable", "name", "   ").getStatus()).isEqualTo(400);
 
         verifyNoInteractions(flowsheets);
     }

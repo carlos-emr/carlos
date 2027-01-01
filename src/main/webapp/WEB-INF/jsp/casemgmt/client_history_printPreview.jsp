@@ -27,25 +27,10 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/casemgmt/windowActions.js" defer="defer"/>
 <style type="text/css" media="print">
     .header {
         display: none;
@@ -62,21 +47,21 @@
 <table width="100%" border="0" cellpadding="0" cellspacing="1">
 
     <tr>
-        <td><b>Client Name : </b>${carlos:forHtml(requestScope.casemgmt_demoName == null ? '' : requestScope.casemgmt_demoName)}</td>
+        <td><b>Client Name : </b><carlos:encode value="${requestScope.casemgmt_demoName}"/></td>
     </tr>
     <tr>
-        <td><b>Age : </b>${carlos:forHtml(requestScope.casemgmt_demoAge)}</td>
-        <td><b>DOB : </b>${carlos:forHtml(requestScope.casemgmt_demoDOB)}</td>
+        <td><b>Age : </b><carlos:encode value="${requestScope.casemgmt_demoAge}"/></td>
+        <td><b>DOB : </b><carlos:encode value="${requestScope.casemgmt_demoDOB}"/></td>
     </tr>
     <tr>
-        <td><b>Other File Number : </b>${carlos:forHtml(cpp.otherFileNumber)}</td>
+        <td><b>Other File Number : </b><carlos:encode value="${requestScope.history.otherFileNumber()}"/></td>
     </tr>
 
     <tr>
-        <td><b>Primary Health Care Provider : </b>${carlos:forHtml(cpp.primaryPhysician)}</td>
+        <td><b>Primary Health Care Provider : </b><carlos:encode value="${requestScope.history.primaryPhysician()}"/></td>
     </tr>
     <tr>
-        <td><b>Primary Counsellor/Caseworker : </b>${carlos:forHtml(cpp.primaryCounsellor)}</td>
+        <td><b>Primary Counsellor/Caseworker : </b><carlos:encode value="${requestScope.history.primaryCounsellor()}"/></td>
     </tr>
 
     <tr height="10">
@@ -84,17 +69,16 @@
     </tr>
 
     <tr>
-        <td><b>Updated Last : </b>${carlos:forHtml(requestScope.cpp.update_date)}</td>
+        <td><b>Updated Last : </b><carlos:encode value="${requestScope.history.updateDate()}"/></td>
     </tr>
-
 
     <tr>
         <td><b>Social History</b></td>
         <td><b>Family History</b></td>
     </tr>
     <tr>
-        <td>${carlos:forHtml(cpp.socialHistory)}</td>
-        <td>${carlos:forHtml(cpp.familyHistory)}</td>
+        <td><carlos:encode value="${requestScope.history.socialHistory()}"/></td>
+        <td><carlos:encode value="${requestScope.history.familyHistory()}"/></td>
     </tr>
     <tr>
         <td>&nbsp;</td>
@@ -104,8 +88,8 @@
         <td><b>Past Medications</b></td>
     </tr>
     <tr>
-        <td>${carlos:forHtml(cpp.medicalHistory)}</td>
-        <td>${carlos:forHtml(cpp.pastMedications)}</td>
+        <td><carlos:encode value="${requestScope.history.medicalHistory()}"/></td>
+        <td><carlos:encode value="${requestScope.history.pastMedications()}"/></td>
     </tr>
     <tr>
         <td>&nbsp;</td>
@@ -114,23 +98,22 @@
         <td colspan="2"><b>Other Support Systems</b></td>
     </tr>
     <tr>
-        <td colspan="2">${carlos:forHtml(cpp.otherSupportSystems)}</td>
+        <td colspan="2"><carlos:encode value="${requestScope.history.otherSupportSystems()}"/></td>
     </tr>
 
-    <tr>
     <tr>
         <td>&nbsp;</td>
     </tr>
 </table>
 <table class="header">
     <tr>
-        <td><input type="button" value="Print" onclick="window.print()">
-            <input type="button" value="Close" onclick="window.close()"/></td>
+        <td><input type="button" value="Print" data-on-click="casemgmt.printWindow"/>
+            <input type="button" value="Close" data-on-click="casemgmt.closeWindow"/></td>
     </tr>
 </table>
 
 <c:if test="${not empty requestScope.messages}">
     <c:forEach var="message" items="${requestScope.messages}">
-        <div style="color: blue"><I>${carlos:forHtml(message)}</I></div>
+        <div style="color: blue"><I><carlos:encode value="${message}"/></I></div>
     </c:forEach>
 </c:if>

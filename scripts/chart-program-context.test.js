@@ -66,15 +66,15 @@ test('standalone chart notes initialize the captured program before loading edit
 });
 
 function legacyChart(token) {
-    const jsp = fs.readFileSync(path.join(__dirname,
-        '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp'), 'utf8');
-    const start = jsp.indexOf('            function chartPopupUrl(');
-    const end = jsp.indexOf('            function popupNotePage(', start);
+    const js = fs.readFileSync(path.join(__dirname,
+        '../src/main/webapp/js/casemgmt/classicChart.js'), 'utf8');
+    const start = js.indexOf('    function chartPopupUrl(');
+    const end = js.indexOf('    function openNoteWindow(', start);
     assert.ok(start >= 0 && end > start, 'legacy chart popup context helper exists');
-    const code = jsp.slice(start, end).replace(/var token = '<%=[\s\S]*?%>';/,
-        () => `var token = ${JSON.stringify(token)};`);
+    const code = js.slice(start, end);
     assert.doesNotMatch(code, /<%|%>/, 'all server-rendered popup values were supplied');
-    const sandbox = {URL, document: {baseURI: 'https://clinic.test/carlos/CaseManagementView?demographicNo=101'},
+    const sandbox = {URL, chartContext: token,
+        document: {baseURI: 'https://clinic.test/carlos/CaseManagementView?demographicNo=101'},
         window: {location: {origin: 'https://clinic.test'}}};
     vm.createContext(sandbox);
     vm.runInContext(code, sandbox);
@@ -146,26 +146,23 @@ test('the native Browse Notes button carries its containing chart context after 
 });
 
 function noteBrowser(token) {
+    const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/casemgmt/noteBrowser.js'), 'utf8');
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp'), 'utf8');
+    assert.match(jsp, /data-chart-context="\$\{carlos:forHtmlAttribute\(page\.chartContext\(\)\)\}"/);
+    assert.match(jsp, /data-patient="\$\{carlos:forHtmlAttribute\(page\.demographicId\(\)\)\}"/);
     const block = (from, to) => {
-        const start = jsp.indexOf(from);
-        const end = jsp.indexOf(to, start);
+        const start = js.indexOf(from);
+        const end = js.indexOf(to, start);
         assert.ok(start >= 0 && end > start, `note browser source markers exist: ${from} -> ${to}`);
-        return jsp.slice(start, end);
+        return js.slice(start, end);
     };
-    let code = block('        var noteBrowserPatient =', '        function popup(')
-        + block('        function reloadNoteBrowser(', '        function ReLoadDoc(')
-        + block('        function showEncounter(', '        function getSelected(')
-        + block('        function PrintEncounter(', '        function AddTickler(');
-    assert.match(code, /SafeEncode\.forJavaScript\(demographicID\)/);
-    assert.match(code, /SafeEncode\.forJavaScript\(io\.github\.carlos_emr\.carlos\.casemgmt\.common\.ChartProgramContext\.token\(request\)\)/);
-    code = code.replace(/var noteBrowserPatient = '[^\n]+';/,
-        () => `var noteBrowserPatient = ${JSON.stringify('101')};`)
-        .replace(/var noteBrowserChartContext = '[^\n]+';/,
-            () => `var noteBrowserChartContext = ${JSON.stringify(token)};`)
-        .replaceAll('<%= SafeEncode.forJavaScript(request.getContextPath()) %>', '/carlos')
-        .replaceAll('<%= request.getContextPath() %>', '/carlos');
-    assert.doesNotMatch(code, /<%|\$\{/, 'all server values are supplied before actual browser functions execute');
+    const code = `const contextPath = '/carlos';\n`
+        + `const noteBrowserPatient = ${JSON.stringify('101')};\n`
+        + `const noteBrowserChartContext = ${JSON.stringify(token)};\n`
+        + block('    function noteBrowserActionUrl(', '    function popup(')
+        + block('    function reloadNoteBrowser(', '    function ReLoadDoc(')
+        + block('    function showEncounter(', '    function getSelected(')
+        + block('    function PrintEncounter(', '    function AddTickler(');
     const fields = {
         encounterlist: [{value: '501'}, {value: '502'}], doclist: {selectedIndex: 0},
         docdisp: {replaceChildren(iframe) { this.iframe = iframe; }},
@@ -224,9 +221,11 @@ for (const [handler, operation, documentField] of [
         test(`native ${operation} submits its original optional chart context ${JSON.stringify(token)}`, () => {
             const jsp = fs.readFileSync(path.join(__dirname,
                 '../src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp'), 'utf8');
+            const js = fs.readFileSync(path.join(__dirname,
+                '../src/main/webapp/js/casemgmt/noteBrowser.js'), 'utf8');
             const form = jsp.slice(jsp.indexOf('<form name="DisplayDoc"'), jsp.indexOf('</form>'));
             assert.match(form, /method="post"/);
-            assert.match(form, /String mutationChartContext = io\.github\.carlos_emr\.carlos\.casemgmt\.common\.ChartProgramContext\.token\(request\);\s*if \(mutationChartContext != null\) \{ %>\s*<input type="hidden" name="chartContext" value="<%= SafeEncode\.forHtmlAttribute\(mutationChartContext\) %>">\s*<% \} %>/,
+            assert.match(form, /<c:if test="\$\{not empty page\.chartContext\(\)\}">\s*<input type="hidden" name="chartContext" value="\$\{carlos:forHtmlAttribute\(page\.chartContext\(\)\)\}">\s*<\/c:if>/,
                 'only the validated nonempty server context becomes a form field');
             assert.equal((form.match(/name="chartContext"/g) || []).length, 1);
             const fields = {demographicNo: {value: '101'}, demographic_no: {value: '101'},
@@ -240,14 +239,15 @@ for (const [handler, operation, documentField] of [
                     .filter(([, field]) => field && Object.hasOwn(field, 'value'))
                     .map(([name, field]) => [name, field.value]));
             };
-            const start = jsp.indexOf('        function DeleteDoc(');
-            const end = jsp.indexOf('        function setQueue(', start);
+            const start = js.indexOf('    function DeleteDoc(');
+            const end = js.indexOf('    function setQueue(', start);
             assert.ok(start > 0 && end > start, 'native document mutation handlers exist');
-            const page = {document: {DisplayDoc: fields}, docid: '42',
-                case_program_id: '8', window: {carlosChartContext: 'another-window-program8'},
-                confirm: () => true, getSelected: () => [{title: 'Owned document'}]};
+            const page = {contextPath: '/carlos', deleteDocumentPrompt: 'Delete {0}?',
+                document: {DisplayDoc: fields}, docid: '42',
+                case_program_id: '8', window: {confirm: () => true, carlosChartContext: 'another-window-program8'},
+                getSelected: () => [{title: 'Owned document'}]};
             page.document.getElementById = () => ({});
-            vm.runInNewContext(jsp.slice(start, end).replaceAll('<%= request.getContextPath() %>', '/carlos'), page);
+            vm.runInNewContext(js.slice(start, end), page);
             page[handler]();
             assert.equal(fields.action, `/carlos/casemgmt/NoteBrowserDocument${operation}`);
             assert.equal(submitted.get(documentField), '42');
@@ -262,24 +262,26 @@ for (const accepted of [false, true]) {
     test(`Browse Notes Delete ${accepted ? 'accepts' : 'cancels'} confirmation before changing its form`, () => {
         const jsp = fs.readFileSync(path.join(__dirname,
             '../src/main/webapp/WEB-INF/jsp/casemgmt/noteBrowser.jsp'), 'utf8');
-        const start = jsp.indexOf('        function DeleteDoc(');
-        const end = jsp.indexOf('        function UnDeleteDoc(', start);
+        const js = fs.readFileSync(path.join(__dirname,
+            '../src/main/webapp/js/casemgmt/noteBrowser.js'), 'utf8');
+        const assembler = fs.readFileSync(path.join(__dirname,
+            '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteBrowserViewModelAssembler.java'), 'utf8');
+        const start = js.indexOf('    function DeleteDoc(');
+        const end = js.indexOf('    function UnDeleteDoc(', start);
         let submissions = 0;
         const fields = {action: '/original', delDocumentNo: {value: ''}, viewstatus: {value: 'all'},
             selviewstatus: {selectedIndex: 0, options: [{value: 'active'}]},
             submit() { submissions++; }};
         const before = JSON.stringify(fields);
         const dialogs = [];
-        assert.match(jsp, /<fmt:message key="encounter\.noteBrowser\.confirmDeleteDocument" var="deleteDocumentPrompt"\/>/);
-        const promptExpression = '<%= SafeEncode.forJavaScript((String)pageContext.getAttribute("deleteDocumentPrompt")) %>';
-        const handler = jsp.slice(start, end);
-        assert.ok(handler.includes(promptExpression), 'Delete must use the JavaScript-encoded localized prompt');
+        assert.match(assembler, /LocaleUtils\.getMessage\(locale, "encounter\.noteBrowser\.confirmDeleteDocument"\)/);
+        assert.match(jsp, /data-delete-prompt="\$\{carlos:forHtmlAttribute\(page\.deleteDocumentPrompt\(\)\)\}"/);
         const prompt = 'Czy na pewno chcesz usunąć {0}';
-        const page = {docid: '42', document: {DisplayDoc: fields, getElementById: () => ({})},
-            getSelected: () => [{title: "Patient's document <2026>"}],
-            confirm(message) { dialogs.push(message); return accepted; }};
-        vm.runInNewContext(handler.replace(promptExpression, prompt)
-            .replaceAll('<%= request.getContextPath() %>', '/carlos'), page);
+        const page = {contextPath: '/carlos', deleteDocumentPrompt: prompt,
+            docid: '42', document: {DisplayDoc: fields, getElementById: () => ({})},
+            window: {confirm(message) { dialogs.push(message); return accepted; }},
+            getSelected: () => [{title: "Patient's document <2026>"}]};
+        vm.runInNewContext(js.slice(start, end), page);
         page.DeleteDoc();
         assert.equal(dialogs.length, 1, 'Delete must offer exactly one cancellable confirmation');
         assert.equal(dialogs[0], "Czy na pewno chcesz usunąć Patient's document <2026>");

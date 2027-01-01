@@ -176,3 +176,23 @@ div#eform_floating_toolbar *,
 #eform_floating_toolbar nav input {
     line-height: normal;
 }
+
+#required-warning {
+    color: red;
+    display: none;
+    margin: 5px;
+}
+
+.eform-toolbar-toggle-bar {
+    border-top: #e7e7e7 thin solid;
+    background-color: #eee;
+}
+
+#openToolbarButton {
+    display: none;
+}
+
+#attachDocumentDisplay {
+    display: none;
+}
+

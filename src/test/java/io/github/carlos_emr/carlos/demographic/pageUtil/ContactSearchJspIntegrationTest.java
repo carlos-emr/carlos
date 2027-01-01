@@ -171,7 +171,7 @@ class ContactSearchJspIntegrationTest {
 
     /** The lines that can be picked. */
     private static Elements entries(Document window) {
-        return window.select("tr[onclick^=selectResult], tr[data-on-click=procontact-search.select]");
+        return window.select("tr[data-on-click=contact-search.select], tr[data-on-click=procontact-search.select], tr[data-on-click=specialist-search.select]");
     }
 
     private static <T extends Contact> T named(T contact, String lastName) {

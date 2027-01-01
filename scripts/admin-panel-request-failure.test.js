@@ -12,33 +12,37 @@ const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/administration/index.jsp'), 'utf8');
+const SHELL_JS = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/administration/index.js'), 'utf8');
+const ASSEMBLER = fs.readFileSync(path.join(ROOT,
+  'src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java'), 'utf8');
 const GROUPS_PAGE = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/eform/efmmanageformgroups.jsp'), 'utf8');
+const GROUPS_JS = fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/eform/eformManageFormGroups.js'), 'utf8');
 const MESSAGE = 'FIXTURE request failed message';
 const FAILED_BODY = '<html><body>FIXTURE error page body</body></html>';
 
-// Cuts one named function out of the page, from its declaration to its matching closing brace.
+// Cuts one named function out of the shell script, from its declaration to its matching closing brace.
 // Comments and quoted strings are skipped, so an apostrophe in a comment or a brace inside a
 // string literal cannot end the function early.
 function functionSource(name) {
-  const start = PAGE.indexOf(`function ${name}(`);
-  assert.ok(start >= 0, `administration/index.jsp no longer defines ${name}`);
+  const start = SHELL_JS.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `js/administration/index.js no longer defines ${name}`);
   let depth = 0;
   let quote = null;
-  for (let i = PAGE.indexOf('{', start); i < PAGE.length; i++) {
-    const ch = PAGE[i];
+  for (let i = SHELL_JS.indexOf('{', start); i < SHELL_JS.length; i++) {
+    const ch = SHELL_JS[i];
     if (quote) {
       if (ch === '\\') i++;
       else if (ch === quote) quote = null;
-    } else if (ch === '/' && PAGE[i + 1] === '/') {
-      i = PAGE.indexOf('\n', i);
-    } else if (ch === '/' && PAGE[i + 1] === '*') {
-      i = PAGE.indexOf('*/', i) + 1;
+    } else if (ch === '/' && SHELL_JS[i + 1] === '/') {
+      i = SHELL_JS.indexOf('\n', i);
+    } else if (ch === '/' && SHELL_JS[i + 1] === '*') {
+      i = SHELL_JS.indexOf('*/', i) + 1;
     } else if (ch === '\'' || ch === '"') {
       quote = ch;
     } else if (ch === '{') {
       depth++;
     } else if (ch === '}' && --depth === 0) {
-      return PAGE.slice(start, i + 1);
+      return SHELL_JS.slice(start, i + 1);
     }
   }
   throw new Error(`Unbalanced braces in ${name}`);
@@ -78,7 +82,7 @@ function panelShell() {
     throw new Error(`Unexpected jQuery call: ${String(arg)}`);
   }
   $.ajax = (options) => { state.ajax.push(options); };
-  const context = {$, carlosAdminRequestFailedMessage: MESSAGE};
+  const context = {$, window: {jQuery: $}, carlosAdminRequestFailedMessage: MESSAGE};
   vm.runInNewContext(`${functionSource('showAdminRequestFailure')}\n${functionSource('registerFormSubmit')}\n`
       + "registerFormSubmit('ForwardRulesForm', 'dynamic-content');", context);
   state.send = () => state.handler.call(formElement);
@@ -129,10 +133,12 @@ test('shouldClearTheEarlierNotice_whenTheFormIsSentAgain', () => {
 });
 
 test('shouldTakeTheMessageFromTheBundle_inEveryLocale', () => {
-  assert.ok(PAGE.includes('<fmt:message key="admin.admin.panelRequestFailed" var="adminPanelRequestFailed"/>'),
+  assert.ok(ASSEMBLER.includes('bundle.getString("admin.admin.panelRequestFailed")'),
     'The notice text must come from the resource bundle');
-  assert.ok(PAGE.includes("var carlosAdminRequestFailedMessage = '${carlos:forJavaScript(adminPanelRequestFailed)}';"),
-    'The bundle text must be encoded for a JavaScript string');
+  assert.ok(PAGE.includes('data-settings="${carlos:forJsonAttribute(page.shellSettings)}"'),
+    'The shell settings must be serialized via carlos:forJsonAttribute');
+  assert.ok(SHELL_JS.includes('carlosAdminRequestFailedMessage = parsed.panelRequestFailed;'),
+    'The shell script must read the localized message from dataset.settings');
   for (const locale of ['en', 'fr', 'es', 'pl', 'pt_BR']) {
     const bundle = fs.readFileSync(path.join(ROOT, `src/main/resources/oscarResources_${locale}.properties`), 'latin1');
     const line = bundle.split('\n').find((row) => row.startsWith('admin.admin.panelRequestFailed='));
@@ -152,37 +158,53 @@ test('shouldKeepAButtonDisabled_whenThePageHadDisabledItBeforeSending', () => {
 
 test('shouldCheckTheGroupNameAgain_whenAnAddGroupRequestFails', () => {
   // The name may have changed while the request was out: the groups page re-runs its own check.
-  assert.match(GROUPS_PAGE, /\$\("#addGroupForm"\)\.on\("carlos:admin-request-failed", function \(\) \{\s*\$\(this\)\.find\("\.check"\)\.each\(validate\);/);
+  assert.match(GROUPS_PAGE, /<carlos:script src="\/js\/eform\/eformManageFormGroups\.js"/);
+  assert.match(GROUPS_JS, /addGroupForm\.addEventListener\('carlos:admin-request-failed', \(\) => \{\s*addGroupForm\.querySelectorAll\('\.check'\)\.forEach\(validateGroupName\);/);
 });
 
 test('Add Group checks spaces, pasted names and the twenty-character limit before posting', () => {
-  const start = GROUPS_PAGE.indexOf('function validate()');
-  const end = GROUPS_PAGE.indexOf('</script>', start);
-  assert.ok(start >= 0 && end > start);
-  const field = {value: '', dataset: {maxCodepoints: '20'}};
-  const ui = {disabled: true};
-  const duplicate = {title: 'FAKE existing'};
-  function $(selector, row) {
-    if (selector === duplicate) return duplicate;
-    if (selector === field) return {val: () => field.value, attr: key => field[key]};
-    if (selector === '#groupListTbl tbody') return {find: () => ({each: fn => fn.call(duplicate)})};
-    if (selector === 'td:eq(1)') return {attr: key => row[key]};
-    if (selector === '.groupAdd') return {
-      attr: key => { if (key === 'disabled') ui.disabled = true; },
-      removeAttr: key => { if (key === 'disabled') ui.disabled = false; },
-      addClass() {}, removeClass() {},
-    };
+  const ui = {disabled: true, '#groupNameRequired': false, '#groupNameTooLong': false, '.textExists': false};
+  function toggleEl(key) {
     return {
-      show: () => { ui[selector] = true; },
-      hide: () => { ui[selector] = false; },
-      toggle: shown => { ui[selector] = shown; },
+      classList: {
+        toggle(_cls, hidden) { ui[key] = !hidden; },
+        add(cls) { if (cls === 'd-none') ui[key] = false; },
+        remove(cls) { if (cls === 'd-none') ui[key] = true; },
+      },
     };
   }
-  const context = {$};
-  vm.runInNewContext(GROUPS_PAGE.slice(start, end), context);
+  const addButton = {
+    setAttribute(name) { if (name === 'disabled') ui.disabled = true; },
+    removeAttribute(name) { if (name === 'disabled') ui.disabled = false; },
+    classList: { add() {}, remove() {} },
+  };
+  const duplicateCell = { getAttribute: key => key === 'title' ? 'FAKE existing' : null };
+  const duplicateRow = { querySelectorAll: sel => sel === 'td' ? [{}, duplicateCell] : [] };
+  const elements = {
+    groupNameRequired: toggleEl('#groupNameRequired'),
+    groupNameTooLong: toggleEl('#groupNameTooLong'),
+  };
+  const handlers = {};
+  const document = {
+    getElementById: id => elements[id] || null,
+    querySelector: sel => sel === '.textExists' ? toggleEl('.textExists') : null,
+    querySelectorAll: sel => {
+      if (sel === '#groupListTbl tbody tr') return [duplicateRow];
+      if (sel === '.groupAdd') return [addButton];
+      return [];
+    },
+  };
+  const carlosPage = {
+    start() {},
+    on(event, map) { handlers[event] = Object.assign(handlers[event] || {}, map); },
+  };
+  vm.runInNewContext(GROUPS_JS, { document, window: { carlosPage } });
+  const validate = handlers.input['eform.validateGroupName'];
+  assert.equal(typeof validate, 'function');
+  const field = {value: '', dataset: {maxCodepoints: '20'}};
   function type(text) {
     field.value = text;
-    context.validate.call(field);
+    validate(field);
     assert.equal(field.value, text, 'a valid group name keeps its original spacing');
   }
   type('   ');
@@ -213,7 +235,10 @@ test('Add Group checks spaces, pasted names and the twenty-character limit befor
   assert.equal(ui['#groupNameTooLong'], false);
   type('');
   assert.equal(ui.disabled, true);
-  assert.match(GROUPS_PAGE, /\.on\("input change keyup", validate\)/);
-  assert.match(GROUPS_PAGE, /<c:set var="groupNameLimit" value="20"/);
-  assert.match(GROUPS_PAGE, /data-max-codepoints="\$\{groupNameLimit\}"/);
+  assert.equal(typeof handlers.change['eform.validateGroupName'], 'function');
+  assert.equal(typeof handlers.keyup['eform.validateGroupName'], 'function');
+  assert.match(GROUPS_PAGE, /data-on-input="eform\.validateGroupName"/);
+  assert.match(GROUPS_PAGE, /data-on-change="eform\.validateGroupName"/);
+  assert.match(GROUPS_PAGE, /data-on-keyup="eform\.validateGroupName"/);
+  assert.match(GROUPS_PAGE, /data-max-codepoints="\$\{carlos:forHtmlAttribute\(page\.groupNameLimit\)\}"/);
 });

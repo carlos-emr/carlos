@@ -28,139 +28,64 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-
-<%
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-
-    String curProvider_no = (String) session.getAttribute("user");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    boolean isSiteAccessPrivacy = false;
-%>
-
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false">
-    <%isSiteAccessPrivacy = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
-</security:oscarSec>
-
-<%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.admindisplaymygroup.btnSubmit1" var="deleteLabel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
-    <head>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title><fmt:message key="admin.admindisplaymygroup.title"/></title>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/scheduleGroup.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/displayMyGroup.js" defer="defer"/>
+</head>
 
-        <title><fmt:message key="admin.admindisplaymygroup.title"/></title>
+<body>
+<form name="UPDATEPRE" id="groupForm" method="post" ACTION="${pageContext.request.contextPath}/admin/AdminNewGroupDeleteMembers"
+      data-start="admin.displayMyGroup"
+      data-on-submit="admin.displayMyGroup.validate"
+      data-select-provider-msg="please select provider(s)">
+    <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
 
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    </head>
+    <h3><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></h3>
 
+    <table class="table table-sm table-hover">
+        <thead>
+        <tr class="btn-inverse">
+            <th></th>
+            <th><fmt:message key="admin.adminmygroup.formGroupNo"/></th>
+            <th><fmt:message key="admin.admindisplaymygroup.formProviderName"/></th>
+        </tr>
+        </thead>
 
-    <body>
-    <FORM NAME="UPDATEPRE" id="groupForm" METHOD="post" ACTION="${pageContext.request.contextPath}/admin/AdminNewGroupDeleteMembers">
-
-        <h3><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></h3>
-
-
-        <table class="table table-sm table-hover">
-            <thead>
-            <tr class="btn-inverse">
-                <th></th>
-                <th>
-                    <fmt:message key="admin.adminmygroup.formGroupNo"/>
-                </th>
-                <th>
-                    <fmt:message key="admin.admindisplaymygroup.formProviderName"/>
-                </th>
-            </tr>
-            </thead>
-
-            <tbody>
-            <%
-
-                String oldNumber = "";
-                boolean toggleLine = false;
-
-                List<MyGroup> groupList;
-                if (isSiteAccessPrivacy) {
-                    groupList = myGroupDao.getProviderGroups(curProvider_no);
-                } else {
-                    groupList = myGroupDao.findAll();
-                    groupList.sort(MyGroup.MyGroupNoComparator);
-                }
-
-
-                for (MyGroup myGroup : groupList) {
-
-                    if (!myGroup.getId().getMyGroupNo().equals(oldNumber)) {
-                        toggleLine = !toggleLine;
-                        oldNumber = myGroup.getId().getMyGroupNo();
-                    }
-            %>
-            <tr class="<%=toggleLine?"":"table-info"%>">
-                <td width="20px">
-                    <%-- A membership is read from this pair: the name is
-                         <mygroup_no><provider_no> and the value <mygroup_no> (see
-                         MyGroupMembershipService). Encoding keeps both exact for any group name. --%>
+        <tbody>
+        <c:forEach var="member" items="${page.members}">
+            <tr class="${member.shaded ? 'table-info' : ''}">
+                <td class="admin-group-select-col">
                     <input type="checkbox"
-                           name="<carlos:encode value='<%= myGroup.getId().getMyGroupNo() + myGroup.getId().getProviderNo() %>' context="htmlAttribute"/>"
-                           value="<carlos:encode value='<%= myGroup.getId().getMyGroupNo() %>' context="htmlAttribute"/>">
+                           name="${carlos:forHtmlAttribute(member.checkboxName)}"
+                           value="${carlos:forHtmlAttribute(member.groupNo)}"
+                           aria-label="${carlos:forHtmlAttribute(member.providerName)}">
                 </td>
-                <td><carlos:encode value='<%= myGroup.getId().getMyGroupNo() %>'/>
-                </td>
-                <td><carlos:encode value='<%= myGroup.getLastName() + "," + myGroup.getFirstName() %>'/>
-                </td>
+                <td><carlos:encode value="${member.groupNo}"/></td>
+                <td><carlos:encode value="${member.providerName}"/></td>
             </tr>
-            <%
-                }
-            %>
-            </tbody>
-        </table>
+        </c:forEach>
+        </tbody>
+    </table>
 
+    <input TYPE="submit" class="btn btn-danger"
+           value="${carlos:forHtmlAttribute(deleteLabel)}"
+           size="7">
 
-        <INPUT TYPE="submit" class="btn btn-danger"
-               VALUE="<fmt:message key="admin.admindisplaymygroup.btnSubmit1"/>"
-               SIZE="7">
-
-        <a href="${pageContext.request.contextPath}/admin/AdminNewGroup" class="btn btn-primary"><fmt:message key="admin.admindisplaymygroup.btnSubmit2"/></a>
-
-    </FORM>
-
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-
-    <script>
-        function anyChecks() {
-            if ($("#groupForm input:checkbox:checked").length > 0) {
-                // any one is checked
-                return true;
-            } else {
-                // none is checked
-                alert('please select provider(s)');
-                return false;
-            }
-        }
-
-        $('#groupForm').submit(anyChecks);
-
-
-        $(document).ready(function () {
-            if (parent && parent.parent && typeof parent.parent.resizeIframe === 'function') {
-                parent.parent.resizeIframe($('html').height());
-            }
-        });
-
-    </script>
-    </body>
+    <a href="${pageContext.request.contextPath}/admin/AdminNewGroup" class="btn btn-primary"><fmt:message key="admin.admindisplaymygroup.btnSubmit2"/></a>
+</form>
+</body>
 </html>

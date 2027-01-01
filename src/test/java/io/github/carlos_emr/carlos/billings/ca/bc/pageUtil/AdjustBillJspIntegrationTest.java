@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillPageViewModel;
 import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillViewModel;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
@@ -55,9 +57,12 @@ class AdjustBillJspIntegrationTest {
     static Path directory;
     private static final DemographicDao PATIENTS = mock(DemographicDao.class);
     private static final BillingStatusTypesDao STATUSES = mock(BillingStatusTypesDao.class);
+    private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
+    private static final GstSettingsService GST = mock(GstSettingsService.class);
     private static final Billingmaster CLAIM = new Billingmaster();
     private static final Billing BILL = new Billing();
     private static final String[] STATUS_CODES = {"W", "O", "P", "N", "X", "T", "D"};
+    private static AdjustBillLoader loader;
     private static JspRenderServer server;
 
     @BeforeAll
@@ -78,11 +83,13 @@ class AdjustBillJspIntegrationTest {
         when(claims.getBillingMasterByBillingMasterNo("41")).thenReturn(CLAIM);
         when(claims.getBilling(7)).thenReturn(BILL);
         when(STATUSES.findAll()).thenReturn(List.of(status('O', "Bill MSP - Not Submitted"), status('R', "Rejected")));
+        loader = new AdjustBillLoader(mock(BillingDao.class), claims, mock(BillingNoteDao.class), null, STATUSES,
+                null, PATIENTS, PROVIDERS, GST);
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
                 .file("/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp", "")
                 .bean(BillingmasterDAO.class, claims)
                 .bean(DemographicDao.class, PATIENTS)
-                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ProviderDao.class, PROVIDERS)
                 .bean(BillingDao.class, mock(BillingDao.class))
                 .bean(BillingBCDao.class, mock(BillingBCDao.class))
                 .bean(BillingServiceDao.class, FeeRows.with(fee(1, "FAKE1", "12.50", "2026-01-01"),
@@ -93,7 +100,7 @@ class AdjustBillJspIntegrationTest {
                 .bean(BillingNoteDao.class, mock(BillingNoteDao.class))
                 .bean(BillingStatusTypesDao.class, STATUSES)
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
-                .bean(GstSettingsService.class, mock(GstSettingsService.class))
+                .bean(GstSettingsService.class, GST)
                 .bean(TeleplanC12Dao.class, mock(TeleplanC12Dao.class))
                 .bean(TeleplanS00Dao.class, mock(TeleplanS00Dao.class))
                 .start();
@@ -196,9 +203,17 @@ class AdjustBillJspIntegrationTest {
 
     private static Document adjustBill() throws Exception {
         return server.request(PAGE).parameter("billingmaster_no", "99").render(request -> {
-            request.setAttribute("adjust", new AdjustBillViewModel(CLAIM, BILL, "", "",
+            AdjustBillViewModel adjust = new AdjustBillViewModel(CLAIM, BILL, "", "",
                     BillTransactionsViewModel.unauthorized(),
-                    BillTypeFragmentViewModel.from(STATUSES, CLAIM.getBillingstatus(), STATUS_CODES)));
+                    BillTypeFragmentViewModel.from(STATUSES, CLAIM.getBillingstatus(), STATUS_CODES));
+            AdjustBillPageViewModel adjustPage = loader.details(adjust, null);
+            request.setAttribute("adjust", adjust);
+            request.setAttribute("adjustPage", adjustPage);
+            request.setAttribute("billTransactions", adjust.billTransactions());
+            request.setAttribute("billTypeFragment", adjust.billTypeFragment());
+            if (!adjustPage.billTypeKey().isEmpty()) {
+                request.setAttribute("billTypeKey", adjustPage.billTypeKey());
+            }
             request.setAttribute("close", false);
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");

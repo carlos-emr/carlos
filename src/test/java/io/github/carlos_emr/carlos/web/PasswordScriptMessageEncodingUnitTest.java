@@ -57,9 +57,7 @@ class PasswordScriptMessageEncodingUnitTest {
 
     /** Pages whose inline scripts show bundle messages in dialogs. */
     private static final List<String> PAGES_WITH_DIALOG_SCRIPTS = List.of(
-            "login/forcepasswordreset.jsp",
-            "admin/securityaddarecord.jsp",
-            "admin/securityupdatesecurity.jsp");
+            "login/forcepasswordreset.jsp");
 
     @Test
     @DisplayName("should encode password, PIN and security record alert messages for their JavaScript strings")
@@ -103,6 +101,18 @@ class PasswordScriptMessageEncodingUnitTest {
         assertThat(scriptBlock.matcher(providerChangePass).find()).isFalse();
         assertThat(providerChangePass)
                 .contains("src=\"/js/provider/providerChangePassword.js\"")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
+
+        String securityAdd = readJsp("admin/securityaddarecord.jsp");
+        assertThat(scriptBlock.matcher(securityAdd).find()).isFalse();
+        assertThat(securityAdd)
+                .contains("src=\"/js/admin/securityAddRecord.js\"")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
+
+        String securityUpdate = readJsp("admin/securityupdatesecurity.jsp");
+        assertThat(scriptBlock.matcher(securityUpdate).find()).isFalse();
+        assertThat(securityUpdate)
+                .contains("src=\"/js/admin/securityUpdateSecurity.js\"")
                 .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"");
     }
 

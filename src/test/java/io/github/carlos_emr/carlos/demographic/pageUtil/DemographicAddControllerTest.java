@@ -202,6 +202,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(ProgramManager.class, mockProgramManager);
             replaceSpringUtilsBean(ProgramManager2.class, mockProgramManager2);
             replaceSpringUtilsBean(ProfessionalSpecialistDao.class, mockProfessionalSpecialistDao);
+            replaceSpringUtilsBean(DemographicAddViewModelAssembler.class, mock(DemographicAddViewModelAssembler.class));
         }
 
         /** Stubs default return values for DAO/manager calls. */

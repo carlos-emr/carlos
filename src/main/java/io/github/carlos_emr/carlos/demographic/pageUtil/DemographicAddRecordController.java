@@ -228,11 +228,14 @@ public class DemographicAddRecordController {
      * @param saved the patient, or {@code null} if it cannot be read any more
      */
     private static String showRegistered(Model model, PatientFormFields fields, String number, Demographic saved) {
+        String bufName = saved == null ? fields.text("last_name") + "," + fields.text("first_name")
+                : saved.getLastName() + "," + saved.getFirstName();
+        String bufChart = StringUtils.trimToEmpty(saved == null ? fields.text("chart_no") : saved.getChartNo());
+        String bufDoctorNo = StringUtils.trimToEmpty(saved == null ? fields.text("staff") : saved.getProviderNo());
         model.addAttribute("demographicNo", number);
-        model.addAttribute("bufName", saved == null ? fields.text("last_name") + "," + fields.text("first_name")
-                : saved.getLastName() + "," + saved.getFirstName());
-        model.addAttribute("bufChart", StringUtils.trimToEmpty(saved == null ? fields.text("chart_no") : saved.getChartNo()));
-        model.addAttribute("bufDoctorNo", StringUtils.trimToEmpty(saved == null ? fields.text("staff") : saved.getProviderNo()));
+        model.addAttribute("bufName", bufName);
+        model.addAttribute("bufChart", bufChart);
+        model.addAttribute("bufDoctorNo", bufDoctorNo);
         model.addAttribute("startTime", fields.text("start_time"));
         model.addAttribute("endTime", fields.text("end_time"));
         model.addAttribute("providerNo", fields.text("provider_no"));
@@ -244,6 +247,7 @@ public class DemographicAddRecordController {
                 "resources", "type", "style", "billing", "status", "createdatetime", "remarks")) {
             model.addAttribute(name, fields.text(name));
         }
+        model.addAttribute("result", RegistrationResultViewModel.of(number, fields, bufName, bufChart, bufDoctorNo));
         return "demographic/demographicaddarecord";
     }
 }

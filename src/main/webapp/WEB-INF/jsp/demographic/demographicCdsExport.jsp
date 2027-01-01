@@ -14,13 +14,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:setBundle basename="cdsExportMessages" var="cdsx"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="title" bundle="${cdsx}"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/demographic/cds-export.js" integrity="sha384-M+1M974cc0rSQTvyfUV9AEdqzQyBEfyH66T5gswLW1W8Ej4PN5VdBlHB/NxUwhkj" defer></script>
 </head>
 <body>

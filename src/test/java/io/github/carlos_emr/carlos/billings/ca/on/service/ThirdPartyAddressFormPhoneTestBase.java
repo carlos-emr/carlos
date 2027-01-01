@@ -59,7 +59,8 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
         var page = new ConcurrentModel();
         int id = Integer.parseInt(Objects.requireNonNullElse(request.getParameter("id"), "37"));
         if (bc()) {
-            var controller = new BillToAddressController(service, editor);
+            var controller = new BillToAddressController(service, editor,
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcThirdPartyAddressSearchViewModelAssembler.class));
             if (editing) controller.saveAddress(id, "FAKE Company", request, response, page);
             else controller.addAddress("FAKE Company", request, response, page);
         } else {

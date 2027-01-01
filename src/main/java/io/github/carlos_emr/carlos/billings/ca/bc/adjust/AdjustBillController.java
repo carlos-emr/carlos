@@ -22,19 +22,23 @@
  * Ontario, Canada
  * <p>
  * Modifications by CARLOS Contributors, 2026: rewritten from BillingReProcessBillController.java.
+ * Modifications by CARLOS Contributors, 2027: populate AdjustBillPageViewModel and BillStatusViewModel.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.adjust;
 
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 
 import org.springframework.stereotype.Controller;
@@ -73,48 +77,77 @@ public class AdjustBillController {
 
     private final AdjustBillLoader pages;
     private final AdjustBillService bills;
+    private final BillStatusViewModelAssembler billStatusViews;
 
-    public AdjustBillController(AdjustBillLoader pages, AdjustBillService bills) {
+    /**
+     * Constructs the controller with claim loader, adjustment service, and bill status assembler.
+     *
+     * @param pages           AdjustBillLoader claim view model loader
+     * @param bills           AdjustBillService claim mutation service
+     * @param billStatusViews BillStatusViewModelAssembler bill status view model builder
+     */
+    public AdjustBillController(AdjustBillLoader pages, AdjustBillService bills,
+                                BillStatusViewModelAssembler billStatusViews) {
         this.pages = pages;
         this.bills = bills;
+        this.billStatusViews = billStatusViews;
     }
 
     /**
      * A page from before the update still names its button in {@code submit} or {@code submitOperation}: it gets a refusal
      * instead of the page, so that nobody takes the page for a stored change.
      *
-     * @param close whether the window closes itself, after a save that asked for it
+     * @param claim   String optional billing master number
+     * @param close   boolean whether the window closes itself after a save that asked for it
+     * @param user    LoggedInInfo current signed-in user
+     * @param request HttpServletRequest current servlet request
+     * @param model   Model view model attributes
+     * @return String view name for Adjust Bill or Bill Status
      */
     @GetMapping(value = ADDRESS, params = {"!submit", "!submitOperation"})
     public String show(@RequestParam(name = "billingmaster_no", required = false) String claim,
-            @RequestParam(defaultValue = "false") boolean close, LoggedInInfo user, Model model) {
+                       @RequestParam(defaultValue = "false") boolean close, LoggedInInfo user,
+                       HttpServletRequest request, Model model) {
         if (claim == null || !CLAIM_NUMBER.matcher(claim).matches()) {
+            model.addAttribute("billStatus", billStatusViews.assemble(request, user));
             return BILL_STATUS;
         }
         Optional<AdjustBillViewModel> page = pages.open(Integer.parseInt(claim), user);
         if (page.isEmpty()) {
+            model.addAttribute("billStatus", billStatusViews.assemble(request, user));
             return BILL_STATUS;
         }
-        model.addAttribute("adjust", page.get());
+        AdjustBillViewModel adjust = page.get();
+        HttpSession session = request.getSession(false);
+        Properties providerBean = session != null && session.getAttribute("providerBean") instanceof Properties props
+                ? props : null;
+        AdjustBillPageViewModel pageModel = pages.details(adjust, providerBean);
+        model.addAttribute("adjust", adjust);
+        model.addAttribute("adjustPage", pageModel);
+        model.addAttribute("billTransactions", adjust.billTransactions());
+        model.addAttribute("billTypeFragment", adjust.billTypeFragment());
+        if (!pageModel.billTypeKey().isEmpty()) {
+            model.addAttribute("billTypeKey", pageModel.billTypeKey());
+        }
         model.addAttribute("close", close);
         return "billing/CA/BC/adjustBill";
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillSave")
     public String save(@Valid @ModelAttribute AdjustBillForm form, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                       HttpServletRequest request, HttpServletResponse response) throws IOException {
         return adjust(form, BillOperation.SAVE, problems, user, request, response);
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillResubmit")
     public String resubmit(@Valid @ModelAttribute AdjustBillForm form, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                           HttpServletRequest request, HttpServletResponse response) throws IOException {
         return adjust(form, BillOperation.RESUBMIT, problems, user, request, response);
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillResubmitAndClose")
     public String resubmitAndClose(@Valid @ModelAttribute AdjustBillForm form, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                                   HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!isSaved(form, BillOperation.RESUBMIT, problems, user, request, response)) {
             return null;
         }
@@ -123,31 +156,31 @@ public class AdjustBillController {
 
     @PostMapping("/billing/CA/BC/reprocessBillSettle")
     public String settle(@Valid @ModelAttribute AdjustBillForm form, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                         HttpServletRequest request, HttpServletResponse response) throws IOException {
         return adjust(form, BillOperation.SETTLE, problems, user, request, response);
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillRevertToPaidWithExplanation")
     public String revert(@Valid @ModelAttribute AdjustBillForm form, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                         HttpServletRequest request, HttpServletResponse response) throws IOException {
         return adjust(form, BillOperation.REVERT_TO_PAID_WITH_EXPLANATION, problems, user, request, response);
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillResubmitSelected")
     public String resubmitSelected(@Valid @ModelAttribute SelectedBillsForm form, BindingResult problems, LoggedInInfo user,
-            Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
+                                   Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
         return saveSelected(form, BillOperation.RESUBMIT, problems, user, model, request, response);
     }
 
     @PostMapping("/billing/CA/BC/reprocessBillSettleSelected")
     public String settleSelected(@Valid @ModelAttribute SelectedBillsForm form, BindingResult problems, LoggedInInfo user,
-            Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
+                                 Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
         return saveSelected(form, BillOperation.SETTLE, problems, user, model, request, response);
     }
 
     /** Opens the claim again after the save. */
     private String adjust(AdjustBillForm form, BillOperation operation, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                          HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!isSaved(form, operation, problems, user, request, response)) {
             return null;
         }
@@ -156,7 +189,7 @@ public class AdjustBillController {
 
     /** @return false if the claim was refused; the answer is written then */
     private boolean isSaved(AdjustBillForm form, BillOperation operation, BindingResult problems, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+                            HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (problems.hasErrors()) {
             refuse(Reason.VALUES, request, response);
             return false;
@@ -171,7 +204,7 @@ public class AdjustBillController {
     }
 
     private String saveSelected(SelectedBillsForm form, BillOperation operation, BindingResult problems, LoggedInInfo user,
-            Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
+                                Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (problems.hasErrors()) {
             return refuse(Reason.VALUES, request, response);
         }
@@ -182,6 +215,7 @@ public class AdjustBillController {
                 return refuse(refused.reason(), request, response);
             }
             model.addAttribute(NOT_SAVED, Map.of(Integer.toString(refused.invoice()), refused.reason().text()));
+            model.addAttribute("billStatus", billStatusViews.assemble(request, user));
             return BILL_STATUS;
         }
         return "redirect:" + ADDRESS;

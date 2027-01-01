@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -27,168 +26,79 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page
-        import="java.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Billingreferral" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<html>
-
-    <head>
-        <%-- Tokenises forms in panels injected by .load() (#4130). --%>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title><fmt:message key="admin.admin.ManageReferralDoc"/></title>
+    <title><fmt:message key="admin.admin.ManageReferralDoc"/></title>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingManageReferralDoc.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingManageReferralDoc.js" defer="defer"/>
+</head>
+<body>
+<h3><fmt:message key="admin.admin.ManageReferralDoc"/></h3>
+<div class="container-fluid" data-start="billing.bc.manageReferralDoc">
+    <form action="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingManageReferralDoc"
+          class="d-flex flex-wrap align-items-center gap-2"
+          name="referralDocform" id="referralDocform">
+        Last Name: <input type="text" name="lastname" value="${carlos:forHtmlAttribute(param.lastname)}"/>
+        <select name="limit" class="form-select" title="limit results">
+            <option value="10" ${param.limit eq '10' ? 'selected="selected"' : ''}>10</option>
+            <option value="50" ${param.limit eq '50' ? 'selected="selected"' : ''}>50</option>
+            <option value="100" ${param.limit eq '100' ? 'selected="selected"' : ''}>100</option>
+        </select>
+        <input class="btn btn-primary" type="submit" value="Search"/>
+        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingAddReferralDoc"
+           class="contentLink btn btn-info">Add Doctor</a>
+    </form>
 
-        <script type="text/javascript">
-
-            function isNumeric(strString) {
-                var validNums = "0123456789.";
-                var strChar;
-                var retval = true;
-
-                for (i = 0; i < strString.length && retval == true; i++) {
-                    strChar = strString.charAt(i);
-                    if (validNums.indexOf(strChar) == -1) {
-                        retval = false;
-                    }
-                }
-                return retval;
-            }
-
-            function checkUnits() {
-                if (!isNumeric(document.BillingAddCodeForm.value.value)) {
-                    alert("Price has to be a numeric value");
-                    document.BillingAddCodeForm.value.focus();
-                    return false;
-                }
-                return true;
-            }
-        </script>
-
-        <style>
-            table td {
-                font-size: 10px;
-            }
-        </style>
-
-    <body>
-    <h3><fmt:message key="admin.admin.ManageReferralDoc"/></h3>
-    <div class="container-fluid">
-
-        <%
-            String limit = request.getParameter("limit");
-            String lastname = request.getParameter("lastname");
-        %>
-        <form action="<%=request.getContextPath() %>/billing/CA/BC/ViewBillingManageReferralDoc" class="d-flex flex-wrap align-items-center gap-2"
-              name="referralDocform" id="referralDocform">
-            Last Name: <input type="text" name="lastname" value="<carlos:encode value='<%= StringUtils.noNull(lastname) %>' context="htmlAttribute"/>"/>
-            <select name="limit" class="form-select" title="limit results">
-                <option value="10" <%=selected(limit, "10")%>>10</option>
-                <option value="50" <%=selected(limit, "50")%>>50</option>
-                <option value="100" <%=selected(limit, "100")%>>100</option>
-            </select>
-            <input class="btn btn-primary" type="submit" value="Search"/>
-            <a href="<%=request.getContextPath() %>/billing/CA/BC/ViewBillingAddReferralDoc"
-               class="contentLink btn btn-info">Add Doctor</a>
-        </form>
-
-        <table class="table table-striped table-sm table-hover">
-            <thead>
+    <table class="table table-striped table-sm table-hover">
+        <thead>
+        <tr>
+            <th>Billing#</th>
+            <th>Last Name</th>
+            <th>First Name</th>
+            <th>Specialty</th>
+            <th>Address1</th>
+            <th>Address2</th>
+            <th>City</th>
+            <th>Province</th>
+            <th>Postal</th>
+            <th>Phone</th>
+            <th>Fax</th>
+        </tr>
+        </thead>
+        <tbody>
+        <c:forEach var="billingReferral" items="${doctors}">
             <tr>
-                <!--th>id</th-->
-                <th>Billing#</th>
-                <th>Last Name</th>
-                <th>First Name</th>
-                <th>Specialty</th>
-                <th>Address1</th>
-                <th>Address2</th>
-                <th>City</th>
-                <th>Province</th>
-                <th>Postal</th>
-                <th>Phone</th>
-                <th>Fax</th>
-            </tr>
-            </thead>
-
-            <tbody>
-            <%
-                for (Object doctor : (List<?>) request.getAttribute("doctors")) {
-                    Billingreferral billingReferral = (Billingreferral) doctor;
-            %>
-            <tr>
-                <!--td><%=billingReferral.getBillingreferralNo()%></td-->
                 <td>
-                    <a href="<%=request.getContextPath() %>/billing/CA/BC/ViewBillingAddReferralDoc?id=<carlos:encode value='<%= String.valueOf(billingReferral.getBillingreferralNo()) %>' context="uriComponent"/>"
-                       class="contentLink"><carlos:encode value='<%= StringUtils.noNull(billingReferral.getReferralNo()) %>' context="html"/>
-                    </a></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getLastName()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getFirstName()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getSpecialty()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getAddress1()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getAddress2()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getCity()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getProvince()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getPostal()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getPhone()) %>' context="html"/></td>
-                <td><carlos:encode value='<%= StringUtils.noNull(billingReferral.getFax()) %>' context="html"/></td>
+                    <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/ViewBillingAddReferralDoc?id=${carlos:forUriComponent(billingReferral.billingreferralNo)}"
+                       class="contentLink"><carlos:encode value="${billingReferral.referralNo}"/></a>
+                </td>
+                <td><carlos:encode value="${billingReferral.lastName}"/></td>
+                <td><carlos:encode value="${billingReferral.firstName}"/></td>
+                <td><carlos:encode value="${billingReferral.specialty}"/></td>
+                <td><carlos:encode value="${billingReferral.address1}"/></td>
+                <td><carlos:encode value="${billingReferral.address2}"/></td>
+                <td><carlos:encode value="${billingReferral.city}"/></td>
+                <td><carlos:encode value="${billingReferral.province}"/></td>
+                <td><carlos:encode value="${billingReferral.postal}"/></td>
+                <td><carlos:encode value="${billingReferral.phone}"/></td>
+                <td><carlos:encode value="${billingReferral.fax}"/></td>
             </tr>
-            <%}%>
-            </tbody>
-        </table>
-    </div>
-    <script>
-        // The Administration panel this page opens in defines registerFormSubmit and jQuery; opened on its own, the
-        // search form and the links work as plain page loads.
-        if (typeof registerFormSubmit === 'function') {
-            registerFormSubmit('referralDocform', 'dynamic-content');
-
-            $(document).ready(function ($) {
-                $("a.contentLink").on("click", function (e) {
-                    e.preventDefault();
-                    $("#dynamic-content").load($(this).attr("href"),
-                        function (response, status, xhr) {
-                            if (status == "error") {
-                                var msg = "Sorry but there was an error: ";
-                                $("#dynamic-content").html(msg + xhr.status + " " + xhr.statusText);
-                            }
-                        }
-                    );
-                });
-
-            });
-        }
-    </script>
-    </body>
+        </c:forEach>
+        </tbody>
+    </table>
+</div>
+</body>
 </html>
-<%!
-    String selected(String var, String constant) {
-        if (var != null && var.equals(constant)) {
-            return "selected";
-        } else {
-            return "";
-        }
-    }
-%>

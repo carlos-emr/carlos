@@ -135,7 +135,15 @@ class PhoneReviewViewModelAssemblerUnitTest {
         assertThat(model.waiting()).isEqualTo(18);
         assertThat(model.noRun()).isFalse();
         String menu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"));
-        assertThat(menu).contains("PhoneStorageState.waitingCount()", "/admin/phoneReview\"");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"));
+        assertThat(assembler).containsSubsequence(
+                "new AdministrationIndexViewModel(",
+                "canSeeSystemManagement,",
+                "PhoneStorageState.waitingCount(),");
+        assertThat(menu).contains(
+                "<c:if test=\"${page.phoneWaiting gt 0}\">(<carlos:encode value=\"${page.phoneWaiting}\"/>)</c:if>",
+                "/admin/phoneReview\"");
     }
 
     @Test void shouldEncodeAllArchiveTextAndLinks() throws Exception {

@@ -1,12 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
-// Issue #6937: the BC bill form posts its service start and end times in hidden hour and minute fields,
-// which the page filled only when the time field lost focus. A time picked with the mouse is set by the
-// picker after the field has already lost focus, so the bill carried no time, or the one picked before.
-// The page now copies the time on change as well as on blur, and clears both fields when the time is
-// cleared. This runs the page's own handlers against a small stand-in for jQuery and the DOM; the browser
-// check billing-bc-time-picker picks the times with the mouse on a BC install and reads the saved bill.
+// Issue #6937: the BC bill form posts its service start and end times in hidden hour and minute fields.
+// This runs the handlers from js/billing/CA/BC/billingBC.js against a small stand-in for jQuery and the DOM.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,14 +10,14 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const PAGE = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC',
-  'billingBC.jsp'), 'utf8');
+const SCRIPT = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC',
+  'billingBC.js'), 'utf8');
 
 function slice(from, to) {
-  const start = PAGE.indexOf(from);
-  const end = PAGE.indexOf(to, start);
+  const start = SCRIPT.indexOf(from);
+  const end = SCRIPT.indexOf(to, start);
   assert.ok(start > 0 && end > start, `${from} .. ${to}`);
-  return PAGE.slice(start, end);
+  return SCRIPT.slice(start, end);
 }
 
 function form() {
@@ -32,7 +28,7 @@ function form() {
   }
   const handlers = [];
   const alerts = [];
-  const jQuery = (target) => {
+  const $ = (target) => {
     if (target && target.nodeType === 9) {
       return { on: (events, selector, handler) => handlers.push({ events: events.split(' '), selector, handler }) };
     }
@@ -40,24 +36,21 @@ function form() {
     return { val: () => field.value };
   };
   const context = {
-    jQuery,
+    $,
     document: { nodeType: 9, getElementById: (id) => fields[id] },
-    alert: (message) => alerts.push(message),
+    window: { alert: (message) => alerts.push(message) },
   };
   vm.createContext(context);
-  vm.runInContext(slice('            function copyServiceTime(', '            /*\n             * All form validation'),
-    context);
+  vm.runInContext(slice('    function copyServiceTime(', '    function getDxInformation()'), context);
+  vm.runInContext(slice("        $(document).on('change', '#serviceStartTime',", "        $(document).on('change', '#codingSystem',"), context);
   const fire = (event, id) => handlers
     .filter((h) => h.events.includes(event) && h.selector === `#${id}`)
     .forEach((h) => h.handler.call(fields[id], { type: event }));
-  // The picker: focus moves into it (the field blurs), then the chosen time is set and change fires.
   const pick = (id, time) => {
     fire('blur', id);
     fields[id].value = time;
     fire('change', id);
   };
-  // What the picker does on each click: it sets the value and calls onValueUpdate at once, but fires change only
-  // 300 ms after the last click, and not when it closes.
   const pickerSets = (id, time) => {
     fields[id].value = time;
     context.copyShownServiceTime(fields[id]);
@@ -118,8 +111,8 @@ test('an end time before the start time still warns, once', () => {
 });
 
 test('both time fields are bound on change, not only on blur', () => {
-  assert.match(PAGE, /jQuery\(document\)\.on\('change', "#serviceStartTime"/);
-  assert.match(PAGE, /jQuery\(document\)\.on\('change', "#serviceEndTime"/);
+  assert.match(SCRIPT, /\$\(document\)\.on\('change', '#serviceStartTime'/);
+  assert.match(SCRIPT, /\$\(document\)\.on\('change', '#serviceEndTime'/);
 });
 
 test('a time the picker sets is copied at once, before its delayed change event', () => {
@@ -147,9 +140,9 @@ test('copying a shown time touches only that field\'s own hidden fields', () => 
 });
 
 test('the picker copies on every value it sets, and the form copies both times before it is sent', () => {
-  assert.match(PAGE, /onValueUpdate: function \(selectedDates, dateStr, instance\) \{\s*copyShownServiceTime\(instance\.input\);/);
-  const submit = slice('                submitHandler: function (form) {', '                },');
-  const copies = [submit.indexOf('copyShownServiceTime(document.getElementById("serviceStartTime"))'),
-    submit.indexOf('copyShownServiceTime(document.getElementById("serviceEndTime"))')];
+  assert.match(SCRIPT, /onValueUpdate: function \(_selectedDates, _dateStr, instance\) \{\s*copyShownServiceTime\(instance\.input\);/);
+  const submit = slice('            submitHandler: function (form) {', '            },');
+  const copies = [submit.indexOf("copyShownServiceTime(document.getElementById('serviceStartTime'))"),
+    submit.indexOf("copyShownServiceTime(document.getElementById('serviceEndTime'))")];
   assert.ok(copies.every(at => at > 0 && at < submit.indexOf('form.submit()')), 'both times are copied before the form is sent');
 });

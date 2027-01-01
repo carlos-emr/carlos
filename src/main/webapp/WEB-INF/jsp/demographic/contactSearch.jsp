@@ -27,6 +27,8 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
@@ -36,72 +38,31 @@ Parameters: form, elementId and elementName identify opener fields; keyword is t
             beginning of a last name, or "last name, first name".
 @since 2026.08 punctuation-safe selection handoff
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    String form = request.getParameter("form") == null ? "" : request.getParameter("form");
-    String elementName = request.getParameter("elementName") == null ? "" : request.getParameter("elementName");
-    String elementId = request.getParameter("elementId") == null ? "" : request.getParameter("elementId");
-    String keyword = request.getParameter("keyword");
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="demographic.contactSearch.title"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-        <script type="text/javascript">
-
-            <!--
-            function setfocus() {
-                this.focus();
-                document.forms[0].keyword.focus();
-                document.forms[0].keyword.select();
-            }
-
-            function selectResult(data1, data2) {
-
-                try {
-                    serializePopupData(data1, data2);
-                } catch (error) {
-                    opener.document
-                ['<carlos:encode value='<%= form %>' context="javaScriptBlock"/>'].
-                    elements['<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>'].value = data1;
-                    opener.document
-                ['<carlos:encode value='<%= form %>' context="javaScriptBlock"/>'].
-                    elements['<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>'].value = data2;
-                    self.close();
-                }
-
-            }
-
-            function serializePopupData(data1, data2) {
-                var id1 = '<carlos:encode value='<%= elementId %>' context="javaScriptBlock"/>';
-                var id2 = '<carlos:encode value='<%= elementName %>' context="javaScriptBlock"/>';
-                var data = {};
-                data[id1] = data1;
-                data[id2] = data2;
-                opener.popUpData(JSON.stringify(data));
-                self.close();
-            }
-
-            -->
-
-        </script>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/css/demographic/contact-search.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/demographic/contact-search.js" defer="defer"/>
     </head>
-    <body onload="setfocus()">
+    <body>
 
-    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/ViewContactSearch">
-        <table bgcolor="#CCCCFF" width="100%">
+    <form method="post" name="titlesearch"
+          action="${pageContext.request.contextPath}/demographic/ViewContactSearch"
+          data-start="contact-search"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
+        <table class="carlos-contact-search-header" role="presentation">
             <tr>
                 <td class="searchTitle" colspan="4"><fmt:message key="demographic.contactSearch.title"/></td>
             </tr>
@@ -110,55 +71,47 @@ Parameters: form, elementId and elementName identify opener fields; keyword is t
                     <label for="keyword"><fmt:message key="demographic.contactSearch.searchByName"/></label>
                 </td>
                 <td valign="middle" rowspan="2" align="left">
-                    <input type="text" id="keyword" name="keyword" value="" size="17" maxlength="100">
-                    <input type="submit" value='<fmt:message key="demographic.contactSearch.search"/>'>
+                    <input type="text" id="keyword" name="keyword" value="" size="17" maxlength="100" data-start="focus-and-select">
+                    <input type="submit" value="<fmt:message key='demographic.contactSearch.search'/>">
                 </td>
             </tr>
         </table>
-        <table>
+        <table role="presentation">
             <tr>
-                <td align="left"><fmt:message key="demographic.contactSearch.resultsBasedOnKeywords"/> <%=keyword == null ? "" : SafeEncode.forHtml(keyword)%>
+                <td align="left"><fmt:message key="demographic.contactSearch.resultsBasedOnKeywords"/> <carlos:encode value="${page.keyword}"/>
                 </td>
             </tr>
         </table>
-        <input type='hidden' name='form' value="<carlos:encode value='<%= form %>' context="htmlAttribute"/>"/>
-        <input type='hidden' name='elementName' value="<carlos:encode value='<%= elementName %>' context="htmlAttribute"/>"/>
-        <input type='hidden' name='elementId' value="<carlos:encode value='<%= elementId %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="form" value="${carlos:forHtmlAttribute(page.form)}"/>
+        <input type="hidden" name="elementName" value="${carlos:forHtmlAttribute(page.elementName)}"/>
+        <input type="hidden" name="elementId" value="${carlos:forHtmlAttribute(page.elementId)}"/>
     </form>
 
-    <table bgcolor="#C0C0C0" width="100%">
+    <table class="carlos-contact-search-results">
         <tr class="title">
-            <th><fmt:message key="demographic.contactSearch.specialty"/></th>
-            <th><fmt:message key="demographic.contactSearch.lastName"/></th>
-            <th><fmt:message key="demographic.contactSearch.firstName"/></th>
-            <th><fmt:message key="demographic.contactSearch.phone"/></th>
+            <th scope="col"><fmt:message key="demographic.contactSearch.specialty"/></th>
+            <th scope="col"><fmt:message key="demographic.contactSearch.lastName"/></th>
+            <th scope="col"><fmt:message key="demographic.contactSearch.firstName"/></th>
+            <th scope="col"><fmt:message key="demographic.contactSearch.phone"/></th>
         </tr>
 
-        <c:forEach var="contact" items="${ contacts }" varStatus="i">
-            <%
-                Contact contact = (Contact) pageContext.getAttribute("contact");
-                jakarta.servlet.jsp.jstl.core.LoopTagStatus i = (jakarta.servlet.jsp.jstl.core.LoopTagStatus) pageContext.getAttribute("i");
-                String bgColor = i.getIndex() % 2 == 0 ? "#EEEEFF" : "ivory";
-
-                String strOnClick;
-                strOnClick = "selectResult('" + contact.getId() + "','" + SafeEncode.forJavaScript(contact.getLastName() + "," + contact.getFirstName()) + "')";
-
-            %>
-            <tr bgcolor="<%=bgColor%>"
-                onMouseOver="this.style.cursor='hand';this.style.backgroundColor='pink';"
-                onMouseout="this.style.backgroundColor='<%=bgColor%>';" onClick="<carlos:encode value='<%= strOnClick %>' context="htmlAttribute"/>">
+        <c:forEach var="contact" items="${page.contacts}" varStatus="i">
+            <tr class="carlos-contact-search-row ${i.index % 2 eq 0 ? 'carlos-contact-search-row-even' : 'carlos-contact-search-row-odd'}"
+                tabindex="0"
+                data-on-click="contact-search.select"
+                data-on-keydown="contact-search.key"
+                data-contact-id="${carlos:forHtmlAttribute(contact.id)}"
+                data-contact-name="${carlos:forHtmlAttribute(contact.selectionName)}">
                 <td></td>
                 <td>${carlos:forHtml(contact.lastName)}</td>
                 <td>${carlos:forHtml(contact.firstName)}</td>
                 <td>${carlos:forHtml(contact.residencePhone)}</td>
             </tr>
         </c:forEach>
-
-
     </table>
 
-    <c:if test="${contacts != null and empty contacts}"><fmt:message key="demographic.search.noResultsWereFound"/></c:if>
+    <c:if test="${page.searched and empty page.contacts}"><fmt:message key="demographic.search.noResultsWereFound"/></c:if>
     <br>
-    <a href="<%= request.getContextPath() %>/demographic/ContactAdd"><fmt:message key="demographic.contactSearch.addEditContact"/></a>
+    <a href="${pageContext.request.contextPath}/demographic/ContactAdd"><fmt:message key="demographic.contactSearch.addEditContact"/></a>
     </body>
 </html>

@@ -71,20 +71,28 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     @DisplayName("admin leftNav should link to the routed /form/formXmlUpload page, not the removed public JSP")
     void shouldLinkToRoutedPage_fromAdminLeftNav() throws IOException {
         String jsp = Files.readString(LEFT_NAV_JSPF, StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdministrationIndexViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContain("/form/formXmlUpload.jsp");
         assertThat(jsp).contains("/form/formXmlUpload");
-        assertThat(jsp).contains("objectName=\"_admin,_admin.eform\" rights=\"w\"");
+        assertThat(jsp).contains("<c:if test=\"${page.canWriteAdminEform}\">");
+        assertThat(assembler).contains("boolean canWriteAdminEform = hasAny(user, SecurityInfoManager.WRITE, \"_admin\", \"_admin.eform\");");
     }
 
     @Test
     @DisplayName("admin.jsp should link to the routed /form/formXmlUpload page, not the removed public JSP")
     void shouldLinkToRoutedPage_fromAdminJsp() throws IOException {
         String jsp = Files.readString(ADMIN_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/admin/web/AdminMenuViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp).doesNotContain("/form/formXmlUpload.jsp");
         assertThat(jsp).contains("/form/formXmlUpload");
-        assertThat(jsp).contains("objectName=\"_admin,_admin.eform\" rights=\"w\"");
+        assertThat(jsp).contains("<c:if test=\"${page.canWriteFormsEforms}\">");
+        assertThat(assembler).contains("hasAny(rights, user, SecurityInfoManager.WRITE, \"_admin\", \"_admin.eform\")");
     }
 
     @Test

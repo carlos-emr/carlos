@@ -84,7 +84,7 @@ class PreventionUnreadablePagesJspUnitTest {
         assertThat(notFound).isGreaterThan(read);
         assertThat(unreadable).isGreaterThan(notFound);
         assertThat(stop).isGreaterThan(unreadable).isLessThan(firstUse);
-        assertThat(jsp).contains("<c:when test=\"${page.unavailable}\">",
+        assertThat(jsp).contains("<c:when test=\"${page.isUnavailable()}\">",
                 "<fmt:message key=\"${page.unavailableMessageKey}\"/>");
     }
 }

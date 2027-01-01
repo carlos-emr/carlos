@@ -194,7 +194,7 @@ async function workflow(s) {
     styleId = sql.value(`SELECT id FROM cssStyles WHERE name=${h.sqlString(styleName)}`);
     h.assert(await frame.locator('.alert-success').count() === 1, 'Saving the style did not report success');
     await frame.locator('#style').selectOption({ label: styleName });
-    await frame.locator('input[type="button"][onclick="edit();return false;"]').click();
+    await frame.locator('input[type="button"][data-on-click="admin.manageCodeStyles.edit"]').click();
     h.assert(await frame.locator('#styleName').inputValue() === styleName && await frame.locator('#styleText').inputValue() === styleText,
       'Edit did not load the owned style');
     await frame.locator('#styleName').fill(`${styleName} edited`);
@@ -244,19 +244,19 @@ async function workflow(s) {
       'Saving a hand-typed style dropped the colour declaration the operator typed');
     typedId = sql.value(`SELECT id FROM cssStyles WHERE name=${h.sqlString(`${styleName} typed`)}`);
     await frame.locator('#style').selectOption({label:`${styleName} typed`});
-    await frame.locator('input[type="button"][onclick="edit();return false;"]').click();
+    await frame.locator('input[type="button"][data-on-click="admin.manageCodeStyles.edit"]').click();
     h.assert(await frame.getByLabel('Style Text:', {exact:true}).inputValue() === typed, 'Reopening changed the typed style');
   });
 
   await s.step('editing manual declarations updates the same style and survives reopening without a final semicolon', async () => {
     typed = `color:rebeccapurple; background-color:${colour}; text-decoration:overline`;
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill(typed);
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     await expectValue(sql, `SELECT CONCAT_WS('|', COUNT(*), MAX(id), MAX(style)) FROM cssStyles WHERE name=${h.sqlString(`${styleName} typed`)}`,
       `1|${typedId}|${typed}`, 'Editing declarations failed to update the same style row');
     await frame.locator('#style').selectOption({label:`${styleName} typed`});
-    await frame.locator('input[type="button"][onclick="edit();return false;"]').click();
+    await frame.locator('input[type="button"][data-on-click="admin.manageCodeStyles.edit"]').click();
     h.assert(await frame.locator('#styleText').inputValue() === typed, 'Reopening lost edited declarations');
     h.assert(await frame.locator('#color').inputValue() === 'rebeccapurple'
       && await frame.locator('#background-color').inputValue() === colour
@@ -265,7 +265,7 @@ async function workflow(s) {
 
   await s.step('unsupported manual declarations show an error without writing or discarding the editor text', async () => {
     const unsupported = `${typed};position:fixed;`;
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill(unsupported);
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     const validation = frame.locator('.alert-danger[role="alert"]');
@@ -276,7 +276,7 @@ async function workflow(s) {
     h.assert(await frame.locator('#styleName').inputValue() === `${styleName} typed`, 'Validation discarded the style name');
     h.assert(sql.value(`SELECT style FROM cssStyles WHERE id=${Number(typedId)}`) === typed, 'Rejected edit changed the stored style');
     // Correct the rejected edit through the same form, preserving its original identity.
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill(`color:${colour};`);
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     await expectValue(sql, `SELECT CONCAT_WS('|', COUNT(*), MAX(id), MAX(style)) FROM cssStyles WHERE name=${h.sqlString(`${styleName} typed`)}`,
@@ -289,15 +289,15 @@ async function workflow(s) {
   await s.step('styles with identical declarations are edited by their distinct database IDs', async () => {
     frame = await adminFrame(admin, STYLE_ROUTE, '#style');
     await frame.locator('#styleName').fill(duplicateName);
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill(identical);
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     duplicateId = sql.value(`SELECT id FROM cssStyles WHERE name=${h.sqlString(duplicateName)}`);
     h.assert(/^[1-9]\d*$/.test(duplicateId) && duplicateId !== typedId, 'The duplicate declaration fixture needs a distinct row');
     await frame.locator('#style').selectOption({label:duplicateName});
     h.assert(await frame.locator('#style').inputValue() === duplicateId, 'Style selection must submit the database ID');
-    await frame.locator('input[type="button"][onclick="edit();return false;"]').click();
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('input[type="button"][data-on-click="admin.manageCodeStyles.edit"]').click();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill('color:navy;');
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     await expectValue(sql, `SELECT style FROM cssStyles WHERE id=${Number(duplicateId)}`, 'color:navy;', 'Edit did not update the selected duplicate');
@@ -305,8 +305,8 @@ async function workflow(s) {
       === `${styleName} typed|${identical}|A`, 'Editing the second style changed the first style');
     // Restore identical declarations to prove that deletion also uses the row ID.
     await frame.locator('#style').selectOption({label:duplicateName});
-    await frame.locator('input[type="button"][onclick="edit();return false;"]').click();
-    await frame.locator('input[type="checkbox"][onclick="enableEdit(this);"]').check();
+    await frame.locator('input[type="button"][data-on-click="admin.manageCodeStyles.edit"]').click();
+    await frame.locator('#manualEnter').check();
     await frame.locator('#styleText').fill(identical);
     await navigates(admin, frame, frame.locator('input[type="submit"][name="submit"].btn-primary'));
     await expectValue(sql, `SELECT style FROM cssStyles WHERE id=${Number(duplicateId)}`, identical, 'Restoring the duplicate declarations failed');

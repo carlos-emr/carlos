@@ -350,11 +350,16 @@ test('coronary calculator keeps its prediction until the encounter editor insert
 test('the calculators are reached by clicking, never by their URL', () => {
   // The default chart layout reaches the calculators through the drop-down beside the notes'
   // Filter button (ChartNotes.jsp); the header link it replaced is gone. The legacy navigation.jsp
-  // layout keeps its own link to the calculators index.
+  // layout renders calculatorsUrl built by ClassicChartViewModelAssembler.java.
   assert.ok(SOURCE.includes('#chartCalculatorsToggle'), 'the check must open the drop-down a clinician uses');
   assert.ok(SOURCE.includes('#chartCalculatorsMenu [role="menuitem"]'));
   const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
-  assert.match(navigation, /ViewCalculators/);
+  assert.match(navigation, /nav\.calculatorsUrl\(\)/);
+  const assembler = fs.readFileSync(
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ClassicChartViewModelAssembler.java'),
+    'utf8',
+  );
+  assert.match(assembler, /LocalAddress\.of\("\/encounter\/ViewCalculators"\)\s*\.with\("demo",\s*bean\.demographicNo\)/);
   const notes = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
   assert.match(notes, /id="chartCalculatorsToggle"/, 'the default chart must keep a calculators control');
   const header = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp'), 'utf8');
@@ -368,13 +373,33 @@ test('the calculators are reached by clicking, never by their URL', () => {
 });
 
 test('legacy chart calculator launchers also use record references without sex or age', () => {
-  for (const relative of ['casemgmt/navigation.jsp', 'encounter/includes/encounter-header-bar.jspf']) {
-    const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', relative), 'utf8');
-    const launches = markup.split('\n').filter((line) => line.includes('/encounter/ViewCalculators?'));
-    assert.equal(launches.length, 1, `${relative} must retain one calculator launcher`);
-    assert.match(launches[0], /ViewCalculators\?demo=/);
-    assert.doesNotMatch(launches[0], /(?:[?&]|&amp;)(?:sex|age)=/);
-  }
+  const navigation = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/navigation.jsp'), 'utf8');
+  const navLaunches = navigation.split('\n').filter((line) => line.includes('nav.calculatorsUrl()'));
+  assert.equal(navLaunches.length, 1, 'casemgmt/navigation.jsp must retain one calculator launcher');
+  assert.doesNotMatch(navigation, /\/encounter\/ViewCalculators/);
+
+  const assembler = fs.readFileSync(
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ClassicChartViewModelAssembler.java'),
+    'utf8',
+  );
+  const builders = assembler.match(/String\s+calculatorsUrl\s*=[^;]*;/g) || [];
+  assert.equal(builders.length, 1, 'ClassicChartViewModelAssembler.java must retain one calculator launcher');
+  assert.match(
+    builders[0],
+    /LocalAddress\.of\("\/encounter\/ViewCalculators"\)\s*\.with\("demo",\s*bean\.demographicNo\)\s*;/,
+  );
+  assert.doesNotMatch(builders[0], /\.with\("(?:sex|age)"/);
+  const viewCalculatorsRefs = assembler.split('\n').filter((line) => line.includes('/encounter/ViewCalculators'));
+  assert.equal(viewCalculatorsRefs.length, 1, 'ClassicChartViewModelAssembler.java must build ViewCalculators in one place');
+
+  const headerBar = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf'),
+    'utf8',
+  );
+  const launches = headerBar.split('\n').filter((line) => line.includes('/encounter/ViewCalculators?'));
+  assert.equal(launches.length, 1, 'encounter/includes/encounter-header-bar.jspf must retain one calculator launcher');
+  assert.match(launches[0], /ViewCalculators\?demo=/);
+  assert.doesNotMatch(launches[0], /(?:[?&]|&amp;)(?:sex|age)=/);
 });
 
 test('the run refuses to report success having computed nothing', () => {

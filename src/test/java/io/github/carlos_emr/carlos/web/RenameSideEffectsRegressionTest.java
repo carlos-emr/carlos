@@ -53,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RenameSideEffectsRegressionTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp");
+    private static final Path JS = Path.of("src/main/webapp/js");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -99,7 +100,13 @@ class RenameSideEffectsRegressionTest {
     @DisplayName("should look up page elements by the ids the pages give them")
     void shouldUseElementIds_thatThePagesDefine() throws IOException {
         String billing = read(JSP.resolve("billing/CA/BC/billingPreferences.jsp"));
-        assertThat(billing).contains("<div id=\"default-provider-alert\"").contains("getElementById(\"default-provider-alert\")")
+        String billingJs = read(JS.resolve("billing/CA/BC/billingPreferences.js"));
+        assertThat(billing)
+                .contains("<div id=\"default-provider-alert\"")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingPreferences.js\"")
+                .doesNotContain("default-providers-alert");
+        assertThat(billingJs)
+                .contains("getElementById('default-provider-alert')")
                 .doesNotContain("default-providers-alert");
     }
 

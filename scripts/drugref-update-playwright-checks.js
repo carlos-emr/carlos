@@ -264,23 +264,33 @@ async function checkUncertainUpdateResponse(context) {
           return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) });
         },
       );
+      const result = page.locator('#updateResult');
+      await page.clock.install();
       await gotoApp(page, config.baseUrl, '/admin/ViewUpdateDrugref');
       await page.locator('#updatedb').waitFor({ state: 'visible', timeout: 20000 });
+      await result.filter({ hasText: 'Update completed' }).waitFor({ state: 'visible', timeout: 20000 });
       await page.locator('#updatedb').click();
-      await page.waitForFunction(() => window.updateRequestUncertain === true);
-      await page.evaluate(async () => {
-        clearTimeout(pollTimer);
-        updateDB(); // Direct invocation must not bypass the uncertain lock.
-        startUpdate();
-        await pollStatus();
-      });
+      await result.filter({ hasText: 'DrugRef did not confirm the request' }).waitFor({ state: 'visible', timeout: 20000 });
+      assert(attempts === 1, 'uncertain DrugRef request permitted a duplicate trigger');
+      assert(!(await page.locator('#updatedb').isVisible()), 'uncertain response left the trigger visible');
+      // Direct DOM click while hidden must not bypass the uncertain lock.
+      await page.evaluate(() => document.getElementById('updatedb').click());
+      assert((await result.innerText()).includes('DrugRef did not confirm the request'),
+        'direct click bypassed the uncertain lock');
+      assert(attempts === 1, 'direct click bypassed the uncertain lock');
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'outcome is still unknown' }).waitFor({ state: 'visible', timeout: 20000 });
       assert(attempts === 1, 'uncertain DrugRef request permitted a duplicate trigger');
       assert(!(await page.locator('#updatedb').isVisible()), 'stale success re-enabled the uncertain trigger');
       state = 'RUNNING';
-      await page.evaluate(() => pollStatus());
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'An update is running. This page is following it' })
+        .waitFor({ state: 'visible', timeout: 20000 });
       assert(!(await page.locator('#updatedb').isVisible()), 'running rebuild re-enabled the trigger');
+      assert(attempts === 1, 'running rebuild permitted a duplicate trigger');
       state = 'FAILED';
-      await page.evaluate(() => pollStatus());
+      await page.clock.fastForward(15_100);
+      await result.filter({ hasText: 'FAILED' }).waitFor({ state: 'visible', timeout: 20000 });
       assert(await page.locator('#updatedb').isVisible(), 'confirmed terminal outcome did not restore the trigger');
       assert(attempts === 1, 'status reconciliation unexpectedly started another rebuild');
       console.log(`STEP 2c uncertain ${failure}: PASS (one intercepted POST, status-confirmed recovery)`);

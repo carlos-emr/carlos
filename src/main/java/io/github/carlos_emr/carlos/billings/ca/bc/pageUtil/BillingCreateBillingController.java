@@ -62,10 +62,12 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.*;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -96,6 +98,7 @@ public class BillingCreateBillingController {
     private final BillingmasterDAO billingmasterDAO;
     private final ServiceCodeAssociationService associations;
     private final GstSettingsService gstSettingsService;
+    private final BillingCreatedViewModelAssembler createdViewModel;
 
     /**
      * Per-request state shared across the validation helpers for a single Continue submission.
@@ -109,11 +112,12 @@ public class BillingCreateBillingController {
 
     public BillingCreateBillingController(BillingServiceDao billingServiceDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, ServiceCodeAssociationService associations,
-            GstSettingsService gstSettingsService) {
+            GstSettingsService gstSettingsService, BillingCreatedViewModelAssembler createdViewModel) {
         this.billingServiceDao = billingServiceDao;
         this.billingmasterDAO = billingmasterDAO;
         this.associations = associations;
         this.gstSettingsService = gstSettingsService;
+        this.createdViewModel = createdViewModel;
     }
 
     /**
@@ -331,6 +335,13 @@ public class BillingCreateBillingController {
         //We want this alert to show up regardless
         //However we don't necessarily want it to force the user to enter a bill
         validateCodeLastBilled(context, messages, errors, demo.getDemographicNo().toString());
+
+        request.setAttribute("createdPage", createdViewModel.assemble(bean));
+        HttpSession session = request.getSession(false);
+        String billKey = (String) request.getAttribute("billKey");
+        request.setAttribute("formSubmissionToken", session == null ? ""
+                : FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_BC_SAVE, billKey));
+        request.setAttribute("billRevision", BcBillStaging.revision(request));
 
         return CREATED_VIEW;
     }

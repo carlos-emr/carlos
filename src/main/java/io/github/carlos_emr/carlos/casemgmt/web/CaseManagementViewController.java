@@ -38,16 +38,20 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -117,13 +121,15 @@ public class CaseManagementViewController {
     private final ProgressNoteListLoader progressNotes;
     private final ClientHistoryPersister clientHistories;
     private final CdsTemporalReadService cdsTemporalReadService;
+    private final ClassicChartViewModelAssembler classicChartAssembler;
 
     @SuppressWarnings("java:S107") // Each part of the chart comes from a service of its own.
     public CaseManagementViewController(DemographicDao demographicDao, DemographicManager demographicManager,
             TicklerManager ticklerManager, CaseManagementManager caseManagementMgr, ClientImageManager clientImageMgr,
             ProgramManager programMgr, RolesManager roleMgr, SecurityInfoManager securityInfoManager,
             SelectedRoleAccess selectedRoles, CaseManagementIssueListLoader issueList, ProgressNoteListLoader progressNotes,
-            ClientHistoryPersister clientHistories, CdsTemporalReadService cdsTemporalReadService) {
+            ClientHistoryPersister clientHistories, CdsTemporalReadService cdsTemporalReadService,
+            ClassicChartViewModelAssembler classicChartAssembler) {
         this.demographicDao = demographicDao;
         this.demographicManager = demographicManager;
         this.ticklerManager = ticklerManager;
@@ -137,6 +143,7 @@ public class CaseManagementViewController {
         this.progressNotes = progressNotes;
         this.clientHistories = clientHistories;
         this.cdsTemporalReadService = cdsTemporalReadService;
+        this.classicChartAssembler = classicChartAssembler;
     }
 
     /** Shows the chart, or only its notes for the page that shows it already. A saved note is answered with it as well. */
@@ -169,8 +176,11 @@ public class CaseManagementViewController {
         if (!caseManagementMgr.isClientInProgramDomain(user.getLoggedInProviderNo(), patient)) {
             return OUTSIDE_PROGRAMS;
         }
-        addPatient(model, demographicDao.getClientByDemographicNo(Integer.valueOf(patient)));
-        model.addAttribute("cpp", clientHistory(patient));
+        Demographic client = demographicDao.getClientByDemographicNo(Integer.valueOf(patient));
+        addPatient(model, client);
+        CaseManagementCPP cpp = clientHistory(patient);
+        model.addAttribute("cpp", cpp);
+        model.addAttribute("history", classicChartAssembler.buildHistoryData(cpp));
         return "casemgmt/client_history_printPreview";
     }
 
@@ -241,6 +251,10 @@ public class CaseManagementViewController {
             if (demographic == null) {
                 return null;
             }
+            model.addAttribute("canViewPhoto", selectedRoles.allows(user,
+                    (String) session.getAttribute(USER_ROLE), (String) session.getAttribute("user"),
+                    "_newCasemgmt.photo", SecurityInfoManager.READ));
+            model.addAttribute("imageMissingPlaceholderUrl", ClientImage.imageMissingPlaceholderUrl);
         } else if (NOTES_PART.equals(page)) {
             // The page checks the roles selected for this session. Here it is done before the audited read of the consent.
             if (!selectedRoles.allows(user, (String) session.getAttribute(USER_ROLE), (String) session.getAttribute("user"),
@@ -272,14 +286,18 @@ public class CaseManagementViewController {
             registered.put(diagnosis.getDxresearchCode(), diagnosis);
         }
         model.addAttribute("dxMap", registered);
-        model.addAttribute("cpp", clientHistory(patient));
+        CaseManagementCPP cpp = clientHistory(patient);
+        model.addAttribute("cpp", cpp);
 
         List<Allergy> allergies = caseManagementMgr.getAllergies(patient);
         model.addAttribute("Allergies", allergies);
-        model.addAttribute("AllergyRecordedLabels", cdsTemporalReadService.allergyRecordedLabels(allergies));
+        Map<Integer, String> allergyRecordedLabels = cdsTemporalReadService.allergyRecordedLabels(allergies);
+        model.addAttribute("AllergyRecordedLabels", allergyRecordedLabels);
 
-        model.addAttribute("resolvedIssuesHidden", chosen.hidesResolvedIssues());
-        model.addAttribute("expiredPrescriptionsShown", chosen.showsExpiredPrescriptions());
+        boolean resolvedIssuesHidden = chosen.hidesResolvedIssues();
+        boolean expiredPrescriptionsShown = chosen.showsExpiredPrescriptions();
+        model.addAttribute("resolvedIssuesHidden", resolvedIssuesHidden);
+        model.addAttribute("expiredPrescriptionsShown", expiredPrescriptionsShown);
         switch (chosen.knownTab()) {
             case "Current Issues" -> addCurrentIssues(model, user, patientNo, program, newLayout, chosen);
             case "Prescriptions" -> addPrescriptions(model, user, patientNo, chosen, request);
@@ -288,6 +306,37 @@ public class CaseManagementViewController {
             default -> {
                 // The other tabs show what every tab gets.
             }
+        }
+        if (!newLayout) {
+            boolean imageExists = model.containsAttribute("image_exists");
+            boolean canRestore = Boolean.TRUE.equals(model.getAttribute("can_restore"));
+            boolean readOnly = Boolean.TRUE.equals(model.getAttribute("readonly"));
+            @SuppressWarnings("unchecked")
+            List<CheckBoxBean> issues = (List<CheckBoxBean>) model.getAttribute("Issues");
+            @SuppressWarnings("unchecked")
+            Collection<LabelValueBean> noteProviders = (Collection<LabelValueBean>) model.getAttribute("providers");
+            @SuppressWarnings("unchecked")
+            List<NoteDisplay> notes = (List<NoteDisplay>) model.getAttribute("Notes");
+            @SuppressWarnings("unchecked")
+            List<Drug> prescriptions = (List<Drug>) model.getAttribute("Prescriptions");
+            @SuppressWarnings("unchecked")
+            Map<Integer, String> rxDateLabels = (Map<Integer, String>) model.getAttribute("PrescriptionDateLabels");
+            @SuppressWarnings("unchecked")
+            List<Tickler> ticklers = (List<Tickler>) model.getAttribute("ticklers");
+            @SuppressWarnings("unchecked")
+            List<Program> searchPrograms = (List<Program>) model.getAttribute("program_domain");
+            @SuppressWarnings("unchecked")
+            List<Secrole> searchRoles = (List<Secrole>) model.getAttribute("roles");
+            @SuppressWarnings("unchecked")
+            List<CaseManagementNote> searchResults = (List<CaseManagementNote>) model.getAttribute("search_results");
+            model.addAttribute("page", classicChartAssembler.assemble(
+                    request, user, patient, program, chosen.knownTab(), cpp, allergies, allergyRecordedLabels,
+                    registered, issues, noteProviders, notes, prescriptions, rxDateLabels, ticklers,
+                    searchPrograms, searchRoles, searchResults, imageExists, readOnly, canRestore,
+                    resolvedIssuesHidden, expiredPrescriptionsShown,
+                    (String) model.getAttribute("casemgmt_demoName"),
+                    (String) model.getAttribute("casemgmt_demoAge"),
+                    (String) model.getAttribute("casemgmt_demoDOB")));
         }
         return page;
     }

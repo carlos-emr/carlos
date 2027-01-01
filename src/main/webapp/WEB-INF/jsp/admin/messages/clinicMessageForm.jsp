@@ -41,6 +41,7 @@
 <c:if test="${not canWriteClinicMessages}">
     <c:redirect url="/securityError?type=_admin.systemMessage"/>
 </c:if>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -48,10 +49,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Clinic Message Details</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/clinicMessages.css"/>
 </head>
 <body class="bg-light">
-<div class="container py-3" style="max-width: 720px;">
+<div class="container py-3 clinic-message-form-container">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h4 class="mb-0">
             <c:choose>

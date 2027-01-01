@@ -42,83 +42,21 @@
     @since 2005 (original), modernized 2026-02-22
 --%>
 
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    // The same shape ClientImageController accepts: one positive patient number, no leading zero.
-    String[] photoPatientValues = request.getParameterValues("demographicNo");
-    String photoDemographicNo = null;
-    if (photoPatientValues != null && photoPatientValues.length == 1
-            && photoPatientValues[0] != null && photoPatientValues[0].matches("[1-9]\\d{0,9}")) {
-        try {
-            Integer.parseInt(photoPatientValues[0]);
-            photoDemographicNo = photoPatientValues[0];
-        } catch (NumberFormatException ignored) {
-            // An overflow names no patient, just as in ClientImageController.
-        }
-    }
-    pageContext.setAttribute("photoDemographicNo", photoDemographicNo);
-%>
-<%
-    if (application.getAttribute("jakarta.servlet.context.tempdir") == null) {
-        String tmpDir = System.getProperty("java.io.tmpdir");
-        application.setAttribute("jakarta.servlet.context.tempdir", new java.io.File(tmpDir));
-    }
-%>
-<%-- A refusal of the upload itself can reach this page without a status. --%>
-<c:if test="${not empty actionErrors}">
-<%
-    if (response.getStatus() < 400) {
-        response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
-    }
-%>
-</c:if>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <title>Client Image Manager</title>
-    <script>
-        function init_page() {
-            <%
-                if(request.getAttribute("success") != null)
-                {
-                    %>
-            opener.location.reload();
-            self.close();
-            <%
-                }
-            %>
-        }
-
-        function onPicUpload() {
-            var file = document.getElementById("clientImage").files[0];
-            if (!file) {
-                alert("Please specify a picture path and name for the upload.");
-                return false;
-            }
-            return true;
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/casemgmt/uploadimage.js" defer="defer"/>
 </head>
-<body onload="self.focus();init_page();">
+<body data-start="casemgmt.uploadimage" data-upload-success="${success ? 'true' : 'false'}">
 <%-- Why the photo was refused, also when the upload itself was: an empty file,
      more than 50 MB, too many files or fields, a body that cannot be read. --%>
 <c:if test="${not empty actionErrors}">
@@ -140,13 +78,14 @@
     <div class="alert alert-warning" role="alert">
         No patient was selected. Close this window and open the photo manager from the patient's chart.
     </div>
-    <button type="button" class="btn btn-secondary btn-sm" onclick="self.close();">Cancel</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-on-click="casemgmt.closeWindow">Cancel</button>
     </c:when>
     <c:otherwise>
     <form action="${pageContext.request.contextPath}/ClientImageSave" enctype="multipart/form-data"
-          method="post" onsubmit="return onPicUpload();">
+          method="post" data-on-submit="casemgmt.validatePhotoUpload"
+          data-empty-message="Please specify a picture path and name for the upload.">
         <%-- Ahead of the file part, so the patient is read before the image bytes. --%>
-        <input type="hidden" name="demographicNo" value="<carlos:encode value="${photoDemographicNo}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(photoDemographicNo)}"/>
         <div class="row align-items-center mb-3">
             <div class="col-auto">
                 <input type="file" name="clientImage" id="clientImage" class="form-control form-control-sm"
@@ -164,11 +103,12 @@
 
     <div class="d-flex gap-2">
         <form action="${pageContext.request.contextPath}/ClientImageDelete" method="post"
-              onsubmit="return confirm('Are you sure you want to remove the client photo?');">
-            <input type="hidden" name="demographicNo" value="<carlos:encode value="${photoDemographicNo}" context="htmlAttribute"/>"/>
+              data-on-submit="casemgmt.confirmClearPhoto"
+              data-confirm-message="Are you sure you want to remove the client photo?">
+            <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(photoDemographicNo)}"/>
             <button type="submit" class="btn btn-danger btn-sm">Clear Photo</button>
         </form>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="self.close();">Cancel</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-on-click="casemgmt.closeWindow">Cancel</button>
     </div>
     </c:otherwise>
     </c:choose>

@@ -83,17 +83,39 @@ public class ProviderRecordController {
     private final UserAdminTargetValidator targets;
     private final ProviderRecordValidator validator;
     private final ProviderRecordService records;
+    private final ProviderAddFormViewModelAssembler addForms;
+    private final ProviderSearchViewModelAssembler searches;
+    private final ProviderUpdateFormViewModelAssembler editForms;
 
-    public ProviderRecordController(UserAdminTargetValidator targets, ProviderRecordValidator validator,
-                                    ProviderRecordService records) {
+    /**
+     * Creates a new provider record controller.
+     *
+     * @param targets   UserAdminTargetValidator delegated-admin boundary validator
+     * @param validator ProviderRecordValidator record validation service
+     * @param records   ProviderRecordService record persistence service
+     * @param addForms  ProviderAddFormViewModelAssembler add-form page model assembler
+     * @param searches  ProviderSearchViewModelAssembler search-results page model assembler
+     * @param editForms ProviderUpdateFormViewModelAssembler edit-form page model assembler
+     */
+    public ProviderRecordController(
+            UserAdminTargetValidator targets,
+            ProviderRecordValidator validator,
+            ProviderRecordService records,
+            ProviderAddFormViewModelAssembler addForms,
+            ProviderSearchViewModelAssembler searches,
+            ProviderUpdateFormViewModelAssembler editForms) {
         this.targets = targets;
         this.validator = validator;
         this.records = records;
+        this.addForms = addForms;
+        this.searches = searches;
+        this.editForms = editForms;
     }
 
     @GetMapping("/admin/ViewProviderAddARecordHtm")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String showAddForm() {
+    public String showAddForm(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", addForms.assemble(user, request.getSession(false)));
         return "admin/provideraddarecordhtm";
     }
 
@@ -106,17 +128,30 @@ public class ProviderRecordController {
     /** The search form posts; the links to the other pages of a long list do not. */
     @GetOrPostMapping("/admin/ViewProviderSearchResults")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String search() {
+    public String search(
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(name = "search_mode", required = false) String searchMode,
+            @RequestParam(name = "search_status", required = false) String searchStatus,
+            @RequestParam(name = "orderby", required = false) String orderBy,
+            @RequestParam(name = "limit1", required = false) String limit1,
+            @RequestParam(name = "limit2", required = false) String limit2,
+            @RequestParam(name = "pageStarts", required = false) String pageStarts,
+            LoggedInInfo user,
+            Model model) {
+        model.addAttribute("page", searches.assemble(user, keyword, searchMode, searchStatus, orderBy, limit1, limit2,
+                pageStarts));
         return "admin/providersearchresults";
     }
 
     /** @param keyword the number of the provider */
     @GetMapping("/admin/ViewProviderUpdateProvider")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String showEditForm(@RequestParam(defaultValue = "") String keyword, LoggedInInfo user) {
+    public String showEditForm(@RequestParam(defaultValue = "") String keyword, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
         if (!keyword.isBlank() && !targets.mayAdministerProvider(user, keyword.trim())) {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
+        model.addAttribute("page", editForms.assemble(keyword, user, request));
         return "admin/providerupdateprovider";
     }
 

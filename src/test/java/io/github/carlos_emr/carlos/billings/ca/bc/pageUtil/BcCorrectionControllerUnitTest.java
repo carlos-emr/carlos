@@ -88,9 +88,11 @@ class BcCorrectionControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingCorrectionSubmitService corrections = mock(BillingCorrectionSubmitService.class);
+    private final BcCorrectionViewModelAssembler correctionViewModel = mock(BcCorrectionViewModelAssembler.class);
+    private final BcCorrectionValidationService validationService = mock(BcCorrectionValidationService.class);
     private final ClinicSettings settings = new ClinicSettings().set("billregion", "BC");
     private final PageServletFixture pages = PageServletFixture.with(rights, BcCorrectionController.class,
-            () -> new BcCorrectionController(rights, corrections));
+            () -> new BcCorrectionController(rights, corrections, correctionViewModel, validationService));
     private final MockHttpSession session = new MockHttpSession();
     private MockHttpServletRequest request;
 
@@ -103,6 +105,11 @@ class BcCorrectionControllerUnitTest {
         for (int invoice : new int[] {101, 202, Integer.MAX_VALUE}) {
             when(corrections.invoicePatient(invoice)).thenReturn(PATIENT);
         }
+        when(validationService.validate(any(), any(boolean.class), anyString())).thenAnswer(inv -> {
+            BillingDataBean data = new BillingDataBean();
+            data.setBilling_no("101");
+            return new StagedCorrection(new BillingBean(), data, new BillingPatientDataBean(), inv.getArgument(2));
+        });
     }
 
     @AfterEach
@@ -229,9 +236,15 @@ class BcCorrectionControllerUnitTest {
 
     @Test
     void shouldKeepTheStateThatThePageShowed_whenTheEntriesAreChecked() throws Exception {
-        assertPage(send("POST", CHECK, checked("101", STATE)), "billingCorrectionValid");
+        MockHttpServletResponse answer = send("POST", CHECK, checked("101", STATE));
 
-        assertThat(shown("correctionRowState")).isEqualTo(STATE);
+        assertThat(answer.getStatus()).isEqualTo(302);
+        String location = answer.getRedirectedUrl();
+        assertThat(location).contains("/billing/CA/BC/ViewBillingCorrectionReview?correctionKey=");
+        String key = location.substring(location.indexOf("correctionKey=") + "correctionKey=".length());
+        assertThat(waiting(key)).isNotNull();
+        assertThat(waiting(key).rowState()).isEqualTo(STATE);
+        verify(validationService).validate(any(), eq(false), eq(STATE));
         verify(corrections, never()).rowState(anyInt());
     }
 
@@ -409,9 +422,11 @@ class BcCorrectionControllerUnitTest {
     @Test
     void shouldCarryKeyMarkAndState_throughThePages() throws IOException {
         Path folder = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC");
+        Path controller = Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionController.java");
         assertThat(Files.readString(folder.resolve("billingCorrection.jsp"))).contains("name=\"correctionRowState\"");
         assertThat(Files.readString(folder.resolve("billingCorrectionValid.jsp")))
-                .doesNotContain("session.setAttribute(").contains("BcCorrectionStaging.stage(");
+                .doesNotContain("session.setAttribute(");
+        assertThat(Files.readString(controller)).contains("BcCorrectionStaging.stage(");
         assertThat(Files.readString(folder.resolve("billingCorrectionReview.jsp"))).doesNotContain("scope=\"session\"")
                 .contains("name=\"correctionKey\"", "name=\"carlosFormSubmission\"");
     }

@@ -132,6 +132,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
 
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
+        createAndRegisterMock(BillingBcFormViewModelAssembler.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(AppointmentArchiveDao.class, appointmentArchiveDao);
         registerMock(OscarAppointmentDao.class, appointmentDao);
@@ -1244,11 +1245,15 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             assertThat(save.getAnnotation(Transactional.class)).as(entity.getSimpleName()).isNotNull();
             assertThat(save.getAnnotation(Transactional.class).propagation()).isEqualTo(Propagation.MANDATORY);
         }
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController.java")))
+                .contains("request.setAttribute(\"formSubmissionToken\"")
+                .contains("FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_BC_SAVE, billKey)")
+                .contains("request.setAttribute(\"billRevision\", BcBillStaging.revision(request))");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")))
-                .contains("name=\"carlosFormSubmission\"")
-                .contains("FormSubmissionGuard.Scope.BILLING_BC_SAVE")
-                .contains("name=\"" + BcBillStaging.REVISION_PARAMETER + "\"")
-                .contains("BcBillStaging.revision(request)")
+                .contains("name=\"carlosFormSubmission\" value=\"${carlos:forHtmlAttribute(formSubmissionToken)}\"")
+                .contains("name=\"" + BcBillStaging.REVISION_PARAMETER
+                        + "\" value=\"${carlos:forHtmlAttribute(billRevision)}\"")
                 .contains("action=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBilling\"")
                 .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBillingAddAnother\"")
                 .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/SaveBillingPrintReceipt\"");

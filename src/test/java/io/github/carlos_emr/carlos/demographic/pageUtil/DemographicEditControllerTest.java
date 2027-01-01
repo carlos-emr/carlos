@@ -453,6 +453,8 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(ProgramManager.class, mockProgramManager);
             replaceSpringUtilsBean(ProgramDao.class, mockProgramDao);
             replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockWaitingListAvailability);
+            replaceSpringUtilsBean(DemographicEditPageViewModelAssembler.class,
+                    mock(DemographicEditPageViewModelAssembler.class));
         }
 
         /** Stubs default return values for DAO/manager calls and creates test fixture. */

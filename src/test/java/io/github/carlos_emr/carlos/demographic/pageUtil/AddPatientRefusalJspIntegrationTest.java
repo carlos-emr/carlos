@@ -182,6 +182,7 @@ class AddPatientRefusalJspIntegrationTest {
                     .render(attributes -> {
                         prepare(attributes);
                         attributes.setAttribute("phoneMessagesByInput", Map.of());
+                        attachAddPage(attributes);
                     }).assertOk().document();
 
             Element list = page.getElementById("province");
@@ -274,7 +275,40 @@ class AddPatientRefusalJspIntegrationTest {
             prepare(attributes);
             attributes.setAttribute("phoneMessagesByInput", Map.of());
             reason.accept(attributes);
+            attachAddPage(attributes);
         }).assertOk().document();
+    }
+
+    private static void attachAddPage(HttpServletRequest request) {
+        SecurityInfoManager searchSecurity = mock(SecurityInfoManager.class);
+        when(searchSecurity.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_search"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.isNull()))
+                .thenAnswer(call -> "doctor".equals(request.getSession().getAttribute("userrole")));
+        DemographicDao demographics = (DemographicDao) request.getAttribute("demographicDao");
+        DemographicAddViewModelAssembler assembler = new DemographicAddViewModelAssembler(
+                searchSecurity,
+                demographics,
+                (WaitingListNameDao) request.getAttribute("waitingListNameDao"),
+                (EFormDao) request.getAttribute("eformDao"),
+                (ProgramManager2) request.getAttribute("programManager2"),
+                (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao"),
+                mock(LookupListManager.class));
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        CarlosProperties properties = (CarlosProperties) request.getAttribute("oscarProps");
+        request.setAttribute("addPage", assembler.assemble(
+                request,
+                login,
+                properties,
+                "ON",
+                "",
+                "ON",
+                "ON",
+                "",
+                "905-",
+                "2026-12-24",
+                List.of(),
+                List.of(),
+                List.of()));
     }
 
     /** The session a doctor's login leaves, and what DemographicAddController sets for the page. */

@@ -48,6 +48,10 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPatientPickerViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchBarViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchResultsViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -176,6 +180,16 @@ class RecordedProviderNamesJspIntegrationTest {
                 mock(LookupListManager.class),
                 mock(AppointmentTypeDao.class),
                 statuses);
+        DemographicMergedDao merged = mock(DemographicMergedDao.class);
+        OscarLogDao oscarLogs = mock(OscarLogDao.class);
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        DemographicSearchBarViewModelAssembler searchBarAssembler =
+                new DemographicSearchBarViewModelAssembler(security);
+        DemographicSearchResultsViewModelAssembler searchResultsAssembler =
+                new DemographicSearchResultsViewModelAssembler(
+                        demographics, oscarLogs, merged, userProperties, providers, security);
+        DemographicPatientPickerViewModelAssembler pickerAssembler =
+                new DemographicPatientPickerViewModelAssembler(demographics, oscarLogs, merged, providers);
         server = JspRenderServer.builder(directory)
                 .jsp(SEARCH, APPOINTMENT_SEARCH, REPORT_SEARCH, LAB_SEARCH, DAY_SHEET, ADD, EDIT)
                 .grantRole("doctor", "x", security)
@@ -184,11 +198,13 @@ class RecordedProviderNamesJspIntegrationTest {
                 .bean(DemographicManager.class, patientsByNumber)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicMergedDao.class, mock(DemographicMergedDao.class))
+                .bean(DemographicMergedDao.class, merged)
                 .bean(RecycleBinDao.class, mock(RecycleBinDao.class))
-                .bean(OscarLogDao.class, mock(OscarLogDao.class))
+                .bean(OscarLogDao.class, oscarLogs)
                 .bean(CaseManagementManager.class, mock(CaseManagementManager.class))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(UserPropertyDAO.class, userProperties)
+                .controller(DemographicSearchController.class, () -> new DemographicSearchController(
+                        security, searchBarAssembler, searchResultsAssembler, pickerAssembler))
                 .controller(ReportDaySheetController.class, () -> new ReportDaySheetController(daySheets,
                         mock(AppointmentDaySheetService.class), security))
                 .controller(ViewAppointmentWriteController.class, () -> new ViewAppointmentWriteController(
@@ -217,7 +233,8 @@ class RecordedProviderNamesJspIntegrationTest {
 
     @Test
     void shouldNameEachPatientsDoctor_onThePatientSearch() throws Exception {
-        Document page = open(server.request(SEARCH).parameter("keyword", "FAKE").parameter("search_mode", "search_name"));
+        Document page = open(server.open("/demographic/DemographicSearch")
+                .parameter("keyword", "FAKE").parameter("search_mode", "search_name"));
 
         // The column holds twelve characters; the mark of a doctor who has left is not cut off.
         assertThat(page.select("td.doctor").eachText())
@@ -226,8 +243,8 @@ class RecordedProviderNamesJspIntegrationTest {
 
     @Test
     void shouldNameEachPatientsDoctor_onTheAppointmentPatientSearch() throws Exception {
-        Document page = open(server.request(APPOINTMENT_SEARCH).parameter("keyword", "FAKE")
-                .parameter("search_mode", "search_name").parameter("provider_no", USER));
+        Document page = open(server.open("/demographic/DemographicSearchChoosePatient")
+                .parameter("keyword", "FAKE").parameter("search_mode", "search_name").parameter("provider_no", USER));
 
         assertThat(page.select("td.doctor")).extracting(Element::text)
                 .containsExactly("FAKE-New, Dana", "FAKE-Gone, Dana (Inactive)", UNKNOWN, "");
@@ -236,12 +253,15 @@ class RecordedProviderNamesJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {REPORT_SEARCH, LAB_SEARCH})
     void shouldResolveDoctorsMissingFromTheSession_onLabAndStatementSearches(String search) throws Exception {
-        Document page = server.request(search).parameter("keyword", "FAKE")
+        JspRenderServer.Request request = REPORT_SEARCH.equals(search)
+                ? server.open("/demographic/ViewDemographicSearch2ReportResults")
+                : server.request(search);
+        Document page = request.parameter("keyword", "FAKE")
                 .parameter("search_mode", "search_name").parameter("provider_no", USER)
-                .render(request -> {
-                    signIn(request);
+                .render(req -> {
+                    signIn(req);
                     if (LAB_SEARCH.equals(search)) {
-                        request.setAttribute("page", labSearchAssembler.assemble(
+                        req.setAttribute("page", labSearchAssembler.assemble(
                                 "", "", "", "FAKE", "search_name", "", "0", "500", Locale.ENGLISH));
                     }
                 }).assertOk().document();

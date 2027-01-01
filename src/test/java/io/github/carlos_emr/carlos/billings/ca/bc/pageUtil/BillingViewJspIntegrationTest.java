@@ -97,7 +97,8 @@ class BillingViewJspIntegrationTest {
     /** "Print Receipt" once opened the invoice that somebody had viewed last in any window (#4673). */
     @Test
     void shouldOpenTheReceipt_ofThisBill() throws Exception {
-        assertThat(page().html()).contains("/billing\\/CA\\/BC\\/billingViewReceipt?billing_no=40\";");
+        assertThat(page().select("input[name=Submit3]").attr("data-receipt-url"))
+                .endsWith("/billing/CA/BC/billingViewReceipt?billing_no=40");
     }
 
     @Test

@@ -29,36 +29,36 @@
 
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <%--
     scheduleNav=1 is the administration shell's "render the top nav bar" flag (index.jsp reads it
     and includes provider/mainMenu.jsp). Every link out of this nav has to carry it forward, or the
     first hop into an eForm section silently drops the bar for the rest of the visit.
 --%>
-<% String efmScheduleNavSuffix = "1".equals(request.getParameter("scheduleNav")) ? "?scheduleNav=1" : ""; %>
 
     <div class="navbar navbar-expand">
     <div class="container-fluid">
-    <a class="navbar-brand" href="#"><fmt:setBundle basename="oscarResources"/><fmt:message key="eform.showmyform.msgManageEFrm"/></a>
+    <a class="navbar-brand" href="#"><fmt:message key="eform.showmyform.msgManageEFrm"/></a>
     <ul class="navbar-nav">
-    <li class="nav-item"><a href="<%= request.getContextPath() %>/eform/efmformmanager<%= efmScheduleNavSuffix %>" class="nav-link contentLink">eForm Library</a></li>
-    <li class="nav-item"><a href="<%= request.getContextPath() %>/eform/efmmanageformgroups<%= efmScheduleNavSuffix %>" class="nav-link contentLink"><fmt:setBundle basename="oscarResources"/><fmt:message key="eform.groups.name"/></a></li>
-    <!-- <li><a href="#">eForm Emporium</a></li> -->
-	<li class="nav-item dropdown">
-		<button type="button" class="contentLink nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-		<fmt:setBundle basename="oscarResources"/><fmt:message key="eform.create"/>
-		</button>
-		<ul class="dropdown-menu">
+    <li class="nav-item"><a href="${pageContext.request.contextPath}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="nav-link contentLink">eForm Library</a></li>
+    <li class="nav-item"><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="nav-link contentLink"><fmt:message key="eform.groups.name"/></a></li>
+    <li class="nav-item dropdown">
+        <button type="button" class="contentLink nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <fmt:message key="eform.create"/>
+        </button>
+        <ul class="dropdown-menu">
 
-		<li><a href='<%= request.getContextPath() %>/eform/visualEformEditor' onclick="window.open(this.href, '_blank'); return false;" class="dropdown-item"><fmt:setBundle basename="oscarResources"/><fmt:message key="eform.visual.editor.title"/></a></li>
-		<li><a href="#" onclick="newWindow('<%= request.getContextPath() %>/eform/eformGenerator', 'createGenerator'); return false;" class="dropdown-item contentLink">eForm Generator</a></li>
-		<%-- The HTML source editor stays available for hand-authored forms (#3166); the Visual eForm
-		     Editor above is the primary way to create one. --%>
-		<li><a href='<%= request.getContextPath() %>/eform/efmformmanageredit<%= efmScheduleNavSuffix %>' class="dropdown-item contentLink"><fmt:setBundle basename="oscarResources"/><fmt:message key="eform.create.htmlEditor"/></a></li>
+        <li><a href="${pageContext.request.contextPath}/eform/visualEformEditor" target="_blank" rel="noopener" class="dropdown-item"><fmt:message key="eform.visual.editor.title"/></a></li>
+        <li><a href="${pageContext.request.contextPath}/eform/eformGenerator" data-on-click="open-window" data-window="createGenerator" data-window-size="900x600" class="dropdown-item">eForm Generator</a></li>
+        <%-- The HTML source editor stays available for hand-authored forms (#3166); the Visual eForm
+             Editor above is the primary way to create one. --%>
+        <li><a href="${pageContext.request.contextPath}/eform/efmformmanageredit${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="dropdown-item contentLink"><fmt:message key="eform.create.htmlEditor"/></a></li>
 
-		</ul>
-	</li>
+        </ul>
+    </li>
 
-	<li class="nav-item"><a href="<%= request.getContextPath() %>/eform/efmimagemanager<%= efmScheduleNavSuffix %>" class="nav-link contentLink">Image Library</a></li>
+    <li class="nav-item"><a href="${pageContext.request.contextPath}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="nav-link contentLink">Image Library</a></li>
     </ul>
     </div>
     </div>

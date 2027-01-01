@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.eform.viewmodel.EFormAttachmentsViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +30,8 @@ import static org.mockito.Mockito.when;
 class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final EFormLibraryViewModelAssembler libraryAssembler = mock(EFormLibraryViewModelAssembler.class);
+    private final EFormListViewModelAssembler listAssembler = mock(EFormListViewModelAssembler.class);
 
     private void grant(String object, String level) {
         when(rights.hasPrivilege(any(), eq(object), eq(level), isNull())).thenReturn(true);
@@ -60,7 +63,7 @@ class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
     void shouldShowThePageOfTheLibrary_withTheRightToChangeIt(String page, String file) throws Exception {
         String address = "/eform/" + page;
         try (PageServletFixture pages = PageServletFixture.with(rights, EFormLibraryPageController.class,
-                EFormLibraryPageController::new)) {
+                () -> new EFormLibraryPageController(libraryAssembler))) {
             // The right to fill in eForms does not open the library.
             grant("_eform", "w");
             grant("_admin.eform", "r");
@@ -81,7 +84,7 @@ class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
     void shouldShowTheEditor_forAPostedForm() throws Exception {
         grant("_admin.eform", "w");
         try (PageServletFixture pages = PageServletFixture.with(rights, EFormLibraryPageController.class,
-                EFormLibraryPageController::new)) {
+                () -> new EFormLibraryPageController(libraryAssembler))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/eform/efmformmanageredit");
             request.setParameter("formHtmlG", "<html></html>");
             assertShows(pages.send(request), "efmformmanageredit.jsp");
@@ -98,8 +101,15 @@ class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
         "efmformrtl_templates.jsp, r, efmformrtl_templates.jsp",
         "eformFloatingToolbar/eform_floating_toolbar, r, eformFloatingToolbar/eform_floating_toolbar.jspf"})
     void shouldShowTheList_withTheRightForEForms(String page, String level, String file) throws Exception {
+        when(listAssembler.assembleAttachmentPicker(any(), any())).thenReturn(
+                new EFormAttachmentsViewModel.Picker("OK", "en", "1", 1, "", List.of(), List.of(),
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
+        when(listAssembler.assembleAttachedFilesPanel(any(), any())).thenReturn(
+                new EFormAttachmentsViewModel.Panel(false, true, List.of(), List.of(), List.of(),
+                        List.of(), List.of()));
         String address = "/eform/" + page;
-        try (PageServletFixture pages = PageServletFixture.with(rights, EFormListController.class, EFormListController::new)) {
+        try (PageServletFixture pages = PageServletFixture.with(rights, EFormListController.class,
+                () -> new EFormListController(listAssembler))) {
             grant("_admin.eform", "w");
             grant("_eform", "w".equals(level) ? "r" : "u");
             assertThat(send(pages, "GET", address).getStatus()).isEqualTo(403);

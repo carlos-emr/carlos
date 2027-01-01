@@ -192,7 +192,8 @@ class ProviderUpdateJspIntegrationTest {
     }
 
     private static Document openForm() throws Exception {
-        return send(server.request(FORM).parameter("keyword", "990001")).assertOk().document();
+        return send(server.open("/admin/ViewProviderUpdateProvider").parameter("keyword", "990001"))
+                .assertOk().document();
     }
 
     /** What a browser posts for the form, untouched. */

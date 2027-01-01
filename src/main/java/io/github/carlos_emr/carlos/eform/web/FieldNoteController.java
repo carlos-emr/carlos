@@ -60,38 +60,61 @@ public class FieldNoteController {
 
     private final FieldNoteService fieldNotes;
     private final SecurityInfoManager security;
+    private final FieldNoteReportViewModelAssembler assembler;
 
-    public FieldNoteController(FieldNoteService fieldNotes, SecurityInfoManager security) {
+    public FieldNoteController(
+            FieldNoteService fieldNotes,
+            SecurityInfoManager security,
+            FieldNoteReportViewModelAssembler assembler) {
         this.fieldNotes = fieldNotes;
         this.security = security;
+        this.assembler = assembler;
     }
 
     @GetMapping("/eform/fieldNoteReport/fieldnotereport")
     @RequiresPrivilege("_admin.fieldnote")
-    public String report(LoggedInInfo user, Model model) {
-        model.addAttribute("fieldNotes", fieldNotes.report());
-        model.addAttribute("canManageFieldNotes",
-                security.hasPrivilege(user, "_admin.fieldnote", SecurityInfoManager.WRITE, null));
+    public String report(
+            @RequestParam(name = "date_start", required = false) String start,
+            @RequestParam(name = "date_end", required = false) String end,
+            LoggedInInfo user,
+            Model model) {
+        FieldNoteManager manager = fieldNotes.report();
+        boolean canManage = security.hasPrivilege(user, "_admin.fieldnote", SecurityInfoManager.WRITE, null);
+        model.addAttribute("fieldNotes", manager);
+        model.addAttribute("canManageFieldNotes", canManage);
+        model.addAttribute("page", assembler.assembleReport(manager, start, end, canManage));
         return "eform/fieldNoteReport/fieldnotereport";
     }
 
     /** The report about one resident. */
     @GetMapping(value = "/eform/fieldNoteReport/fieldnotereportdetail", params = "method!=download")
     @RequiresPrivilege("_admin.fieldnote")
-    public String detail(@RequestParam String residentId, @RequestParam(name = "date_start") String start,
-            @RequestParam(name = "date_end") String end, Model model) {
-        model.addAttribute("fieldNotes", ofResident(residentId, start, end));
+    public String detail(
+            @RequestParam String residentId,
+            @RequestParam(defaultValue = "") String residentName,
+            @RequestParam(name = "date_start") String start,
+            @RequestParam(name = "date_end") String end,
+            Model model) {
+        FieldNoteManager manager = ofResident(residentId, start, end);
+        model.addAttribute("fieldNotes", manager);
+        model.addAttribute("page", assembler.assembleDetail(manager, residentId, residentName, start, end, false));
         return DETAIL;
     }
 
     /** The same as a file for a word processor. */
     @GetMapping("/eform/fieldNoteReport/DownloadFieldNoteReport")
     @RequiresPrivilege("_admin.fieldnote")
-    public String download(@RequestParam String residentId, @RequestParam(defaultValue = "") String residentName,
-            @RequestParam(name = "date_start") String start, @RequestParam(name = "date_end") String end, Model model,
+    public String download(
+            @RequestParam String residentId,
+            @RequestParam(defaultValue = "") String residentName,
+            @RequestParam(name = "date_start") String start,
+            @RequestParam(name = "date_end") String end,
+            Model model,
             HttpServletResponse response) {
-        model.addAttribute("fieldNotes", ofResident(residentId, start, end));
+        FieldNoteManager manager = ofResident(residentId, start, end);
+        model.addAttribute("fieldNotes", manager);
         model.addAttribute("download", true);
+        model.addAttribute("page", assembler.assembleDetail(manager, residentId, residentName, start, end, true));
         String name = StringUtils.deleteWhitespace(residentName.replace(", ", ""));
         response.setContentType("application/msword");
         response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(

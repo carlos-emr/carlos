@@ -1,0 +1,65 @@
+<%--
+    SPDX-License-Identifier: GPL-3.0-or-later
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+--%>
+<%-- Renders one DemographicFormSupport.CustomField (${customField}) with full OWASP encoding. --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:choose>
+    <c:when test="${customField.templateMode}">
+        <c:forEach items="${customField.controls}" var="ctrl">
+            <c:choose>
+                <c:when test="${ctrl.kind eq 'select'}">
+                    <select<c:if test="${not empty ctrl.name}"> name="${carlos:forHtmlAttribute(ctrl.name)}"</c:if><c:if test="${not empty ctrl.id}"> id="${carlos:forHtmlAttribute(ctrl.id)}"</c:if><c:if test="${not empty ctrl.cssClass}"> class="${carlos:forHtmlAttribute(ctrl.cssClass)}"</c:if><c:if test="${not empty ctrl.title}"> title="${carlos:forHtmlAttribute(ctrl.title)}"</c:if><c:if test="${not empty ctrl.size}"> size="${carlos:forHtmlAttribute(ctrl.size)}"</c:if><c:if test="${ctrl.multiple}"> multiple</c:if><c:if test="${ctrl.disabled}"> disabled</c:if><c:if test="${ctrl.required}"> required</c:if>>
+                        <c:forEach items="${ctrl.groups}" var="grp">
+                            <c:choose>
+                                <c:when test="${grp.grouped}">
+                                    <optgroup label="${carlos:forHtmlAttribute(grp.label)}">
+                                        <c:forEach items="${grp.options}" var="opt">
+                                            <option<c:if test="${opt.hasValueAttr}"> value="${carlos:forHtmlAttribute(opt.value)}"</c:if><c:if test="${opt.selected}"> selected</c:if><c:if test="${opt.disabled}"> disabled</c:if>><carlos:encode value="${opt.label}"/></option>
+                                        </c:forEach>
+                                    </optgroup>
+                                </c:when>
+                                <c:otherwise>
+                                    <c:forEach items="${grp.options}" var="opt">
+                                        <option<c:if test="${opt.hasValueAttr}"> value="${carlos:forHtmlAttribute(opt.value)}"</c:if><c:if test="${opt.selected}"> selected</c:if><c:if test="${opt.disabled}"> disabled</c:if>><carlos:encode value="${opt.label}"/></option>
+                                    </c:forEach>
+                                </c:otherwise>
+                            </c:choose>
+                        </c:forEach>
+                    </select>
+                </c:when>
+                <c:when test="${ctrl.kind eq 'input'}">
+                    <input<c:if test="${not empty ctrl.inputType}"> type="${carlos:forHtmlAttribute(ctrl.inputType)}"</c:if><c:if test="${not empty ctrl.name}"> name="${carlos:forHtmlAttribute(ctrl.name)}"</c:if><c:if test="${not empty ctrl.id}"> id="${carlos:forHtmlAttribute(ctrl.id)}"</c:if><c:if test="${not empty ctrl.cssClass}"> class="${carlos:forHtmlAttribute(ctrl.cssClass)}"</c:if><c:if test="${not empty ctrl.title}"> title="${carlos:forHtmlAttribute(ctrl.title)}"</c:if><c:if test="${not empty ctrl.placeholder}"> placeholder="${carlos:forHtmlAttribute(ctrl.placeholder)}"</c:if><c:if test="${not empty ctrl.size}"> size="${carlos:forHtmlAttribute(ctrl.size)}"</c:if><c:if test="${not empty ctrl.maxlength}"> maxlength="${carlos:forHtmlAttribute(ctrl.maxlength)}"</c:if> value="${carlos:forHtmlAttribute(ctrl.value)}"<c:if test="${ctrl.checked}"> checked</c:if><c:if test="${ctrl.disabled}"> disabled</c:if><c:if test="${ctrl.readonly}"> readonly</c:if><c:if test="${ctrl.required}"> required</c:if>/>
+                </c:when>
+                <c:when test="${ctrl.kind eq 'textarea'}">
+                    <textarea<c:if test="${not empty ctrl.name}"> name="${carlos:forHtmlAttribute(ctrl.name)}"</c:if><c:if test="${not empty ctrl.id}"> id="${carlos:forHtmlAttribute(ctrl.id)}"</c:if><c:if test="${not empty ctrl.cssClass}"> class="${carlos:forHtmlAttribute(ctrl.cssClass)}"</c:if><c:if test="${not empty ctrl.title}"> title="${carlos:forHtmlAttribute(ctrl.title)}"</c:if><c:if test="${not empty ctrl.placeholder}"> placeholder="${carlos:forHtmlAttribute(ctrl.placeholder)}"</c:if><c:if test="${not empty ctrl.maxlength}"> maxlength="${carlos:forHtmlAttribute(ctrl.maxlength)}"</c:if><c:if test="${not empty ctrl.rows}"> rows="${carlos:forHtmlAttribute(ctrl.rows)}"</c:if><c:if test="${not empty ctrl.cols}"> cols="${carlos:forHtmlAttribute(ctrl.cols)}"</c:if><c:if test="${ctrl.disabled}"> disabled</c:if><c:if test="${ctrl.readonly}"> readonly</c:if><c:if test="${ctrl.required}"> required</c:if>><carlos:encode value="${ctrl.value}"/></textarea>
+                </c:when>
+                <c:otherwise>
+                    <carlos:encode value="${ctrl.value}"/>
+                </c:otherwise>
+            </c:choose>
+        </c:forEach>
+    </c:when>
+    <c:otherwise>
+        <input type="text"<c:if test="${not empty customFieldCss}"> class="${carlos:forHtmlAttribute(customFieldCss)}"</c:if> name="${carlos:forHtmlAttribute(customField.key)}" value="${carlos:forHtmlAttribute(customField.savedValue)}"/>
+    </c:otherwise>
+</c:choose>

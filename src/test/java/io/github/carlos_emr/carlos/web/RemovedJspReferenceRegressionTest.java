@@ -139,11 +139,13 @@ class RemovedJspReferenceRegressionTest {
     @DisplayName("Standalone admin JSPs should guard admin-chrome helper calls")
     void shouldGuardAdminChromeHelpers_inStandaloneAdminJsps() throws IOException {
         String myGroup = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp"), StandardCharsets.UTF_8);
+        String myGroupJs = Files.readString(Path.of("src/main/webapp/js/admin/displayMyGroup.js"), StandardCharsets.UTF_8);
         String labForwardingJs = Files.readString(Path.of("src/main/webapp/js/admin/labforwardingrules.js"), StandardCharsets.UTF_8);
 
         assertThat(myGroup)
                 .doesNotContain("if it is")
-                .contains("typeof parent.parent.resizeIframe === 'function'");
+                .contains("/js/admin/displayMyGroup.js");
+        assertThat(myGroupJs).contains("typeof parent.parent.resizeIframe === 'function'");
         assertThat(labForwardingJs).contains("typeof registerFormSubmit === 'function'");
     }
 

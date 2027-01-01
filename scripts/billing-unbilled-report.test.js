@@ -78,7 +78,7 @@ test('neither unbilled report puts the patient name in its Bill link', () => {
   const root = path.join(__dirname, '..', 'src', 'main');
   const sources = [
     path.join(root, 'java', 'io', 'github', 'carlos_emr', 'carlos', 'billings', 'ca', 'on', 'assembler', 'BillingReportFragmentViewModelAssembler.java'),
-    path.join(root, 'webapp', 'WEB-INF', 'jsp', 'billing', 'CA', 'BC', 'billingReport_unbilled.jspf'),
+    path.join(root, 'java', 'io', 'github', 'carlos_emr', 'carlos', 'billings', 'ca', 'bc', 'pageUtil', 'BcBillingReportViewModelAssembler.java'),
   ];
   for (const file of sources) {
     const source = fs.readFileSync(file, 'utf8');

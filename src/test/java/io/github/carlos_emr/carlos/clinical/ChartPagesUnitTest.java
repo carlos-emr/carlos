@@ -53,12 +53,14 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserViewModelAssembler.class);
         registerMock(NamedPatientAccess.class, new NamedPatientAccess(rights));
         pages = PageServletFixture.withRegisteredMocks(ChartWindowController.class, EncounterWindowController.class,
                 CalculatorController.class, ConsultationWindowController.class, ConsultationDirectoryController.class,
                 ImmunizationWindowController.class, FlowsheetWindowController.class, FlowsheetEditorController.class,
                 MeasurementSettingsController.class, OntarioMdController.class);
         grant("_eChart", "r");
+        grant("_demographic", "r");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
     }
 
@@ -78,6 +80,7 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse send(String verb, String address) throws Exception {
         int query = address.indexOf('?');
         MockHttpServletRequest request = pages.signedIn(verb, query < 0 ? address : address.substring(0, query));
+        request.getSession().setAttribute("userrole", "doctor");
         if (query >= 0) {
             for (String pair : address.substring(query + 1).split("&")) {
                 String[] parts = pair.split("=", 2);
@@ -89,11 +92,31 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
 
     private static final String MEASUREMENTS = "/encounter/oscarMeasurements/";
 
+    @Test
+    void shouldRedirectViewNoteBrowserToLogout_whenUserRoleMissing() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/casemgmt/ViewNoteBrowser");
+        request.addParameter("demographic_no", "10");
+        MockHttpServletResponse response = pages.send(request);
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo(PageServletFixture.CONTEXT_PATH + "/logoutPage");
+    }
+
+    @Test
+    void shouldRedirectViewForward_onlyForAPatientWhoseRecordIsOpen() throws Exception {
+        MockHttpServletResponse open = get("/casemgmt/ViewForward?demographicNo=10");
+        assertThat(open.getStatus()).isEqualTo(302);
+        assertThat(open.getRedirectedUrl()).startsWith(PageServletFixture.CONTEXT_PATH
+                + "/CaseManagementEntrySetUpMainEncounter?from=casemgmt&chain=list");
+
+        MockHttpServletResponse closed = get("/casemgmt/ViewForward?demographicNo=11");
+        assertThat(closed.getStatus()).isEqualTo(403);
+        assertThat(send("POST", "/casemgmt/ViewForward?demographicNo=10").getStatus()).isEqualTo(405);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "/casemgmt/ViewCaseManagementEntry?demographicNo=, casemgmt/CaseManagementEntry",
             "/casemgmt/ViewChartNotes?demographicNo=, casemgmt/ChartNotes",
-            "/casemgmt/ViewForward?demographicNo=, casemgmt/forward",
             "/casemgmt/ViewNoteBrowser?demographic_no=, casemgmt/noteBrowser",
             "/casemgmt/ViewUploadimage?demographicNo=, casemgmt/uploadimage",
             "/casemgmt/ViewGroupNoteSelectAction?demographicNo=, casemgmt/groupNoteSelectAction",

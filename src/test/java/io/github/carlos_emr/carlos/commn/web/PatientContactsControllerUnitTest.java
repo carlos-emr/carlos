@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModel;
+import io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ProContactRowViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -97,10 +98,11 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
     private final ProviderDao providers = mock(ProviderDao.class);
     private final ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
     private final ManageHealthCareTeamViewModelAssembler teamEditor = mock(ManageHealthCareTeamViewModelAssembler.class);
+    private final HealthCareTeamDisplayViewModelAssembler teamDisplay = mock(HealthCareTeamDisplayViewModelAssembler.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, PatientContactsController.class,
             () -> new PatientContactsController(
                     new PatientContactService(links, patients, contacts, providers, specialists, rights), rights,
-                    teamEditor));
+                    teamEditor, teamDisplay));
 
     private MockHttpServletRequest request;
 

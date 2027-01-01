@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillController;
 import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillLoader;
 import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillService;
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.BillStatusViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.PrivateStatementController;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.PrivateStatementLoader;
@@ -134,11 +135,13 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
     private PageServletFixture fixture(Route route) {
         return switch (route.controllerType.getSimpleName()) {
             case "AdjustBillController" -> PageServletFixture.with(security, AdjustBillController.class,
-                    () -> new AdjustBillController(adjustBillLoader, adjustBillService));
+                    () -> new AdjustBillController(adjustBillLoader, adjustBillService,
+                            mock(BillStatusViewModelAssembler.class)));
             case "PrivateStatementController" -> PageServletFixture.with(security, PrivateStatementController.class,
                     () -> new PrivateStatementController(privateStatementLoader));
             case "BillFormWindowController" -> PageServletFixture.with(security, BillFormWindowController.class,
-                    () -> new BillFormWindowController(billingmasterDao, mock(DxReferenceViewModelAssembler.class)));
+                    () -> new BillFormWindowController(billingmasterDao, mock(DxReferenceViewModelAssembler.class),
+                            mock(WcbFormsViewModelAssembler.class), mock(SupportPickerViewModelAssembler.class)));
             default -> throw new IllegalArgumentException("Unexpected controller: " + route.controllerType);
         };
     }

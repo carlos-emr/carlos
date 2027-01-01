@@ -28,62 +28,42 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="java.net.URLEncoder" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    String curProvider_no = (String) session.getAttribute("user");
-    boolean isSiteAccessPrivacy = false;
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
+<%--
+    Purpose: Display the result of adding or restoring a vaccine lot number.
+    Data: resultMsg and prevention from VaccineLotController.
+    @since 2026-12-29
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:setBundle basename="oscarResources"/><fmt:message key="admin.lotaddrecord.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css">
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <title><fmt:message key="admin.lotaddrecord.title"/></title>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/css/admin/vaccineLot.css"/>
     </head>
 
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="#486ebd">
-                <th><font face="Helvetica" color="#FFFFFF">
-                    <fmt:setBundle basename="oscarResources"/><fmt:message key="admin.lotaddrecord.description"/>
-                </font></th>
+    <body class="lotnr-page">
+    <div class="lotnr-center">
+        <table class="lotnr-banner">
+            <tr class="lotnr-banner-primary">
+                <th><fmt:message key="admin.lotaddrecord.description"/></th>
             </tr>
         </table>
-        <%
-            // VaccineLotController has stored the lot; this page says what became of it.
-            String resultMsg = (String) request.getAttribute("resultMsg");
-            String prevention = (String) request.getAttribute("prevention");
-            if (prevention == null) prevention = "";
-            if (resultMsg == null) {
-                resultMsg = "";
-            }
-        %>
-        <carlos:encode value='<%= resultMsg %>' context="forHtml"/>
+        <carlos:encode value="${resultMsg}" context="html"/>
         <br/>
-        <a href="${pageContext.request.contextPath}/admin/ViewLotNrAddRecordHtm?prevention=<%=URLEncoder.encode(prevention,"UTF-8")%>"><fmt:message key="admin.lotaddrecord.btnAddAnother"/>
-            <carlos:encode value='<%= prevention %>' context="html"/>
+        <a href="${pageContext.request.contextPath}/admin/ViewLotNrAddRecordHtm?prevention=${carlos:forUriComponent(prevention)}"><fmt:message key="admin.lotaddrecord.btnAddAnother"/>
+            <carlos:encode value="${prevention}" context="html"/>
         </a> <br/>
-        <a href="${pageContext.request.contextPath}/admin/LotNrSearchResults?search_mode=search_prev&keyword=<%=URLEncoder.encode(prevention,"UTF-8")%>&orderby=prevention_type&dboperation=lotnr_search_prevention&limit1=0&limit2=10&button=submit"><fmt:message key="admin.lotaddrecord.btnViewLots"/>
-            <carlos:encode value='<%= prevention %>' context="html"/>
+        <a href="${pageContext.request.contextPath}/admin/LotNrSearchResults?search_mode=search_prev&amp;keyword=${carlos:forUriComponent(prevention)}&amp;orderby=prevention_type&amp;dboperation=lotnr_search_prevention&amp;limit1=0&amp;limit2=10&amp;button=submit"><fmt:message key="admin.lotaddrecord.btnViewLots"/>
+            <carlos:encode value="${prevention}" context="html"/>
         </a>
-    </center>
+    </div>
     </body>
 </html>

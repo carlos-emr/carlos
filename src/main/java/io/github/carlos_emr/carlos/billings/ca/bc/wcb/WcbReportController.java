@@ -48,6 +48,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -83,18 +84,26 @@ public class WcbReportController {
      */
     @GetMapping(ADDRESS)
     public String show(@RequestParam("demographic_no") int demographicNo, @RequestParam("formId") int report,
-            @RequestParam(name = "provNo", required = false) String physician, LoggedInInfo user,
-            HttpServletRequest request, Model model) {
+                       @RequestParam(name = "provNo", required = false) String physician,
+                       @RequestParam(name = "hideToBill", required = false) String hideToBill,
+                       @RequestParam(name = "billingcode", required = false) String billingCode,
+                       LoggedInInfo user, HttpServletRequest request, Model model) {
+        WCBForm form;
+        boolean readonly;
         if (report == 0) {
-            model.addAttribute("WCBForm", pages.blank(demographicNo, physician, user));
+            form = pages.blank(demographicNo, physician, user);
+            readonly = false;
             model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.WCB_REPORT_ADD, Integer.toString(demographicNo)));
         } else {
             WCB saved = reports.ofPatient(Integer.toString(report), demographicNo)
                     .orElseThrow(() -> new SecurityException("WCB report unavailable for this patient"));
-            model.addAttribute("WCBForm", pages.saved(saved));
+            form = pages.saved(saved);
+            readonly = true;
             model.addAttribute("readonly", "true");
         }
+        model.addAttribute("WCBForm", form);
+        model.addAttribute("wcbPage", pages.page(form, readonly, hideToBill != null, billingCode));
         return "billing/CA/BC/formwcb";
     }
 

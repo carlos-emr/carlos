@@ -30,41 +30,12 @@
 
 
 <%-- Updated by Eugene Petruhin on 27 jan 2009 while fixing #2510693 --%>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_casemgmt.notes");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/casemgmt/classicChart.js" defer="defer"/>
 
-<script>
-    function popupNotePage(varpage) {
-        var page = "" + varpage;
-        windowprops = "height=800,width=800,location=no,"
-            + "scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0";
-        window.open(page, "", windowprops);
-    }
-
-    function popupHistoryPage(varpage) {
-        var page = "" + varpage;
-        windowprops = "location=no,"
-            + "scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0";
-        window.open(page, "", windowprops);
-    }
-
-</script>
-
+<c:if test="${page.canReadNotes()}">
 <table width="100%" border="0" cellpadding="0" cellspacing="1"
        bgcolor="#C0C0C0">
     <tr class="title">
@@ -81,22 +52,22 @@
         <td bgcolor="#EEEEFF">Program:</td>
         <td bgcolor="#EEEEFF"><select name="searchProgramId" id="searchProgramId">
             <option value="0">&nbsp;</option>
-            <c:forEach var="p" items="${program_domain}">
-                <option value="${p.id}">
-                        ${p.name}
+            <c:forEach var="p" items="${page.searchPrograms()}">
+                <option value="${carlos:forHtmlAttribute(p.value())}">
+                    <carlos:encode value="${p.label()}"/>
                 </option>
             </c:forEach>
         </select></td>
     </tr>
 
-    <c:if test="${not empty roles}">
+    <c:if test="${not empty page.searchRoles()}">
     <tr>
         <td bgcolor="#EEEEFF">Role:</td>
         <td bgcolor="#EEEEFF"><select name="searchRoleId" id="searchRoleId">
             <option value="0">&nbsp;</option>
-            <c:forEach var="role" items="${roles}">
-                <option value="${role.id}">
-                        ${role.name}
+            <c:forEach var="role" items="${page.searchRoles()}">
+                <option value="${carlos:forHtmlAttribute(role.value())}">
+                    <carlos:encode value="${role.label()}"/>
                 </option>
             </c:forEach>
         </select></td>
@@ -110,18 +81,24 @@
 
 <br/>
 <br/>
-<c:if test="${not empty search_results}">
+<c:if test="${not empty page.searchResults()}">
     <table border="0" width="100%">
         <tr>
             <td align="left"><span
                     style="text-decoration: underline; cursor: pointer; color: blue"
-                    onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit(); return false;">Summary</span>
+                    data-on-click="casemgmt.search.noteView"
+                    data-note-view="summary"
+                    data-action="${pageContext.request.contextPath}/CaseManagementViewSearch">Summary</span>
                 &nbsp;|&nbsp; <span
                         style="text-decoration: underline; cursor: pointer; color: blue"
-                        onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit();return false;">Detailed</span>
+                        data-on-click="casemgmt.search.noteView"
+                        data-note-view="detailed"
+                        data-action="${pageContext.request.contextPath}/CaseManagementViewSearch">Detailed</span>
             </td>
             <td align="right">Sort: <select name="note_sort"
-                                                    onchange="document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.note_view.value='${carlos:forJavaScriptAttribute(param.note_view)}';document.caseManagementViewForm.submit()">
+                                            data-on-change="casemgmt.search.sortNotes"
+                                            data-note-view="${carlos:forHtmlAttribute(param.note_view)}"
+                                            data-action="${pageContext.request.contextPath}/CaseManagementViewSearch">
                 <option value="update_date">Date</option>
                 <option value="providerName">Provider</option>
                 <option value="programName">Program</option>
@@ -130,8 +107,7 @@
         </tr>
     </table>
     <c:choose>
-        <c:when
-                test="${param.note_view!='detailed'}">
+        <c:when test="${param.note_view != 'detailed'}">
             <table id="test" width="100%" border="0" cellpadding="0"
                    cellspacing="1" bgcolor="#C0C0C0">
                 <tr class="title">
@@ -143,134 +119,125 @@
                     <td>Role</td>
                 </tr>
 
-                <%
-                    int index = 0;
-                    String bgcolor = "white";
-                %>
-                <c:forEach var="note" items="${search_results}">
-                    <%
-                        if (index++ % 2 != 0) {
-                            bgcolor = "white";
-                        } else {
-                            bgcolor = "#EEEEFF";
-                        }
-                    %>
-                    <tr bgcolor="<%=bgcolor %>" align="center">
+                <c:forEach var="note" items="${page.searchResults()}">
+                    <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}" align="center">
                         <td><c:choose>
-                            <c:when
-                                    test="${(!note.signed) and (requestScope.readonly=='false')}">
-                                <c:url
-                                        value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                        var="notesURL"/>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/edit_white.png"
-                                     title="Edit/Sign Note" style="cursor: pointer"
-                                     onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')"/>
+                            <c:when test="${note.canEditUnsigned() and (requestScope.readonly == 'false')}">
+                                <c:url value="/CaseManagementEntry" var="notesURL">
+                                    <c:param name="from" value="casemgmt"/>
+                                    <c:param name="noteId" value="${note.id()}"/>
+                                    <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                    <c:param name="providerNo" value="${param.providerNo}"/>
+                                </c:url>
+                                <img src="${pageContext.request.contextPath}/images/edit_white.png"
+                                     title="Edit/Sign Note" alt="Edit/Sign Note" style="cursor: pointer"
+                                     data-on-click="casemgmt.search.popupNote"
+                                     data-url="${carlos:forHtmlAttribute(notesURL)}"/>
                             </c:when>
-                            <c:when
-                                    test="${note.signed and param.providerNo eq note.providerNo}">
-                                <c:url
-                                        value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                        var="notesURL"/>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/edit_white.png"
-                                     title="Edit Note" style="cursor: pointer"
-                                     onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')"/>
+                            <c:when test="${note.canEditSigned()}">
+                                <c:url value="/CaseManagementEntry" var="notesURL">
+                                    <c:param name="from" value="casemgmt"/>
+                                    <c:param name="noteId" value="${note.id()}"/>
+                                    <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                    <c:param name="providerNo" value="${param.providerNo}"/>
+                                </c:url>
+                                <img src="${pageContext.request.contextPath}/images/edit_white.png"
+                                     title="Edit Note" alt="Edit Note" style="cursor: pointer"
+                                     data-on-click="casemgmt.search.popupNote"
+                                     data-url="${carlos:forHtmlAttribute(notesURL)}"/>
                             </c:when>
                             <c:otherwise>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif"
-                                     title=""/>
+                                <img src="${pageContext.request.contextPath}/images/transparent_icon.gif"
+                                     title="" alt=""/>
                             </c:otherwise>
                         </c:choose> <c:choose>
-                            <c:when test="${note.hasHistory == true}">
-                                <c:url
-                                        value="/CaseManagementEntryHistory?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                        var="historyURL"/>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/history.gif"
-                                     title="Note History" style="cursor: pointer"
-                                     onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">
+                            <c:when test="${note.hasHistory()}">
+                                <c:url value="/CaseManagementEntryHistory" var="historyURL">
+                                    <c:param name="from" value="casemgmt"/>
+                                    <c:param name="noteId" value="${note.id()}"/>
+                                    <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                    <c:param name="providerNo" value="${param.providerNo}"/>
+                                </c:url>
+                                <img src="${pageContext.request.contextPath}/images/history.gif"
+                                     title="Note History" alt="Note History" style="cursor: pointer"
+                                     data-on-click="casemgmt.search.popupHistory"
+                                     data-url="${carlos:forHtmlAttribute(historyURL)}"/>
                             </c:when>
                             <c:otherwise>
-                                <img src="${carlos:forHtmlAttribute(ctx)}/images/transparent_icon.gif"
-                                     title=""/>
+                                <img src="${pageContext.request.contextPath}/images/transparent_icon.gif"
+                                     title="" alt=""/>
                             </c:otherwise>
                         </c:choose></td>
-                        <td><fmt:formatDate pattern="yyyy-MM-dd hh:mm a"
-                                            value="${note.update_date}"/></td>
-                        <td>${carlos:forHtml(note.providerName)}</td>
-                        <td>${carlos:forHtml(note.status)}</td>
-                        <td>${carlos:forHtml(note.programName)}</td>
-                        <td>${carlos:forHtml(note.roleName)}</td>
+                        <td><carlos:encode value="${note.updateDateLabel()}"/></td>
+                        <td><carlos:encode value="${note.providerName()}"/></td>
+                        <td><carlos:encode value="${note.status()}"/></td>
+                        <td><carlos:encode value="${note.programName()}"/></td>
+                        <td><carlos:encode value="${note.roleName()}"/></td>
                     </tr>
                 </c:forEach>
             </table>
-
-
         </c:when>
         <c:otherwise>
-
-
             <table id="test" width="100%" border="0" cellpadding="0"
                    cellspacing="1" bgcolor="#C0C0C0">
-                <%
-                    int index1 = 0;
-                    String bgcolor1 = "white";
-                %>
-                <c:forEach var="note" items="${search_results}">
-                    <%
-                        if (index1++ % 2 != 0) {
-                            bgcolor1 = "white";
-                        } else {
-                            bgcolor1 = "#EEEEFF";
-                        }
-                    %>
+                <c:forEach var="note" items="${page.searchResults()}">
                     <tr>
                         <td>
                             <table width="100%" border="0" style="margin-bottom: 5px">
-                                <tr bgcolor="<%=bgcolor1 %>">
+                                <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}">
                                     <td width="7%">Provider</td>
-                                    <td width="93%">${carlos:forHtml(note.provider.formattedName)}</td>
+                                    <td width="93%"><carlos:encode value="${note.providerFormattedName()}"/></td>
                                 </tr>
-                                <tr bgcolor="<%=bgcolor1 %>">
+                                <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}">
                                     <td width="7%">Date</td>
-                                    <td width="93%"><fmt:formatDate pattern="yyyy-MM-dd hh:mm a"
-                                                                    value="${note.update_date}"/></td>
+                                    <td width="93%"><carlos:encode value="${note.updateDateLabel()}"/></td>
                                 </tr>
-                                <tr bgcolor="<%=bgcolor1 %>">
+                                <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}">
                                     <td width="7%">Status</td>
-                                    <td width="93%">${carlos:forHtml(note.status)}</td>
+                                    <td width="93%"><carlos:encode value="${note.status()}"/></td>
                                 </tr>
-                                <tr bgcolor="<%=bgcolor1 %>">
+                                <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}">
                                     <td width="7%">Action</td>
-                                    <td width="93%"><c:if
-                                            test="${(!note.signed) and (requestScope.readonly=='false')}">
-                                        <c:url
-                                                value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                                var="notesURL"/>
+                                    <td width="93%"><c:if test="${note.canEditUnsigned() and (requestScope.readonly == 'false')}">
+                                        <c:url value="/CaseManagementEntry" var="notesURL">
+                                            <c:param name="from" value="casemgmt"/>
+                                            <c:param name="noteId" value="${note.id()}"/>
+                                            <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                            <c:param name="providerNo" value="${param.providerNo}"/>
+                                        </c:url>
                                         <input type="button" value="Edit and Sign"
-                                               onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">
-                                    </c:if> <c:if
-                                            test="${note.signed and param.providerNo eq note.providerNo}">
-                                        <c:url
-                                                value="/CaseManagementEntry?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                                var="notesURL"/>
+                                               data-on-click="casemgmt.search.popupNote"
+                                               data-url="${carlos:forHtmlAttribute(notesURL)}"/>
+                                    </c:if> <c:if test="${note.canEditSigned()}">
+                                        <c:url value="/CaseManagementEntry" var="notesURL">
+                                            <c:param name="from" value="casemgmt"/>
+                                            <c:param name="noteId" value="${note.id()}"/>
+                                            <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                            <c:param name="providerNo" value="${param.providerNo}"/>
+                                        </c:url>
                                         <input type="button" value="Edit This Note"
-                                               onclick="popupNotePage('${carlos:forJavaScript(notesURL)}')">
-                                    </c:if> <c:if test="${note.hasHistory == true}">
-                                        <c:url
-                                                value="/CaseManagementEntryHistory?from=casemgmt&noteId=${note.id}&demographicNo=${param.demographicNo}&providerNo=${param.providerNo}"
-                                                var="historyURL"/>
+                                               data-on-click="casemgmt.search.popupNote"
+                                               data-url="${carlos:forHtmlAttribute(notesURL)}"/>
+                                    </c:if> <c:if test="${note.hasHistory()}">
+                                        <c:url value="/CaseManagementEntryHistory" var="historyURL">
+                                            <c:param name="from" value="casemgmt"/>
+                                            <c:param name="noteId" value="${note.id()}"/>
+                                            <c:param name="demographicNo" value="${param.demographicNo}"/>
+                                            <c:param name="providerNo" value="${param.providerNo}"/>
+                                        </c:url>
                                         <input type="button" value="Note History"
-                                               onclick="popupHistoryPage('${carlos:forJavaScript(historyURL)}')">
+                                               data-on-click="casemgmt.search.popupHistory"
+                                               data-url="${carlos:forHtmlAttribute(historyURL)}"/>
                                     </c:if></td>
                                 </tr>
-                                <tr bgcolor="<%=bgcolor1 %>">
+                                <tr bgcolor="${note.evenRow() ? '#EEEEFF' : 'white'}">
                                     <td width="7%">Note</td>
-
                                     <td width="93%"><c:choose>
-                                        <c:when test="${note.locked}">
+                                        <c:when test="${note.locked()}">
                                             <span style="color: red"><i>Contents Hidden</i></span>
                                         </c:when>
                                         <c:otherwise>
-                                            <pre>${carlos:forHtml(note.note)}</pre>
+                                            <pre><carlos:encode value="${note.noteText()}"/></pre>
                                         </c:otherwise>
                                     </c:choose></td>
                                 </tr>
@@ -279,14 +246,17 @@
                     </tr>
                 </c:forEach>
             </table>
-
         </c:otherwise>
     </c:choose>
 
     <span style="text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.note_view.value='summary';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit(); return false;">Summary</span>
+          data-on-click="casemgmt.search.noteView"
+          data-note-view="summary"
+          data-action="${pageContext.request.contextPath}/CaseManagementViewSearch">Summary</span>
     &nbsp;|&nbsp;
     <span style="text-decoration: underline; cursor: pointer; color: blue"
-          onclick="document.caseManagementViewForm.note_view.value='detailed';document.caseManagementViewForm.action='${pageContext.request.contextPath}/CaseManagementViewSearch';document.caseManagementViewForm.submit();return false;">Detailed</span>
-
+          data-on-click="casemgmt.search.noteView"
+          data-note-view="detailed"
+          data-action="${pageContext.request.contextPath}/CaseManagementViewSearch">Detailed</span>
+</c:if>
 </c:if>

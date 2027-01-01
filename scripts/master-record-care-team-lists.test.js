@@ -49,19 +49,20 @@ for (const [field, options] of LISTS) {
   test(`shouldWriteTheListFromItsOptionList_forTheField ${field}`, () => {
     const markup = selectMarkup(field);
 
-    assert.match(markup, new RegExp(`for \\(CareTeamProviderOptions\\.Option option : ${options}\\)`));
-    assert.match(markup, /value="<%=SafeEncode\.forHtmlAttribute\(option\.providerNo\(\)\)%>"/);
-    assert.match(markup, /<%=option\.selected\(\) \? "selected" : ""%>/);
-    assert.match(markup, /<%=SafeEncode\.forHtmlContent\(option\.name\(\)\)%>/);
+    assert.match(markup, new RegExp(`<c:forEach items="\\$\\{requestScope\\.${options}\\}" var="option">`));
+    assert.match(markup, /value="\$\{carlos:forHtmlAttribute\(option\.providerNo\)\}"/);
+    assert.match(markup, /\$\{option\.selected \? 'selected' : ''\}/);
+    assert.match(markup, /<carlos:encode value="\$\{option\.name\}"\s*\/>/);
     // The mark that tells the user why this option stands apart from the others.
-    assert.match(markup, /option\.inactive\(\)[\s\S]*formStatusInactive/);
-    // A list written from a role list has no option for a provider who left that list.
+    assert.match(markup, /<c:if test="\$\{option\.inactive\}">[\s\S]*admin\.provider\.formStatusInactive[\s\S]*<\/c:if>/);
+    // Keep scriptlets and role-list loops out: a list written from a role list drops inactive assignees.
+    assert.doesNotMatch(markup, /<%/);
     assert.doesNotMatch(markup, /for \(Provider\b/);
   });
 
   test(`shouldPublishTheOptionList_forTheField ${field}`, () => {
     assert.match(ACTION, new RegExp(`model\\.addAttribute\\("${options}",\\s*CareTeamProviderOptions\\.of\\(`));
-    assert.match(FORM, new RegExp(`${options} = \\(List<CareTeamProviderOptions\\.Option>\\) request\\.getAttribute\\("${options}"\\)`));
+    assert.match(FORM, new RegExp(`items="\\$\\{requestScope\\.${options}\\}"`));
   });
 }
 

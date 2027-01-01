@@ -39,20 +39,17 @@ class BillReceiptContentJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final BillingHistoryDao PAYMENTS = mock(BillingHistoryDao.class);
+    private static final ClinicDAO CLINICS = mock(ClinicDAO.class);
+    private static final BcPayeeAndClinicDisplayResolver RESOLVER = mock(BcPayeeAndClinicDisplayResolver.class);
     private static final Clinic CLINIC = new Clinic();
     private static JspRenderServer server;
     private Demographic patient;
 
     @BeforeAll
     static void startServer() throws Exception {
-        ClinicDAO clinics = mock(ClinicDAO.class);
         CLINIC.setId(1);
-        when(clinics.getClinic()).thenReturn(CLINIC);
-        server = JspRenderServer.builder(directory).jsp(RECEIPT).grantRole("doctor", "w")
-                .bean(BillingHistoryDao.class, PAYMENTS)
-                .bean(ClinicDAO.class, clinics)
-                .bean(BcPayeeAndClinicDisplayResolver.class, mock(BcPayeeAndClinicDisplayResolver.class))
-                .start();
+        when(CLINICS.getClinic()).thenReturn(CLINIC);
+        server = JspRenderServer.builder(directory).jsp(RECEIPT).grantRole("doctor", "w").start();
     }
 
     @AfterAll
@@ -193,10 +190,13 @@ class BillReceiptContentJspIntegrationTest {
     }
 
     private static Document receipt(BcBillFixture bill) throws Exception {
+        var viewModel = bill.stored();
+        var receiptPage = new BcBillReceiptViewModelAssembler(PAYMENTS, CLINICS, RESOLVER).assemble(viewModel);
         return server.request(RECEIPT).render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            request.setAttribute("billView", bill.stored());
+            request.setAttribute("billView", viewModel);
+            request.setAttribute("receiptPage", receiptPage);
         }).assertOk().document();
     }
 }

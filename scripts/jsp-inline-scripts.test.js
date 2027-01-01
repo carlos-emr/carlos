@@ -121,6 +121,7 @@ test('the unmodelled list only names files that exist and still need it', () => 
 test('the four pages from issue #4131 are checked, not skipped', () => {
   const externalized = {
     'documentManager/documentBrowser.jsp': ['js/documentManager/documentBrowser.js'],
+    'casemgmt/noteBrowser.jsp': ['js/casemgmt/noteBrowser.js'],
     'admin/labforwardingrules.jsp': ['js/admin/labforwardingrules.js'],
     'admin/jobs.jsp': ['js/admin/jobs.js'],
     'demographic/demographicupdatearecord.jsp': ['js/demographic/waiting-list-confirm.js', 'js/demographic/waiting-list-submit.js'],
@@ -281,9 +282,10 @@ test('the document browser link carries a scope token, never the patient-named h
 
 test('the note browser re-opens its GET-only gate with GET and keeps Print from submitting', () => {
   const source = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/casemgmt/noteBrowser.jsp'), 'utf8');
-  const take = name => functionSource(source, name, 'noteBrowser.jsp');
+  const script = fs.readFileSync(path.join(WEBAPP, 'js/casemgmt/noteBrowser.js'), 'utf8');
+  const take = name => functionSource(script, name, 'noteBrowser.js');
   const reload = take('reloadNoteBrowser');
-  assert.match(reload, /window\.location\.href\s*=\s*'[^']*\/casemgmt\/ViewNoteBrowser\?'\s*\+\s*params\.toString\(\)/,
+  assert.match(reload, /window\.location\.href\s*=\s*contextPath\s*\+\s*'\/casemgmt\/ViewNoteBrowser\?'\s*\+\s*params\.toString\(\)/,
     'reloadNoteBrowser must navigate (GET) to ViewNoteBrowser with the built query');
   assert.deepEqual([...reload.matchAll(/params\.set\('([^']+)'/g)].map(match => match[1]),
     ['demographic_no', 'view', 'viewstatus', 'sortorder', 'chartContext'],
@@ -297,7 +299,7 @@ test('the note browser re-opens its GET-only gate with GET and keeps Print from 
   // Issue #4368: Print is a type="button" control, so it cannot submit DisplayDoc to the GET-only
   // gate even when PrintEncounter() throws; no submit control may remain in that form.
   const form = source.slice(source.indexOf('<form name="DisplayDoc"'), source.indexOf('</form>'));
-  assert.match(form, /<button type="button" id="imgPrintEncounter"\s+onclick="PrintEncounter\(\);"/,
+  assert.match(form, /<button type="button" id="imgPrintEncounter"\s+data-on-click="casemgmt\.noteBrowser\.printEncounter"/,
     'Print must be a type="button" control that only opens the print popup');
   assert.doesNotMatch(form, /<input\b[^>]*\btype\s*=\s*['"]?(?:image|submit)\b/i, 'DisplayDoc must carry no submit input');
   for (const button of form.match(/<button\b[^>]*>/gi) || []) {

@@ -70,13 +70,32 @@ public class DemographicAddController {
     private final ProgramManager2 programManager2;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final FirstNationsModuleViewModelAssembler firstNations;
+    private final DemographicAddViewModelAssembler addViewModelAssembler;
 
+    /**
+     * Creates the patient registration controller.
+     *
+     * @param masterRecordCountries MasterRecordCountries for country-of-origin options
+     * @param userPropertyDAO UserPropertyDAO for provider defaults
+     * @param providerDao ProviderDao for active provider lists
+     * @param patientConsentManager PatientConsentManager for active consent types
+     * @param demographicDao DemographicDao for roster/patient statuses
+     * @param waitingListNameDao WaitingListNameDao for waiting list names
+     * @param eFormDao EFormDao for registration intake eForm lookup
+     * @param programDao ProgramDao for legacy fragment attributes
+     * @param programManager ProgramManager for legacy fragment attributes
+     * @param programManager2 ProgramManager2 for current program lookup
+     * @param professionalSpecialistDao ProfessionalSpecialistDao for referral doctors
+     * @param firstNations FirstNationsModuleViewModelAssembler for First Nations module
+     * @param addViewModelAssembler DemographicAddViewModelAssembler for scriptlet-free registration pages
+     */
     public DemographicAddController(MasterRecordCountries masterRecordCountries, UserPropertyDAO userPropertyDAO, ProviderDao providerDao,
             PatientConsentManager patientConsentManager, DemographicDao demographicDao,
             WaitingListNameDao waitingListNameDao, EFormDao eFormDao, ProgramDao programDao,
             ProgramManager programManager, ProgramManager2 programManager2,
             ProfessionalSpecialistDao professionalSpecialistDao,
-            FirstNationsModuleViewModelAssembler firstNations) {
+            FirstNationsModuleViewModelAssembler firstNations,
+            DemographicAddViewModelAssembler addViewModelAssembler) {
         this.masterRecordCountries = masterRecordCountries;
         this.userPropertyDAO = userPropertyDAO;
         this.providerDao = providerDao;
@@ -89,6 +108,7 @@ public class DemographicAddController {
         this.programManager2 = programManager2;
         this.professionalSpecialistDao = professionalSpecialistDao;
         this.firstNations = firstNations;
+        this.addViewModelAssembler = addViewModelAssembler;
     }
 
     /** Opens the form. Several pages post to it with the appointment that is being booked. */
@@ -112,6 +132,20 @@ public class DemographicAddController {
         addToday(model);
         addDefaults(model, user.getLoggedInProviderNo(), settings);
         addCollaborators(model);
+        model.addAttribute("addPage", addViewModelAssembler.assemble(
+                request,
+                user,
+                settings,
+                (String) model.getAttribute("prov"),
+                (String) model.getAttribute("defaultCity"),
+                (String) model.getAttribute("HCType"),
+                (String) model.getAttribute("defaultProvince"),
+                (String) model.getAttribute("defaultSex"),
+                (String) model.getAttribute("phonePrefix"),
+                (String) model.getAttribute("today"),
+                (List<io.github.carlos_emr.carlos.commn.model.Provider>) model.getAttribute("doctors"),
+                (List<io.github.carlos_emr.carlos.commn.model.Provider>) model.getAttribute("nurses"),
+                (List<io.github.carlos_emr.carlos.commn.model.Provider>) model.getAttribute("midwifes")));
         // A refused form comes back here with the reasons. This page puts the entries into the form again.
         return request.getAttribute("phoneMessagesByInput") == null ? "demographic/add" : "demographic/phonePostback";
     }
@@ -129,7 +163,9 @@ public class DemographicAddController {
     /** Reads the card of a new patient. */
     @GetMapping("/demographic/ViewAddNewDemographicSwipe")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    public String readCard() {
+    public String readCard(@org.springframework.web.bind.annotation.RequestParam(value = "card_no", required = false) String cardNo,
+            Model model) {
+        model.addAttribute("swipe", HealthCardSwipeViewModel.of(cardNo));
         return "demographic/addnewdemographicswipe";
     }
 

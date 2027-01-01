@@ -13,9 +13,12 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Administration &gt; Reports &gt; Usage Report: how much a colleague did in CARLOS between two days.
@@ -25,9 +28,26 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 @Controller
 public class UsageReportController {
 
+    private final UsageReportViewModelAssembler assembler;
+
+    /**
+     * Creates the controller.
+     *
+     * @param assembler UsageReportViewModelAssembler builds the report view model
+     */
+    public UsageReportController(UsageReportViewModelAssembler assembler) {
+        this.assembler = assembler;
+    }
+
     @GetMapping("/admin/ViewUsageReport")
     @RequiresPrivilege({"_admin", "_admin.reporting"})
-    public String show() {
+    public String show(
+            @RequestParam(name = "providerNo", required = false) String providerNo,
+            @RequestParam(name = "startDate", required = false) String startDate,
+            @RequestParam(name = "endDate", required = false) String endDate,
+            LoggedInInfo loggedInInfo,
+            Model model) {
+        model.addAttribute("page", assembler.assemble(loggedInInfo, providerNo, startDate, endDate));
         return "admin/UsageReport";
     }
 }

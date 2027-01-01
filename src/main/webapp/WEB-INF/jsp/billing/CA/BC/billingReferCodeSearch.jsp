@@ -32,16 +32,14 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="context" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${context}/images/favicon.ico"/>
     <title>Referral Doctor Search</title>
-    <style>
-        body { margin: 0; }
-        .search-title { font-family: Helvetica, sans-serif; color: #000; }
-        .selection-limit { font-family: Arial, Helvetica, sans-serif; color: #f00; }
-        td { font: small Arial, Helvetica, sans-serif; }
-    </style>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeSearch.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 <body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
@@ -51,8 +49,8 @@
     </tr>
 </table>
 <form method="post" action="${context}/billing/CA/BC/BillingReferCodeConfirm">
-    <input type="hidden" name="formName" value="<carlos:encode value='${billingCodeSearchForm.formName}' context='htmlAttribute'/>">
-    <input type="hidden" name="formElement" value="<carlos:encode value='${billingCodeSearchForm.formElement}' context='htmlAttribute'/>">
+    <input type="hidden" name="formName" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formName)}">
+    <input type="hidden" name="formElement" value="${carlos:forHtmlAttribute(billingCodeSearchForm.formElement)}">
     <table width="600" border="1">
         <tr bgcolor="#CCCCFF">
             <td width="12%"><b>Code</b></td>
@@ -64,7 +62,7 @@
         <c:forEach items="${doctors}" var="doctor" varStatus="row">
             <c:set var="code" value="${doctor.referralNo}"/>
             <tr bgcolor="${row.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}">
-                <td><label><input type="checkbox" name="selected" value="<carlos:encode value='${code}' context='htmlAttribute'/>"
+                <td><label><input type="checkbox" name="selected" value="${carlos:forHtmlAttribute(code)}"
                         ${code == billingCodeSearchForm.name or code == billingCodeSearchForm.name1 or code == billingCodeSearchForm.name2 ? 'checked' : ''}>
                     <carlos:encode value="${code}"/></label></td>
                 <td><carlos:encode value="${doctor.lastName}"/>,<carlos:encode value="${doctor.firstName}"/></td>
@@ -80,7 +78,7 @@
         </c:if>
     </table>
     <input type="submit" value="Confirm">
-    <input type="button" value="Cancel" onclick="window.close()">
+    <input type="button" value="Cancel" data-on-click="close-window">
 </form>
 </body>
 </html>

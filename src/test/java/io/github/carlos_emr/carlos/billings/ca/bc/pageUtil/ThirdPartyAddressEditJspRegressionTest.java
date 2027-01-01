@@ -71,19 +71,15 @@ class ThirdPartyAddressEditJspRegressionTest {
         assertThat(content)
                 .contains("<fmt:message key=\"" + CONFIRM_KEY + "\" var=\"confirmSaveMessage\"/>")
                 .doesNotContain("confirm(\"Are you sure you want to save?\")");
-        if ("ON".equals(province)) {
-            assertThat(content)
-                    .contains("data-on-click=\"billing.thirdPartyEdit.confirmSave\"")
-                    .contains("data-confirm-message=\"${carlos:forHtmlAttribute(confirmSaveMessage)}\"")
-                    .contains("<carlos:script src=\"/js/billing/CA/ON/onAddEdit3rdAddr.js\"");
-            String script = Files.readString(Path.of("src/main/webapp/js/billing/CA/ON/onAddEdit3rdAddr.js"),
-                    StandardCharsets.UTF_8);
-            assertThat(script)
-                    .contains("'billing.thirdPartyEdit.confirmSave'")
-                    .contains("window.confirm(button.dataset.confirmMessage");
-        } else {
-            assertThat(content).contains("return confirm('${carlos:forJavaScript(confirmSaveMessage)}');");
-        }
+        assertThat(content)
+                .contains("data-on-click=\"billing." + ("ON".equals(province) ? "thirdPartyEdit" : "bc.thirdPartyEdit") + ".confirmSave\"")
+                .contains("data-confirm-message=\"${carlos:forHtmlAttribute(confirmSaveMessage)}\"")
+                .contains("<carlos:script src=\"/js/billing/CA/" + province + "/onAddEdit3rdAddr.js\"");
+        String script = Files.readString(Path.of("src/main/webapp/js/billing/CA/" + province + "/onAddEdit3rdAddr.js"),
+                StandardCharsets.UTF_8);
+        assertThat(script)
+                .contains("'billing." + ("ON".equals(province) ? "thirdPartyEdit" : "bc.thirdPartyEdit") + ".confirmSave'")
+                .contains("window.confirm(button.dataset.confirmMessage");
     }
 
     @Test

@@ -37,10 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Pins the output encoding of administrator-entered names on the eForm administration screens
- * (issue #4184, finding 121). Role names, patient-independent instance names and subjects, and
- * eForm group names are stored text; printed raw, a stored name carrying markup ran as HTML on the
- * administration pages. The behavioural proof is the installed {@code xss-poison-eform} browser
- * check; these source contracts keep a raw print from coming back between package runs.
+ * (issue #4184, finding 121).
  *
  * @since 2026-10-19
  */
@@ -51,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EFormAdminOutputEncodingRegressionTest {
 
     private static final String JSP_DIR = "src/main/webapp/WEB-INF/jsp/eform/";
+    private static final Path FOOTER_JS = Path.of("src/main/webapp/js/eform/eformAdminFooter.js");
 
     private static String read(String relative) throws IOException {
         return Files.readString(Path.of(JSP_DIR + relative), StandardCharsets.UTF_8);
@@ -77,34 +75,32 @@ class EFormAdminOutputEncodingRegressionTest {
         assertThat(page)
                 .doesNotContain("<%=curform.get(\"formName\")%>")
                 .doesNotContain("<%=curform.get(\"formSubject\")%>")
-                .contains("SafeEncode.forHtmlContent((String) curform.get(\"formName\"))")
-                .contains("SafeEncode.forHtmlContent((String) curform.get(\"formSubject\"))");
+                .contains("<carlos:encode value=\"${curform.formName}\"/>")
+                .contains("<carlos:encode value=\"${curform.formSubject}\"/>");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"efmmanageindependent.jsp", "efmmanageindependentdeleted.jsp"})
     @DisplayName("should encode the saving provider's stored name on the patient-independent lists")
     void shouldEncodeProviderName_forCurrentAndDeletedIndependentLists(String jsp) throws IOException {
-        // Issue #3057: provider names are stored text like the instance name beside them.
         String page = read(jsp);
 
         assertThat(page)
                 .doesNotContain("<%=providerDao.getProviderNameLastFirst((String) curform.get(\"providerNo\"))%>")
-                .contains("SafeEncode.forHtmlContent(providerDao.getProviderNameLastFirst((String) curform.get(\"providerNo\")))");
+                .contains("<carlos:encode value=\"${curform.providerName}\"/>");
     }
 
     @Test
-    @DisplayName("should HTML-encode the group name before attribute-encoding it into the delete confirmation")
-    void shouldDoubleEncodeGroupName_inDeleteConfirmation() throws IOException {
-        // efmFooter.jspf renders data-confirm with .html(): the browser decodes the attribute first,
-        // so attribute encoding alone hands .html() the raw stored name.
+    @DisplayName("should render group delete confirmations with DOM text nodes and attribute encoding")
+    void shouldRenderConfirmModalSafely_forGroupDelete() throws IOException {
         String groups = read("efmmanageformgroups.jsp");
-        String footer = read("efmFooter.jspf");
+        String footerJs = Files.readString(FOOTER_JS, StandardCharsets.UTF_8);
 
-        assertThat(footer).contains("$('#confirmModalBody').html($(this).attr('data-confirm'));");
+        assertThat(footerJs)
+                .doesNotContain(".html(")
+                .contains("strong.textContent = anchor.dataset.confirmSubject;");
         assertThat(groups)
-                .contains("delete group: <strong><carlos:encode value='<%= io.github.carlos_emr.carlos.utility"
-                        + ".SafeEncode.forHtmlContent(groupName) %>' context=\"htmlAttribute\"/></strong>")
-                .doesNotContain("delete group: <strong><carlos:encode value='<%= groupName %>'");
+                .contains("data-confirm-subject=\"${carlos:forHtmlAttribute(group.groupName)}\"")
+                .doesNotContain("data-confirm=\"<i");
     }
 }

@@ -68,13 +68,14 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
     private final ProviderPrivilegeService privileges = mock(ProviderPrivilegeService.class);
     private final PrivilegeChangeNotificationService notices = mock(PrivilegeChangeNotificationService.class);
     private final RoleCache cache = mock(RoleCache.class);
+    private final ProviderPrivilegeViewModelAssembler privilegeViews = mock(ProviderPrivilegeViewModelAssembler.class);
     private PageServletFixture servlet;
 
     @BeforeEach
     void startServlet() {
         when(catalogue.names()).thenReturn(List.of("doctor", "nurse"));
         servlet = PageServletFixture.with(rights, RoleController.class,
-                () -> new RoleController(catalogue, privileges, notices, rights, cache));
+                () -> new RoleController(catalogue, privileges, notices, rights, cache, privilegeViews));
     }
 
     @AfterEach

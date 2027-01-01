@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,7 +78,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @DisplayName("Chart opened, or loaded again, at an address that names a note")
 class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
-    private static final String FORWARD = "/WEB-INF/jsp/casemgmt/forward.jsp";
+    private static final String FORWARD = "/casemgmt/ViewForward";
     private static final String PROVIDER = "999998";
     private static final String COLLEAGUE = "888888";
     private static final String PATIENT = "1001";
@@ -112,12 +113,19 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     /** The parameters of the chart's address, as the redirect after "Print &amp; Add to encounter note" writes them. */
     @BeforeAll
     static void readTheChartAddress() throws Exception {
-        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(FORWARD).start()) {
-            JspRenderServer.RenderedPage page = server.request(FORWARD)
+        SecurityInfoManager chartSecurity = mock(SecurityInfoManager.class);
+        when(chartSecurity.hasPrivilege(any(), eq("_eChart"), eq(SecurityInfoManager.READ), any())).thenReturn(true);
+        when(chartSecurity.isAllowedAccessToPatientRecord(any(), eq(Integer.parseInt(PATIENT)))).thenReturn(true);
+        try (JspRenderServer server = JspRenderServer.builder(directory)
+                .controller(ChartWindowController.class, () -> new ChartWindowController(
+                        new NamedPatientAccess(chartSecurity), chartSecurity, mock(NoteBrowserViewModelAssembler.class)))
+                .grantRole("doctor", "x", chartSecurity)
+                .start()) {
+            JspRenderServer.RenderedPage page = server.open(FORWARD)
                     .parameter("demographicNo", PATIENT)
                     .parameter("providerNo", PROVIDER)
                     .parameter("noteId", NAMED)
-                    .render(forwarded -> { });
+                    .render(forwarded -> forwarded.getSession().setAttribute("userrole", "doctor"));
             assertThat(page.status()).as(page.toString()).isEqualTo(302);
             address = UriComponentsBuilder.fromUri(URI.create(page.header("Location").orElseThrow())).build().getQueryParams();
         }

@@ -28,170 +28,103 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@page import="java.net.URLEncoder" %>
-<%@page import="java.nio.charset.StandardCharsets" %>
-<%@page import="java.util.*" %>
-
+<%--
+    Purpose: Display paged vaccine lot number search results.
+    Data: lotSearch (VaccineLotSearchModel) from VaccineLotController.
+    Script: /js/admin/vaccineLot.js.
+    @since 2026-12-29
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.PreventionsLotNrs" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.*" %>
-
-
-<%
-    String orderby = request.getParameter("orderby") != null ? request.getParameter("orderby") : "prevention_type";
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
-%>
-<%@ page import="java.util.*, io.github.carlos_emr.*" buffer="none"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean"
-             scope="session"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.lotnrsearchresults.btnSubmit" var="submitLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.lotnrsearchresults.title"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-        <script LANGUAGE="JavaScript">
-            <!--
-            function setfocus() {
-                document.searchlotnr.keyword.focus();
-                document.searchlotnr.keyword.select();
-            }
-
-            function onsub() {
-                var keyword = document.searchlotnr.keyword.value;
-                document.searchlotnr.keyword.value = keyword.toLowerCase();
-            }
-
-            //-->
-        </script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/css/admin/vaccineLot.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/vaccineLot.js" defer="defer"/>
     </head>
-    <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
-    <center>
-        <table border="0" cellspacing="0" cellpadding="0" width="100%">
-            <tr bgcolor="<%=deepcolor%>">
+    <body class="lotnr-page">
+    <div class="lotnr-center">
+        <table class="lotnr-banner">
+            <tr class="lotnr-banner-deep">
                 <th><fmt:message key="admin.lotnrsearchresults.description"/></th>
             </tr>
         </table>
-        <table cellspacing="0" cellpadding="0" width="100%" border="0"
-               BGCOLOR="<%=weakcolor%>">
-            <form method="post" action="${pageContext.request.contextPath}/admin/LotNrSearchResults" name="searchlotnr"
-                  onsubmit="return onsub();">
-                <tr valign="top">
-                    <td rowspan="2" align="right" valign="middle"><font
-                            face="Verdana" color="#0000FF"><b><i><fmt:message key="admin.search.formSearchCriteria"/></i></b></font></td>
-                    <td nowrap><font size="1" face="Verdana" color="#0000FF">
-                        <input type="radio"
-                                <%="search_prev".equals(request.getParameter("search_mode"))?"checked":""%>
-                               name="search_mode" value="search_prev"
-                               onclick="document.forms['searchlotnr'].keyword.focus();"><fmt:message key="admin.lotnrsearch.prevention"/></font></td>
-                    <td valign="middle" rowspan="2" ALIGN="left"><input type="text"
-                                                                        NAME="keyword" SIZE="17" MAXLENGTH="100"
-                                                                        value="<%=request.getParameter("keyword") != null ? SafeEncode.forHtmlAttribute(request.getParameter("keyword")) : ""%>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                        <INPUT
-                                TYPE="hidden" NAME="orderby" VALUE="prevention_type"> <INPUT
-                                TYPE="hidden" NAME="dboperation" VALUE="lotnr_search_prevention">
-                        <INPUT TYPE="hidden" NAME="limit1" VALUE="0"> <INPUT
-                                TYPE="hidden" NAME="limit2" VALUE="10"> <INPUT
-                                TYPE="SUBMIT" NAME="button"
-                                VALUE=
-                                    <fmt:message key="admin.lotnrsearchresults.btnSubmit"/>
-                                        SIZE="17"></td>
+        <form method="post" action="${pageContext.request.contextPath}/admin/LotNrSearchResults" name="searchlotnr"
+              data-start="admin.lotnr.searchForm" data-on-submit="admin.lotnr.lowercaseKeyword">
+            <table class="lotnr-search-panel lotnr-search-panel-weak">
+                <tr>
+                    <td rowspan="2" class="lotnr-search-label"><b><i><fmt:message key="admin.search.formSearchCriteria"/></i></b></td>
+                    <td class="lotnr-search-mode">
+                        <label>
+                            <input type="radio" name="search_mode" value="search_prev"
+                                   data-on-click="admin.lotnr.focusKeyword"
+                                   <c:if test="${lotSearch.searchMode() eq 'search_prev'}">checked="checked"</c:if>>
+                            <fmt:message key="admin.lotnrsearch.prevention"/>
+                        </label>
+                    </td>
+                    <td rowspan="2">
+                        <input type="text" name="keyword" size="17" maxlength="100"
+                               value="${carlos:forHtmlAttribute(lotSearch.keyword())}">
+                        <input type="hidden" name="orderby" value="prevention_type">
+                        <input type="hidden" name="dboperation" value="lotnr_search_prevention">
+                        <input type="hidden" name="limit1" value="0">
+                        <input type="hidden" name="limit2" value="10">
+                        <input type="submit" name="button" value="${carlos:forHtmlAttribute(submitLabel)}">
+                    </td>
                 </tr>
-            </form>
-        </table>
+            </table>
+        </form>
 
-        <table width="100%" border="0">
+        <table class="lotnr-keywords">
             <tr>
-                <td align="left"><i><fmt:message key="admin.search.keywords"/></i>
-                    : <carlos:encode value='<%= request.getParameter("keyword") != null ? request.getParameter("keyword") : "" %>' context="html"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                <td>
+                    <i><fmt:message key="admin.search.keywords"/></i>:
+                    <carlos:encode value="${lotSearch.keyword()}" context="html"/>
                 </td>
             </tr>
         </table>
 
-        <CENTER>
-            <table width="100%" cellspacing="2" cellpadding="2" border="0"
-                   bgcolor="ivory">
-                <tr bgcolor="<%=deepcolor%>">
-                    <TH align="center" width="25%"><b><fmt:message key="admin.lotnrsearchresults.prevention"/></b></TH>
-                    <TH align="center" width="25%"><b><fmt:message key="admin.lotnrsearchresults.lotnr"/> </b></TH>
+        <table class="lotnr-results-table">
+            <thead>
+                <tr class="lotnr-banner-deep">
+                    <th><fmt:message key="admin.lotnrsearchresults.prevention"/></th>
+                    <th><fmt:message key="admin.lotnrsearchresults.lotnr"/></th>
                 </tr>
-
-
-                <%
-                    PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
-                    int nItems = 0;
-                    boolean bodd = false;
-                    String keyword = request.getParameter("keyword").trim();
-                    String prevention = keyword + "%";
-                    //find active lot number records only
-                    List<PreventionsLotNrs> p = PreventionsLotNrsDao.findPagedData(prevention, false, Integer.parseInt(request.getParameter("limit1")), Integer.parseInt(request.getParameter("limit2")));
-                    for (PreventionsLotNrs pRec : p) {
-                        bodd = bodd ? false : true;
-                        nItems++;
-                %>
-                <tr bgcolor="<%=bodd?"white":weakcolor%>">
-                    <td><carlos:encode value='<%= pRec.getPreventionType() %>' context="html"/>
-                    </td>
-                    <td><a
-                     href="${pageContext.request.contextPath}/admin/ViewLotNrDeleteRecordHtm?prevention=<carlos:encode value='<%= pRec.getPreventionType() %>' context="uriComponent"/>&lotnr=<%=URLEncoder.encode(pRec.getLotNr(), StandardCharsets.UTF_8)%>"><carlos:encode value='<%= pRec.getLotNr() %>' context="html"/>
-                    </a></td>
-                </tr>
-                <% }
-                %>
-
-            </table>
-            <br>
-            <%
-                int nLastPage = 0, nNextPage = 0;
-                String strLimit1 = request.getParameter("limit1");
-                String strLimit2 = request.getParameter("limit2");
-
-                int limit1 = Integer.parseInt(strLimit1);
-                int limit2 = Integer.parseInt(strLimit2);
-                nNextPage = limit2 + limit1;
-                nLastPage = limit1 - limit2;
-                if (nLastPage >= 0) {
-            %> <a
-                href="${pageContext.request.contextPath}/admin/LotNrSearchResults?keyword=<carlos:encode value='<%= request.getParameter("keyword") != null ? request.getParameter("keyword") : "" %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= request.getParameter("search_mode") != null ? request.getParameter("search_mode") : "" %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=limit2%>"><fmt:message key="admin.lotnrsearchresults.btnLastPage"/></a> | <%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%><%
-            }
-            if (nItems == limit2) {
-        %> <a
-                href="${pageContext.request.contextPath}/admin/LotNrSearchResults?keyword=<carlos:encode value='<%= request.getParameter("keyword") != null ? request.getParameter("keyword") : "" %>' context="uriComponent"/>&search_mode=<carlos:encode value='<%= request.getParameter("search_mode") != null ? request.getParameter("search_mode") : "" %>' context="uriComponent"/>&limit1=<%=nNextPage%>&limit2=<%=limit2%>"><fmt:message key="admin.lotnrsearchresults.btnNextPage"/></a> <%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%><%
-            }
-        %>
-            <p><fmt:message key="admin.lotnrsearchresults.msgClickForEditing"/></p>
-            <br/>
-            <a href="${pageContext.request.contextPath}/admin/ViewLotNrAddRecordHtm">Add new Lot #</a>
-        </center>
+            </thead>
+            <tbody>
+                <c:forEach var="row" items="${lotSearch.rows()}" varStatus="rowStatus">
+                    <tr class="${rowStatus.index % 2 eq 0 ? 'lotnr-row-odd' : 'lotnr-row-even'}">
+                        <td><carlos:encode value="${row.preventionType()}" context="html"/></td>
+                        <td>
+                            <a href="${pageContext.request.contextPath}/admin/ViewLotNrDeleteRecordHtm?prevention=${carlos:forUriComponent(row.preventionType())}&amp;lotnr=${carlos:forUriComponent(row.lotNumber())}">
+                                <carlos:encode value="${row.lotNumber()}" context="html"/>
+                            </a>
+                        </td>
+                    </tr>
+                </c:forEach>
+            </tbody>
+        </table>
+        <br>
+        <c:if test="${lotSearch.lastPageOffset() ge 0}">
+            <a href="${pageContext.request.contextPath}/admin/LotNrSearchResults?keyword=${carlos:forUriComponent(lotSearch.keyword())}&amp;search_mode=${carlos:forUriComponent(lotSearch.searchMode())}&amp;limit1=${carlos:forUriComponent(lotSearch.lastPageOffset())}&amp;limit2=${carlos:forUriComponent(lotSearch.limit2())}"><fmt:message key="admin.lotnrsearchresults.btnLastPage"/></a> |
+        </c:if>
+        <c:if test="${lotSearch.rows().size() eq lotSearch.limit2()}">
+            <a href="${pageContext.request.contextPath}/admin/LotNrSearchResults?keyword=${carlos:forUriComponent(lotSearch.keyword())}&amp;search_mode=${carlos:forUriComponent(lotSearch.searchMode())}&amp;limit1=${carlos:forUriComponent(lotSearch.nextPageOffset())}&amp;limit2=${carlos:forUriComponent(lotSearch.limit2())}"><fmt:message key="admin.lotnrsearchresults.btnNextPage"/></a>
+        </c:if>
+        <p><fmt:message key="admin.lotnrsearchresults.msgClickForEditing"/></p>
+        <br/>
+        <a href="${pageContext.request.contextPath}/admin/ViewLotNrAddRecordHtm">Add new Lot #</a>
+    </div>
     </body>
 </html>

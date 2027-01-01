@@ -47,46 +47,17 @@
 --%>
 
 <c:if test="${ not empty requestScope.page_errors }">
-    <script type='text/javascript'>
-        function hideDiv() {
-            if (document.getElementById) { // DOM3 = IE5, NS6
-                document.getElementById('hideshow').style.display = 'none';
-            } else {
-                if (document.layers) { // Netscape 4
-                    document.hideshow.display = 'none';
-                } else { // IE 4
-                    document.all.hideshow.style.display = 'none';
-                }
-            }
-        }
-    </script>
-
-    <div id="hideshow" style="position: relative; z-index: 999;">
-        <a href="javascript:hideDiv()">Hide Errors</a>
-        <span style="font-size: 10px; font-color: darkred;"> <c:if test="${not empty actionErrors}">
+    <carlos:stylesheet href="/css/eform/eformAddData.css"/>
+    <carlos:script src="/js/eform/eformAddDataErrors.js" defer="defer"/>
+    <div id="hideshow" class="eform-add-data-errors">
+        <button type="button" data-action="hide-eform-errors">Hide Errors</button>
+        <span class="eform-add-data-error-text"> <c:if test="${not empty actionErrors}">
             <div class="action-errors">
                 <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
             </div>
         </c:if> </span>
     </div>
 </c:if>
-
-<%!
-    public void addHiddenEmailProperties(LoggedInInfo loggedInInfo, EForm thisEForm, String demographicNo) {
-        EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
-        if (!emailComposeManager.hasEmailPrivilege(loggedInInfo, SecurityInfoManager.WRITE)) {
-            thisEForm.addHiddenInputElement("hasEmailPrivilege", Boolean.FALSE.toString());
-            return;
-        }
-
-        Boolean hasValidRecipient = emailComposeManager.hasValidRecipient(loggedInInfo, Integer.parseInt(demographicNo));
-        String[] emailConsent = emailComposeManager.getEmailConsentStatus(loggedInInfo, Integer.parseInt(demographicNo));
-
-        thisEForm.addHiddenInputElement("hasValidRecipient", Boolean.toString(hasValidRecipient));
-        thisEForm.addHiddenInputElement("emailConsentName", emailConsent[0]);
-        thisEForm.addHiddenInputElement("emailConsentStatus", emailConsent[1]);
-    }
-%>
 
 <%
     /**
@@ -206,7 +177,16 @@
 
     // Add email consent properties
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    addHiddenEmailProperties(loggedInInfo, thisEForm, demographic_no);
+    EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
+    if (!emailComposeManager.hasEmailPrivilege(loggedInInfo, SecurityInfoManager.WRITE)) {
+        thisEForm.addHiddenInputElement("hasEmailPrivilege", Boolean.FALSE.toString());
+    } else {
+        Boolean hasValidRecipient = emailComposeManager.hasValidRecipient(loggedInInfo, Integer.parseInt(demographic_no));
+        String[] emailConsent = emailComposeManager.getEmailConsentStatus(loggedInInfo, Integer.parseInt(demographic_no));
+        thisEForm.addHiddenInputElement("hasValidRecipient", Boolean.toString(hasValidRecipient));
+        thisEForm.addHiddenInputElement("emailConsentName", emailConsent[0]);
+        thisEForm.addHiddenInputElement("emailConsentStatus", emailConsent[1]);
+    }
 
     // Existing templates use inline scripts, handlers, and styles. Library write access
     // controls who can author templates. The shared policy limits the resources they can load.

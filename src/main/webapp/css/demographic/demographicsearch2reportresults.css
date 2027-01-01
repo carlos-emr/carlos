@@ -1,0 +1,96 @@
+/*
+ * Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Derived from WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+body.report-picker-body {
+    background-color: #FFFFFF;
+    background-attachment: fixed;
+    margin: 0;
+}
+
+.report-picker-header-table {
+    width: 100%;
+}
+
+.report-picker-divider {
+    width: 100%;
+    height: 2px;
+    background-color: #CCCCFF;
+}
+
+.report-picker-keywords {
+    width: 95%;
+    text-align: left;
+}
+
+.report-picker-center {
+    text-align: center;
+}
+
+.report-picker-table {
+    width: 100%;
+    border: 0;
+    border-collapse: separate;
+    border-spacing: 1px;
+    background-color: #C0C0C0;
+}
+
+.report-picker-col-id,
+.report-picker-col-last,
+.report-picker-col-first {
+    width: 20%;
+}
+
+.report-picker-col-age,
+.report-picker-col-sex {
+    width: 5%;
+}
+
+.report-picker-col-roster,
+.report-picker-col-dob,
+.report-picker-col-doctor {
+    width: 10%;
+}
+
+.report-picker-row {
+    background-color: #FFFFFF;
+    text-align: center;
+}
+
+.report-picker-row-alt {
+    background-color: #EEEEFF;
+    text-align: center;
+}
+
+.report-picker-row:hover,
+.report-picker-row-alt:hover {
+    background-color: #FFC0CB;
+    cursor: pointer;
+}
+
+.report-picker-back-icon {
+    border: 0;
+    width: 25px;
+    height: 20px;
+    vertical-align: middle;
+}

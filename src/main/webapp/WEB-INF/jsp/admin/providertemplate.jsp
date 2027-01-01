@@ -28,67 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_newCasemgmt.templates" rights="w" reverse="true">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_newCasemgmt.templates");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="java.util.List, io.github.carlos_emr.carlos.commn.model.EncounterTemplate" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="address" value="${pageContext.request.contextPath}/admin/ProviderTemplate"/>
-
-<html>
+<fmt:message key="admin.providertemplate.btnEdit" var="editBtnLabel"/>
+<fmt:message key="admin.providertemplate.btnSave" var="saveBtnLabel"/>
+<fmt:message key="admin.providertemplate.btnDelete" var="deleteBtnLabel"/>
+<fmt:message key="admin.providertemplate.btnExit" var="exitBtnLabel"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title><fmt:message key="admin.providertemplate.title"/></title>
-
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-
-        <script>
-            function setfocus() {
-                this.focus();
-                document.template.name.focus();
-            }
-
-            function idExists(id) {
-                var element = document.getElementById(id);
-                if (typeof (element) != 'undefined' && element != null) {
-                    return true;
-                }
-                return false;
-            }
-
-            function hideExit() {
-                var isInIFrame = (window.location != window.parent.location);
-                if (isInIFrame == true && idExists('exit-btn')) {
-                    document.getElementById('exit-btn').style.display = "none";
-                }
-            }
-        </script>
-
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/providertemplate.js" defer="defer"/>
     </head>
-    <body onLoad="setfocus(),hideExit();">
+    <body data-start="admin.providertemplate">
 
     <div class="container-fluid">
         <div class="row">
             <div class="col-md-12">
-                <!--Body content-->
 
                 <h3><fmt:message key="admin.providertemplate.msgTitle"/></h3>
 
@@ -97,60 +62,38 @@
                 </c:if>
 
                 <div class="card card-body bg-body-tertiary">
-                    <form name="edittemplate" method="post" action="${address}Edit" class="d-flex flex-wrap align-items-center gap-2">
-                        <!--<fmt:message key="admin.providertemplate.formEdit"/>:-->
+                    <form name="edittemplate" method="post" action="${ctx}/admin/ProviderTemplateEdit" class="d-flex flex-wrap align-items-center gap-2">
                         Select Template<br>
                         <select name="name">
-                            <%
-                                @SuppressWarnings("unchecked")
-                                List<EncounterTemplate> allTemplates = (List<EncounterTemplate>) request.getAttribute("allTemplates");
-
-                                if (allTemplates != null) {
-                                    for (EncounterTemplate encounterTemplate : allTemplates) {
-                                        String templateName = SafeEncode.forHtmlAttribute(encounterTemplate.getEncounterTemplateName());
-                            %>
-                            <option value="<%=templateName%>"><%=templateName%>
-                            </option>
-                            <%
-                                    }
-                                }
-                            %>
+                            <c:forEach items="${allTemplates}" var="encounterTemplate">
+                                <option value="${carlos:forHtmlAttribute(encounterTemplate.encounterTemplateName)}"><carlos:encode value="${encounterTemplate.encounterTemplateName}"/></option>
+                            </c:forEach>
                         </select>
-                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnEdit"/>"
-                               class="btn btn-secondary">
+                        <input type="submit" value="${carlos:forHtmlAttribute(editBtnLabel)}" class="btn btn-secondary">
                     </form>
-
                 </div>
-
-                <%
-                    EncounterTemplate editTemplate = (EncounterTemplate) request.getAttribute("editTemplate");
-                    boolean bEdit = editTemplate != null;
-                    String tName = bEdit ? editTemplate.getEncounterTemplateName() : null;
-                    String tValue = bEdit ? editTemplate.getEncounterTemplateValue() : null;
-                %>
 
                 <div class="card card-body bg-body-tertiary">
                     <%-- The Enter key in a field would press Save, and an existing template would be replaced by the empty form. --%>
-                    <form name="template" method="post" action="${address}Save"
-                          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
+                    <form name="template" method="post" action="${ctx}/admin/ProviderTemplateSave"
+                          data-on-keydown="admin.providertemplate.blockEnter">
                         <fmt:message key="admin.providertemplate.formTemplateName"/>:<br>
-                        <input type="text" name="name" value="<%=bEdit && tName != null ? SafeEncode.forHtmlAttribute(tName) : ""%>"
+                        <input type="text" name="name" value="${carlos:forHtmlAttribute(editTemplate.encounterTemplateName)}"
                                class="form-control" maxlength="50"> <!-- match the definition in the schema -->
 
                         <br><br>
 
                         <fmt:message key="admin.providertemplate.formTemplateText"/>:<br>
-                        <textarea name="value" rows="20" class="form-control"><%=bEdit && tValue != null ? SafeEncode.forHtml(tValue) : ""%></textarea>
+                        <textarea name="value" rows="20" class="form-control"><carlos:encode value="${editTemplate.encounterTemplateValue}" context="html"/></textarea>
 
                         <br>
-                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnSave"/>"
-                               class="btn btn-primary">
-                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnDelete"/>"
-                               formaction="${address}Delete" class="btn btn-danger float-start me-1">
+                        <input type="submit" value="${carlos:forHtmlAttribute(saveBtnLabel)}" class="btn btn-primary">
+                        <input type="submit" value="${carlos:forHtmlAttribute(deleteBtnLabel)}"
+                               formaction="${ctx}/admin/ProviderTemplateDelete" class="btn btn-danger float-start me-1">
 
                         <input type="button" name="Button" id="exit-btn"
-                               value="<fmt:message key="admin.providertemplate.btnExit"/>" class="btn btn-secondary"
-                               onClick="window.close();">
+                               value="${carlos:forHtmlAttribute(exitBtnLabel)}" class="btn btn-secondary"
+                               data-on-click="close-window">
 
                     </form>
                 </div>
@@ -158,7 +101,6 @@
             </div><!-- col-md-12 -->
         </div><!-- row fluid -->
     </div><!-- container -->
-
 
     </body>
 </html>

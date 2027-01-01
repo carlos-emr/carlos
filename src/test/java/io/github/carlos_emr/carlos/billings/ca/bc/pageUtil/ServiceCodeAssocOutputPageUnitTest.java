@@ -54,22 +54,30 @@ class ServiceCodeAssocOutputPageUnitTest {
     @Test
     void shouldWriteTheServiceCode_inEachContextOfTheList() throws IOException {
         assertThat(read(LIST))
-                .contains("<td><carlos:encode value='<%= assoc.serviceCode() %>'/>")
-                .contains("svcCode=<carlos:encode value='<%= assoc.serviceCode() %>' context=\"uriComponent\"/>")
-                .contains("name=\"svcCode\" value=\"<carlos:encode value='<%= assoc.serviceCode() %>' context=\"htmlAttribute\"/>\"")
+                .contains("<td><carlos:encode value=\"${assoc.serviceCode()}\"/></td>")
+                .contains("svcCode=${carlos:forUriComponent(assoc.serviceCode())}")
+                .contains("name=\"svcCode\" value=\"${carlos:forHtmlAttribute(assoc.serviceCode())}\"")
                 .doesNotContain("<%=assoc.serviceCode()%>");
     }
 
     @Test
     void shouldWriteEachDiagnosisAsText_onTheList() throws IOException {
-        assertThat(read(LIST)).contains("out.print(SafeEncode.forHtmlContent(s) + \"<br>\");").doesNotContain("out.print(s + \"<br>\");");
+        assertThat(read(LIST))
+                .contains("<carlos:encode value=\"${dxCode}\"/><br/>")
+                .doesNotContain("out.print(s + \"<br>\");");
     }
 
     @Test
-    void shouldWriteTheCodesAsScriptStrings_inTheBillFormsAssociationArrays() throws IOException {
+    void shouldWriteTheCodesAsScriptStrings_inTheBillFormsAssociationArrays() throws Exception {
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBcFormViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
         assertThat(read(BILL_FORM))
-                .contains("[0]='\" + SafeEncode.forJavaScript(key) + \"'; \"")
-                .contains("[1]='\" + SafeEncode.forJavaScript(value) + \"';\\n\"")
+                .contains("data-assoc-codes=\"${carlos:forHtmlAttribute(bcForm.jsAssocCodesJson)}\"")
+                .contains("data-tray-assoc-codes=\"${carlos:forHtmlAttribute(bcForm.trayAssocCodesJson)}\"")
                 .doesNotContain("[0]='\" + key + \"'; \"");
+        assertThat(assembler)
+                .contains("JSON.writeValueAsString(pairs)")
+                .doesNotContain("createAssociationJS");
     }
 }

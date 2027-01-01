@@ -44,6 +44,7 @@
 <c:set var="canWriteClinicMessages" value="${false}"/>
 <security:oscarSec roleName="${roleName$}" objectName="_admin" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
 <security:oscarSec roleName="${roleName$}" objectName="_admin.systemMessage" rights="w"><c:set var="canWriteClinicMessages" value="${true}"/></security:oscarSec>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -51,7 +52,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>Clinic Messages</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/clinicMessages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/clinicMessages.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -89,13 +93,13 @@
                 <tr>
                     <th>Message</th>
                     <c:if test="${siteNames != null}">
-                        <th style="width: 160px;">Site</th>
+                        <th class="clinic-message-col-site">Site</th>
                     </c:if>
-                    <th style="width: 155px;">Created</th>
-                    <th style="width: 155px;">Expires</th>
-                    <th style="width: 95px;">Status</th>
+                    <th class="clinic-message-col-date">Created</th>
+                    <th class="clinic-message-col-date">Expires</th>
+                    <th class="clinic-message-col-status">Status</th>
                     <c:if test="${canWriteClinicMessages}">
-                        <th style="width: 210px;" class="text-end">Actions</th>
+                        <th class="clinic-message-col-actions text-end">Actions</th>
                     </c:if>
                 </tr>
                 </thead>
@@ -112,7 +116,7 @@
                     <c:otherwise>
                         <c:forEach var="item" items="${clinicMessages}">
                             <tr>
-                                <td class="text-break" style="white-space: pre-wrap;">${carlos:forHtml(item.message)}</td>
+                                <td class="text-break clinic-message-body">${carlos:forHtml(item.message)}</td>
                                 <c:if test="${siteNames != null}">
                                     <td>
                                         <c:choose>
@@ -140,7 +144,7 @@
                                 <c:if test="${canWriteClinicMessages}">
                                     <td class="text-end text-nowrap">
                                         <a class="btn btn-outline-primary btn-sm"
-                                           href="${pageContext.request.contextPath}/ClinicMessageEdit?id=${carlos:forHtmlAttribute(item.id)}">
+                                           href="${pageContext.request.contextPath}/ClinicMessageEdit?id=${carlos:forUriComponent(item.id)}">
                                             Edit
                                         </a>
                                         <c:if test="${item.active}">
@@ -150,7 +154,8 @@
                                             </form>
                                         </c:if>
                                         <form action="${pageContext.request.contextPath}/ClinicMessageDelete" method="post" class="d-inline"
-                                              onsubmit="return confirm('Delete this clinic message?');">
+                                              data-on-submit="admin.clinicMessages.confirmDelete"
+                                              data-confirm-message="Delete this clinic message?">
                                             <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                         </form>

@@ -13,13 +13,14 @@ const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/admin/providerPrivilege.jsp'), 'utf8');
-const scripts = [...source.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
-  .map(([, code]) => code.replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
-    .replace(/<fmt:message key="global\.i18n\.datatablescode"\/>/g, 'en-GB')
-    .replace(/<fmt:message key="[^"]*"\/>/g, 'All'));
+assert.match(source, /<carlos:script src="\/js\/carlosPage\.js"/);
+assert.match(source, /<carlos:script src="\/js\/admin\/providerPrivilege\.js"/);
+assert.match(source, /data-start="admin\.providerPrivilege"/);
 const assets = {
   '/jquery.js': 'library/jquery/jquery-3.7.1.min.js',
   '/datatables.js': 'library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js',
+  '/carlosPage.js': 'js/carlosPage.js',
+  '/providerPrivilege.js': 'js/admin/providerPrivilege.js',
 };
 const objects = Array.from({ length: 20 }, (_, i) => `_fake.object${String(i + 1).padStart(2, '0')}`);
 const row = (name) => `<tr><td></td><td><input type="checkbox" name="object$${name}"> ${name}</td>
@@ -27,11 +28,12 @@ const row = (name) => `<tr><td></td><td><input type="checkbox" name="object$${na
   <td><select name="priority$${name}"><option value="">-</option><option value="5">5</option><option value="0" selected>0</option></select></td>
   <td><input type="submit" value="Add" class="add-privilege"></td></tr>`;
 const markup = `<!DOCTYPE html><html><head><script src="/jquery.js"></script><script src="/datatables.js"></script>
-  ${scripts.map((code) => `<script>${code}</script>`).join('')}</head><body>
+  <script src="/carlosPage.js" defer></script><script src="/providerPrivilege.js" defer></script></head>
+  <body data-start="admin.providerPrivilege">
   <form name="myform2" action="/carlos/admin/ProviderPrivilegeAdd" method="POST">
-  <select name="roleUserGroup" onChange="onChangeSelect()"><option value="">-</option><option value="FAKE role">FAKE role</option></select>
+  <select name="roleUserGroup" data-on-change="admin.providerPrivilege.roleChanged"><option value="">-</option><option value="FAKE role">FAKE role</option></select>
   <select name="roleUserGroup1"><option value="">-</option></select>
-  <table id="addtbl"><thead><tr><th>Role</th><th>Object</th><th>Privilege</th><th>Priority</th><th>Action</th></tr></thead>
+  <table id="addtbl" data-all-label="All" data-language-url="/carlos/library/DataTables/i18n/en-GB.json"><thead><tr><th>Role</th><th>Object</th><th>Privilege</th><th>Priority</th><th>Action</th></tr></thead>
   <tbody>${objects.map(row).join('')}</tbody></table>
   <input type="text" name="object$Name1" value=""></form></body></html>`;
 

@@ -61,6 +61,8 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
@@ -131,6 +133,7 @@ public class CaseManagementEntryController {
     private final DemographicManager demographicManager;
     private final OscarAppointmentDao appointmentDao;
     private final NoteLockService noteLockService;
+    private final SelectedRoleAccess selectedRoles;
 
     /**
      * Creates the chart note entry controller.
@@ -148,6 +151,7 @@ public class CaseManagementEntryController {
      * @param demographicManager DemographicManager patient header preparation
      * @param appointmentDao OscarAppointmentDao appointment reason lookup
      * @param noteLockService NoteLockService transactional note lock mutations and lookups
+     * @param selectedRoles SelectedRoleAccess session-selected role checks for chart photo display
      */
     @SuppressWarnings("java:S107")
     public CaseManagementEntryController(CaseManagementEntrySupport support,
@@ -162,7 +166,8 @@ public class CaseManagementEntryController {
                                          AdmissionManager admissionManager,
                                          DemographicManager demographicManager,
                                          OscarAppointmentDao appointmentDao,
-                                         NoteLockService noteLockService) {
+                                         NoteLockService noteLockService,
+                                         SelectedRoleAccess selectedRoles) {
         this.support = support;
         this.caseManagementMgr = caseManagementMgr;
         this.caseManagementNoteExtDao = caseManagementNoteExtDao;
@@ -176,6 +181,7 @@ public class CaseManagementEntryController {
         this.demographicManager = demographicManager;
         this.appointmentDao = appointmentDao;
         this.noteLockService = noteLockService;
+        this.selectedRoles = selectedRoles;
     }
 
     /**
@@ -219,10 +225,15 @@ public class CaseManagementEntryController {
         if (message != null) {
             request.setAttribute("encounterMessage", message);
         }
+        request.setAttribute("demographicNo", patientNumber);
+        HttpSession session = request.getSession(false);
+        request.setAttribute("canViewPhoto", session != null && selectedRoles.allows(login,
+                (String) session.getAttribute("userrole"), (String) session.getAttribute("user"),
+                "_newCasemgmt.photo", SecurityInfoManager.READ));
+        request.setAttribute("imageMissingPlaceholderUrl", ClientImage.imageMissingPlaceholderUrl);
         ClientImage img = clientImageMgr.getClientImage(patientNo);
         if (img != null) {
             request.setAttribute("image_exists", "true");
-            request.setAttribute("demographicNo", patientNumber);
         }
         return "casemgmt/newEncounterLayout";
     }

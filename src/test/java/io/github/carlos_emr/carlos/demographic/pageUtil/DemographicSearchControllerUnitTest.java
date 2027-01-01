@@ -67,6 +67,9 @@ class DemographicSearchControllerUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.getSecurityObjects(any())).thenReturn(List.of());
         mayReadPatients(true);
+        createAndRegisterMock(DemographicSearchBarViewModelAssembler.class);
+        createAndRegisterMock(DemographicSearchResultsViewModelAssembler.class);
+        createAndRegisterMock(DemographicPatientPickerViewModelAssembler.class);
         pages = PageServletFixture.withRegisteredMocks(DemographicSearchController.class);
     }
 
@@ -174,8 +177,14 @@ class DemographicSearchControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"demographicsearchresults.jsp", "demographicsearch2apptresults.jsp"})
     void shouldLeaveTheChoiceOfTheList_toTheController(String page) throws Exception {
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", page)))
-                .contains("request.getAttribute(\"showRecentPatients\")")
-                .doesNotContain("request.getParameter(\"keyword\").length() == 0");
+        String source = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", page));
+        assertThat(source).doesNotContain("request.getParameter(\"keyword\").length() == 0");
+        if ("demographicsearch2apptresults.jsp".equals(page)) {
+            assertThat(source).contains("${picker.showRecentPatients}");
+        } else {
+            assertThat(Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicSearchController.java")))
+                    .contains("model.addAttribute(\"showRecentPatients\", showRecent)");
+        }
     }
 }

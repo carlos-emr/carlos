@@ -54,8 +54,6 @@ class FormSubmissionGuardWiringRegressionTest {
 
     @ParameterizedTest(name = "{0} renders a {1} token")
     @CsvSource({
-            "demographic/add.jsp, DEMOGRAPHIC_ADD",
-            "admin/provideraddarecordhtm.jsp, PROVIDER_ADD",
             "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD",
             "encounter/oscarConsultationRequest/config/AddSpecialist.jsp, CONSULTATION_SPECIALIST_ADD",
             "encounter/oscarConsultationRequest/config/AddInstitution.jsp, CONSULTATION_INSTITUTION_ADD",
@@ -80,6 +78,24 @@ class FormSubmissionGuardWiringRegressionTest {
 
         assertThat(page).contains("name=\"${carlos:forHtmlAttribute(page.submissionParameter)}\"")
                 .contains("value=\"${carlos:forHtmlAttribute(page.submissionToken)}\"");
+        assertThat(java).contains("FormSubmissionGuard.PARAMETER")
+                .contains("FormSubmissionGuard.Scope." + scope)
+                .contains("FormSubmissionGuard.issue(");
+    }
+
+    @ParameterizedTest(name = "{0} renders a {1} token from {2}")
+    @CsvSource({
+            "demographic/add.jsp, DEMOGRAPHIC_ADD, src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddViewModelAssembler.java, addPage.submissionTokenParam, addPage.submissionToken",
+            "admin/provideraddarecordhtm.jsp, PROVIDER_ADD, src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddFormViewModelAssembler.java, page.submissionParamName, page.submissionToken"
+    })
+    void shouldRenderTheSubmissionToken_inEachGuardedViewModelForm(
+            String jsp, String scope, String source, String paramExpression, String tokenExpression)
+            throws IOException {
+        String page = read(JSP.resolve(jsp));
+        String java = read(Path.of(source));
+
+        assertThat(page).contains("name=\"${carlos:forHtmlAttribute(" + paramExpression + ")}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(" + tokenExpression + ")}\"");
         assertThat(java).contains("FormSubmissionGuard.PARAMETER")
                 .contains("FormSubmissionGuard.Scope." + scope)
                 .contains("FormSubmissionGuard.issue(");
@@ -156,7 +172,7 @@ class FormSubmissionGuardWiringRegressionTest {
 
         assertThat(form).isPositive();
         assertThat(version).as("the version field is inside the Update Record form").isGreaterThan(form);
-        assertThat(edit.substring(version)).contains("value=\"<carlos:encode value='${demographicEditVersion}' context=\"htmlAttribute\"/>\"");
+        assertThat(edit.substring(version)).contains("value=\"${carlos:forHtmlAttribute(demographicEditVersion)}\"");
         assertThat(PageRoutes.of("/demographic/DemographicUpdate").pages())
                 .contains("/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp");
     }

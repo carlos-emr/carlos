@@ -47,18 +47,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("demographic")
 class DemographicNameUsedLimitJspRegressionTest {
 
-    private static final String ALIAS_LIMIT = "<%= Demographic.ALIAS_MAX_LENGTH %>";
-
     @Test
     @DisplayName("should limit the edit form's Name Used box to the alias column")
     void shouldLimitNameUsedToTheAlias_onTheEditForm() throws IOException {
         String jsp = read("WEB-INF/jsp/demographic/edit-form-personal.jsp");
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditPageViewModelAssembler.java"));
 
         int box = jsp.indexOf("name=\"nameUsed\"");
         assertThat(box).as("the edit form renders a Name Used box").isNotNegative();
-        // The tag holds a scriptlet (getDisabled), so read up to the end of its attributes, not the first '>'.
         String attributes = jsp.substring(box, jsp.indexOf("data-record-blur", box));
-        assertThat(attributes).contains("maxlength=\"" + ALIAS_LIMIT + "\"");
+        assertThat(attributes).contains("maxlength=\"${carlos:forHtmlAttribute(editPage.aliasMaxLength)}\"");
+        assertThat(assembler).contains("Demographic.ALIAS_MAX_LENGTH");
     }
 
     @Test

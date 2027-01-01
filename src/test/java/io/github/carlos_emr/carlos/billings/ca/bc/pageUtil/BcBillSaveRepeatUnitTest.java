@@ -72,6 +72,7 @@ class BcBillSaveRepeatUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         createAndRegisterMock(BillingServiceDao.class);
+        createAndRegisterMock(BillingBcFormViewModelAssembler.class);
         createAndRegisterMock(AppointmentArchiveDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
         billingmasterDAO = createAndRegisterMock(BillingmasterDAO.class);

@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Styles extracted from billReceipt.jsp.
+ */
+
+* {
+    font-family: Verdana, Arial, Helvetica, sans-serif;
+    font-size: 12px;
+}
+
+table {
+    border-collapse: collapse;
+}
+
+.detailHeader {
+    font-weight: bold;
+    text-decoration: underline;
+    text-align: center;
+}
+
+.payTo {
+    border: solid black 1px;
+}
+
+.secHead {
+    font-weight: bold;
+    color: #000000;
+    background-color: #FFFFFF;
+    border-top: thin none #000000;
+    border-right: thin none #000000;
+    border-bottom: thin solid #000000;
+    border-left: thin none #000000;
+}
+
+.payeePreline {
+    white-space: pre-line;
+}
+
+.style1 {
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.style2 {
+    font-size: 12px;
+}
+
+.tbBody {
+    width: 750px;
+}
+
+.bc-receipt-frame {
+    border: black solid 1px;
+}
+
+.bc-receipt-patient-address {
+    padding-left: 5px;
+}
+
+.bc-receipt-notes {
+    width: 100%;
+}

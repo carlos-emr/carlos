@@ -30,7 +30,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 
+import io.github.carlos_emr.carlos.admin.service.AdminScheduleGroupService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.admin.web.AdminScheduleGroupViewModelAssembler;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
@@ -50,26 +52,33 @@ public class ScheduleGroupController {
     private final MyGroupMembershipService memberships;
     private final ScheduleGroupViewModelAssembler assembler;
     private final ScheduleGroupSaveService groupSaver;
+    private final AdminScheduleGroupViewModelAssembler adminAssembler;
+    private final AdminScheduleGroupService adminGroupSaver;
 
     public ScheduleGroupController(UserAdminTargetValidator scope, MyGroupMembershipService memberships,
-            ScheduleGroupViewModelAssembler assembler, ScheduleGroupSaveService groupSaver) {
+            ScheduleGroupViewModelAssembler assembler, ScheduleGroupSaveService groupSaver,
+            AdminScheduleGroupViewModelAssembler adminAssembler, AdminScheduleGroupService adminGroupSaver) {
         this.scope = scope;
         this.memberships = memberships;
         this.assembler = assembler;
         this.groupSaver = groupSaver;
+        this.adminAssembler = adminAssembler;
+        this.adminGroupSaver = adminGroupSaver;
     }
 
     /** The groups in the administration; an administrator of single sites sees only the members who work there. */
     @GetMapping("/admin/ViewAdminDisplayMyGroup")
     @RequiresPrivilege({"_admin", "_admin.schedule"})
-    public String showAllGroups() {
+    public String showAllGroups(LoggedInInfo user, Model model) {
+        model.addAttribute("page", adminAssembler.assembleList(user));
         return "admin/admindisplaymygroup";
     }
 
     /** The form for a new group. Only who may store one may open it. */
     @GetMapping(value = "/admin/AdminNewGroup", params = "!submit")
     @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
-    public String showNewGroupOfAdministration() {
+    public String showNewGroupOfAdministration(LoggedInInfo user, Model model) {
+        model.addAttribute("page", adminAssembler.assembleNewGroup(user));
         return "admin/adminnewgroup";
     }
 
@@ -85,7 +94,7 @@ public class ScheduleGroupController {
     /** The page stores the group. An administrator of single sites may only take providers who work there. */
     @PostMapping("/admin/AdminSaveMyGroup")
     @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
-    public String saveGroup(HttpServletRequest request, LoggedInInfo user) {
+    public String saveGroup(HttpServletRequest request, LoggedInInfo user, Model model) {
         String[] chosenRows = request.getParameterValues("data");
         if (chosenRows != null && scope.isSiteScoped(user)) {
             for (String row : chosenRows) {
@@ -94,6 +103,7 @@ public class ScheduleGroupController {
                 }
             }
         }
+        model.addAttribute("groupSaved", adminGroupSaver.saveGroup(user, request.getParameterMap()) > 0);
         return "admin/adminsavemygroup";
     }
 

@@ -47,8 +47,10 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** The clinic bills privately unless somebody says otherwise: its billing form is PRI. */
 @DisplayName("Prices on the BC bill form")
@@ -64,6 +66,7 @@ class BcBillFormPricesJspIntegrationTest {
     static Path directory;
     private static ClinicSettings settings;
     private static JspRenderServer server;
+    private static BillingBcFormViewModelAssembler assembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -86,17 +89,24 @@ class BcBillFormPricesJspIntegrationTest {
         patient.setDateOfBirth("02");
         DemographicManager patients = mock(DemographicManager.class);
         when(patients.getDemographic(any(), eq("7"))).thenReturn(patient);
+        BillingreferralDao referralDao = mock(BillingreferralDao.class);
+        SupServiceCodeAssocDAO supDao = mock(SupServiceCodeAssocDAO.class);
+        ServiceCodeAssociationService associations = mock(ServiceCodeAssociationService.class);
+        BillingPreferencesDAO billingPrefs = mock(BillingPreferencesDAO.class);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        assembler = new BillingBcFormViewModelAssembler(
+                preferences, patients, referralDao, supDao, associations, billingPrefs, security);
         server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
                 .bean(PropertyDao.class, preferences).bean(CtlBillingServiceDao.class, forms)
                 .bean(BillingBCDao.class, services).bean(BillingServiceDao.class, FeeRows.schedule())
                 .bean(DemographicManager.class, patients)
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
                 .bean(CtlDiagCodeDao.class, mock(CtlDiagCodeDao.class))
-                .bean(BillingreferralDao.class, mock(BillingreferralDao.class))
+                .bean(BillingreferralDao.class, referralDao)
                 .bean(BillingPaymentTypeDao.class, mock(BillingPaymentTypeDao.class))
-                .bean(SupServiceCodeAssocDAO.class, mock(SupServiceCodeAssocDAO.class))
-                .bean(ServiceCodeAssociationService.class, mock(ServiceCodeAssociationService.class))
-                .bean(BillingPreferencesDAO.class, mock(BillingPreferencesDAO.class))
+                .bean(SupServiceCodeAssocDAO.class, supDao)
+                .bean(ServiceCodeAssociationService.class, associations)
+                .bean(BillingPreferencesDAO.class, billingPrefs)
                 .bean(BillingmasterDAO.class, mock(BillingmasterDAO.class))
                 .bean(CtlBillingServiceSexRulesDao.class, mock(CtlBillingServiceSexRulesDao.class))
                 .bean(CtlBillingServiceAgeRulesDao.class, mock(CtlBillingServiceAgeRulesDao.class))
@@ -131,6 +141,9 @@ class BcBillFormPricesJspIntegrationTest {
             sent.getSession().setAttribute("user", "999998");
             sent.setAttribute("billingSessionBean", bill);
             sent.setAttribute("billKey", "FAKE");
+            LoggedInInfo user = mock(LoggedInInfo.class);
+            when(user.getLoggedInProviderNo()).thenReturn("999998");
+            sent.setAttribute("billingBcForm", assembler.assemble(sent, user));
         }).assertOk().document();
     }
 

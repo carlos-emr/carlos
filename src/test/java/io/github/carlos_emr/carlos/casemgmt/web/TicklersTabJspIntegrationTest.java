@@ -12,8 +12,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer.RenderedPage;
 
@@ -32,28 +30,28 @@ class TicklersTabJspIntegrationTest {
     @Test
     @DisplayName("should show what somebody typed into a tickler as text")
     void shouldShowMessageAndNamesAsText_whenTheyLookLikeHtml() throws Exception {
-        Tickler tickler = new Tickler();
-        tickler.setMessage("FAKE call <img src=x onerror=alert(1)> & ask");
-        tickler.setProvider(provider("FAKE-<b>Writer"));
-        tickler.setAssignee(provider("FAKE-<i>Reader"));
+        ClassicChartViewModel.TicklerRow row = new ClassicChartViewModel.TicklerRow(
+                "FAKE-<b>Writer,Ann", "", "", "FAKE-<i>Reader,Ann", "Active",
+                "FAKE call <img src=x onerror=alert(1)> & ask", false, true);
+        ClassicChartViewModel.ClientHistoryData history = new ClassicChartViewModel.ClientHistoryData(
+                "", "", "", "", "", "", "", "", "", "", "");
+        ClassicChartViewModel model = new ClassicChartViewModel(
+                JspRenderServer.CONTEXT_PATH, "101", "999998", null, null, "Ticklers",
+                List.of(), "", "", "", "", "", false, true, true, true, false, false,
+                true, true, true, true, true, false, "summary", "", "", true, false,
+                List.of(), List.of(), List.of(), history, List.of(), List.of(), List.of(),
+                List.of(row), List.of(), List.of(), List.of(), null);
 
         try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "_tickler").start()) {
             RenderedPage page = server.request(PAGE).render(request -> {
                 request.getSession().setAttribute("userrole", "doctor");
                 request.getSession().setAttribute("user", "999998");
-                request.setAttribute("ticklers", List.of(tickler));
+                request.setAttribute("page", model);
             }).assertOk();
 
             assertThat(page.document().select("td").eachText()).contains("FAKE call <img src=x onerror=alert(1)> & ask",
                     "FAKE-<b>Writer,Ann", "FAKE-<i>Reader,Ann");
             assertThat(page.document().select("img, td b, td i")).isEmpty();
         }
-    }
-
-    private static Provider provider(String lastName) {
-        Provider provider = new Provider("999998");
-        provider.setLastName(lastName);
-        provider.setFirstName("Ann");
-        return provider;
     }
 }

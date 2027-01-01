@@ -60,12 +60,18 @@ class DemographicSearchBandNumberJspRegressionTest {
     @Test
     @DisplayName("should pass the Band Number mode to the patient search unchanged")
     void shouldPassBandNumberMode_toPatientSearch() throws IOException {
+        Path assembler = Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicSearchResultsViewModelAssembler.java");
         String page = read(RESULTS);
+        String java = read(assembler);
 
-        assertThat(page).doesNotContain("getDemographicNumberWithBandNumber");
-        assertThat(page).doesNotContain("searchMode = \"search_demographic_no\"");
-        assertThat(page).containsSubsequence(
-                "List<Demographic> doSearch(DemographicDao demographicDao, String searchMode,",
-                "return demographicDao.searchForPatientList(new DemographicListSearch(searchMode, keyword,");
+        assertThat(page).doesNotContain("getDemographicNumberWithBandNumber")
+                .doesNotContain("searchMode = \"search_demographic_no\"");
+        assertThat(java).doesNotContain("getDemographicNumberWithBandNumber")
+                .doesNotContain("searchMode = \"search_demographic_no\"")
+                .containsSubsequence(
+                        "private List<Demographic> runSearch(",
+                        "return demographicDao.searchForPatientList(",
+                        "new DemographicListSearch(searchMode, keyword,");
     }
 }

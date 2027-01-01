@@ -38,16 +38,18 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.providerupdate.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css">
+    <carlos:stylesheet href="/web.css"/>
+    <carlos:stylesheet href="/css/admin/providerRecords.css"/>
 </head>
 <body>
-<div style="text-align: center">
-    <div style="background-color: #486ebd; color: #FFFFFF; font-family: Helvetica; font-weight: bold">
+<div class="provider-record-page">
+    <div class="provider-record-banner-bar">
         <fmt:message key="admin.providerupdate.description"/>
     </div>
     <c:choose>

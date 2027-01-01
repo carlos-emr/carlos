@@ -25,43 +25,30 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<!DOCTYPE html>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Automate Internal Adjustments</title>
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
-<h3><fmt:message key="admin.admin.settlePaidClaims"/></h3>
+<fmt:message key="admin.admin.settlePaidClaims" var="settlePaidClaimsTitle"/>
+<h3><carlos:encode value="${settlePaidClaimsTitle}"/></h3>
 
 <div class="container-fluid card card-body bg-body-tertiary">
     <c:choose>
         <c:when test="${skippedClaims == null}">
             <h4>Automatically settle claims that have been over/under paid(BG)</h4>
-            <form method="post" action="<%= request.getContextPath() %>/billing/CA/BC/SettleBG">
-                <input class="btn btn-primary" type="submit" name="Continue" value="Submit">
+            <form method="post" action="${pageContext.request.contextPath}/billing/CA/BC/SettleBG">
+                <input class="btn btn-primary" type="submit" name="Continue" value="Submit"/>
             </form>
         </c:when>
         <c:when test="${not empty skippedClaims}">

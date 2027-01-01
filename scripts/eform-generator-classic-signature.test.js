@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const GENERATOR = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/eform/eformGenerator.jsp');
+const GENERATOR = path.join(__dirname, '../src/main/webapp/js/eform/eformGenerator.js');
 
 function decode(html) {
   return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -22,7 +22,7 @@ function signatureOptions(box) {
   const source = fs.readFileSync(GENERATOR, 'utf8');
   const from = source.indexOf('//reference built in signatureControl');
   const to = source.indexOf('//reference Signature library', from);
-  assert.ok(from >= 0 && to > from, 'the signature part of eformGenerator.jsp was not found');
+  assert.ok(from >= 0 && to > from, 'the signature part of eformGenerator.js was not found');
   const generator = {
     textTop: '', sigOffset: 0, ...box, document: { getElementById: id => ({ checked: id === 'AddSignatureClassic' }) },
   };

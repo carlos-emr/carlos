@@ -57,9 +57,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class BillingPreferencesController {
 
     private final BillingPreferencesService preferences;
+    private final BillingPreferencesViewModelAssembler preferencesViewModel;
 
-    public BillingPreferencesController(BillingPreferencesService preferences) {
+    public BillingPreferencesController(BillingPreferencesService preferences,
+                                        BillingPreferencesViewModelAssembler preferencesViewModel) {
         this.preferences = preferences;
+        this.preferencesViewModel = preferencesViewModel;
     }
 
     @GetMapping("/billing/CA/BC/viewBillingPreferencesAction")
@@ -75,6 +78,7 @@ public class BillingPreferencesController {
         model.addAttribute("billingFormList", preferences.billingForms());
         model.addAttribute("serviceLocationList", preferences.serviceLocations());
         model.addAttribute("providerList", preferences.payees(user));
+        model.addAttribute("preferencesPage", preferencesViewModel.assemble(user));
         return "billing/CA/BC/billingPreferences";
     }
 

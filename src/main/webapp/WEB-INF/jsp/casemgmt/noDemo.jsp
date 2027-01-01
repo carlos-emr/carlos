@@ -29,10 +29,18 @@
 --%>
 
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:script src="/js/global.js" defer="defer"/>
     <title>Doh!</title>
 </head>
-
+<body>
 No client selected. Please select client first.
+</body>
+</html>

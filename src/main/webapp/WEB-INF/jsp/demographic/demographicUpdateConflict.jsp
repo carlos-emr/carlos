@@ -33,15 +33,17 @@
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="demographic.editConflict.confirmSaveMine" var="confirmSaveMine"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/demographic/update-conflict.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/demographic/update-conflict.js" defer="defer"/>
     <title><fmt:message key="demographic.editConflict.title"/></title>
-    <style>
-        .conflict-value { white-space: pre-wrap; overflow-wrap: anywhere; }
-    </style>
 </head>
 <body class="p-4">
 <div class="alert alert-warning" role="alert" id="demographicUpdateConflict">
@@ -88,7 +90,8 @@
     </a>
     <form method="post" id="saveMyEntries" class="m-0"
           action="${pageContext.request.contextPath}/demographic/DemographicUpdate"
-          onsubmit="return confirm('${carlos:forJavaScriptAttribute(confirmSaveMine)}');">
+          data-on-submit="demographic-conflict.confirm"
+          data-confirm-message="${carlos:forHtmlAttribute(confirmSaveMine)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
         <c:forEach var="entry" items="${conflictDraft}">
             <input type="hidden" name="<carlos:encode value='${entry[0]}' context='htmlAttribute'/>"

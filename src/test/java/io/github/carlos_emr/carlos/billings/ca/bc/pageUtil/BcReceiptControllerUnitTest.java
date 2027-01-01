@@ -97,11 +97,13 @@ class BcReceiptControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BcBillViewLoader bills = mock(BcBillViewLoader.class);
     private final BcReceiptService receipts = mock(BcReceiptService.class);
+    private final BcBillReceiptViewModelAssembler receiptViewModel = mock(BcBillReceiptViewModelAssembler.class);
+    private final BcBillReceiptViewModel receiptModel = mock(BcBillReceiptViewModel.class);
     private final BcBillViewModel first = mock(BcBillViewModel.class);
     private final BcBillViewModel second = mock(BcBillViewModel.class);
     private final ClinicSettings settings = new ClinicSettings().set("billregion", "BC");
     private final PageServletFixture pages = PageServletFixture.with(rights, BcReceiptController.class,
-            () -> new BcReceiptController(bills, receipts));
+            () -> new BcReceiptController(bills, receipts, receiptViewModel));
     private final MockHttpSession session = new MockHttpSession();
     private MockHttpServletRequest request;
 
@@ -114,6 +116,7 @@ class BcReceiptControllerUnitTest {
         when(bills.load(any(), eq(List.of(101)))).thenReturn(Optional.of(first));
         when(bills.load(any(), eq(List.of(202)))).thenReturn(Optional.of(second));
         when(bills.load(any(), eq(List.of(101, 202)))).thenReturn(Optional.of(first));
+        when(receiptViewModel.assemble(first)).thenReturn(receiptModel);
         when(receipts.update(any(), anyInt(), any(), any(), any())).thenReturn(BcReceiptService.Outcome.UPDATED);
     }
 
@@ -166,6 +169,7 @@ class BcReceiptControllerUnitTest {
 
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp");
         assertThat(request.getAttribute("billView")).isSameAs(first);
+        assertThat(request.getAttribute("receiptPage")).isSameAs(receiptModel);
         verify(bills).load(any(), eq(List.of(101, 202)));
     }
 

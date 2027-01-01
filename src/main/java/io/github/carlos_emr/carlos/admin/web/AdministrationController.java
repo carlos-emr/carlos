@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -46,10 +47,13 @@ public class AdministrationController {
 
     private final SecurityInfoManager rights;
     private final ObjectProvider<HrmAlertEventDao> hrmAlerts;
+    private final AdministrationIndexViewModelAssembler indexViews;
 
-    public AdministrationController(SecurityInfoManager rights, ObjectProvider<HrmAlertEventDao> hrmAlerts) {
+    public AdministrationController(SecurityInfoManager rights, ObjectProvider<HrmAlertEventDao> hrmAlerts,
+            AdministrationIndexViewModelAssembler indexViews) {
         this.rights = rights;
         this.hrmAlerts = hrmAlerts;
+        this.indexViews = indexViews;
     }
 
     /** Users know the address of the directory, {@code /administration/}. */
@@ -57,8 +61,9 @@ public class AdministrationController {
     @RequiresPrivilege({"_admin", "_admin.userAdmin", "_admin.schedule", "_admin.billing", "_admin.resource", "_admin.reporting",
             "_admin.misc", "_admin.flowsheet", "_admin.systemMessage", "_admin.issueEditor", "_admin.programs",
             "_admin.oneid.recovery"})
-    public String show(HttpServletRequest request, LoggedInInfo user) {
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
         new HrmPageNoticeLoader(rights, hrmAlerts.getIfAvailable(), null).loadOpenAlerts(request, user);
+        model.addAttribute("page", indexViews.assemble(request, user));
         return "administration/index";
     }
 
@@ -66,7 +71,9 @@ public class AdministrationController {
     @RequiresPrivilege({"_admin", "_admin.userAdmin", "_admin.schedule", "_admin.billing", "_admin.invoices", "_admin.resource",
             "_admin.reporting", "_admin.backup", "_admin.messenger", "_admin.eform", "_admin.encounter", "_admin.misc",
             "_admin.flowsheet", "_admin.systemMessage", "_admin.issueEditor", "_admin.programs"})
-    public String showList() {
+    public String showList(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("page", AdminMenuViewModelAssembler.assemble(
+                rights, user, request.getSession(false), request.getServletContext()));
         return "admin/admin";
     }
 }

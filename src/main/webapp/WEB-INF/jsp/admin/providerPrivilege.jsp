@@ -25,509 +25,201 @@
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<!DOCTYPE html>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = false;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
-    <%authed = true; %>
-</security:oscarSec>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="w">
-    <%authed = true; %>
-</security:oscarSec>
-<%
-    if (!authed) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
-        return;
-    }
-%>
-
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecRoleDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecPrivilegeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecObjectName" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecObjectNameDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecObjectNameDaoImpl" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SecObjPrivilege" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
-    SecPrivilegeDao secPrivilegeDao = SpringUtils.getBean(SecPrivilegeDao.class);
-    SecObjectNameDao secObjectNameDao = SpringUtils.getBean(SecObjectNameDaoImpl.class);
-    ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-    SecObjPrivilegeDao secObjPrivilegeDao = SpringUtils.getBean(SecObjPrivilegeDao.class);
-    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean isFullAdmin = targetValidator.isFullAdmin(loggedInInfo);
-    boolean isSuperAdmin = targetValidator.isSuperAdmin(loggedInInfo);
-    boolean isSiteScoped = targetValidator.isSiteScoped(loggedInInfo);
-%>
-
-<%
-// get role from database (all configured roles for filtering; assignable roles for write forms)
-    Set<String> allRoleNamesSet = new HashSet<String>();
-    for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
-        allRoleNamesSet.add(secRole.getName());
-    }
-    Vector<String> vecRoleName = new Vector<String>();
-    if (isSuperAdmin) {
-        for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
-            vecRoleName.add(secRole.getName());
-        }
-    } else if (!isSiteScoped) {
-        for (String assignableRole : targetValidator.assignableRoleNames(loggedInInfo)) {
-            if (!targetValidator.isPrivilegedRoleGroup(assignableRole)) {
-                vecRoleName.add(assignableRole);
-            }
-        }
-    }
-
-// get rights from database
-    Vector<String> vecRightsName = new Vector<String>();
-    Vector<String> vecRightsDesc = new Vector<String>();
-    List<SecPrivilege> secPrivileges = secPrivilegeDao.findAll();
-    for (SecPrivilege sp : secPrivileges) {
-        vecRightsName.add(sp.getPrivilege());
-        vecRightsDesc.add(sp.getDescription());
-    }
-
-// get objId from database
-    Vector<String> vecObjectId = new Vector<String>();
-    List<SecObjectName> objectNames = secObjectNameDao.findAll();
-    for (SecObjectName objectName : objectNames) {
-        if (isSuperAdmin || !targetValidator.isProtectedSecurityObject(objectName.getId())) {
-            vecObjectId.add(objectName.getId());
-        }
-    }
-
-    List<String> distinctObjectNames = secObjectNameDao.findDistinctObjectNames();
-    for (String objectName : distinctObjectNames) {
-        if (!vecObjectId.contains(objectName)
-                && (isSuperAdmin || !targetValidator.isProtectedSecurityObject(objectName))) {
-            vecObjectId.add(objectName);
-        }
-    }
-
-// get providers name from database (scoped to administrable providers for non-super-admins)
-    Vector<String> vecProviderName = new Vector<String>();
-    Vector<String> vecProviderNo = new Vector<String>();
-    List<ProviderData> providers = providerDataDao.findAllOrderByLastName();
-    Set<String> allowedProviderIds = null;
-    if (!isSuperAdmin && providers != null) {
-        List<String> candidateIds = new ArrayList<String>(providers.size());
-        for (ProviderData provider : providers) {
-            candidateIds.add(provider.getId());
-        }
-        allowedProviderIds = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateIds);
-    }
-    for (ProviderData provider : providers) {
-        if (isSuperAdmin || (allowedProviderIds != null && allowedProviderIds.contains(provider.getId()))) {
-            vecProviderNo.add(provider.getId());
-            vecProviderName.add(provider.getLastName() + "," + provider.getFirstName());
-        }
-    }
-
-    String keyword = request.getParameter("keyword") != null ? request.getParameter("keyword") : "";
-
-%>
-<html>
+<fmt:message key="encounter.LeftNavBar.AllLabs" var="allLabel"/>
+<fmt:message key="global.i18n.datatablescode" var="dtLang"/>
+<fmt:message key="admin.providerPrivilege.filter" var="filterLabel"/>
+<fmt:message key="admin.providerPrivilege.update" var="updateLabel"/>
+<fmt:message key="admin.providerPrivilege.delete" var="deleteLabel"/>
+<fmt:message key="admin.providerPrivilege.add" var="addLabel"/>
+<fmt:message key="admin.providerPrivilege.newSecurityObject" var="newObjectPlaceholder"/>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <meta charset="UTF-8">
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
     <title><fmt:message key="admin.providerPrivilege.title"/></title>
-
-    <link href="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <!-- Bootstrap 2.3.1 -->
-
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-
-
-    <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-    <script>
-        jQuery(document).ready(function () {
-            const addTable = jQuery('#addtbl').DataTable({
-                "lengthMenu": [[8, 16, 32, -1], [8, 16, 32, "<fmt:message key="encounter.LeftNavBar.AllLabs"/>"]],
-                "order": [],
-                "language": {
-                    "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                }
-            });
-
-            // DataTables keeps only the rows of the page in view in the document, and the browser posts
-            // only those. Add the ticked objects of the other pages to what the form sends.
-            jQuery(document.forms.namedItem('myform2')).on('formdata', function (event) {
-                const formData = event.originalEvent.formData;
-                addTable.rows().nodes().toArray().forEach(function (row) {
-                    if (row.isConnected || !row.querySelector('input[name^="object$"]:checked')) {
-                        return;
-                    }
-                    row.querySelectorAll('input[type="checkbox"]:checked, select').forEach(function (control) {
-                        formData.append(control.name, control.value);
-                    });
-                });
-            });
-        });
-    </script>
-
-    <script language="JavaScript" type="text/javascript">
-        <!--
-        function setfocus() {
-            this.focus();
-            document.forms[0].keyword.select();
-        }
-
-        function submit(form) {
-            form.submit();
-        }
-
-        function onChangeSelect() {
-            const fields = document.forms.namedItem('myform2').elements;
-            const roleSelected = fields.namedItem('roleUserGroup').value !== '';
-            const provider = fields.namedItem('roleUserGroup1');
-            provider.style.backgroundColor = roleSelected ? 'silver' : 'white';
-            provider.style.color = roleSelected ? 'silver' : 'black';
-        }
-
-        // -->
-    </script>
-
-    <script>
-
-        function uncheckSiblings(el) {
-            var myName = el.attr('name');
-            el.parents("td").find("input:checkbox[name ^= 'privilege']").each(function () {
-                if (jQuery(this).attr('name') != myName) {
-                    jQuery(this).prop("checked", false);
-                }
-            });
-        }
-
-        function uncheckSiblings1(el) {
-            var myName = el.attr('name');
-            el.parents("td").find("input:checkbox[name ^= 'privilege']").each(function () {
-                if (jQuery(this).attr('name') != myName && jQuery(this).attr('name').endsWith("x")) {
-                    jQuery(this).prop("checked", false);
-                }
-                if (jQuery(this).attr('name') != myName && jQuery(this).attr('name').endsWith("o")) {
-                    jQuery(this).prop("checked", false);
-                }
-            });
-
-        }
-
-        jQuery(document).ready(function () {
-            jQuery("input:checkbox[name ^= 'privilege']").on("change", function () {
-                if (jQuery(this).is(":checked")) {
-                    var priv = jQuery(this).attr('name')[jQuery(this).attr('name').length - 1];
-                    if (priv === 'x' || priv === 'o') {
-                        uncheckSiblings(jQuery(this));
-                    }
-
-                    if (priv === 'r' || priv === 'w' || priv === 'u' || priv === 'd') {
-                        uncheckSiblings1(jQuery(this));
-                    }
-
-                }
-
-            });
-        });
-
-    </script>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/admin/providerPrivilege.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/providerPrivilege.js" defer="defer"/>
 </head>
-<body>
+<body data-start="admin.providerPrivilege">
 
-<form name="myform" action="${pageContext.request.contextPath}/admin/ProviderPrivilege" method="POST">
-    <table width="100%">
+<form name="myform" action="${ctx}/admin/ProviderPrivilege" method="POST">
+    <table class="provider-privilege-header-table" role="presentation">
         <tr>
             <th><c:if test="${not empty privilegeResults}">
-                <div class="alert" style="width:100%; text-align:center">
+                <div class="alert provider-privilege-alert">
                     <c:forEach items="${privilegeResults}" var="result" varStatus="row"><c:if test="${not row.first}"><br></c:if><carlos:encode value="${result}"/></c:forEach>
                 </div>
                 </c:if></th>
-            <th style="width: 600px"><fmt:message key="admin.providerPrivilege.objectNameRoleName"/> <input type="text" name="keyword"
-                                                                   value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
-                    type="submit" name="search" class="btn btn-secondary"
-                    value="<fmt:message key="admin.providerPrivilege.filter"/>"></th>
+            <th class="provider-privilege-filter-cell"><fmt:message key="admin.providerPrivilege.objectNameRoleName"/>
+                <input type="text" name="keyword" value="${carlos:forHtmlAttribute(page.keyword)}">
+                <input type="submit" name="search" class="btn btn-secondary"
+                       value="${carlos:forHtmlAttribute(filterLabel)}"></th>
         </tr>
     </table>
 </form>
-
-<%
-    String color = "#fff";
-    Properties prop = null;
-    Vector<Properties> vec = new Vector<Properties>();
-
-    List<SecObjPrivilege> sops = null;
-    if ("".equals(keyword) || allRoleNamesSet.contains(keyword)) {
-        sops = secObjPrivilegeDao.findByRoleUserGroup(keyword + "%");
-    } else {
-        sops = secObjPrivilegeDao.findByObjectName(keyword + "%");
-    }
-    for (SecObjPrivilege sop : sops) {
-        String rawRoleUserGroup = sop.getId().getRoleUserGroup();
-        String rawObjectName = sop.getId().getObjectName();
-        if (!isSuperAdmin && !allRoleNamesSet.contains(rawRoleUserGroup)
-                && !UserAdminTargetValidator.PRINCIPAL_ROLE_GROUP.equals(rawRoleUserGroup)
-                && !targetValidator.mayAdministerProvider(loggedInInfo, rawRoleUserGroup)) {
-            continue;
-        }
-        prop = new Properties();
-        prop.setProperty("rawRoleUserGroup", rawRoleUserGroup);
-        prop.setProperty("rawObjectName", rawObjectName);
-        prop.setProperty("roleUserGroup", SafeEncode.forHtmlAttribute(rawRoleUserGroup));
-        prop.setProperty("objectName", SafeEncode.forHtmlAttribute(rawObjectName));
-        prop.setProperty("privilege", sop.getPrivilege());
-        prop.setProperty("priority", String.valueOf(sop.getPriority()));
-        vec.add(prop);
-    }
-
-%>
 
 <h4><fmt:message key="admin.providerPrivilege.rolePrivilegeList"/></h4>
 <div class="card card-body bg-body-tertiary">
     <table id="tblpp" class="table table-sm">
         <thead>
         <tr>
-            <th style="width:300px"><fmt:message key="admin.providerPrivilege.role"/></th>
-            <th style="width:200px"><fmt:message key="admin.providerPrivilege.objectId"/></th>
-            <th style="width:300px"><fmt:message key="admin.providerPrivilege.privilege"/></th>
+            <th class="provider-privilege-col-role"><fmt:message key="admin.providerPrivilege.role"/></th>
+            <th class="provider-privilege-col-object"><fmt:message key="admin.providerPrivilege.objectId"/></th>
+            <th class="provider-privilege-col-rights"><fmt:message key="admin.providerPrivilege.privilege"/></th>
             <th><fmt:message key="admin.providerPrivilege.priority"/></th>
             <th><fmt:message key="admin.providerPrivilege.action"/></th>
         </tr>
         </thead>
         <tbody>
-        <%
-            String tempNo = null;
-            String bgColor = color;
-            for (int i = 0; i < vec.size(); i++) {
-                bgColor = bgColor.equals("#f5f5f5;") ? color : "#f5f5f5;";
-                String roleUser = (vec.get(i)).getProperty("roleUserGroup", "");
-                String roleUserName = vecProviderNo.contains(roleUser) ? SafeEncode.forHtmlContent((String) vecProviderName.get(vecProviderNo.indexOf(roleUser))) : roleUser;
-                String obj = (vec.get(i)).getProperty("objectName", "");
-        %>
-        <form name="myformrow<%=i%>" action="${pageContext.request.contextPath}/admin/ProviderPrivilege"
-              method="POST">
-            <tr style="background-color:<%=bgColor%>">
-                <td><%= roleUserName %>
+        <c:forEach items="${page.entries}" var="entry" varStatus="row">
+            <c:set var="rowClass" value="${row.index mod 2 == 0 ? 'provider-privilege-row-even' : 'provider-privilege-row-odd'}"/>
+        <form name="myformrow${row.index}" action="${ctx}/admin/ProviderPrivilege" method="POST">
+            <tr class="${rowClass}">
+                <td><carlos:encode value="${entry.roleDisplayName}"/></td>
+                <td><carlos:encode value="${entry.objectName}"/></td>
+                <td class="provider-privilege-rights-cell">
+                    <c:forEach items="${page.rights}" var="right">
+                        <c:if test="${right.startsNewLine}"><br></c:if>
+                        <input type="checkbox" name="privilege${carlos:forHtmlAttribute(right.code)}"
+                               ${fn:contains(entry.privilege, right.code) ? 'checked' : ''}>
+                        <carlos:encode value="${right.displayDesc}"/>
+                    </c:forEach>
                 </td>
-                <td><%= obj %>
-                </td>
-                <td style="text-align:left">
-                    <%
-                        String priv = (vec.get(i)).getProperty("privilege", "");
-                        boolean bSet = true;
-                        for (int j = 0; j < vecRightsName.size(); j++) {
-                            if (bSet && ((String) vecRightsName.get(j)).startsWith("o")) {
-                                out.print("</br>");
-                                bSet = false;
-                            }
-                    %> <input type="checkbox" name="privilege<carlos:encode value='<%= vecRightsName.get(j).toString() %>' context="htmlAttribute"/>"
-                    <%=priv.indexOf(((String)vecRightsName.get(j)))>=0?"checked":""%> >
-                    <carlos:encode value='<%= ((String) vecRightsDesc.get(j)).replaceAll("Only", "O") %>' context="html"/>
-                    <% }%> <!--input type="text" name="privilege" value="<%--= priv--%>" /-->
-                </td>
-                <td><select name="priority" class="input-min" style="width:50px">
+                <td><select name="priority" class="input-min provider-privilege-priority-select">
                     <option value="">-</option>
-                    <% for (int j = 10; j >= 0; j--) {%>
-                    <option value="<%=j%>"
-                            <%= ("" + j).equals((vec.get(i)).getProperty("priority", "")) ? "selected" : "" %>><%= j %>
-                    </option>
-                    <% } %>
+                    <c:forEach items="${page.priorities}" var="priorityVal">
+                    <option value="${carlos:forHtmlAttribute(priorityVal)}" ${entry.priority eq priorityVal ? 'selected' : ''}><carlos:encode value="${priorityVal}"/></option>
+                    </c:forEach>
                 </select></td>
-                <td style="text-align:center">
-                    <%
-                        String rawRoleUser = (vec.get(i)).getProperty("rawRoleUserGroup", "");
-                        String rawObj = (vec.get(i)).getProperty("rawObjectName", "");
-                        boolean isGlobalRoleRow = allRoleNamesSet.contains(rawRoleUser);
-                        boolean canMutateRow = isFullAdmin && (isSuperAdmin
-                                || (!targetValidator.isPrivilegedRoleGroup(rawRoleUser)
-                                        && !targetValidator.isProtectedSecurityObject(rawObj)
-                                        && (!isSiteScoped || !isGlobalRoleRow)));
-                        if (canMutateRow && !(rawRoleUser.equals("admin") && rawObj.equals("_admin"))) {
-                    %> <input
-                        type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
-                        type="hidden" name="objectName" value="<%=obj %>"> <input
-                        type="hidden" name="roleUserGroup" value="<%=roleUser %>"> <input
-                        type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderPrivilegeUpdate" value="<fmt:message key="admin.providerPrivilege.update"/>" class="btn btn-secondary update-privilege"> <input
-                        type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderPrivilegeDelete" value="<fmt:message key="admin.providerPrivilege.delete"/>" class="btn btn-secondary delete-privilege"> <% } %>
+                <td class="provider-privilege-action-cell">
+                    <c:if test="${entry.editable}">
+                        <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(page.keyword)}">
+                        <input type="hidden" name="objectName" value="${carlos:forHtmlAttribute(entry.objectName)}">
+                        <input type="hidden" name="roleUserGroup" value="${carlos:forHtmlAttribute(entry.roleUserGroup)}">
+                        <input type="submit" formaction="${ctx}/admin/ProviderPrivilegeUpdate"
+                               value="${carlos:forHtmlAttribute(updateLabel)}" class="btn btn-secondary update-privilege">
+                        <input type="submit" formaction="${ctx}/admin/ProviderPrivilegeDelete"
+                               value="${carlos:forHtmlAttribute(deleteLabel)}" class="btn btn-secondary delete-privilege">
+                    </c:if>
                 </td>
             </tr>
         </form>
-        <% } %>
+        </c:forEach>
         </tbody>
     </table>
 </div>
 
-
-<% if (isFullAdmin) { %>
+<c:if test="${page.fullAdmin}">
 <h4><fmt:message key="admin.providerPrivilege.addRolePrivilege"/></h4>
 <div class="card card-body bg-body-tertiary">
-    <form name="myform2" action="${pageContext.request.contextPath}/admin/ProviderPrivilegeAdd" method="POST">
+    <form name="myform2" action="${ctx}/admin/ProviderPrivilegeAdd" method="POST">
         <fmt:message key="admin.providerPrivilege.for"/>
-        <select name="roleUserGroup"
-                onChange="onChangeSelect()">
+        <select name="roleUserGroup" data-on-change="admin.providerPrivilege.roleChanged">
             <option value="">-</option>
-            <% for (int j = 0; j < vecRoleName.size(); j++) {%>
-            <option value="<carlos:encode value='<%= vecRoleName.get(j).toString() %>' context="htmlAttribute"/>"><carlos:encode value='<%= vecRoleName.get(j).toString() %>' context="html"/>
-            </option>
-            <% }%>
+            <c:forEach items="${page.roleNames}" var="roleName">
+            <option value="${carlos:forHtmlAttribute(roleName)}"><carlos:encode value="${roleName}"/></option>
+            </c:forEach>
         </select> <fmt:message key="admin.providerPrivilege.or"/> <select name="roleUserGroup1">
-        <option value="">-</option>
-        <% for (int j = 0; j < vecProviderNo.size(); j++) {%>
-        <option value="<carlos:encode value='<%= vecProviderNo.get(j).toString() %>' context="htmlAttribute"/>"><carlos:encode value='<%= (String) vecProviderName.get(j) %>' context="html"/>
-        </option>
-        <% }%>
-        <% if (isSuperAdmin) { %>
-        <option value="_principal">_principal</option>
-        <% } %>
-    </select>
+            <option value="">-</option>
+            <c:forEach items="${page.providers}" var="provider">
+            <option value="${carlos:forHtmlAttribute(provider.providerNo)}"><carlos:encode value="${provider.displayName}"/></option>
+            </c:forEach>
+            <c:if test="${page.superAdmin}">
+            <option value="_principal">_principal</option>
+            </c:if>
+        </select>
 
-        <table id="addtbl" style="width: 100%" class="table table-striped table-sm">
+        <table id="addtbl" class="table table-striped table-sm provider-privilege-table"
+               data-all-label="${carlos:forHtmlAttribute(allLabel)}"
+               data-language-url="${ctx}/library/DataTables/i18n/${carlos:forUriComponent(dtLang)}.json">
             <thead>
             <tr>
-                <th style="width:300px"><fmt:message key="admin.providerPrivilege.role"/></th>
-                <th style="width:200px"><fmt:message key="admin.providerPrivilege.objectId"/></th>
-                <th style="width:300px"><fmt:message key="admin.providerPrivilege.privilege"/></th>
+                <th class="provider-privilege-col-role"><fmt:message key="admin.providerPrivilege.role"/></th>
+                <th class="provider-privilege-col-object"><fmt:message key="admin.providerPrivilege.objectId"/></th>
+                <th class="provider-privilege-col-rights"><fmt:message key="admin.providerPrivilege.privilege"/></th>
                 <th><fmt:message key="admin.providerPrivilege.priority"/></th>
                 <th><fmt:message key="admin.providerPrivilege.action"/></th>
             </tr>
             </thead>
             <tbody>
-
-            <% for (int i = 0; i < vecObjectId.size(); i++) {
-                if (i != vecObjectId.size() && ((String) vecObjectId.get(i)).indexOf("$") >= 0) {
-                    continue;
-                }
-            %>
-
+            <c:forEach items="${page.securityObjects}" var="secObj">
             <tr>
+                <td></td>
                 <td>
-
+                    <input type="checkbox" name="object$${carlos:forHtmlAttribute(secObj.name)}">
+                    <carlos:encode value="${secObj.name}"/>
+                    <c:if test="${not empty secObj.queueDescription}">
+                        <carlos:encode value="${secObj.queueDescription}"/>
+                    </c:if>
                 </td>
                 <td>
-                    <%
-                        String objName = "";
-                        if (i == vecObjectId.size()) {
-                            objName = "Name1";
-                    %> <input type="text" name="object$<%=objName%>" value=""> <% } else {
-
-                    objName = (String) vecObjectId.get(i);
-                %> <input type="checkbox" name="object$<carlos:encode value='<%= objName %>' context="htmlAttribute"/>"> <carlos:encode value='<%= vecObjectId.get(i).toString() %>' context="html"/>
-                    <% if (objName.startsWith("_queue.")) {
-                        String d = null;
-                        SecObjectName son = secObjectNameDao.find(objName);
-                        if (son != null) {
-                            d = son.getDescription();
-                        }
-
-                        if (d == null || d.equalsIgnoreCase("null") || d.trim().length() == 0) {
-                            d = "";
-                        } else {
-                            d = "(" + d + ")";
-                        }
-                    %>
-
-                    <carlos:encode value='<%= d %>' context="html"/>
-                    <%
-                            }
-                        }
-                    %>
+                    <c:forEach items="${page.rights}" var="right">
+                        <c:if test="${right.startsNewLine}"><br></c:if>
+                        <input type="checkbox"
+                               name="privilege$${carlos:forHtmlAttribute(secObj.name)}$${carlos:forHtmlAttribute(right.code)}"/>
+                        <carlos:encode value="${right.rawDesc}"/>
+                    </c:forEach>
                 </td>
-                <td>
-                    <%
-                        boolean bSet = true;
-                        for (int j = 0; j < vecRightsName.size(); j++) {
-                            if (bSet && ((String) vecRightsName.get(j)).startsWith("o")) {
-                                out.print("</br>");
-                                bSet = false;
-                            }
-                    %> <input type="checkbox"
-                              name="privilege$<carlos:encode value='<%= objName %>' context="htmlAttribute"/>$<carlos:encode value='<%= vecRightsName.get(j).toString() %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= vecRightsDesc.get(j).toString() %>' context="html"/>
-                    <% }%>
-                </td>
-                <td><select name="priority$<carlos:encode value='<%= objName %>' context="htmlAttribute"/>" style="width:50px;">
+                <td><select name="priority$${carlos:forHtmlAttribute(secObj.name)}" class="provider-privilege-priority-select">
                     <option value="">-</option>
-                    <% for (int j = 10; j >= 0; j--) { %>
-                    <option value="<%=j%>" <%= ("" + j).equals("0") ? "selected" : "" %>>
-                        <%= j %>
-                    </option>
-                    <% }%>
+                    <c:forEach items="${page.priorities}" var="priorityVal">
+                    <option value="${carlos:forHtmlAttribute(priorityVal)}" ${priorityVal eq '0' ? 'selected' : ''}><carlos:encode value="${priorityVal}"/></option>
+                    </c:forEach>
                 </select></td>
                 <td>
-                    <input type="submit"
-                           value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary add-privilege"></td>
+                    <input type="submit" value="${carlos:forHtmlAttribute(addLabel)}" class="btn btn-secondary add-privilege">
+                </td>
             </tr>
-            <% }%>
-
-
+            </c:forEach>
             </tbody>
         </table>
         <br>
-        <table style="width:100%" class="table table-sm">
+        <table class="table table-sm provider-privilege-table" role="presentation">
             <tbody>
             <tr>
-                <td style="width:300px">
-
+                <td class="provider-privilege-col-role"></td>
+                <td class="provider-privilege-col-object">
+                    <input type="text" name="object$Name1" value=""
+                           placeholder="${carlos:forHtmlAttribute(newObjectPlaceholder)}">
                 </td>
-                <td style="width:200px">
-                    <input type="text" name="object$Name1" value="" placeholder="<fmt:message key="admin.providerPrivilege.newSecurityObject"/>">
+                <td class="provider-privilege-col-rights">
+                    <c:forEach items="${page.rights}" var="right">
+                        <c:if test="${right.startsNewLine}"><br></c:if>
+                        <input type="checkbox" name="privilege$Name1$${carlos:forHtmlAttribute(right.code)}">
+                        <carlos:encode value="${right.rawDesc}"/>
+                    </c:forEach>
                 </td>
-                <td style="width:300px">
-                    <%
-                        boolean bSet = true;
-                        for (int j = 0; j < vecRightsName.size(); j++) {
-                            if (bSet && ((String) vecRightsName.get(j)).startsWith("o")) {
-                                out.print("</br>");
-                                bSet = false;
-                            }
-                    %> <input type="checkbox"
-                              name="privilege$Name1$<carlos:encode value='<%= vecRightsName.get(j).toString() %>' context="htmlAttribute"/>"> <carlos:encode value='<%= vecRightsDesc.get(j).toString() %>' context="html"/>
-                    <% }%>
-                </td>
-                <td><fmt:message key="admin.providerPrivilege.priority"/> <select name="priority$Name1" style="width:50px;">
-                    <option value="">-</option>
-                    <% for (int j = 10; j >= 0; j--) { %>
-                    <option value="<%=j%>" <%= ("" + j).equals("0") ? "selected" : "" %>>
-                        <%= j %>
-                    </option>
-                    <% }%>
-                </select></td>
-                <td><input type="submit"
-                           value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary add-privilege"></td>
-
+                <td><fmt:message key="admin.providerPrivilege.priority"/>
+                    <select name="priority$Name1" class="provider-privilege-priority-select">
+                        <option value="">-</option>
+                        <c:forEach items="${page.priorities}" var="priorityVal">
+                        <option value="${carlos:forHtmlAttribute(priorityVal)}" ${priorityVal eq '0' ? 'selected' : ''}><carlos:encode value="${priorityVal}"/></option>
+                        </c:forEach>
+                    </select></td>
+                <td><input type="submit" value="${carlos:forHtmlAttribute(addLabel)}" class="btn btn-secondary add-privilege"></td>
             </tr>
             </tbody>
         </table>
-        <input type="hidden"
-               name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>">
-
+        <input type="hidden" name="keyword" value="${carlos:forHtmlAttribute(page.keyword)}">
     </form>
 </div>
-<% } %>
+</c:if>
 
 </body>
 </html>

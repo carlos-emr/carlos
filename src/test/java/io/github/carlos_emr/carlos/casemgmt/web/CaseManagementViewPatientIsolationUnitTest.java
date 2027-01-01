@@ -82,6 +82,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -124,6 +125,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
+        createAndRegisterMock(DemographicManager.class);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
@@ -521,7 +523,12 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(reply.getStatus()).isEqualTo(status);
         assertThat(reply.getForwardedUrl()).isEqualTo(page == null ? null : "/WEB-INF/jsp/casemgmt/" + page);
         verify(demographics, never()).getDemographicWithExt(any(), anyInt());
-        if (!"ajaxView".equals(part)) verifyNoInteractions(demographics);
+        if ("false".equals(newLayout)) {
+            verify(demographics).getDemographic(user, "101");
+            verifyNoMoreInteractions(demographics);
+        } else if (!"ajaxView".equals(part)) {
+            verifyNoInteractions(demographics);
+        }
     }
 
     @ParameterizedTest

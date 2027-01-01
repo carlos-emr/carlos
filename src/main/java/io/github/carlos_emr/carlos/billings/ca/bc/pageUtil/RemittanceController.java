@@ -10,6 +10,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  * Modifications by CARLOS Contributors, 2026: rewritten from ViewGenTA2Action.java.
+ * Modifications by CARLOS Contributors, 2027: populate remittance view models in controller.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
@@ -37,9 +39,17 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class RemittanceController {
 
     private final SecurityInfoManager rights;
+    private final RemittanceViewModelAssembler views;
 
-    public RemittanceController(SecurityInfoManager rights) {
+    /**
+     * Constructs the controller with privilege checks and the remittance view model assembler.
+     *
+     * @param rights SecurityInfoManager privilege checker
+     * @param views  RemittanceViewModelAssembler remittance view model builder
+     */
+    public RemittanceController(SecurityInfoManager rights, RemittanceViewModelAssembler views) {
         this.rights = rights;
+        this.views = views;
     }
 
     /** The form that uploads a remittance; {@link RemittanceImportController} takes it. */
@@ -51,8 +61,9 @@ public class RemittanceController {
 
     @GetMapping("/billing/CA/BC/ViewReconcileReports")
     @RequiresPrivilege("_admin.billing")
-    public String list(LoggedInInfo user) {
+    public String list(LoggedInInfo user, Model model) {
         BcBillingAdminPageAccess.requireAny(rights, user, SecurityInfoManager.READ, "_report", "_admin.reporting", "_admin");
+        model.addAttribute("reconcileReports", views.reconcileReports());
         return "billing/CA/BC/viewReconcileReports";
     }
 
@@ -61,6 +72,7 @@ public class RemittanceController {
     @RequiresPrivilege(value = {"_admin.billing", "_admin"}, level = SecurityInfoManager.WRITE)
     public String explainedClaims(@RequestParam("rano") int remittance,
                                   @RequestParam(name = "proNo", defaultValue = "") String practitioner, Model model) {
+        model.addAttribute("remittanceView", views.explainedClaims(remittance, practitioner));
         return details(remittance, practitioner, model, "billing/CA/BC/genTAS00");
     }
 
@@ -69,6 +81,7 @@ public class RemittanceController {
     @RequiresPrivilege(value = {"_admin.billing", "_admin"}, level = SecurityInfoManager.WRITE)
     public String claimsPaidAsBilled(@RequestParam("rano") int remittance,
                                      @RequestParam(name = "proNo", defaultValue = "") String practitioner, Model model) {
+        model.addAttribute("remittanceView", views.paidAsBilledClaims(remittance, practitioner));
         return details(remittance, practitioner, model, "billing/CA/BC/genTAS01");
     }
 
@@ -77,6 +90,7 @@ public class RemittanceController {
     @RequiresPrivilege(value = {"_admin.billing", "_admin"}, level = SecurityInfoManager.WRITE)
     public String summary(@RequestParam("rano") int remittance,
                           @RequestParam(name = "proNo", defaultValue = "") String practitioner, Model model) {
+        model.addAttribute("remittanceSummary", views.summary(remittance, practitioner));
         return details(remittance, practitioner, model, "billing/CA/BC/genTAS22");
     }
 
@@ -85,6 +99,7 @@ public class RemittanceController {
     @RequiresPrivilege(value = {"_admin.billing", "_admin"}, level = SecurityInfoManager.WRITE)
     public String linesOfTheClaim(@RequestParam("officeNo") String officeNumber, Model model) {
         model.addAttribute("officeNo", officeNumber);
+        model.addAttribute("claimHistory", views.claimHistory(officeNumber));
         return "billing/CA/BC/genTAS00ByOfficeNo";
     }
 

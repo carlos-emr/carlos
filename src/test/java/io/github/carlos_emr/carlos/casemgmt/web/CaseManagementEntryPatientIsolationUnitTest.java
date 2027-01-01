@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -49,6 +50,7 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
     void prepareUncachedPatient() {
         demographics = createAndRegisterMock(DemographicManager.class);
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         request = new MockHttpServletRequest("POST", "/carlos/CaseManagementEntry");

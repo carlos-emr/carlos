@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Contact;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 
 /**
@@ -56,10 +57,13 @@ public class ContactSearchController {
     }
 
     @GetOrPostMapping("/demographic/ViewContactSearch")
-    public String searchPersons(@RequestParam(required = false) String keyword, Model model) {
-        if (keyword != null) {
-            model.addAttribute("contacts", directory.searchContacts(keyword));
-        }
+    public String searchPersons(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String form,
+            @RequestParam(required = false) String elementName,
+            @RequestParam(required = false) String elementId,
+            Model model) {
+        List<Contact> contacts = keyword == null ? null : directory.searchContacts(keyword);
+        model.addAttribute("page", ContactSearchViewModel.of(form, elementName, elementId, keyword, contacts));
         return "demographic/contactSearch";
     }
 
@@ -85,10 +89,15 @@ public class ContactSearchController {
     }
 
     @GetOrPostMapping("/demographic/ViewProfessionalSpecialistSearch")
-    public String searchSpecialists(@RequestParam(required = false) String keyword, Model model) {
-        if (keyword != null) {
-            model.addAttribute("contacts", directory.searchProfessionalSpecialists(keyword));
-        }
+    public String searchSpecialists(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String form,
+            @RequestParam(required = false) String elementName,
+            @RequestParam(required = false) String elementId,
+            Model model) {
+        List<ProfessionalSpecialist> specialists =
+                keyword == null ? null : directory.searchProfessionalSpecialists(keyword);
+        model.addAttribute("page",
+                ProfessionalSpecialistSearchViewModel.of(form, elementName, elementId, keyword, specialists));
         return "demographic/professionalSpecialistSearch";
     }
 }

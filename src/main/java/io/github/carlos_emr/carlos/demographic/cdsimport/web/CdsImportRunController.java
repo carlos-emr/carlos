@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadSubmissionService;
@@ -86,6 +87,7 @@ public class CdsImportRunController {
         var actor = web.authorize(request);
         response.setHeader("Cache-Control", "no-store");
         model.addAttribute("model", assembler.assemble(actor));
+        model.addAttribute("mayOpenExport", CdsExportWebService.mayOpen(user, security));
         return "demographic/demographicImport";
     }
 

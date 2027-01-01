@@ -5,10 +5,18 @@
 package io.github.carlos_emr.carlos.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.web.AdminMenuViewModelAssembler;
+import io.github.carlos_emr.carlos.admin.web.AdministrationIndexViewModelAssembler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -72,10 +80,6 @@ class AdministrationBillingMenuIntegrationTest {
         server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(OLDER_MENU)
                 .file(MENU, """
                         <%@ page contentType="text/html;charset=UTF-8" %>
-                        <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-                        <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-                        <% String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-                           String userfirstname = "FAKE-First"; String userlastname = "FAKE-Last"; %>
                         <%@ include file="leftNav.jspf" %>
                         """)
                 .start();
@@ -124,17 +128,37 @@ class AdministrationBillingMenuIntegrationTest {
                 .doesNotContainAnyElementsOf(BC_BILLING_READ);
     }
 
-    /** The application routes the menu's links open: the address is in rel, href or the popup call of onclick. */
+    /** The application routes the menu's links open: the address is in rel, href, data-url or the popup call of onclick. */
     private static Set<String> routes(String menu, String region, UnaryOperator<String> rights) throws Exception {
         PROPERTIES.setProperty("billregion", region);
         ACCOUNT.hold(rights);
-        return server.render(menu, ACCOUNT::signIn).assertOk().document().select("li a").stream()
+        SecurityInfoManager security = privilegeManager(rights);
+        return server.render(menu, request -> {
+            ACCOUNT.signIn(request);
+            LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (MENU.equals(menu)) {
+                request.setAttribute("page", new AdministrationIndexViewModelAssembler(security).assemble(request, user));
+            } else {
+                request.setAttribute("page", AdminMenuViewModelAssembler.assemble(
+                        security, user, request.getSession(false), request.getServletContext()));
+            }
+        }).assertOk().document().select("li a").stream()
                 .map(AdministrationBillingMenuIntegrationTest::address)
                 .map(ROUTE::matcher).filter(Matcher::find).map(found -> found.group(1)).collect(Collectors.toSet());
     }
 
+    private static SecurityInfoManager privilegeManager(UnaryOperator<String> rights) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(call -> {
+            String held = rights.apply(call.getArgument(1));
+            String needed = call.getArgument(2);
+            return held != null && ("x".equals(held) || held.equals(needed));
+        });
+        return security;
+    }
+
     private static String address(Element link) {
-        return link.attr("rel") + " " + link.attr("href") + " " + link.attr("onclick");
+        return link.attr("rel") + " " + link.attr("href") + " " + link.attr("onclick") + " " + link.attr("data-url");
     }
 
     private static void restore(String name, String value) {

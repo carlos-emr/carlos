@@ -9,13 +9,14 @@ const vm = require('node:vm');
 const { decodeHTML } = require('entities');
 
 const jsp = file => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', file), 'utf8');
-const fixture = { ctx: '/carlos', popupPatientSex: 'F', popupPatientAge: '55', curYear: '2026', curMonth: '10' };
+const fixture = { ctx: '/carlos', popupPatientSex: 'F', popupPatientAge: '55', curYear: '2026', curMonth: '10',
+  scheduleSettingTitle: 'scheduleSettingTitle' };
 
 // Render just the controls under test with synthetic values. Their event handlers
 // remain the repository code, so the tests check the destination and callback contracts.
 function render(control) {
   const result = control
-    .replace(/<carlos:encode value='<%= curimage %>' context="javaScriptAttribute"\/>/g, 'fixture.png')
+    .replaceAll('${carlos:forHtmlAttribute(img.name)}', 'fixture.png')
     .replace(/<fmt:message key="([^"]+)"\/>/g, '$1')
     .replace(/<%=([\s\S]*?)%>/g, (_, expression) => {
       if (expression.includes('request.getContextPath()')) return '/carlos';
@@ -38,20 +39,53 @@ function attribute(control, name) {
   return decodeHTML(match[3]);
 }
 
-function click(control, context, element) {
-  return vm.runInNewContext('(function () {' + attribute(control, 'onclick') + '})', context).call(element);
+function openWindowClick(control, href) {
+  const listeners = {};
+  const calls = [];
+  class FakeElement {}
+  const link = Object.assign(new FakeElement(), {
+    href,
+    dataset: {
+      window: attribute(control, 'data-window'),
+      windowSize: attribute(control, 'data-window-size'),
+    },
+    relList: { contains: () => false },
+    hasAttribute: name => name === 'data-on-click',
+    getAttribute: name => (name === 'data-on-click' ? attribute(control, 'data-on-click') : null),
+  });
+  const carlosPageJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/carlosPage.js'), 'utf8');
+  const context = vm.createContext({
+    Element: FakeElement,
+    performance: { getEntriesByType: () => [] },
+    document: { readyState: 'complete', addEventListener: (type, fn) => { listeners[type] = fn; }, querySelectorAll: () => [] },
+    window: { open: (...args) => { calls.push(args); return { focus() {} }; } },
+  });
+  context.window.window = context.window;
+  vm.runInContext(carlosPageJs, context);
+  let prevented = false;
+  listeners.click({ type: 'click', composedPath: () => [link], preventDefault() { prevented = true; } });
+  return { calls, prevented };
 }
 
 test('a diagnosis picked in the BC list goes into the bill under correction, and the list closes', () => {
   const source = jsp('billing/CA/BC/billingDigSearch.jsp');
+  assert.match(source, /<carlos:script src="\/js\/billing\/CA\/BC\/billingDigSearch\.js"/);
   const [button] = source.match(/<button\b[\s\S]*?<\/button>/);
   assert.equal(attribute(button, 'type'), 'button');
+  assert.equal(attribute(button, 'data-on-click'), 'billing.bc.digSearch.pick');
   const detail = {value: ''};
   let closed = 0;
-  const context = vm.createContext({window: {close() { closed++; },
-    opener: {document: {forms: {serviceform: {elements: {xml_diagnostic_detail: detail}}}}}}});
-  vm.runInContext(source.match(/function takeDiagnosis\(diagnosis\)\s*\{[\s\S]*?\}/)[0], context);
-  click(button, context, {value: "0021|PARATYPHOID FEVER 'A'"});
+  const clickActions = {};
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/billing/CA/BC/billingDigSearch.js'), 'utf8');
+  const context = vm.createContext({
+    carlosPage: {
+      opener: () => ({document: {forms: {serviceform: {elements: {xml_diagnostic_detail: detail}}}}}),
+      on(type, handlers) { if (type === 'click') Object.assign(clickActions, handlers); },
+    },
+    window: {close() { closed++; }},
+  });
+  vm.runInContext(script, context);
+  clickActions['billing.bc.digSearch.pick']({value: "0021|PARATYPHOID FEVER 'A'"});
   assert.equal(detail.value, "0021|PARATYPHOID FEVER 'A'");
   assert.equal(closed, 1);
 });
@@ -102,17 +136,39 @@ test('tickler date buttons retain separate begin and end popups without submitti
   }
 });
 
-test('image delete remains a single encoded action and bypasses anchor-only AJAX navigation', () => {
+test('image delete remains a single encoded action and bypasses anchor-only AJAX navigation', async () => {
   const source = jsp('eform/efmimagemanager.jsp');
-  const raw = source.match(/<button type="button" onclick="deleteImg\([\s\S]*?<\/button>/)?.[0];
+  assert.match(source, /<carlos:script src="\/js\/eform\/eformImageManager\.js"/);
+  const raw = source.match(/<button type="button" data-on-click="eform\.deleteImage"[\s\S]*?<\/button>/)?.[0];
   assert.ok(raw);
-  assert.match(raw, /context="javaScriptAttribute"/);
+  assert.match(raw, /data-filename="\$\{carlos:forHtmlAttribute\(img\.name\)\}"/);
   const control = render(raw);
   assert.equal(attribute(control, 'type'), 'button');
+  assert.equal(attribute(control, 'data-on-click'), 'eform.deleteImage');
   assert.match(attribute(control, 'class'), /\bcontentLink\b/);
   const calls = [];
-  click(control, {deleteImg: value => calls.push(value)});
-  assert.deepEqual(calls, ['fixture.png']);
+  let starter;
+  const clickActions = {};
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/eform/eformImageManager.js'), 'utf8');
+  vm.runInNewContext(script, {
+    window: {
+      carlosPage: {
+        start(_name, fn) { starter = fn; },
+        on(type, handlers) { if (type === 'click') Object.assign(clickActions, handlers); },
+      },
+      confirm: () => true,
+      carlosEformPostAction: (...args) => calls.push(args),
+    },
+  });
+  starter({dataset: {settings: JSON.stringify({
+    contextPath: '/carlos',
+    deleteUrl: '/carlos/eform/deleteImage',
+    confirmDeleteMessage: 'Confirm deletion',
+    deleteTokenUnavailableMessage: 'Token unavailable',
+  })}});
+  await clickActions['eform.deleteImage']({dataset: {filename: attribute(control, 'data-filename')}});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)),
+    [['/carlos/eform/deleteImage', {filename: 'fixture.png'}, '/carlos', 'Token unavailable']]);
 });
 
 test('the OMD popup action does not expose patient attributes in a navigation link', () => {
@@ -139,20 +195,27 @@ test('the OMD popup action does not expose patient attributes in a navigation li
 });
 
 test('messenger navigation has a real fallback route matching its popup', () => {
-  const raw = (jsp('admin/admin.jsp').match(/<a\b[\s\S]*?<\/a>/g) || [])
+  const page = jsp('admin/admin.jsp');
+  assert.match(page, /<carlos:script src="\/js\/carlosPage\.js"/);
+  const raw = (page.match(/<a\b[\s\S]*?<\/a>/g) || [])
     .find(control => control.includes('key="admin.admin.btnMessengerAdmin"'));
   assert.ok(raw);
-  const control = render(raw);
-  const calls = [];
-  assert.equal(click(control, {popupOscarRx: (...args) => calls.push(args)}), false);
-  assert.equal(calls.length, 1);
+  const control = render(raw.replaceAll('${pageContext.request.contextPath}', '/carlos'));
   const fallback = attribute(control, 'href');
-  assert.equal(fallback, calls[0][2]);
+  assert.equal(attribute(control, 'data-on-click'), 'open-window');
+  const { calls, prevented } = openWindowClick(control, fallback);
+  assert.equal(prevented, true);
+  assert.equal(calls.length, 1);
+  assert.equal(fallback, calls[0][0]);
+  assert.equal(calls[0][1], 'rx');
+  assert.match(calls[0][2], /height=600,width=900\b/);
   assert.equal(new URL(fallback, 'https://example.test').pathname, '/carlos/messenger');
 });
 
 test('admin popup links retain their real destinations and context path', () => {
-  const links = jsp('admin/admin.jsp').match(/<a\b[\s\S]*?<\/a>/g) || [];
+  const page = jsp('admin/admin.jsp');
+  assert.match(page, /<carlos:script src="\/js\/carlosPage\.js"/);
+  const links = page.match(/<a\b[\s\S]*?<\/a>/g) || [];
   const destinations = [
     ['paymentReceived', 800, 1000, '/billing/CA/ON/BillingONPayment'],
     ['appointmentStatusSetting', 500, 600, '/appointment/apptStatusSetting'],
@@ -165,9 +228,13 @@ test('admin popup links retain their real destinations and context path', () => 
     const link = render(raw.replaceAll('${pageContext.request.contextPath}', '/carlos'));
     const href = new URL(attribute(link, 'href'), 'https://example.test/carlos/admin/index');
     assert.equal(href.pathname, '/carlos' + route);
-    const calls = [];
-    assert.equal(click(link, {popupPage: (...args) => calls.push(args)}, {href: href.href}), false);
-    assert.deepEqual(calls, [[height, width, href.href]]);
+    assert.equal(attribute(link, 'data-on-click'), 'open-window');
+    const { calls, prevented } = openWindowClick(link, href.href);
+    assert.equal(prevented, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], href.href);
+    assert.equal(calls[0][1], 'groupno');
+    assert.match(calls[0][2], new RegExp(`height=${height},width=${width}\\b`));
   }
 });
 

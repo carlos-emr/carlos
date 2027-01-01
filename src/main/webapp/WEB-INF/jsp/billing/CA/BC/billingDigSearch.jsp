@@ -33,24 +33,15 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="context" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${context}/images/favicon.ico"/>
     <title>Diagnostic Code Search</title>
-    <script>
-        function takeDiagnosis(diagnosis) {
-            window.opener.document.forms["serviceform"].elements["xml_diagnostic_detail"].value = diagnosis;
-            window.close();
-        }
-    </script>
-    <style>
-        body { margin: 0; }
-        .search-title { font-family: Helvetica, sans-serif; color: #000; }
-        .selection-limit { font-family: Arial, Helvetica, sans-serif; color: #f00; }
-        td, p { font: small Arial, Helvetica, sans-serif; }
-        td form { margin: 0; }
-        .diagnostic-code-button { background: none; border: 0; padding: 0; font: inherit; color: #0000ee; text-decoration: underline; cursor: pointer; }
-    </style>
+    <carlos:stylesheet href="/css/billing/CA/BC/billingCodeSearch.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingDigSearch.js" defer="defer"/>
 </head>
 <body bgcolor="#FFFFFF" text="#000000">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
@@ -85,14 +76,14 @@
         <c:set var="code" value="${diagnosis.diagnosticCode}"/>
         <c:set var="description" value="${fn:trim(diagnosis.description)}"/>
         <tr bgcolor="${row.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}">
-            <td><button type="button" class="diagnostic-code-button" value="<carlos:encode value='${code}|${description}' context='htmlAttribute'/>"
-                        onclick="takeDiagnosis(this.value)"><carlos:encode value="${code}"/></button></td>
+            <td><button type="button" class="diagnostic-code-button" value="${carlos:forHtmlAttribute(code)}|${carlos:forHtmlAttribute(description)}"
+                        data-on-click="billing.bc.digSearch.pick"><carlos:encode value="${code}"/></button></td>
             <td>
                 <form method="post" action="${context}/billing/CA/BC/ViewBillingDigUpdate">
-                    <input type="hidden" name="code" value="<carlos:encode value='${code}' context='htmlAttribute'/>">
-                    <input type="text" name="description" size="60" aria-label="Description for <carlos:encode value='${code}' context='htmlAttribute'/>"
-                           value="<carlos:encode value='${description}' context='htmlAttribute'/>">
-                    <input type="submit" value="Update <carlos:encode value='${code}' context='htmlAttribute'/>">
+                    <input type="hidden" name="code" value="${carlos:forHtmlAttribute(code)}">
+                    <input type="text" name="description" size="60" aria-label="Description for ${carlos:forHtmlAttribute(code)}"
+                           value="${carlos:forHtmlAttribute(description)}">
+                    <input type="submit" value="Update ${carlos:forHtmlAttribute(code)}">
                 </form>
             </td>
         </tr>

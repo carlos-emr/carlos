@@ -36,362 +36,144 @@
     DAO-specific date boundaries include the entire selected end date; percentages use two decimals.
     @since 2026-10-02
 --%>
-<%@ page import="io.github.carlos_emr.carlos.report.UsageReportSupport" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<fmt:message key="admin.UsageReport.tip.billing" var="tipBilling"/>
+<fmt:message key="admin.UsageReport.tip.billingNotAvailable" var="tipBillingNotAvailable"/>
+<fmt:message key="admin.UsageReport.tip.encounterNote" var="tipEncounterNote"/>
+<fmt:message key="admin.UsageReport.tip.problemList" var="tipProblemList"/>
+<fmt:message key="admin.UsageReport.tip.storedDocuments" var="tipStoredDocuments"/>
+<fmt:message key="admin.UsageReport.tip.useOfRemindersAlerts" var="tipRemindersAlerts"/>
+<fmt:message key="admin.UsageReport.tip.labs" var="tipLabs"/>
 
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="java.util.List" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@page import="io.github.carlos_emr.carlos.util.*" %>
-<%@page import="java.util.Date" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingDao" %>
+<carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+<carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+<carlos:script src="/js/carlosPage.js" defer="defer"/>
+<carlos:script src="/js/admin/usageReport.js" defer="defer"/>
 
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao" %>
+<div data-start="admin.usageReport">
+    <div class="pb-2 mt-4 mb-3 border-bottom">
+        <h4><fmt:message key="admin.UsageReport.title"/></h4>
+    </div>
 
-<%@page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.CustomFilter" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DocumentDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ include file="/taglibs.jsp" %>
-<c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-<link href="${ctx}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-<script src="${ctx}/library/flatpickr/flatpickr.min.js"></script>
+    <form class="card card-body bg-body-tertiary" action="${pageContext.request.contextPath}/admin/ViewUsageReport"
+          id="usageForm">
+        <fieldset>
+            <h4>
+                <fmt:message key="admin.UsageReport.heading"/> <br> <small><fmt:message key="admin.UsageReport.instructions"/></small>
+            </h4>
+            <div class="mb-3">
+                <label class="form-label" for="providerNo"><fmt:message key="admin.UsageReport.provider"/></label>
+                <div>
+                    <select id="providerNo" name="providerNo">
+                        <c:forEach var="provider" items="${page.providers}">
+                            <option value="${carlos:forHtmlAttribute(provider.providerNo)}"<c:if test="${provider.selected}"> selected="selected"</c:if>><carlos:encode value="${provider.formattedName}"/></option>
+                        </c:forEach>
+                    </select>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="startDate"><fmt:message key="admin.UsageReport.startDate"/></label>
+                <div>
+                    <input type="text" id="startDate" name="startDate"
+                           value="${carlos:forHtmlAttribute(page.startDate)}"/>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="endDate"><fmt:message key="admin.UsageReport.endDate"/></label>
+                <div>
+                    <input type="text" id="endDate" name="endDate"
+                           value="${carlos:forHtmlAttribute(page.endDate)}"/>
+                </div>
+            </div>
+            <div class="mb-3">
+                <hr>
+                <div>
+                    <button type="submit" class="btn btn-primary"><fmt:message key="admin.UsageReport.runReport"/></button>
+                </div>
+            </div>
+        </fieldset>
+    </form>
 
-<div class="pb-2 mt-4 mb-3 border-bottom">
-    <h4><fmt:message key="admin.UsageReport.title"/></h4>
+    <c:if test="${page.reportAvailable}">
+        <fieldset>
+            <legend><fmt:message key="admin.UsageReport.practiceProfile"/></legend>
+
+            <dl class="row">
+                <dt><fmt:message key="admin.UsageReport.practiceSize"/></dt>
+                <dd>
+                    <span class="badge text-bg-secondary"><carlos:encode value="${page.practiceSize}"/></span>
+                </dd>
+            </dl>
+
+            <h5><fmt:message key="admin.UsageReport.ageGenderDistribution"/></h5>
+            <table class="table table-bordered table-striped table-sm table-hover">
+                <thead>
+                <tr>
+                    <th><fmt:message key="admin.UsageReport.ageGroupYears"/></th>
+                    <th><fmt:message key="admin.UsageReport.percentage"/></th>
+                    <th><fmt:message key="admin.UsageReport.male"/></th>
+                    <th><fmt:message key="admin.UsageReport.female"/></th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:forEach var="band" items="${page.ageBands}">
+                    <tr>
+                        <td><carlos:encode value="${band.label}"/></td>
+                        <td><carlos:encode value="${band.totalPercent}"/>%</td>
+                        <td><carlos:encode value="${band.malePercent}"/>%</td>
+                        <td><carlos:encode value="${band.femalePercent}"/>%</td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
+
+            <h5><fmt:message key="admin.UsageReport.scheduledAppts"/></h5>
+
+            <table class="table table-bordered table-striped table-sm table-hover tooltips">
+                <thead>
+                <tr>
+                    <th><fmt:message key="admin.UsageReport.scheduledAppts"/></th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipBilling)}"><fmt:message key="admin.UsageReport.billing"/></a>
+                    </th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipEncounterNote)}"><fmt:message key="admin.UsageReport.encounterNote"/></a></th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipProblemList)}"><fmt:message key="admin.UsageReport.problemList"/></a></th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipStoredDocuments)}"><fmt:message key="admin.UsageReport.storedDocuments"/></a></th>
+                    <th><fmt:message key="admin.UsageReport.rxNewRenewals"/></th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipRemindersAlerts)}"><fmt:message key="admin.UsageReport.useOfRemindersAlerts"/></a></th>
+                    <th><a data-bs-toggle="tooltip"
+                           data-bs-title="${carlos:forHtmlAttribute(tipLabs)}"><fmt:message key="admin.UsageReport.labs"/></a>
+                    </th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr>
+                    <td><carlos:encode value="${page.scheduledAppointments}"/></td>
+                    <c:choose>
+                        <c:when test="${page.billingCount != null}">
+                            <td><carlos:encode value="${page.billingCount}"/></td>
+                        </c:when>
+                        <c:otherwise>
+                            <td title="${carlos:forHtmlAttribute(tipBillingNotAvailable)}"><fmt:message key="admin.UsageReport.billingNotAvailable"/></td>
+                        </c:otherwise>
+                    </c:choose>
+                    <td><carlos:encode value="${page.encounterNoteCount}"/></td>
+                    <td><carlos:encode value="${page.problemListCount}"/></td>
+                    <td><carlos:encode value="${page.storedDocumentsCount}"/></td>
+                    <td><carlos:encode value="${page.rxNewRenewalsCount}"/></td>
+                    <td><carlos:encode value="${page.remindersAlertsCount}"/></td>
+                    <td><carlos:encode value="${page.labsCount}"/></td>
+                </tr>
+                </tbody>
+            </table>
+        </fieldset>
+    </c:if>
 </div>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    BillingONCHeader1Dao billingONCHeader1Dao = SpringUtils.getBean(BillingONCHeader1Dao.class);
-    String providerNo = request.getParameter("providerNo");
-
-    OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
-    CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    BillingDao billingDAO = (BillingDao) SpringUtils.getBean(BillingDao.class);
-    DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-    ProviderInboxRoutingDao providerInboxRoutingDao = (ProviderInboxRoutingDao) SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    DocumentDao documentDao = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-
-    List<Provider> providers = providerDao.getActiveProviders();
-%>
-<form class="card card-body bg-body-tertiary" action="${ctx}/admin/ViewUsageReport"
-      id="usageForm">
-    <fieldset>
-        <h4>
-            <fmt:message key="admin.UsageReport.heading"/> <br> <small><fmt:message key="admin.UsageReport.instructions"/></small>
-        </h4>
-        <div class="mb-3">
-            <label class="form-label"><fmt:message key="admin.UsageReport.provider"/></label>
-            <div>
-
-                <select name="providerNo">
-                    <%
-                        for (Provider provider : providers) {
-                            String selected = new String();
-                            if (providerNo != null
-                                    && providerNo.equals(provider.getProviderNo())) {
-                                selected = " selected=\"selected\" ";
-                            }
-                    %>
-                    <option value="<carlos:encode value='<%= provider.getProviderNo() == null ? "" : provider.getProviderNo() %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= provider.getFormattedName() == null ? "" : provider.getFormattedName() %>' context="html"/>
-                    </option>
-                    <%
-                        }
-                    %>
-                </select>
-            </div>
-        </div>
-        <div class="mb-3">
-            <label class="form-label"><fmt:message key="admin.UsageReport.startDate"/></label>
-            <div>
-                <input type="text" id="startDate" name="startDate"
-                       value="<carlos:encode value='<%= request.getParameter("startDate") != null ? request
-					.getParameter("startDate") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-            </div>
-        </div>
-        <div class="mb-3">
-            <label class="form-label"><fmt:message key="admin.UsageReport.endDate"/></label>
-            <div>
-                <input type="text" id="endDate" name="endDate"
-                       value="<carlos:encode value='<%= request.getParameter("endDate") != null ? request
-					.getParameter("endDate") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-            </div>
-        </div>
-        <div class="mb-3">
-            <hr>
-            <div>
-                <button type="submit" class="btn btn-primary"><fmt:message key="admin.UsageReport.runReport"/></button>
-            </div>
-        </div>
-    </fieldset>
-</form>
-
-<%
-    if (providerNo != null) {
-        DemographicDao demographicDao = (DemographicDao) SpringUtils
-                .getBean(DemographicDao.class);
-        List<Demographic> demoList = demographicDao
-                .getDemographicByProvider(providerNo);
-
-        int total = demoList.size();
-        int a0to19 = 0;
-        int a0to19m = 0;
-        int a0to19f = 0;
-
-        int a20to44 = 0;
-        int a20to44m = 0;
-        int a20to44f = 0;
-
-        int a45to64 = 0;
-        int a45to64m = 0;
-        int a45to64f = 0;
-
-        int a65to84 = 0;
-        int a65to84m = 0;
-        int a65to84f = 0;
-
-        int a85plus = 0;
-        int a85plusm = 0;
-        int a85plusf = 0;
-
-        for (Demographic demo : demoList) {
-            int age = demo.getAgeInYears();
-            String sex = demo.getSex();
-
-            if (age <= 19) {
-                a0to19++;
-                a0to19m = checkMale(sex, a0to19m);
-                a0to19f = checkFemale(sex, a0to19f);
-            } else if (age >= 20 && age <= 44) {
-                a20to44++;
-                a20to44m = checkMale(sex, a20to44m);
-                a20to44f = checkFemale(sex, a20to44f);
-            } else if (age >= 45 && age <= 64) {
-                a45to64++;
-                a45to64m = checkMale(sex, a45to64m);
-                a45to64f = checkFemale(sex, a45to64f);
-            } else if (age >= 65 && age <= 84) {
-                a65to84++;
-                a65to84m = checkMale(sex, a65to84m);
-                a65to84f = checkFemale(sex, a65to84f);
-            } else {
-                a85plus++;
-                a85plusm = checkMale(sex, a85plusm);
-                a85plusf = checkFemale(sex, a85plusf);
-            }
-        }
-
-        Date startDate = null;
-        Date endDate = null;
-
-        try {
-            startDate = UtilDateUtilities.StringToDate(request.getParameter("startDate"));
-            endDate = UtilDateUtilities.StringToDate(request.getParameter("endDate"));
-        } catch (Exception e) {
-            startDate = null;
-            endDate = null;
-        }
-
-        Date exclusiveEndDate = UsageReportSupport.exclusiveEnd(endDate);
-        endDate = UsageReportSupport.inclusiveEnd(endDate);
-        int scheduledAppts = appointmentDao.findByDateRangeAndProvider(startDate, exclusiveEndDate, providerNo).size();
-        // Counted from the Ontario bill header, which only an Ontario schema has: null (shown as
-        // not available) on any other billing region, where asking for it answered HTTP 500.
-        Integer billing = UsageReportSupport.billedPatientCount(billingONCHeader1Dao, providerNo, startDate, endDate);
-        int encounterNote = caseManagementNoteDao.getNoteCountForProviderForDateRange(providerNo, startDate, endDate);
-        int problemList = caseManagementNoteDao.getNoteCountForProviderForDateRangeWithIssueId(providerNo, startDate, endDate, "Concerns");
-        int storedDocuments = documentDao.getNumberOfDocumentsAttachedToAProviderDemographics(providerNo, startDate, endDate);
-        int rxNewRenewals = drugDao.getNumberOfDemographicsWithRxForProvider(providerNo, startDate, endDate, true);
-        int useOfRemindersAlerts = caseManagementNoteDao.getNoteCountForProviderForDateRangeWithIssueId(providerNo, startDate, endDate, "Reminders");
-        CustomFilter customFilter = new CustomFilter();
-        customFilter.setProvider(providerNo);
-        customFilter.setStartDate(startDate);
-        customFilter.setEndDate(endDate);
-        useOfRemindersAlerts += ticklerManager.getTicklers(loggedInInfo, customFilter).size();
-
-        long labs = providerInboxRoutingDao.countLabsReceivedByProvider(providerNo, startDate, exclusiveEndDate);
-%>
-
-<fieldset>
-    <legend><fmt:message key="admin.UsageReport.practiceProfile"/></legend>
-
-    <dl class="row">
-        <dt><fmt:message key="admin.UsageReport.practiceSize"/></dt>
-        <dd>
-            <span class="badge text-bg-secondary"><%=demoList.size()%></span>
-        </dd>
-    </dl>
-
-    <h5><fmt:message key="admin.UsageReport.ageGenderDistribution"/></h5>
-    <table class="table table-bordered table-striped table-sm table-hover">
-        <thead>
-        <tr>
-            <th><fmt:message key="admin.UsageReport.ageGroupYears"/></th>
-            <th><fmt:message key="admin.UsageReport.percentage"/></th>
-            <th><fmt:message key="admin.UsageReport.male"/></th>
-            <th><fmt:message key="admin.UsageReport.female"/></th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr>
-            <td>0 -19</td>
-            <td><%=divide(total, a0to19)%>%</td>
-            <td><%=divide(a0to19, a0to19m)%>%</td>
-            <td><%=divide(a0to19, a0to19f)%>%</td>
-        </tr>
-        <tr>
-            <td>20-44</td>
-            <td><%=divide(total, a20to44)%>%</td>
-            <td><%=divide(a20to44, a20to44m)%>%</td>
-            <td><%=divide(a20to44, a20to44f)%>%</td>
-        </tr>
-        <tr>
-            <td>45-64</td>
-            <td><%=divide(total, a45to64)%>%</td>
-            <td><%=divide(a45to64, a45to64m)%>%</td>
-            <td><%=divide(a45to64, a45to64f)%>%</td>
-        </tr>
-        <tr>
-            <td>65-84</td>
-            <td><%=divide(total, a65to84)%>%</td>
-            <td><%=divide(a65to84, a65to84m)%>%</td>
-            <td><%=divide(a65to84, a65to84f)%>%</td>
-        </tr>
-        <tr>
-            <td>85+</td>
-            <td><%=divide(total, a85plus)%>%</td>
-            <td><%=divide(a85plus, a85plusm)%>%</td>
-            <td><%=divide(a85plus, a85plusf)%>%</td>
-        </tr>
-        </tbody>
-    </table>
-
-
-    <h5><fmt:message key="admin.UsageReport.scheduledAppts"/></h5>
-
-    <table class="table table-bordered table-striped table-sm table-hover tooltips">
-        <thead>
-        <tr>
-            <th><fmt:message key="admin.UsageReport.scheduledAppts"/></th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.billing'/>"><fmt:message key="admin.UsageReport.billing"/></a>
-            </th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.encounterNote'/>"><fmt:message key="admin.UsageReport.encounterNote"/></a></th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.problemList'/>"><fmt:message key="admin.UsageReport.problemList"/></a></th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.storedDocuments'/>"><fmt:message key="admin.UsageReport.storedDocuments"/></a></th>
-            <th><fmt:message key="admin.UsageReport.rxNewRenewals"/></th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.useOfRemindersAlerts'/>"><fmt:message key="admin.UsageReport.useOfRemindersAlerts"/></a></th>
-            <th><a data-bs-toggle="tooltip"
-                   data-bs-title="<fmt:message key='admin.UsageReport.tip.labs'/>"><fmt:message key="admin.UsageReport.labs"/></a>
-            </th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr>
-            <td><%=scheduledAppts%>
-            </td>
-            <% if (billing != null) { %>
-            <td><%=billing%>
-            </td>
-            <% } else { %>
-            <fmt:message key="admin.UsageReport.tip.billingNotAvailable" var="billingNotAvailableTip"/>
-            <td title="${carlos:forHtmlAttribute(billingNotAvailableTip)}"><fmt:message key="admin.UsageReport.billingNotAvailable"/>
-            </td>
-            <% } %>
-            <td><%=encounterNote%>
-            </td>
-            <td><%=problemList%>
-            </td>
-            <td><%=storedDocuments%>
-            </td>
-            <td><%=rxNewRenewals%>
-            </td>
-            <td><%=useOfRemindersAlerts%>
-            </td>
-            <td><%=labs%>
-            </td>
-        </tr>
-        </tbody>
-    </table>
-</fieldset>
-
-<%
-    }
-%>
-
-<script>
-    flatpickr("#startDate", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#endDate", {dateFormat: "Y-m-d", allowInput: true});
-    $(document).ready(function () {
-        $('#usageForm').validate({
-            rules: {
-                startDate: {
-                    required: true,
-                    oscarDate: true
-                },
-                endDate: {
-                    required: true,
-                    oscarDate: true
-                }
-            }
-        });
-    });
-
-    // initialiaze toolstips
-    document.querySelectorAll('.tooltips a[data-bs-toggle="tooltip"]').forEach(function(el) { new bootstrap.Tooltip(el); });
-
-    registerFormSubmit('usageForm', 'dynamic-content');
-</script>
-
-<%!
-    String divide(int total, int count) {
-        return UsageReportSupport.percentage(total, count);
-    }
-
-    int checkMale(String sex, int count) {
-        if ("M".equalsIgnoreCase(sex)) {
-            return (1 + count);
-        }
-        return count;
-    }
-
-    int checkFemale(String sex, int count) {
-        if ("F".equalsIgnoreCase(sex)) {
-            return (1 + count);
-        }
-        return count;
-    }
-%>

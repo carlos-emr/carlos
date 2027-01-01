@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,9 +50,11 @@ class WcbFormsJspIntegrationTest {
 
     /** @param chosen the form of the bill that is open, or empty */
     private static Document list(List<WCB> forms, String chosen, String language) throws Exception {
+        WcbFormsViewModel model = WcbFormsViewModelAssembler.fromForms(
+                101, chosen, "", "999998", forms, Locale.forLanguageTag(language));
         return server.request(PAGE).parameter("demographicNo", "101").parameter("wcbid", chosen)
                 .header("Accept-Language", language).render(request -> {
-                    request.setAttribute("wcbForms", forms);
+                    request.setAttribute("page", model);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
                 }).assertOk().document();

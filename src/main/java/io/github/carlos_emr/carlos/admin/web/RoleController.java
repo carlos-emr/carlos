@@ -112,14 +112,17 @@ public class RoleController {
     private final PrivilegeChangeNotificationService notices;
     private final SecurityInfoManager rights;
     private final RoleCache roleCache;
+    private final ProviderPrivilegeViewModelAssembler privilegeViews;
 
     public RoleController(RoleCatalogueService catalogue, ProviderPrivilegeService privileges,
-            PrivilegeChangeNotificationService notices, SecurityInfoManager rights, RoleCache roleCache) {
+            PrivilegeChangeNotificationService notices, SecurityInfoManager rights, RoleCache roleCache,
+            ProviderPrivilegeViewModelAssembler privilegeViews) {
         this.catalogue = catalogue;
         this.privileges = privileges;
         this.notices = notices;
         this.rights = rights;
         this.roleCache = roleCache;
+        this.privilegeViews = privilegeViews;
     }
 
     /**
@@ -187,10 +190,11 @@ public class RoleController {
         return "admin/providerAddRole";
     }
 
-    /** The list, cut to a role or a security object with the filter. The page reads its rows itself. */
+    /** The list, cut to a role or a security object with the filter. */
     @GetOrPostMapping(value = "/admin/ProviderPrivilege", params = {"!submit", "!buttonUpdate"})
     @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
-    public String showPrivileges() {
+    public String showPrivileges(@RequestParam(defaultValue = "") String keyword, LoggedInInfo user, Model model) {
+        model.addAttribute("page", privilegeViews.assemble(user, keyword));
         return "admin/providerPrivilege";
     }
 
@@ -198,42 +202,46 @@ public class RoleController {
     @PostMapping("/admin/ProviderPrivilegeAdd")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public String addPrivileges(@RequestParam(defaultValue = "") String roleUserGroup,
-            @RequestParam(defaultValue = "") String roleUserGroup1, LoggedInInfo user, HttpServletRequest request,
+            @RequestParam(defaultValue = "") String roleUserGroup1,
+            @RequestParam(defaultValue = "") String keyword, LoggedInInfo user, HttpServletRequest request,
             PageMessages messages, Model model) {
         String owner = StringUtils.defaultIfBlank(roleUserGroup, roleUserGroup1).trim();
         PrivilegeWriteResult result = privileges.addPrivileges(user, owner, tickedObjects(request), request.getRemoteAddr());
-        return afterPrivilegeChange(result, owner, user, request, messages, model);
+        return afterPrivilegeChange(result, owner, keyword, user, request, messages, model);
     }
 
     @PostMapping("/admin/ProviderPrivilegeUpdate")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public String updatePrivilege(@RequestParam String roleUserGroup, @RequestParam String objectName,
-            @RequestParam(defaultValue = "") String priority, LoggedInInfo user, HttpServletRequest request,
+            @RequestParam(defaultValue = "") String priority,
+            @RequestParam(defaultValue = "") String keyword, LoggedInInfo user, HttpServletRequest request,
             PageMessages messages, Model model) {
         PrivilegeWriteResult result = privileges.updatePrivilege(user, roleUserGroup, objectName,
                 tickedLetters(request, "privilege"), priority, request.getRemoteAddr());
-        return afterPrivilegeChange(result, roleUserGroup, user, request, messages, model);
+        return afterPrivilegeChange(result, roleUserGroup, keyword, user, request, messages, model);
     }
 
     @PostMapping("/admin/ProviderPrivilegeDelete")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String deletePrivilege(@RequestParam String roleUserGroup, @RequestParam String objectName, LoggedInInfo user,
-            HttpServletRequest request, PageMessages messages, Model model) {
+    public String deletePrivilege(@RequestParam String roleUserGroup, @RequestParam String objectName,
+            @RequestParam(defaultValue = "") String keyword, LoggedInInfo user, HttpServletRequest request,
+            PageMessages messages, Model model) {
         PrivilegeWriteResult result = privileges.deletePrivilege(user, roleUserGroup, objectName, request.getRemoteAddr());
-        return afterPrivilegeChange(result, roleUserGroup, user, request, messages, model);
+        return afterPrivilegeChange(result, roleUserGroup, keyword, user, request, messages, model);
     }
 
     /**
      * Shows the list with a line for each row. There can be a line for every security object, too many for the address of a
      * redirect; the service refuses a request that is sent again, because the row is stored or gone already.
      */
-    private String afterPrivilegeChange(PrivilegeWriteResult result, String owner, LoggedInInfo user, HttpServletRequest request,
-            PageMessages messages, Model model) {
+    private String afterPrivilegeChange(PrivilegeWriteResult result, String owner, String keyword, LoggedInInfo user,
+            HttpServletRequest request, PageMessages messages, Model model) {
         if (result.changed()) {
             notices.privilegesChanged(owner, user, request.getRemoteAddr());
         }
         model.addAttribute("privilegeResults", result.rows().stream().map(row -> messages.text(
                 PRIVILEGE_RESULTS.get(row.outcome()), row.roleUserGroup(), row.objectName(), row.privilege())).toList());
+        model.addAttribute("page", privilegeViews.assemble(user, keyword));
         return "admin/providerPrivilege";
     }
 

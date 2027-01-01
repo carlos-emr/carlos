@@ -50,7 +50,8 @@ class FieldNoteControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void open() {
         when(fieldNotes.report()).thenReturn(report);
-        pages = PageServletFixture.with(rights, FieldNoteController.class, () -> new FieldNoteController(fieldNotes, rights));
+        pages = PageServletFixture.with(rights, FieldNoteController.class,
+                () -> new FieldNoteController(fieldNotes, rights, new FieldNoteReportViewModelAssembler()));
     }
 
     @AfterEach

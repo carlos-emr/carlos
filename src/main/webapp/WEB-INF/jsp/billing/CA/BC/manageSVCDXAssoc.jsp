@@ -22,44 +22,39 @@
     Hamilton
     Ontario, Canada
 
+    Modifications by CARLOS Contributors, 2027: migrated to script-free JSTL/EL rendering with external JS/CSS.
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page
-        import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.ServiceCodeAssociation" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%--
+  Page role: Lists BC service-code to diagnostic-code associations and links to create, edit, or remove them.
+  Expected request model data: assocs (List<ServiceCodeAssociation>), actionErrors.
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<html>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.title" var="assocTitle"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.svc" var="assocSvcHeading"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.dx" var="assocDxHeading"/>
+<fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.options" var="assocOptionsHeading"/>
+<fmt:message key="global.about" var="aboutLabel"/>
+<fmt:message key="global.license" var="licenseLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.title"/></title>
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <script type="text/javascript">
-
-
-        </script>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><carlos:encode value="${assocTitle}"/></title>
+        <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:stylesheet href="/css/billing/CA/BC/manageSVCDXAssoc.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/billing/CA/BC/manageSVCDXAssoc.js" defer="defer"/>
     </head>
     <body class="BodyStyle" vlink="#0000FF">
     <h2><c:if test="${not empty actionErrors}">
@@ -67,59 +62,49 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if></h2>
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <table class="MainTable" id="scrollNumber1">
         <tr>
             <td class="MainTableRightColumn">
                 <table width="100%" border="1" cellspacing="0" cellpadding="0">
                     <tr class="TopStatusBar">
                         <td>
-                            <h3><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.title"/></h3>
+                            <h3><carlos:encode value="${assocTitle}"/></h3>
                         </td>
-                        <td style="text-align: right" colspan="2"><a
-                                href="javascript:popupStart(300,400,'<%=request.getContextPath()%>/encounter/ViewHelp')"> <fmt:message key="global.help"/> </a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"> <fmt:message key="global.about"/> </a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"> <fmt:message key="global.license"/> </a></td>
-                    </tr>
-                    <tr bgcolor="CCCCFF">
-                        <th><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.svc"/></th>
-                        <th><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.dx"/></th>
-                        <th><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.options"/></th>
-                    </tr>
-                    <%
-                        List<?> lst = (List<?>) request.getAttribute("assocs");
-                        for (int i = 0; i < lst.size(); i++) {
-                            ServiceCodeAssociation assoc = (ServiceCodeAssociation) lst.get(i);
-                    %>
-                    <tr align="center" class="assocRow"
-                        bgcolor="<%=i%2==0?"FFFFFF":"EEEEFF"%>">
-                        <td><carlos:encode value='<%= assoc.serviceCode() %>'/>
-                        </td>
-                        <td>
-                            <%
-                                List<String> dxcodes = assoc.dxCodes();
-                                for (int j = 0; j < dxcodes.size(); j++) {
-                                    String s = dxcodes.get(j);
-                                    out.print(SafeEncode.forHtmlContent(s) + "<br>");
-                                }
-                            %>
-                        </td>
-                        <td><a
-                                href="editServiceCodeAssocAction?svcCode=<carlos:encode value='<%= assoc.serviceCode() %>' context="uriComponent"/>">Edit</a>
-                            <br>
-                            <a href="javascript:void(0)"
-                                    onclick="document.getElementById('deleteAssocForm_<%=i%>').submit()">Remove</a>
-                            <form id="deleteAssocForm_<%=i%>" method="post"
-                                  action="deleteServiceCodeAssoc" style="display:none">
-                                <input type="hidden" name="svcCode" value="<carlos:encode value='<%= assoc.serviceCode() %>' context="htmlAttribute"/>"/>
-                            </form>
+                        <td class="bc-assoc-header-links" colspan="2">
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewHelp" target="_blank" rel="noopener" data-on-click="open-window" data-window-size="400x300"><fmt:message key="global.help"/></a> |
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener"><carlos:encode value="${aboutLabel}"/></a> |
+                            <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener"><carlos:encode value="${licenseLabel}"/></a>
                         </td>
                     </tr>
-                    <%} %>
-                    <tr bgcolor="CCCCFF">
+                    <tr class="bc-assoc-head-row">
+                        <th><carlos:encode value="${assocSvcHeading}"/></th>
+                        <th><carlos:encode value="${assocDxHeading}"/></th>
+                        <th><carlos:encode value="${assocOptionsHeading}"/></th>
+                    </tr>
+                    <c:forEach var="assoc" items="${assocs}" varStatus="row">
+                        <tr align="center" class="assocRow ${row.index % 2 == 0 ? 'bc-assoc-row-even' : 'bc-assoc-row-odd'}">
+                            <td><carlos:encode value="${assoc.serviceCode()}"/></td>
+                            <td>
+                                <c:forEach var="dxCode" items="${assoc.dxCodes()}">
+                                    <carlos:encode value="${dxCode}"/><br/>
+                                </c:forEach>
+                            </td>
+                            <td>
+                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/editServiceCodeAssocAction?svcCode=${carlos:forUriComponent(assoc.serviceCode())}">Edit</a>
+                                <br/>
+                                <a href="#" data-on-click="billing.bc.svcDxAssoc.remove" data-form-id="deleteAssocForm_${row.index}">Remove</a>
+                                <form id="deleteAssocForm_${row.index}" method="post"
+                                      action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/deleteServiceCodeAssoc"
+                                      class="bc-assoc-delete-form">
+                                    <input type="hidden" name="svcCode" value="${carlos:forHtmlAttribute(assoc.serviceCode())}"/>
+                                </form>
+                            </td>
+                        </tr>
+                    </c:forEach>
+                    <tr class="bc-assoc-head-row">
                         <td colspan="3">
                             <%-- No svcCode: the editor opens empty, in create mode (#4439 D14). --%>
-                            <div align="center"><a href="<%= request.getContextPath() %>/billing/CA/BC/editServiceCodeAssocAction">Create
+                            <div class="bc-assoc-centered"><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/editServiceCodeAssocAction">Create
                                 New Association</a></div>
                         </td>
                     </tr>

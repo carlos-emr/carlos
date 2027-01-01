@@ -43,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.service.SitePersister;
@@ -66,12 +67,14 @@ public class SitesManageController {
     @GetMapping(value = "/admin/ManageSites", params = "!method")
     public String list(Model model) {
         model.addAttribute("sites", siteDao.getAllSites());
+        model.addAttribute("formalizeProviderId", IsPropertiesOn.isProviderFormalizeEnable());
         return "admin/sitesAdmin";
     }
 
     @GetMapping("/admin/ManageSitesNew")
     public String newSite(Model model) {
         model.addAttribute("site", new Site());
+        model.addAttribute("formalizeProviderId", IsPropertiesOn.isProviderFormalizeEnable());
         return DETAILS;
     }
 
@@ -82,6 +85,7 @@ public class SitesManageController {
             throw noSuchSite();
         }
         model.addAttribute("site", site);
+        model.addAttribute("formalizeProviderId", IsPropertiesOn.isProviderFormalizeEnable());
         return DETAILS;
     }
 
@@ -101,6 +105,7 @@ public class SitesManageController {
             messages.addErrors(problems);
             model.addAttribute("missingFields", missing);
             model.addAttribute("site", form.typed());
+            model.addAttribute("formalizeProviderId", IsPropertiesOn.isProviderFormalizeEnable());
             return DETAILS;
         }
 

@@ -71,7 +71,8 @@ class BillToAddressControllerUnitTest {
     private final BillingThirdPartyService addresses = mock(BillingThirdPartyService.class);
     private final ClinicSettings settings = new ClinicSettings().set("billregion", "BC");
     private final PageServletFixture pages = PageServletFixture.with(rights, BillToAddressController.class,
-            () -> new BillToAddressController(addresses, new OnThirdPartyAddressEditViewModelAssembler(addresses)));
+            () -> new BillToAddressController(addresses, new OnThirdPartyAddressEditViewModelAssembler(addresses),
+                    mock(BcThirdPartyAddressSearchViewModelAssembler.class)));
 
     @BeforeEach
     void allow() {

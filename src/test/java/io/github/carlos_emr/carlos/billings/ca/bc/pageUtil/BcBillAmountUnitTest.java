@@ -76,6 +76,7 @@ class BcBillAmountUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         registerMock(BillingServiceDao.class, FeeRows.schedule());
+        createAndRegisterMock(BillingBcFormViewModelAssembler.class);
         registerMock(BillingmasterDAO.class, claims);
         registerMock(PlatformTransactionManager.class, new Transactions());
         when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));

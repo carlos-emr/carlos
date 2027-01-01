@@ -41,26 +41,31 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="billing.bc.title" var="billingTitle"/>
+<fmt:message key="billing.bc.codeList.msgNoneSelected" var="noneSelectedMsg"/>
+<fmt:message key="global.btnBack" var="backLabel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <title><fmt:message key="billing.bc.title"/></title>
+    <title><carlos:encode value="${billingTitle}"/></title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/billing/CA/BC/billingCodesTaken.js" defer="defer"/>
 </head>
 <body>
 <c:choose>
     <c:when test="${empty fields}">
-        <p><fmt:message key="billing.bc.codeList.msgNoneSelected"/></p>
-        <button type="button" onclick="history.back();"><fmt:message key="global.btnBack"/></button>
+        <p><carlos:encode value="${noneSelectedMsg}"/></p>
+        <button type="button" data-on-click="go-back"><carlos:encode value="${backLabel}"/></button>
     </c:when>
     <c:otherwise>
-        <script>
-            const form = window.opener.document.forms["<carlos:encode value='${form}' context='javaScriptBlock'/>"];
+        <div hidden="hidden" data-start="billing.bc.codesTaken" data-form="${carlos:forHtmlAttribute(form)}">
             <c:forEach items="${fields}" var="field">
-            form.elements["<carlos:encode value='${field.key}' context='javaScriptBlock'/>"].value = "<carlos:encode value='${field.value}' context='javaScriptBlock'/>";
+                <span data-bc-code-field="${carlos:forHtmlAttribute(field.key)}"
+                      data-bc-code-value="${carlos:forHtmlAttribute(field.value)}"></span>
             </c:forEach>
-            window.close();
-        </script>
+        </div>
     </c:otherwise>
 </c:choose>
 </body>

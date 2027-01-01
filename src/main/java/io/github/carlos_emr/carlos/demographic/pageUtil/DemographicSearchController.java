@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.util.Set;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -38,22 +40,42 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class DemographicSearchController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final DemographicSearchBarViewModelAssembler searchBarAssembler;
+    private final DemographicSearchResultsViewModelAssembler searchResultsAssembler;
+    private final DemographicPatientPickerViewModelAssembler pickerAssembler;
 
-    public DemographicSearchController(SecurityInfoManager securityInfoManager) {
+    /**
+     * Creates the patient search controller.
+     *
+     * @param securityInfoManager SecurityInfoManager used for locked-patient filtering
+     * @param searchBarAssembler DemographicSearchBarViewModelAssembler for the shared search bar
+     * @param searchResultsAssembler DemographicSearchResultsViewModelAssembler for general search results
+     * @param pickerAssembler DemographicPatientPickerViewModelAssembler for appointment and report pickers
+     */
+    public DemographicSearchController(
+            SecurityInfoManager securityInfoManager,
+            DemographicSearchBarViewModelAssembler searchBarAssembler,
+            DemographicSearchResultsViewModelAssembler searchResultsAssembler,
+            DemographicPatientPickerViewModelAssembler pickerAssembler) {
         this.securityInfoManager = securityInfoManager;
+        this.searchBarAssembler = searchBarAssembler;
+        this.searchResultsAssembler = searchResultsAssembler;
+        this.pickerAssembler = pickerAssembler;
     }
 
     /** The window in which the search begins. */
     @GetMapping("/demographic/ViewSearch")
     @RequiresPrivilege("_search")
-    public String show() {
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("searchBar", searchBarAssembler.assemble(request, user));
         return "demographic/search";
     }
 
     /** The search field that the pages of the patient record show at the top. They include it, whatever their own method is. */
     @GetOrPostMapping("/demographic/ViewZdemographicFullTitleSearch")
     @RequiresPrivilege("_search")
-    public String showSearchBar() {
+    public String showSearchBar(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("searchBar", searchBarAssembler.assemble(request, user));
         return "demographic/zdemographicfulltitlesearch";
     }
 
@@ -61,7 +83,12 @@ public class DemographicSearchController {
     @GetOrPostMapping(value = "/demographic/DemographicSearch", params = "displaymode!=Search ")
     @RequiresPrivilege("_demographic")
     public String search(HttpServletRequest request, LoggedInInfo user, Model model) {
-        prepareList(request, user, model);
+        Set<Integer> deniedPatients = PatientReadAccess.deniedPatientsFromRequest(
+                request, securityInfoManager, user, "_demographic", SecurityInfoManager.READ);
+        boolean showRecent = asksForRecentPatients(request.getParameter("keyword"), request.getParameter("ptstatus"));
+        model.addAttribute("showRecentPatients", showRecent);
+        model.addAttribute("searchBar", searchBarAssembler.assemble(request, user));
+        model.addAttribute("results", searchResultsAssembler.assemble(request, user, deniedPatients, showRecent));
         return "demographic/demographicsearchresults";
     }
 
@@ -69,14 +96,21 @@ public class DemographicSearchController {
     @GetOrPostMapping("/demographic/DemographicSearchChoosePatient")
     @RequiresPrivilege("_demographic")
     public String choosePatient(HttpServletRequest request, LoggedInInfo user, Model model) {
-        prepareList(request, user, model);
+        Set<Integer> deniedPatients = PatientReadAccess.deniedPatientsFromRequest(
+                request, securityInfoManager, user, "_demographic", SecurityInfoManager.READ);
+        boolean showRecent = asksForRecentPatients(request.getParameter("keyword"), request.getParameter("ptstatus"));
+        model.addAttribute("showRecentPatients", showRecent);
+        model.addAttribute("picker", pickerAssembler.forAppointment(request, user, deniedPatients, showRecent));
         return "demographic/demographicsearch2apptresults";
     }
 
     /** Finds the patient for a year-end statement; the page goes through its list with a form. */
     @GetOrPostMapping("/demographic/ViewDemographicSearch2ReportResults")
     @RequiresPrivilege("_search")
-    public String choosePatientForReport() {
+    public String choosePatientForReport(HttpServletRequest request, LoggedInInfo user, Model model) {
+        Set<Integer> deniedPatients = PatientReadAccess.deniedPatientsFromRequest(
+                request, securityInfoManager, user, "_search", SecurityInfoManager.READ);
+        model.addAttribute("picker", pickerAssembler.forReport(request, user, deniedPatients));
         return "demographic/demographicsearch2reportresults";
     }
 
@@ -85,13 +119,6 @@ public class DemographicSearchController {
     @RequiresPrivilege("_demographic")
     public String choosePatientForMessage() {
         return "messenger/msgSearchDemo";
-    }
-
-    /** Both pages do the search themselves; what may refuse it has to happen before the first line is sent. */
-    private void prepareList(HttpServletRequest request, LoggedInInfo user, Model model) {
-        PatientReadAccess.deniedPatientsFromRequest(request, securityInfoManager, user, "_demographic", SecurityInfoManager.READ);
-        model.addAttribute("showRecentPatients",
-                asksForRecentPatients(request.getParameter("keyword"), request.getParameter("ptstatus")));
     }
 
     /** An empty keyword lists the patients seen last, unless the inactive ones or all of them (empty status) are asked for. */

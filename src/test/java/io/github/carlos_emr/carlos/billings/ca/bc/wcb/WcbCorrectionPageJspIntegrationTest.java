@@ -195,7 +195,8 @@ class WcbCorrectionPageJspIntegrationTest {
         assertThat(page.getElementById("chartDetailsNote").text()).isEqualTo(chart);
         Element link = page.getElementById("editBillAmount");
         assertThat(link.text()).isEqualTo(bill);
-        assertThat(link.attr("onclick")).contains("/carlos/billing/CA/BC/reprocessBill?billingmaster_no=41");
+        assertThat(link.attr("href")).contains("/carlos/billing/CA/BC/reprocessBill?billingmaster_no=41");
+        assertThat(link.attr("data-on-click")).isEqualTo("open-window");
     }
 
     @ParameterizedTest

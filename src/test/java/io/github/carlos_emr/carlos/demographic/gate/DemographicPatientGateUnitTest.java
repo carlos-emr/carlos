@@ -38,7 +38,10 @@ class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.LookupListManager.class);
         createAndRegisterMock(PatientContactService.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryViewModelAssembler.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.providers.service.DemographicAccessoryService.class);
         pages = PageServletFixture.withRegisteredMocks(MasterRecordWindowController.class, PatientContactsController.class,
                 SaveDemographicAccessoryController.class);

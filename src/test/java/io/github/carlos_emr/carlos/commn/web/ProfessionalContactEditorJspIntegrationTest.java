@@ -107,6 +107,7 @@ class ProfessionalContactEditorJspIntegrationTest {
             request.setAttribute("contactType", DemographicContact.TYPE_CONTACT);
             request.setAttribute("demographicContactId", 0);
             request.setAttribute("specialties", List.of());
+            request.setAttribute("healthCareTeamEnabled", true);
         }).assertOk().document();
 
         assertThat(html.select("div.alert-danger")).isEmpty();
@@ -141,6 +142,7 @@ class ProfessionalContactEditorJspIntegrationTest {
         Document html = server.render(PAGE, request -> {
             request.setAttribute("contact", contact);
             request.setAttribute("specialties", List.of());
+            request.setAttribute("healthCareTeamEnabled", true);
         }).assertOk().document();
 
         assertThat(selectedProvinces(html)).containsExactly(selected);
@@ -180,6 +182,7 @@ class ProfessionalContactEditorJspIntegrationTest {
             request.setAttribute("contactRole", role);
             request.setAttribute("demographicContactId", 71);
             request.setAttribute("contactType", DemographicContact.TYPE_CONTACT);
+            request.setAttribute("healthCareTeamEnabled", true);
         }).assertOk().document();
 
         Elements selected = html.getElementById("specialty").select("option[selected]");
@@ -191,9 +194,10 @@ class ProfessionalContactEditorJspIntegrationTest {
 
     @Test
     void shouldOfferOnlyTheSpecialties_whenTheContactHasNoRole() throws Exception {
-        Document html = server.render(PAGE, request ->
-                request.setAttribute("specialties", List.of(specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology"))))
-                .assertOk().document();
+        Document html = server.render(PAGE, request -> {
+                request.setAttribute("specialties", List.of(specialty(12, "FAKE Dermatology"), specialty(64, "FAKE Cardiology")));
+                request.setAttribute("healthCareTeamEnabled", true);
+            }).assertOk().document();
 
         assertThat(html.getElementById("specialty").select("option").eachAttr("value")).containsExactly("12", "64");
         assertThat(html.getElementById("specialty").select("option[selected]")).isEmpty();
@@ -227,6 +231,7 @@ class ProfessionalContactEditorJspIntegrationTest {
         request.setAttribute("contactRole", posted.getSpecialty());
         request.setAttribute("demographicContactId", 71);
         request.setAttribute("contactType", DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        request.setAttribute("healthCareTeamEnabled", true);
     }
 
     /** The values of the province options the page marks selected. */

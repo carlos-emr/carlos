@@ -75,21 +75,22 @@ test('#2771 the quick links of the preferences log no request value and take no 
 test('#2426 demographicswipe.jsp encodes card fields once for the linked confirmation handler', () => {
   const source = read('src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp');
   assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseDescription\s*%>'\s+context="html"\s*\/>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseCode\s*%>'\s+context="html"\s*\/>/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*responseAction\s*%>'\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseDescription\}"\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseCode\}"\s+context="html"\s*\/>/);
+  assert.match(source, /<carlos:encode\s+value="\$\{card\.responseAction\}"\s+context="html"\s*\/>/);
   for (const attr of [
-    'lastName', 'firstName', 'dobyear', 'dobmonth', 'dobdate', 'gender',
-    'healthNumber', 'cardVersion', 'effyear', 'effmonth', 'effdate',
-    'endyear', 'endmonth', 'enddate',
+    'lastName', 'firstName', 'dobYear', 'dobMonth', 'dobDate', 'gender',
+    'healthNumber', 'cardVersion', 'effYear', 'effMonth', 'effDate',
+    'endYear', 'endMonth', 'endDate',
   ]) {
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${attr}\\s*%>'\\s+context="htmlAttribute"\\s*/>`));
+    assert.match(source, new RegExp(`\\$\\{carlos:forHtmlAttribute\\(card\\.${attr}\\)\\}`));
   }
   assert.doesNotMatch(source, /onclick=|javascript:|javaScriptAttribute/i);
   const confirmation = read('src/main/webapp/js/demographic/card-confirm.js');
   assert.match(confirmation, /Attach\(\.\.\.fields\.map/);
   assert.ok(confirmation.includes('input[readonly][name='));
-  assert.match(source, /hcMagneticStripe\.getCardVersion\(\)\s*!=\s*null/);
+  const viewModel = read('src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SwipeCardViewModel.java');
+  assert.match(viewModel, /stripe\.getCardVersion\(\)\s*==\s*null/);
 });
 
 test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and export values', () => {

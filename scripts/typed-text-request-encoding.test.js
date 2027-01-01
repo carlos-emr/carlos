@@ -183,12 +183,15 @@ test('shouldEncodeTheTestName_whenALabPageLinksToItsHistory', () => {
   assert.match(localAddress, /URLEncoder\.encode\(value\.toString\(\), StandardCharsets\.UTF_8\)/);
 });
 
-test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', () => {
+test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', async () => {
   const page = read('billing', 'CA', 'BC', 'billingEditCode.jsp');
-  const fnStart = page.indexOf('function saveCode(');
-  const fnEnd = page.indexOf('</script>', fnStart);
-  assert.ok(fnStart >= 0 && fnEnd > fnStart, 'saveCode is present in billingEditCode.jsp');
-  const saveCodeScript = page.slice(fnStart, fnEnd);
+  assert.match(page, /<(?:carlos:)?script\b[^>]*\bsrc="\/js\/billing\/CA\/BC\/billingEditCode\.js"/);
+  assert.doesNotMatch(page, /<script(?![^>]*\bsrc=)/i, 'billingEditCode.jsp must not contain inline scripts');
+  assert.match(page, /data-on-click="billing\.bc\.fee\.save"/);
+
+  const script = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'billing', 'CA', 'BC', 'billingEditCode.js'), 'utf8');
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
 
   const elements = {
     save7: { style: { display: '' } },
@@ -200,38 +203,79 @@ test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline',
   };
   const requests = [];
   const alerts = [];
+  let clickHandlers = {};
+  let fetchImpl = () => Promise.reject(new Error('network error'));
   const context = {
     document: { getElementById: (id) => elements[id] },
+    carlosPage: {
+      on: (type, handlers) => {
+        if (type === 'click') clickHandlers = handlers;
+      },
+    },
+    window: {
+      CarlosCsrf: { token: async () => 'fake-csrf-token' },
+      fetch: (url, opts) => {
+        assert.equal(elements.save7.style.display, 'none');
+        assert.equal(elements.working7.style.display, '');
+        requests.push({ url, opts });
+        return fetchImpl(url, opts);
+      },
+      alert: (msg) => alerts.push(msg),
+    },
+    URLSearchParams,
     Math,
     JSON,
-    alert: (msg) => alerts.push(msg),
-    shownDate: (v) => String(v || ''),
-    CarlosAjax: { request: (url, opts) => requests.push({ url, opts }) },
   };
   vm.createContext(context);
-  vm.runInContext(saveCodeScript, context);
-  vm.runInContext("saveCode(7, '00100', '10.00', '2026-01-01', '')", context);
+  vm.runInContext(script, context);
+  const saveHandler = clickHandlers['billing.bc.fee.save'];
+  assert.equal(typeof saveHandler, 'function', 'billingEditCode.js registers billing.bc.fee.save');
 
+  // Verify encoded URLSearchParams POST and recovery on rejected fetch (network failure)
+  let prevented = false;
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() { prevented = true; } });
+  await flush();
+
+  assert.equal(prevented, true);
   assert.equal(requests.length, 1);
-  assert.equal(typeof requests[0].opts.parameters, 'object', 'parameters must be an object encoded by CarlosAjax');
-  const encoded = new URLSearchParams(requests[0].opts.parameters).toString();
+  assert.equal(requests[0].url, 'billingEditCodeSave');
+  assert.equal(requests[0].opts.method, 'POST');
+  assert.equal(requests[0].opts.headers['CSRF-TOKEN'], 'fake-csrf-token');
+  assert.ok(requests[0].opts.body instanceof URLSearchParams, 'body must be URLSearchParams encoded for POST');
+  const encoded = requests[0].opts.body.toString();
   assertDecodable(encoded, 'BC billingEditCode saveCode');
-  assert.equal(new URLSearchParams(encoded).get('val'), '5% & +10');
-  assert.equal(typeof requests[0].opts.onFailure, 'function', 'onFailure handler must restore Save button');
-
-  // Verify onFailure restores save7 and hides working7
-  requests[0].opts.onFailure();
+  const received = new URLSearchParams(encoded);
+  assert.equal(received.get('codeId'), '100');
+  assert.equal(received.get('id'), '7');
+  assert.equal(received.get('val'), '5% & +10');
+  assert.equal(received.get('billService'), '2026-01-01');
+  assert.equal(received.get('termDate'), '2026-12-31');
   assert.equal(elements.working7.style.display, 'none');
   assert.equal(elements.save7.style.display, '');
   assert.equal(alerts.length, 1);
 
-  // Verify non-JSON response in onSuccess also restores Save button instead of throwing
+  // Verify non-JSON 200 response also restores Save button instead of throwing
   elements.save7.style.display = 'none';
   elements.working7.style.display = '';
-  requests[0].opts.onSuccess({ responseText: '<html>400 Bad Request</html>' });
+  fetchImpl = async () => ({ ok: true, text: async () => '<html>400 Bad Request</html>' });
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() {} });
+  await flush();
+  assert.equal(requests.length, 2);
   assert.equal(elements.working7.style.display, 'none');
   assert.equal(elements.save7.style.display, '');
   assert.equal(alerts.length, 2);
+
+  // Verify non-OK response restores Save button and surfaces the JSON error reason
+  elements.save7.style.display = 'none';
+  elements.working7.style.display = '';
+  fetchImpl = async () => ({ ok: false, text: async () => JSON.stringify({ error: 'Refused fee' }) });
+  saveHandler({ dataset: { rowId: '7' } }, { preventDefault() {} });
+  await flush();
+  assert.equal(requests.length, 3);
+  assert.equal(elements.working7.style.display, 'none');
+  assert.equal(elements.save7.style.display, '');
+  assert.equal(alerts.length, 3);
+  assert.equal(alerts[2], 'Refused fee');
 });
 
 test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {

@@ -23,42 +23,28 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-<%-- This JSP is the multi-site admin site detail page. Its fields are those of SiteForm; each one is filled
-     from the attribute "site", so an opened site shows its stored values and its Save updates it. --%>
-<%@ include file="/taglibs.jsp" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%--
+    Multi-site admin site detail page. Fields match SiteForm; filled from "site".
+    Access is enforced by SitesManageController (_admin write).
+    Model: site, formalizeProviderId, missingFields, savedMessage.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.misc" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.misc");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.sitesAdmin"/></title>
-        <link rel="stylesheet" type="text/css"
-              href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css">
-
-        <script type="text/javascript" language="JavaScript"
-                src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+        <carlos:stylesheet href="/share/css/OscarStandardLayout.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/admin/sitesAdminDetail.js" defer="defer"/>
         <style>.button {
             border: 1px solid #666666;
         }
@@ -67,16 +53,15 @@
             padding: 1px 6px;
             color: inherit;
             text-decoration: none;
-        } </style>
-
+        }</style>
     </head>
 
-    <body vlink="#0000FF" class="BodyStyle" onload="document.getElementById('colorField').style.backgroundColor = document.getElementById('colorField').value;">
+    <body class="BodyStyle">
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSitesSave" method="post">
         <table class="MainTable">
             <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="global.admin"/></td>
+                <td class="MainTableTopRowLeftColumn"><fmt:message key="global.admin"/></td>
                 <td class="MainTableTopRowRightColumn">
                     <table class="TopStatusBar" style="width: 100%;">
                         <tr>
@@ -86,10 +71,10 @@
                 </td>
             </tr>
             <tr>
-                <td class="MainTableLeftColumn" valign="top" width="160px;">
+                <td class="MainTableLeftColumn" style="vertical-align: top; width: 160px;">
                     &nbsp;
                 </td>
-                <td class="MainTableRightColumn" valign="top">
+                <td class="MainTableRightColumn" style="vertical-align: top;">
                     <c:if test="${not empty savedMessage}">
                         <div class="messages">
                                 ${carlos:forHtml(savedMessage)}
@@ -115,8 +100,7 @@
                         </tr>
                         <tr>
                             <td><label for="colorField"><fmt:message key="admin.sitesAdminDetail.label.themeColor"/>:</label><sup style="color:red">*</sup></td>
-                            <td><input type="text" id="colorField" name="bgColor" type="color" value="${carlos:forHtmlAttribute(site.bgColor)}"
-                                             onchange="this.style.backgroundColor = this.value;" />
+                            <td><input type="text" id="colorField" name="bgColor" value="${carlos:forHtmlAttribute(site.bgColor)}" data-start="admin.sitesAdminDetail.color" data-on-change="admin.sitesAdminDetail.color" />
                             </td>
                         </tr>
                         <tr>
@@ -151,7 +135,7 @@
                             <td><label for="sitePostal"><fmt:message key="admin.sitesAdminDetail.label.postalCode"/>:</label></td>
                             <td><input type="text" id="sitePostal" name="postal" maxlength="10" value="${carlos:forHtmlAttribute(site.postal)}" /></td>
                         </tr>
-                        <% if (IsPropertiesOn.isProviderFormalizeEnable()) { %>
+                        <c:if test="${formalizeProviderId}">
                         <tr>
                             <td><label for="siteProviderIdFrom"><fmt:message key="admin.sitesAdminDetail.label.providerIdFrom"/>:</label></td>
                             <td><input type="text" id="siteProviderIdFrom" name="providerIdFrom" value="${carlos:forHtmlAttribute(site.providerIdFrom)}" /></td>
@@ -160,7 +144,7 @@
                             <td><label for="siteProviderIdTo"><fmt:message key="admin.sitesAdminDetail.label.providerIdTo"/>:</label></td>
                             <td><input type="text" id="siteProviderIdTo" name="providerIdTo" value="${carlos:forHtmlAttribute(site.providerIdTo)}" /></td>
                         </tr>
-                        <% } %>
+                        </c:if>
                     </table>
 
                     <input type="hidden" name="siteId" value="${carlos:forHtmlAttribute(site.siteId)}" />
@@ -171,11 +155,9 @@
             </tr>
             <tr>
                 <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-
                 <td class="MainTableBottomRowRightColumn">&nbsp;</td>
             </tr>
         </table>
     </form>
-
-
+    </body>
 </html>

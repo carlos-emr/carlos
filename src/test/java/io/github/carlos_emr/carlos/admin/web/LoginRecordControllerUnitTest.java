@@ -40,6 +40,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.admin.service.LoginRecordAddService;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
@@ -88,9 +89,12 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityManager passwords = mock(SecurityManager.class);
     private final UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
     private final AccountAccessRevocationService revocations = mock(AccountAccessRevocationService.class);
+    private final LoginRecordAddService creator = mock(LoginRecordAddService.class);
+    private final SecurityAddFormViewModelAssembler addForms = mock(SecurityAddFormViewModelAssembler.class);
+    private final SecurityEditFormViewModelAssembler editForms = mock(SecurityEditFormViewModelAssembler.class);
     private final LoginRecordController controller = new LoginRecordController(logins, scope,
             new SecurityRecordUpdateService(logins, mock(SecurityArchiveDao.class), passwords, scope, revocations),
-            revocations, new LoginSearchViewModelAssembler(logins, scope));
+            revocations, new LoginSearchViewModelAssembler(logins, scope), creator, addForms, editForms);
     private final Security login = new Security();
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -152,11 +156,35 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"2147483647", " 2147483647 "})
         void shouldShowTheLogin_whoseNumberIsAsked(String keyword) throws Exception {
+            SecurityEditFormViewModel view = mock(SecurityEditFormViewModel.class);
+            when(editForms.assemble(Integer.MAX_VALUE, request)).thenReturn(view);
             request.setParameter("keyword", keyword);
 
             assertThat(call("showEditForm")).isEqualTo("admin/securityupdatesecurity");
 
             assertThat(request.getAttribute("securityEditId")).isEqualTo(Integer.MAX_VALUE);
+            assertThat(request.getAttribute("page")).isSameAs(view);
+        }
+
+        @Test
+        void shouldAssembleAddForm_whenShowAddFormRequested() throws Exception {
+            SecurityAddFormViewModel view = mock(SecurityAddFormViewModel.class);
+            when(addForms.assemble(any(), eq(request))).thenReturn(view);
+
+            assertThat(call("showAddForm")).isEqualTo("admin/securityaddarecord");
+            assertThat(request.getAttribute("page")).isSameAs(view);
+        }
+
+        @Test
+        void shouldExposeAddOutcome_whenLoginIsCreated() throws Exception {
+            when(creator.addLogin(any(), any())).thenReturn(
+                    new LoginRecordAddService.AddResult("admin.securityaddsecurity.msgAdditionSuccess", "doctor"));
+
+            assertThat(call("add")).isEqualTo("admin/securityaddsecurity");
+            assertThat(request.getAttribute("message")).isEqualTo("admin.securityaddsecurity.msgAdditionSuccess");
+            assertThat(request.getAttribute("assignedRole")).isEqualTo("doctor");
+            assertThat(request.getAttribute("page"))
+                    .isEqualTo(new SecurityAddResultViewModel("admin.securityaddsecurity.msgAdditionSuccess", "doctor"));
         }
 
         @Test
@@ -209,6 +237,7 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
 
         private SecurityUpdateOutcome update() throws Exception {
             assertThat(call("update")).isEqualTo("admin/securityupdate");
+            assertThat(request.getAttribute("page")).isInstanceOf(SecurityUpdateResultViewModel.class);
             return (SecurityUpdateOutcome) request.getAttribute(LoginRecordController.OUTCOME_ATTRIBUTE);
         }
 

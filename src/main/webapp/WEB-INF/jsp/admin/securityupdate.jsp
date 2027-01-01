@@ -29,114 +29,69 @@
 
 --%>
 <%--
-    Result page of the Security Records edit form (admin/SecurityUpdate, LoginRecordController).
+    Result page of the Security Records edit form (/admin/SecurityUpdate, LoginRecordController).
 
     LoginRecordController validates the form and saves it through SecurityRecordUpdateService; this
-    page only reports what happened. It writes nothing.
+    page only reports what happened. Access is enforced by LoginRecordController#update.
 
-    Request attributes (set by LoginRecordController):
-        securityUpdateOutcome       a SecurityUpdateOutcome
-        securityUpdatePasswordError message key of a refused password (PASSWORD_INVALID only)
-        securityUpdateConflictNo    security_no to reopen (EDIT_CONFLICT only)
-
-    EDIT_CONFLICT: the form was rendered before another save changed the login
-    (SecurityEditVersion). The action has already set HTTP 409 and Cache-Control: no-store; the
-    page says that nothing was saved and offers to reopen the record as it is now.
+    Model:
+        page (SecurityUpdateResultViewModel)
 
     @since 2026-04-05
 --%>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.userAdmin" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.web.SecurityUpdateOutcome" %>
-<%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator" %>
-<%
-    if (!"POST".equalsIgnoreCase(request.getMethod())) {
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-        return;
-    }
-    SecurityUpdateOutcome outcome = (SecurityUpdateOutcome) request.getAttribute("securityUpdateOutcome");
-    String passwordError = (String) request.getAttribute("securityUpdatePasswordError");
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.securityupdate.title"/></title>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <body style="margin-top: 0; margin-left: 0; margin-right: 0;">
     <div style="text-align: center;">
-        <table style="border: 0; border-spacing: 0; width: 100%;">
+        <table style="border: 0; border-spacing: 0; width: 100%;" role="presentation">
             <tr style="background-color: #486ebd;">
-                <th style="padding: 0; text-align: center;"><span style="font-family: Helvetica; color: #FFFFFF;"><fmt:message key="admin.securityupdate.description"/></span></th>
+                <th style="padding: 0; text-align: center;"><span style="font-family: Helvetica, Arial, sans-serif; color: #FFFFFF;"><fmt:message key="admin.securityupdate.description"/></span></th>
             </tr>
         </table>
-        <%
-            if (outcome == SecurityUpdateOutcome.SAVED) {
-        %>
-        <p>
-        <h2><fmt:message key="admin.securityupdate.msgUpdateSuccess"/> <carlos:encode value='<%= request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "" %>' context="html"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-        </h2>
-        <%
-        } else if (outcome == SecurityUpdateOutcome.EDIT_CONFLICT) {
-        %>
-        <div id="securityEditConflict" role="alert">
-            <h1><fmt:message key="admin.securityupdate.editConflict.title"/></h1>
-            <p><fmt:message key="admin.securityupdate.editConflict.message"/></p>
-            <p><fmt:message key="admin.securityupdate.editConflict.instructions"/></p>
-            <c:if test="${not empty securityUpdateConflictNo}">
-                <%-- The edit page opens a login by its security_no (keyword), as the search results link to it. --%>
-                <c:set var="reopenUrl" value="${pageContext.request.contextPath}/admin/ViewSecurityUpdateSecurity?keyword=${carlos:forUriComponent(securityUpdateConflictNo)}"/>
-                <p><a id="securityEditConflictReopen" href="${carlos:forHtmlAttribute(reopenUrl)}"><fmt:message key="admin.securityupdate.editConflict.btnReopen"/></a></p>
-            </c:if>
-        </div>
-        <%
-        } else if (outcome == SecurityUpdateOutcome.USER_NAME_INVALID) {
-        %>
-        <h1><fmt:message key="admin.securityupdate.msgUserNameInvalid"/></h1>
-        <%
-        } else if (outcome == SecurityUpdateOutcome.PIN_INVALID) {
-        %>
-        <h1><fmt:message key="admin.securityrecord.msgPinInvalid"/></h1>
-        <%
-        } else if (outcome == SecurityUpdateOutcome.PASSWORD_INVALID && passwordError != null) {
-        %>
-        <h1><fmt:message key="<%=passwordError%>"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></h1>
-        <%
-        } else {
-        %>
-        <h1><fmt:message key="admin.securityupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
-        <%
-            }
-        %>
-        </p>
-        <p></p>
-
+        <c:choose>
+            <c:when test="${page.outcome eq 'SAVED'}">
+                <h2><fmt:message key="admin.securityupdate.msgUpdateSuccess"/> <carlos:encode value="${page.providerNo}" context="html"/></h2>
+            </c:when>
+            <c:when test="${page.outcome eq 'EDIT_CONFLICT'}">
+                <div id="securityEditConflict" role="alert">
+                    <h1><fmt:message key="admin.securityupdate.editConflict.title"/></h1>
+                    <p><fmt:message key="admin.securityupdate.editConflict.message"/></p>
+                    <p><fmt:message key="admin.securityupdate.editConflict.instructions"/></p>
+                    <c:if test="${not empty page.conflictNo}">
+                        <%-- The edit page opens a login by its security_no (keyword), as the search results link to it. --%>
+                        <c:set var="reopenUrl" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ViewSecurityUpdateSecurity?keyword=${carlos:forUriComponent(page.conflictNo)}"/>
+                        <p><a id="securityEditConflictReopen" href="${reopenUrl}"><fmt:message key="admin.securityupdate.editConflict.btnReopen"/></a></p>
+                    </c:if>
+                </div>
+            </c:when>
+            <c:when test="${page.outcome eq 'USER_NAME_INVALID'}">
+                <h1><fmt:message key="admin.securityupdate.msgUserNameInvalid"/></h1>
+            </c:when>
+            <c:when test="${page.outcome eq 'PIN_INVALID'}">
+                <h1><fmt:message key="admin.securityrecord.msgPinInvalid"/></h1>
+            </c:when>
+            <c:when test="${page.outcome eq 'PASSWORD_INVALID' and not empty page.passwordError}">
+                <fmt:message key="${page.passwordError}" var="passwordErrorText">
+                    <fmt:param value="${page.maxPasswordLength}"/>
+                </fmt:message>
+                <h1><carlos:encode value="${passwordErrorText}" context="html"/></h1>
+            </c:when>
+            <c:otherwise>
+                <h1><fmt:message key="admin.securityupdate.msgUpdateFailure"/><carlos:encode value="${page.providerNo}" context="html"/>.</h1>
+            </c:otherwise>
+        </c:choose>
     </div>
     </body>
 </html>

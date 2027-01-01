@@ -48,17 +48,37 @@ public class MasterRecordWindowController {
 
     private final SecurityInfoManager security;
     private final FirstNationsModuleViewModelAssembler firstNations;
+    private final DemographicApptHistoryViewModelAssembler appointmentHistory;
+    private final DemographicAuditViewModelAssembler auditView;
+    private final FirstNationsDisplayViewModelAssembler firstNationsDisplay;
 
-    public MasterRecordWindowController(SecurityInfoManager security,
-            FirstNationsModuleViewModelAssembler firstNations) {
+    /**
+     * Creates the master record popup window controller.
+     *
+     * @param security SecurityInfoManager for patient-record authorization
+     * @param firstNations FirstNationsModuleViewModelAssembler for First Nations module editing
+     * @param appointmentHistory DemographicApptHistoryViewModelAssembler for appointment history
+     * @param auditView DemographicAuditViewModelAssembler for demographic audit log view
+     * @param firstNationsDisplay FirstNationsDisplayViewModelAssembler for First Nations display view
+     */
+    public MasterRecordWindowController(
+            SecurityInfoManager security,
+            FirstNationsModuleViewModelAssembler firstNations,
+            DemographicApptHistoryViewModelAssembler appointmentHistory,
+            DemographicAuditViewModelAssembler auditView,
+            FirstNationsDisplayViewModelAssembler firstNationsDisplay) {
         this.security = security;
         this.firstNations = firstNations;
+        this.appointmentHistory = appointmentHistory;
+        this.auditView = auditView;
+        this.firstNationsDisplay = firstNationsDisplay;
     }
 
     @GetMapping("/demographic/ViewDemographicAudit")
     @RequiresSignIn("checks _demographic for the patient")
-    public String showAudit(@RequestParam("demographic_no") String patient, LoggedInInfo user) {
-        requirePatient(user, patient, SecurityInfoManager.READ);
+    public String showAudit(@RequestParam("demographic_no") String patient, LoggedInInfo user, Model model) {
+        String canonicalPatient = requirePatient(user, patient, SecurityInfoManager.READ);
+        model.addAttribute("audit", auditView.assemble(canonicalPatient));
         return "demographic/demographicAudit";
     }
 
@@ -70,16 +90,26 @@ public class MasterRecordWindowController {
         return "demographic/EnrollmentHistory";
     }
 
+    /**
+     * Shows the patient appointment history after authorizing both the patient record and
+     * {@code _appointment} read access (DEF-045 returns HTTP 403 rather than an error page).
+     */
     @GetMapping("/demographic/DemographicApptHistory")
     @RequiresPrivilege("_demographic")
-    public String showAppointments() {
+    public String showAppointments(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String canonicalPatient = PatientReadAccess.requireNamedPatient(request, security, user);
+        model.addAttribute("history", appointmentHistory.assemble(request, user, canonicalPatient));
         return "demographic/demographicappthistory";
     }
 
     @GetMapping("/demographic/ViewDisplayFirstNationsModule")
     @RequiresSignIn("checks _demographic for the patient")
-    public String showFirstNations(@RequestParam("demo") String patient, LoggedInInfo user) {
-        requirePatient(user, patient, SecurityInfoManager.READ);
+    public String showFirstNations(@RequestParam("demo") String patient,
+            @RequestParam(value = "fncommunity", required = false) String fnCommunity,
+            LoggedInInfo user, Model model) {
+        String canonicalPatient = requirePatient(user, patient, SecurityInfoManager.READ);
+        model.addAttribute("firstNationsDisplay",
+                firstNationsDisplay.forPatient(Integer.parseInt(canonicalPatient), fnCommunity));
         return "demographic/displayFirstNationsModule";
     }
 

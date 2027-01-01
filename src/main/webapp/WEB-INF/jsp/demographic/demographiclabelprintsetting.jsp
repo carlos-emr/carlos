@@ -27,330 +27,227 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 <!DOCTYPE html>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_demographic" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@ page import="java.util.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-<%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="demographic.demographiclabelprintsetting.msgPx" var="pxLabel"/>
+<fmt:message key="demographic.demographiclabelprintsetting.msgLabel" var="labelWord"/>
+<fmt:message key="demographic.demographiclabelprintsetting.msgNumeberOfLabel" var="countWord"/>
+<fmt:message key="demographic.demographiclabelprintsetting.btnPrintPreviewPrint" var="previewPrintLabel"/>
+<fmt:message key="global.btnBack" var="backLabel"/>
 
-
-<%!
-    /** One part of the stored date of birth as a number, or 0 when it is missing or not a number. */
-    private static int birthPart(String value) {
-        try {
-            return value == null ? 0 : Integer.parseInt(value.trim());
-        } catch (NumberFormatException notANumber) {
-            return 0;
-        }
-    }
-%>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String curProvider_no = (String) session.getAttribute("user");
-
-    java.util.Properties oscarVariables = CarlosProperties.getInstance();
-
-    DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
-%>
-
-<html>
-    <head>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <carlos:scriptPolicy/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title><fmt:message key="demographic.demographiclabelprintsetting.title"/></title>
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <!-- Bootstrap -->
+    <title><fmt:message key="demographic.demographiclabelprintsetting.title"/></title>
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/demographic/demographiclabelprintsetting.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/demographic/demographiclabelprintsetting.js" defer="defer"/>
+</head>
+<body>
+<h4><fmt:message key="demographic.demographiclabelprintsetting.msgMainLabel"/></h4>
 
-        <script src="<%= request.getContextPath() %>/js/global.js"></script>
-
-        <style>
-            .copytext {
-                font-family: courier;
-                font-size: 12px;
-                user-select: all;
-                cursor: pointer;
-            }
-        </style>
-        <script>
-
-            function onNewPatient() {
-                document.labelprint.label1no.value = "1";
-                document.labelprint.label1checkbox.checked = true;
-                document.labelprint.label2checkbox.checked = true;
-                document.labelprint.label3checkbox.checked = true;
-                document.labelprint.label2no.value = "6";
-                document.labelprint.label3no.value = "0";
-            }
-
-            function checkTotal() {
-                var total = 0 + document.labelprint.label1no.value + document.labelprint.label2no.value + document.labelprint.label3no.value + document.labelprint.label4no.value + document.labelprint.label5no.value;
-                if (total > 7) return false;
-                return true;
-            }
-
-
-        </script>
-    </head>
-    <body onLoad="setfocus()">
-    <h4><fmt:message key="demographic.demographiclabelprintsetting.msgMainLabel"/></h4>
-
-    <%
-        GregorianCalendar now = new GregorianCalendar();
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = (now.get(Calendar.MONTH) + 1);
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-        int age = 0, dob_year = 0, dob_month = 0, dob_date = 0;
-        // The age as posted for the labels: nothing without a whole date of birth, so a record without one never prints 0.
-        String ageText = "";
-        String first_name = "", last_name = "", chart_no = "", address = "", city = "", province = "", postal = "", phone = "", phone2 = "", dob = "", sex = "", hin = "";
-        String refDoc = "";
-        String providername = "";
-        // JSPs compile below Java 16 (jspc), so no instanceof pattern variables here.
-        Object authorizedPatientReadNo = request.getAttribute("authorizedPatientReadNo");
-        String demoNo = authorizedPatientReadNo instanceof String
-            ? (String) authorizedPatientReadNo : request.getParameter("demographic_no");
-
-        Demographic demo = demographicDao.getDemographic(demoNo);
-        if (demo == null) {
-    %>
+<c:if test="${not page.found}">
     <fmt:message key="demographic.demographiclabelprintsetting.msgFailed"/>
-    <%
-        } else {
-            ProviderData provider = providerDao.findByProviderNo(demo.getProviderNo());
-            if (provider != null) {
-                providername = provider.getLastName() + "," + provider.getFirstName();
-            }
+</c:if>
 
-            first_name = demo.getFirstName() != null ? demo.getFirstName() : "";
-            last_name = demo.getLastName() != null ? demo.getLastName() : "";
-            sex = demo.getSex() != null ? demo.getSex() : "";
-            // A record can be saved with no date of birth; its labels then show no birth date or age
-            // instead of the page failing with HTTP 500 (#6919, W2B-D07-06).
-            dob_year = birthPart(demo.getYearOfBirth());
-            dob_month = birthPart(demo.getMonthOfBirth());
-            dob_date = birthPart(demo.getDateOfBirth());
-            if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
-                age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
-                ageText = String.valueOf(age);
-                dob = dob_year + "/" + demo.getMonthOfBirth().trim() + "/" + demo.getDateOfBirth().trim();
-            }
-
-            if (demo.getChartNo() != null) chart_no = demo.getChartNo();
-            if (demo.getAddress() != null) address = demo.getAddress();
-            if (demo.getCity() != null) city = demo.getCity();
-            if (demo.getProvince() != null) province = ISO36612.forAddress(demo.getProvince());
-            if (demo.getPostal() != null) postal = demo.getPostal();
-            if (demo.getPhone() != null) phone = demo.getPhone();
-            if (demo.getPhone2() != null) phone2 = demo.getPhone2();
-            if (demo.getHin() != null) hin = "HN " + demo.getHcType() + " " + demo.getHin() + " " + demo.getVer();
-            if (demo.getFamilyDoctor() != null) refDoc = SxmlMisc.getXmlContent(demo.getFamilyDoctor(), "rd");
-        }
-        /* phone2 is split into two variables to avoid double-encoding:
-             phone2Raw holds the unencoded value for hidden form inputs (encoded at output with forHtmlAttribute);
-             phone2Display pre-encodes the user portion with forHtml() before appending raw &nbsp; padding,
-             so the entities render correctly. Do NOT re-encode phone2Display. */
-        String phone2Raw = (phone2 == null ? "" : phone2);
-        String phone2Display = phone2Raw.isEmpty()
-            ? "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"
-            : (SafeEncode.forHtml(phone2Raw) + "&nbsp;");
-    %>
-
-    <form method="post" class="" name="labelprint" action="<%= request.getContextPath() %>/demographic/ViewDemographicPrintDemographic">
-        <div class="card card-body bg-body-tertiary">
-            <table style="width:100%">
-                <tr style="text-align:center">
-                    <th><fmt:message key="demographic.demographiclabelprintsetting.msgLabel"/></th>
-                    <th><fmt:message key="demographic.demographiclabelprintsetting.msgNumeberOfLabel"/></th>
-                    <th><fmt:message key="demographic.demographiclabelprintsetting.msgLocation"/>
-                        <input type="hidden" name="address" value="<carlos:encode value='<%= address %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="chart_no" value="<carlos:encode value='<%= chart_no %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="city" value="<carlos:encode value='<%= city %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="dob" value="<carlos:encode value='<%= dob %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="first_name" value="<carlos:encode value='<%= first_name %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="hin" value="<carlos:encode value='<%= hin %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="last_name" value="<carlos:encode value='<%= last_name %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="phone" value="<carlos:encode value='<%= phone %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="phone2" value="<carlos:encode value='<%= phone2Raw %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="postal" value="<carlos:encode value='<%= postal %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="providername" value="<carlos:encode value='<%= providername %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="sex" value="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="age" value="<carlos:encode value='<%= ageText %>' context="htmlAttribute"/>">
-                    </th>
-                </tr>
-                <tr>
-                    <td style="align:center">
-                        <table style="width:90%">
-                            <tr>
-                                <td style="border: solid 1px; background-color: white;">
-				<span id="copytext1" class="copytext"> <b><carlos:encode value='<%= last_name %>' context="html"/>,&nbsp;<carlos:encode value='<%= first_name %>' context="html"/></b><br>
-				&nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= hin %>' context="html"/><br>
-				&nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= dob %>' context="html"/>&nbsp;<carlos:encode value='<%= sex %>' context="html"/><br>
-				<br>
-				<b><carlos:encode value='<%= last_name %>' context="html"/>,&nbsp;<carlos:encode value='<%= first_name %>' context="html"/></b><br>
-				&nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= hin %>' context="html"/><br>
-				&nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value='<%= dob %>' context="html"/>&nbsp;<carlos:encode value='<%= sex %>' context="html"/><br>
-				</span></td>
-                            </tr>
-                        </table>
-                    </td>
-                    <td style="text-align:center; background-color:#CCCCCC"><a href="#" onClick="onNewPatient()">
-                        <fmt:message key="demographic.demographiclabelprintsetting.btnNewPatientLabel"/></a><br><br>
-                        <input type="checkbox" name="label1checkbox" value="checked">
-                        <input type="text" name="label1no" size="2" maxlength="2"
-                               value="<%= oscarVariables.getProperty("label.1no","1") %>"/>
-                    </td>
-                    <td rowspan=5 style="vertical-align:middle; background-color:#999999;">
-                        <div class="mb-3">
-                            <label class="form-label"><fmt:message key="demographic.demographiclabelprintsetting.formLeft"/>:</label>
-                            <div>
-                                <input type="text" class="form-control form-control-sm d-inline-block w-auto" name="left"
-                                       placeholder="<fmt:message key='demographic.demographiclabelprintsetting.msgPx'/>"
-                                       maxlength="3" value="<%= oscarVariables.getProperty("label.left","200") %>">&nbsp;
-                                <fmt:message key="demographic.demographiclabelprintsetting.msgPx"/>
-                            </div>
+<form method="post" name="labelprint" action="${pageContext.request.contextPath}/demographic/ViewDemographicPrintDemographic">
+    <div class="card card-body bg-body-tertiary">
+        <table class="label-settings-table">
+            <thead>
+            <tr class="label-settings-header">
+                <th scope="col"><fmt:message key="demographic.demographiclabelprintsetting.msgLabel"/></th>
+                <th scope="col"><fmt:message key="demographic.demographiclabelprintsetting.msgNumeberOfLabel"/></th>
+                <th scope="col">
+                    <fmt:message key="demographic.demographiclabelprintsetting.msgLocation"/>
+                    <input type="hidden" name="address" value="${carlos:forHtmlAttribute(page.address)}"/>
+                    <input type="hidden" name="chart_no" value="${carlos:forHtmlAttribute(page.chartNo)}"/>
+                    <input type="hidden" name="city" value="${carlos:forHtmlAttribute(page.city)}"/>
+                    <input type="hidden" name="dob" value="${carlos:forHtmlAttribute(page.dob)}"/>
+                    <input type="hidden" name="first_name" value="${carlos:forHtmlAttribute(page.firstName)}"/>
+                    <input type="hidden" name="hin" value="${carlos:forHtmlAttribute(page.hin)}"/>
+                    <input type="hidden" name="last_name" value="${carlos:forHtmlAttribute(page.lastName)}"/>
+                    <input type="hidden" name="phone" value="${carlos:forHtmlAttribute(page.phone)}"/>
+                    <input type="hidden" name="phone2" value="${carlos:forHtmlAttribute(page.phone2)}"/>
+                    <input type="hidden" name="postal" value="${carlos:forHtmlAttribute(page.postal)}"/>
+                    <input type="hidden" name="providername" value="${carlos:forHtmlAttribute(page.providerName)}"/>
+                    <input type="hidden" name="province" value="${carlos:forHtmlAttribute(page.province)}"/>
+                    <input type="hidden" name="sex" value="${carlos:forHtmlAttribute(page.sex)}"/>
+                    <input type="hidden" name="age" value="${carlos:forHtmlAttribute(page.ageText)}"/>
+                </th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td class="align-center">
+                    <table role="presentation" class="label-preview-outer">
+                        <tr>
+                            <td class="label-preview-box">
+                                <span id="copytext1" class="copytext">
+                                    <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/></b><br/>
+                                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.hin}"/><br/>
+                                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                                    <br/>
+                                    <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/></b><br/>
+                                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.hin}"/><br/>
+                                    &nbsp;&nbsp;&nbsp;&nbsp;<carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td class="label-count-cell">
+                    <button type="button" class="link-button" data-on-click="label-setting.new-patient">
+                        <fmt:message key="demographic.demographiclabelprintsetting.btnNewPatientLabel"/>
+                    </button><br/><br/>
+                    <input type="checkbox" id="label1checkbox" name="label1checkbox" value="checked" aria-label="${carlos:forHtmlAttribute(labelWord)} 1"/>
+                    <input type="text" id="label1no" name="label1no" size="2" maxlength="2" aria-label="${carlos:forHtmlAttribute(countWord)} 1"
+                           value="${carlos:forHtmlAttribute(page.label1No)}"/>
+                </td>
+                <td rowspan="5" class="label-location-cell">
+                    <div class="mb-3">
+                        <label class="form-label" for="labelLeft"><fmt:message key="demographic.demographiclabelprintsetting.formLeft"/>:</label>
+                        <div>
+                            <input type="text" id="labelLeft" class="form-control form-control-sm d-inline-block w-auto" name="left"
+                                   placeholder="${carlos:forHtmlAttribute(pxLabel)}"
+                                   maxlength="3" value="${carlos:forHtmlAttribute(page.labelLeft)}"/>&nbsp;<carlos:encode value="${pxLabel}"/>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label"><fmt:message key="demographic.demographiclabelprintsetting.formTop"/>:</label>
-                            <div>
-                                <input type="text" class="form-control form-control-sm d-inline-block w-auto" name="top" maxlength="3"
-                                       value="<%= oscarVariables.getProperty("label.top","24")%>"
-                                       placeholder="<fmt:message key='demographic.demographiclabelprintsetting.msgPx'/>">&nbsp;
-                                <fmt:message key="demographic.demographiclabelprintsetting.msgPx"/>
-                            </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="labelTop"><fmt:message key="demographic.demographiclabelprintsetting.formTop"/>:</label>
+                        <div>
+                            <input type="text" id="labelTop" class="form-control form-control-sm d-inline-block w-auto" name="top" maxlength="3"
+                                   value="${carlos:forHtmlAttribute(page.labelTop)}"
+                                   placeholder="${carlos:forHtmlAttribute(pxLabel)}"/>&nbsp;<carlos:encode value="${pxLabel}"/>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label"><fmt:message key="demographic.demographiclabelprintsetting.formHeight"/>:</label>
-                            <div>
-                                <input type="text" class="form-control form-control-sm d-inline-block w-auto" name="height" maxlength="3"
-                                       value="<%= oscarVariables.getProperty("label.height","145")%>"
-                                       placeholder="<fmt:message key='demographic.demographiclabelprintsetting.msgPx'/>">&nbsp;
-                                <fmt:message key="demographic.demographiclabelprintsetting.msgPx"/>
-                            </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="labelHeight"><fmt:message key="demographic.demographiclabelprintsetting.formHeight"/>:</label>
+                        <div>
+                            <input type="text" id="labelHeight" class="form-control form-control-sm d-inline-block w-auto" name="height" maxlength="3"
+                                   value="${carlos:forHtmlAttribute(page.labelHeight)}"
+                                   placeholder="${carlos:forHtmlAttribute(pxLabel)}"/>&nbsp;<carlos:encode value="${pxLabel}"/>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label"><fmt:message key="demographic.demographiclabelprintsetting.formGap"/>:</label>
-                            <div>
-                                <input type="text" class="form-control form-control-sm d-inline-block w-auto" name="gap" size="3" maxlength="3"
-                                       value="<%= oscarVariables.getProperty("label.gap","0")%>"
-                                       placeholder="<fmt:message key='demographic.demographiclabelprintsetting.msgPx'/>">&nbsp;
-                                <fmt:message key="demographic.demographiclabelprintsetting.msgPx"/>
-                            </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="labelGap"><fmt:message key="demographic.demographiclabelprintsetting.formGap"/>:</label>
+                        <div>
+                            <input type="text" id="labelGap" class="form-control form-control-sm d-inline-block w-auto" name="gap" size="3" maxlength="3"
+                                   value="${carlos:forHtmlAttribute(page.labelGap)}"
+                                   placeholder="${carlos:forHtmlAttribute(pxLabel)}"/>&nbsp;<carlos:encode value="${pxLabel}"/>
                         </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="align:center">
-                        <table style="width:90%">
-                            <tr>
-                                <td style="border: solid 1px; background-color: white;">
-				<span id="copytext2"
-                      class="copytext"> <b><carlos:encode value='<%= last_name %>' context="html"/>,&nbsp;<carlos:encode value='<%= first_name %>' context="html"/>&nbsp;<carlos:encode value='<%= chart_no %>' context="html"/></b><br><carlos:encode value='<%= address %>' context="html"/><br><carlos:encode value='<%= city %>' context="html"/>,&nbsp;<carlos:encode value='<%= province %>' context="html"/>,&nbsp;<carlos:encode value='<%= postal %>' context="html"/><br>
-				<fmt:message key="demographic.demographiclabelprintsetting.msgHome"/>:&nbsp;<carlos:encode value='<%= phone %>' context="html"/><br><carlos:encode value='<%= dob %>' context="html"/>&nbsp;<carlos:encode value='<%= sex %>' context="html"/><br><carlos:encode value='<%= hin %>' context="html"/><br>
-				<fmt:message key="demographic.demographiclabelprintsetting.msgBus"/>:<%=phone2Display%>&nbsp;
-				<fmt:message key="demographic.demographiclabelprintsetting.msgDr"/>&nbsp;<carlos:encode value='<%= providername %>' context="html"/><br>
-				</span></td>
-                            </tr>
-                        </table>
-                    </td>
-                    <td style="text-align:center; background-color:#CCCCCC">
-                        <input type="checkbox" name="label2checkbox" value="checked" checked>
-                        <input type="text" name="label2no" size="2" maxlength="2"
-                               value="<%= oscarVariables.getProperty("label.2no","1") %>"></td>
-                </tr>
-                <tr>
-                    <td style="align:center">
-                        <table style="width:90%">
-                            <tr>
-                                <td style="border: solid 1px; background-color: white;">
-				<span id="copytext3" class="copytext"> <carlos:encode value='<%= last_name %>' context="html"/>,&nbsp;<carlos:encode value='<%= first_name %>' context="html"/><br><carlos:encode value='<%= address %>' context="html"/><br><carlos:encode value='<%= city %>' context="html"/>,&nbsp;<carlos:encode value='<%= province %>' context="html"/>,&nbsp;<carlos:encode value='<%= postal %>' context="html"/><br>
-				</span></td>
-                            </tr>
-                        </table>
-                    </td>
-                    <td style="text-align:center; background-color:#CCCCCC">
-                        <input type="checkbox" name="label3checkbox" value="checked">
-                        <input type="text" name="label3no" size="2" maxlength="2"
-                               value="<%= oscarVariables.getProperty("label.3no","1") %>"></td>
-                </tr>
-                <tr>
-                    <td style="align:center">
-                        <table style="width:90%">
-                            <tr>
-                                <td style="border: solid 1px; background-color: white;">
-				<span id="copytext4" class="copytext"> <carlos:encode value='<%= first_name %>' context="html"/>&nbsp;<carlos:encode value='<%= last_name %>' context="html"/><br><carlos:encode value='<%= address %>' context="html"/><br><carlos:encode value='<%= city %>' context="html"/>,&nbsp;<carlos:encode value='<%= province %>' context="html"/>,&nbsp;<carlos:encode value='<%= postal %>' context="html"/><br>
-				</span></td>
-                            </tr>
-                        </table>
-                    </td>
-                    <td style="text-align:center; background-color:#CCCCCC">
-                        <textarea id="text1" STYLE="display: none;"> </textarea>
-                        <input type="checkbox" name="label4checkbox" value="checked">
-                        <input type="text" name="label4no" size="2" maxlength="2"
-                               value="<%= oscarVariables.getProperty("label.4no","1") %>"></td>
-                </tr>
-                <tr>
-                    <td style="align:center">
-                        <table style="width:90%">
-                            <tr>
-                                <td style="border: solid 1px; background-color: white;">
-				<span id="copytext5"
-                      class="copytext"> <carlos:encode value='<%= chart_no %>' context="html"/> &nbsp;&nbsp;<carlos:encode value='<%= last_name %>' context="html"/>, <carlos:encode value='<%= first_name %>' context="html"/><br><carlos:encode value='<%= address %>' context="html"/>, <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/>, <carlos:encode value='<%= postal %>' context="html"/>
-				<br><carlos:encode value='<%= dob %>' context="html"/> &nbsp;&nbsp;&nbsp;<carlos:encode value='<%= ageText %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> &nbsp;<carlos:encode value='<%= hin %>' context="html"/><br><carlos:encode value='<%= phone %>' context="html"/>&nbsp;&nbsp;&nbsp;<%=phone2Display%><br><carlos:encode value='<%= refDoc %>' context="html"/>
-				</span></td>
-                            </tr>
-                        </table>
-                    </td>
-                    <td style="text-align:center; background-color:#CCCCCC"><textarea id="text1"
-                                                                                      style="display: none;"></textarea>
-                        <input type="checkbox" name="label5checkbox" value="checked">
-                        <input type="text" name="label5no" size="2" maxlength="2"
-                               value="<%= oscarVariables.getProperty("label.5no","1") %>"></td>
-                </tr>
-                <tr>
-                    <td style="text-align:left" colspan="3"><br><input type="submit" name="Submit"
-                                                                       class="btn btn-primary"
-                                                                       value="<fmt:message key='demographic.demographiclabelprintsetting.btnPrintPreviewPrint'/>">
-                        <input type="button" class="btn btn-link" name="button"
-                               value="<fmt:message key='global.btnBack'/>"
-                               onClick="window.close();"></td>
-                </tr>
-            </table>
-        </div>
-    </form>
-
-    </body>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td class="align-center">
+                    <table role="presentation" class="label-preview-outer">
+                        <tr>
+                            <td class="label-preview-box">
+                                <span id="copytext2" class="copytext">
+                                    <b><carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/>&nbsp;<carlos:encode value="${page.chartNo}"/></b><br/>
+                                    <carlos:encode value="${page.address}"/><br/>
+                                    <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                                    <fmt:message key="demographic.demographiclabelprintsetting.msgHome"/>:&nbsp;<carlos:encode value="${page.phone}"/><br/>
+                                    <carlos:encode value="${page.dob}"/>&nbsp;<carlos:encode value="${page.sex}"/><br/>
+                                    <carlos:encode value="${page.hin}"/><br/>
+                                    <fmt:message key="demographic.demographiclabelprintsetting.msgBus"/>:<c:choose><c:when test="${empty page.phone2}">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</c:when><c:otherwise><carlos:encode value="${page.phone2}"/>&nbsp;</c:otherwise></c:choose>&nbsp;
+                                    <fmt:message key="demographic.demographiclabelprintsetting.msgDr"/>&nbsp;<carlos:encode value="${page.providerName}"/><br/>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td class="label-count-cell">
+                    <input type="checkbox" id="label2checkbox" name="label2checkbox" value="checked" checked aria-label="${carlos:forHtmlAttribute(labelWord)} 2"/>
+                    <input type="text" id="label2no" name="label2no" size="2" maxlength="2" aria-label="${carlos:forHtmlAttribute(countWord)} 2"
+                           value="${carlos:forHtmlAttribute(page.label2No)}"/>
+                </td>
+            </tr>
+            <tr>
+                <td class="align-center">
+                    <table role="presentation" class="label-preview-outer">
+                        <tr>
+                            <td class="label-preview-box">
+                                <span id="copytext3" class="copytext">
+                                    <carlos:encode value="${page.lastName}"/>,&nbsp;<carlos:encode value="${page.firstName}"/><br/>
+                                    <carlos:encode value="${page.address}"/><br/>
+                                    <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td class="label-count-cell">
+                    <input type="checkbox" id="label3checkbox" name="label3checkbox" value="checked" aria-label="${carlos:forHtmlAttribute(labelWord)} 3"/>
+                    <input type="text" id="label3no" name="label3no" size="2" maxlength="2" aria-label="${carlos:forHtmlAttribute(countWord)} 3"
+                           value="${carlos:forHtmlAttribute(page.label3No)}"/>
+                </td>
+            </tr>
+            <tr>
+                <td class="align-center">
+                    <table role="presentation" class="label-preview-outer">
+                        <tr>
+                            <td class="label-preview-box">
+                                <span id="copytext4" class="copytext">
+                                    <carlos:encode value="${page.firstName}"/>&nbsp;<carlos:encode value="${page.lastName}"/><br/>
+                                    <carlos:encode value="${page.address}"/><br/>
+                                    <carlos:encode value="${page.city}"/>,&nbsp;<carlos:encode value="${page.province}"/>,&nbsp;<carlos:encode value="${page.postal}"/><br/>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td class="label-count-cell">
+                    <input type="checkbox" id="label4checkbox" name="label4checkbox" value="checked" aria-label="${carlos:forHtmlAttribute(labelWord)} 4"/>
+                    <input type="text" id="label4no" name="label4no" size="2" maxlength="2" aria-label="${carlos:forHtmlAttribute(countWord)} 4"
+                           value="${carlos:forHtmlAttribute(page.label4No)}"/>
+                </td>
+            </tr>
+            <tr>
+                <td class="align-center">
+                    <table role="presentation" class="label-preview-outer">
+                        <tr>
+                            <td class="label-preview-box">
+                                <span id="copytext5" class="copytext">
+                                    <carlos:encode value="${page.chartNo}"/> &nbsp;&nbsp;<carlos:encode value="${page.lastName}"/>, <carlos:encode value="${page.firstName}"/><br/>
+                                    <carlos:encode value="${page.address}"/>, <carlos:encode value="${page.city}"/>, <carlos:encode value="${page.province}"/>, <carlos:encode value="${page.postal}"/><br/>
+                                    <carlos:encode value="${page.dob}"/> &nbsp;&nbsp;&nbsp;<carlos:encode value="${page.ageText}"/> <carlos:encode value="${page.sex}"/> &nbsp;<carlos:encode value="${page.hin}"/><br/>
+                                    <carlos:encode value="${page.phone}"/>&nbsp;&nbsp;&nbsp;<c:choose><c:when test="${empty page.phone2}">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</c:when><c:otherwise><carlos:encode value="${page.phone2}"/>&nbsp;</c:otherwise></c:choose><br/>
+                                    <carlos:encode value="${page.refDoc}"/>
+                                </span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                <td class="label-count-cell">
+                    <input type="checkbox" id="label5checkbox" name="label5checkbox" value="checked" aria-label="${carlos:forHtmlAttribute(labelWord)} 5"/>
+                    <input type="text" id="label5no" name="label5no" size="2" maxlength="2" aria-label="${carlos:forHtmlAttribute(countWord)} 5"
+                           value="${carlos:forHtmlAttribute(page.label5No)}"/>
+                </td>
+            </tr>
+            <tr>
+                <td class="label-actions-cell" colspan="3"><br/>
+                    <input type="submit" name="Submit" class="btn btn-primary"
+                           value="${carlos:forHtmlAttribute(previewPrintLabel)}"/>
+                    <input type="button" class="btn btn-link" name="button"
+                           value="${carlos:forHtmlAttribute(backLabel)}"
+                           data-on-click="label-setting.close"/>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</form>
+</body>
 </html>

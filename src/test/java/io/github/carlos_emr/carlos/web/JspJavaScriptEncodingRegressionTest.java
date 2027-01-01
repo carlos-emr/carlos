@@ -42,17 +42,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JspJavaScriptEncodingRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
-    private static final String SAFE_ENCODE_IMPORT_PATTERN =
-            "<%@\\s*page\\s+import\\s*=\\s*\"io\\.github\\.carlos_emr\\.carlos\\.utility\\.SafeEncode\"\\s*%>";
 
     @Test
     void shouldEncodeCurrentProgram_inDemographicPaperArchiveJavaScriptString() throws Exception {
         String editJsp = readJsp("demographic/edit.jsp");
 
         assertThat(editJsp)
-                .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                .contains("data-current-program=\"<%= SafeEncode.forHtmlAttribute(currentProgram) %>\"")
+                .contains("data-current-program=\"${carlos:forHtmlAttribute(requestScope.currentProgram)}\"")
+                .contains("/WEB-INF/jspf/demographic-field-length-limits.jspf")
                 .contains("/js/demographic/record-details.js")
+                .doesNotContain("data-current-program=\"${requestScope.currentProgram}\"")
                 .doesNotContain("jQuery(\"#paper_chart_archived_program\").val('<%=currentProgram%>');");
     }
 
@@ -145,16 +144,24 @@ class JspJavaScriptEncodingRegressionTest {
     @Test
     void shouldContainEncodedBillingServiceCalls_inJavaScriptAttributeContext() throws Exception {
         String billingBcJsp = readJsp("billing/CA/BC/billingBC.jsp");
+        String billingBcJs = Files.readString(
+                JSP_ROOT.resolve("../../js/billing/CA/BC/billingBC.js"), java.nio.charset.StandardCharsets.UTF_8);
 
         assertThat(billingBcJsp)
                 .doesNotContain("\"addSvcCode('\" + billlist1[i].getServiceCode() + \"')\"")
                 .doesNotContain("\"addSvcCode('\" + billlist2[i].getServiceCode() + \"')\"")
                 .doesNotContain("\"addSvcCode('\" + billlist3[i].getServiceCode() + \"')\"")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode())")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
-                // Group 3 writes its handler inline with the null-safe tag (issue #6996).
-                .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
-                        + " context=\"javaScriptAttribute\"/>', this)\"");
+                .doesNotContain("onclick=")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingBC.js\" defer=\"defer\"/>")
+                .contains("bcForm.group1Services", "bcForm.group2Services", "bcForm.group3Services");
+        // All three favourite service groups encode item.code in the checkbox value and delegate clicks.
+        assertThat(billingBcJsp.split("value=\"\\$\\{carlos:forHtmlAttribute\\(item\\.code\\)\\}\"", -1))
+                .hasSize(4);
+        assertThat(billingBcJsp.split("data-on-click=\"billing\\.bc\\.toggleService\"", -1))
+                .hasSize(4);
+        assertThat(billingBcJs)
+                .contains("'billing.bc.toggleService': function (box)")
+                .contains("addSvcCode(box.value, box);");
     }
 
     @Test
@@ -162,19 +169,28 @@ class JspJavaScriptEncodingRegressionTest {
     @Tag("security")
     void shouldContainEncodedBillingStatusNamesAndDescriptions_inSafeContexts() throws Exception {
         String billStatusJsp = readJsp("billing/CA/BC/billStatus.jsp");
+        String billStatusJs = Files.readString(
+                JSP_ROOT.resolve("../../js/billing/CA/BC/billStatus.js"), java.nio.charset.StandardCharsets.UTF_8);
 
         assertThat(billStatusJsp)
                 .doesNotContain("<a href=\"javascript: setDemographic('<%=b.demoNo%>');\"><%=b.demoName%>")
                 .doesNotContain("<td><%=b.providerLastName%>,<%=b.providerFirstName%>")
                 .doesNotContain("<td title=\"<%=msp.getStatusDesc(b.reason)%>\"><%=msp.getStatusDesc(b.reason) == null ? \"&nbsp\" : msp.getStatusDesc(b.reason)%>")
                 .doesNotContain("SafeEncode.forJavaScriptAttribute(String.valueOf(b.demoNo))")
-                .contains("SafeEncode.forJavaScriptAttribute(b.demoNo)")
-                .contains("SafeEncode.forHtml(b.demoName)")
-                .contains("SafeEncode.forHtml(b.providerLastName)")
-                .contains("SafeEncode.forHtml(b.providerFirstName)")
-                .contains("String statusDesc = msp.getStatusDesc(b.reason);")
-                .contains("title=\"<%=SafeEncode.forHtmlAttribute(statusDesc)%>\"")
-                .contains("statusDesc == null ? \"&nbsp;\" : SafeEncode.forHtml(statusDesc)");
+                .doesNotContain("onclick=")
+                .doesNotContain("javascript:")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billStatus.js\" defer=\"defer\"/>")
+                .contains("data-on-click=\"billing.bc.billStatus.setDemographic\"")
+                .contains("data-demo-no=\"${carlos:forHtmlAttribute(row.demoNo())}\"")
+                .contains("<carlos:encode value=\"${row.demoName()}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${row.providerLastName()}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${row.providerFirstName()}\" context=\"html\"/>")
+                .contains("title=\"${carlos:forHtmlAttribute(row.statusDesc())}\"")
+                .contains("<c:when test=\"${row.statusDesc() == null}\">&nbsp;</c:when>"
+                        + "<c:otherwise><carlos:encode value=\"${row.statusDesc()}\" context=\"html\"/></c:otherwise>");
+        assertThat(billStatusJs)
+                .contains("'billing.bc.billStatus.setDemographic': function (control, event)")
+                .contains("document.serviceform.demographicNo.value = control.dataset.demoNo || '';");
     }
 
     @Test

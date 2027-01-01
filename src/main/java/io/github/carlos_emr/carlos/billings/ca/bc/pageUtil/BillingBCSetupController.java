@@ -78,11 +78,21 @@ public final class BillingBCSetupController {
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingmasterDAO billingmasterDAO;
+    private final BillingBcFormViewModelAssembler billingBcForms;
 
+    /**
+     * Creates the BC billing setup controller.
+     *
+     * @param securityInfoManager SecurityInfoManager enforcing patient billing privileges
+     * @param billingmasterDAO    BillingmasterDAO qualified for BC WCB lookup
+     * @param billingBcForms      BillingBcFormViewModelAssembler building the {@code billingBC.jsp} view model
+     */
     public BillingBCSetupController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
+            BillingBcFormViewModelAssembler billingBcForms) {
         this.securityInfoManager = securityInfoManager;
         this.billingmasterDAO = billingmasterDAO;
+        this.billingBcForms = billingBcForms;
     }
 
     /**
@@ -202,6 +212,7 @@ public final class BillingBCSetupController {
             }
             showHeldRefusal(request, messages, resumed);
         }
+        request.setAttribute("billingBcForm", billingBcForms.assemble(request, loggedInInfo));
         return BILLING_VIEW;
     }
 

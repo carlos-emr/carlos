@@ -31,7 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,47 +48,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcReferralDoctorPagesRegressionTest {
 
     private static final Path BC_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "billing", "CA", "BC");
+    private static final Path BC_JS = Path.of("src", "main", "webapp", "js", "billing", "CA", "BC");
 
     private static String read(String page) throws IOException {
         return Files.readString(BC_JSP.resolve(page), StandardCharsets.UTF_8);
+    }
+
+    private static String readJs(String script) throws IOException {
+        return Files.readString(BC_JS.resolve(script), StandardCharsets.UTF_8);
     }
 
     @Test
     @DisplayName("should name the form the way its billing number check and the panel look it up")
     void shouldNameForm_forItsCheckAndThePanel() throws IOException {
         String jsp = read("billingAddReferralDoc.jsp");
+        String js = readJs("billingAddReferralDoc.js");
 
         // The billing-number check reads the form by its name, AddReferralDocForm, and the panel's submit binding finds
         // it by its id, addReferralDocform. Without either, the check threw, the form posted unchecked, and Save left
         // the Administration panel.
         assertThat(jsp)
-                .contains("document.AddReferralDocForm.referral_no")
-                .contains("<form name=\"AddReferralDocForm\" id=\"addReferralDocform\" action=\"${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc\" method=\"post\"")
-                .contains("onsubmit=\"return checkBillingNumber(event);\"")
-                .contains("registerFormSubmit('addReferralDocform', 'dynamic-content');")
+                .contains("<form name=\"AddReferralDocForm\" id=\"addReferralDocform\"")
+                .contains("action=\"${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc\" method=\"post\"")
+                .contains("data-start=\"billing.bc.addReferralDoc\"")
+                .contains("<carlos:script src=\"/js/billing/CA/BC/billingAddReferralDoc.js\" defer=\"defer\"/>")
                 .doesNotContain("style=\"addReferralDocform\"");
+        assertThat(js)
+                .contains("document.AddReferralDocForm")
+                .contains("referral_no")
+                .contains("form.addEventListener('submit', checkBillingNumber);")
+                .contains("window.registerFormSubmit('addReferralDocform', 'dynamic-content');");
     }
 
     @Test
     @DisplayName("should stop the panel's own submit handler when the billing number is refused")
     void shouldStopPanelSubmit_whenBillingNumberRefused() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
+        String js = readJs("billingAddReferralDoc.js");
 
         // registerFormSubmit posts by AJAX from a submit handler of its own; returning false alone does not stop it.
-        assertThat(jsp)
+        assertThat(js)
                 .containsSubsequence("function refuseSubmit(event) {", "event.preventDefault();",
                         "event.stopImmediatePropagation();", "return false;")
-                .containsSubsequence("alert(\"You must enter a Billing Number\");", "return refuseSubmit(event);",
-                        "alert(\"Billing Number must be digits\");", "return refuseSubmit(event);");
+                .containsSubsequence("window.alert('You must enter a Billing Number');", "return refuseSubmit(event);",
+                        "window.alert('Billing Number must be digits');", "return refuseSubmit(event);");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"billingAddReferralDoc.jsp", "billingManageReferralDoc.jsp"})
+    @CsvSource({
+            "billingAddReferralDoc.jsp, billingAddReferralDoc.js",
+            "billingManageReferralDoc.jsp, billingManageReferralDoc.js"
+    })
     @DisplayName("should call the panel's registerFormSubmit only where the panel defines it")
-    void shouldCallRegisterFormSubmit_onlyWhereDefined(String page) throws IOException {
-        String jsp = read(page);
-
+    void shouldCallRegisterFormSubmit_onlyWhereDefined(String page, String script) throws IOException {
+        assertThat(read(page)).contains("<carlos:script src=\"/js/billing/CA/BC/" + script + "\" defer=\"defer\"/>");
         // Only administration/index.jsp defines it; opened on their own the pages threw a ReferenceError.
-        assertThat(jsp).containsSubsequence("if (typeof registerFormSubmit === 'function') {", "registerFormSubmit('");
+        assertThat(readJs(script))
+                .containsSubsequence("if (typeof window.registerFormSubmit === 'function') {", "window.registerFormSubmit('");
     }
 }

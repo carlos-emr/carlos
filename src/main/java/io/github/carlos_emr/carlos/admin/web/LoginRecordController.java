@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.service.LoginRecordAddService;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateCommand;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
@@ -78,15 +79,23 @@ public class LoginRecordController {
     private final SecurityRecordUpdateService updates;
     private final AccountAccessRevocationService revocations;
     private final LoginSearchViewModelAssembler searches;
+    private final LoginRecordAddService creator;
+    private final SecurityAddFormViewModelAssembler addForms;
+    private final SecurityEditFormViewModelAssembler editForms;
 
     public LoginRecordController(SecurityDao logins, UserAdminTargetValidator scope,
                                  SecurityRecordUpdateService updates, AccountAccessRevocationService revocations,
-                                 LoginSearchViewModelAssembler searches) {
+                                 LoginSearchViewModelAssembler searches, LoginRecordAddService creator,
+                                 SecurityAddFormViewModelAssembler addForms,
+                                 SecurityEditFormViewModelAssembler editForms) {
         this.logins = logins;
         this.scope = scope;
         this.updates = updates;
         this.revocations = revocations;
         this.searches = searches;
+        this.creator = creator;
+        this.addForms = addForms;
+        this.editForms = editForms;
     }
 
     @GetOrPostMapping("/admin/ViewSecuritySearchRecordsHtm")
@@ -105,14 +114,21 @@ public class LoginRecordController {
 
     @GetOrPostMapping("/admin/ViewSecurityAddARecord")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String showAddForm() {
+    public String showAddForm(LoggedInInfo user, HttpServletRequest request, Model model) {
+        model.addAttribute("page", addForms.assemble(user, request));
         return "admin/securityaddarecord";
     }
 
-    /** The page stores the new login itself, with {@code SecurityAddSecurityHelper}. */
+    /** Creates the new login with its chosen role in one transaction. */
     @PostMapping("/admin/SecurityAddSecurity")
     @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
-    public String add() {
+    public String add(@ModelAttribute LoginRecordCreateForm form, LoggedInInfo user, Model model) {
+        LoginRecordAddService.AddResult result = creator.addLogin(user, form);
+        model.addAttribute("message", result.messageKey());
+        if (result.assignedRole() != null) {
+            model.addAttribute("assignedRole", result.assignedRole());
+        }
+        model.addAttribute("page", new SecurityAddResultViewModel(result.messageKey(), result.assignedRole()));
         return "admin/securityaddsecurity";
     }
 
@@ -120,7 +136,8 @@ public class LoginRecordController {
     @GetOrPostMapping("/admin/ViewSecurityUpdateSecurity")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
     public String showEditForm(@RequestParam(name = "keyword", required = false) String keyword, LoggedInInfo user,
-                               HttpServletResponse response, Model model) throws IOException {
+                               HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
         Integer securityNo = securityNo(keyword);
         if (securityNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid security record identifier");
@@ -131,6 +148,7 @@ public class LoginRecordController {
         }
         // The page reads this checked number, never the parameter, so it shows only this login.
         model.addAttribute("securityEditId", securityNo);
+        model.addAttribute("page", editForms.assemble(securityNo, request));
         return "admin/securityupdatesecurity";
     }
 
@@ -140,7 +158,14 @@ public class LoginRecordController {
                          HttpServletResponse response, Model model) {
         // Before anything is stored: a refused password must not leave a new name or PIN behind.
         SecurityUpdateOutcome refusal = refusal(form, model);
-        model.addAttribute(OUTCOME_ATTRIBUTE, refusal != null ? refusal : save(form, user, request, response, model));
+        SecurityUpdateOutcome outcome = refusal != null ? refusal : save(form, user, request, response, model);
+        model.addAttribute(OUTCOME_ATTRIBUTE, outcome);
+        model.addAttribute("page", new SecurityUpdateResultViewModel(
+                outcome.name(),
+                StringUtils.defaultString(form.provider_no()),
+                (String) model.getAttribute(PASSWORD_ERROR_ATTRIBUTE),
+                SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH,
+                (String) model.getAttribute(CONFLICT_NO_ATTRIBUTE)));
         return "admin/securityupdate";
     }
 

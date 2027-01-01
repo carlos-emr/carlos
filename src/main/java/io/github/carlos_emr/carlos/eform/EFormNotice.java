@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.eform;
 import java.io.IOException;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -78,6 +79,7 @@ public final class EFormNotice {
         request.setAttribute(MESSAGE_KEY, messageKey);
         request.setAttribute(DETAIL, shownDetail(detail));
         request.setAttribute(ADVICE_KEY, adviceKey);
+        request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
     }
 
     /**

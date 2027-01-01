@@ -60,7 +60,7 @@ class AdministrationControllerUnitTest extends CarlosUnitTestBase {
         org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao> alerts =
                 mock(org.springframework.beans.factory.ObjectProvider.class);
         servlet = PageServletFixture.with(rights, AdministrationController.class,
-                () -> new AdministrationController(rights, alerts));
+                () -> new AdministrationController(rights, alerts, new AdministrationIndexViewModelAssembler(rights)));
     }
 
     @AfterEach

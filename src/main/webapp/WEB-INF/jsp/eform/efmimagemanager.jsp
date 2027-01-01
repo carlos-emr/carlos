@@ -33,139 +33,41 @@
   Purpose: Display and manage images used by eForm templates.
   Features: Image previews, upload/delete controls and full-page or fragment
   rendering that preserves the administration shell's jQuery and plugins.
-  Parameters: No direct page query parameters are read. X-Requested-With selects
-  fragment behavior; the upload and delete forms each post to an address of their own.
   @since 2026-09-17
 --%>
-
-<%@ page import="io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.eform.*, java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-<fmt:message key="eform.uploadimages.imgDelete" var="imageDeleteConfirm"/>
-<fmt:message key="eform.uploadimages.deleteTokenUnavailable" var="imageDeleteTokenUnavailable"/>
-
-
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" language="javascript">
-            function showImage(url, id) {
-                Popup = window.open(url, id, 'toolbar=no,location=no,status=yes,menubar=no, scrollbars=yes,resizable=yes,width=700,height=600,left=200,top=0');
-            }
-
-            // Resolve the CSRF token seeded by /WEB-INF/jspf/csrf-token.jspf.
-            // The bootstrap populates the hidden input from an async fetch, so a
-            // click landing before that settles would read an empty value. Wait on
-            // the bootstrap's promise, and if it never ran or its fetch failed,
-            // retry once here so a single transient failure does not leave the
-            // delete control broken until the operator reloads.
-            // Returns the token, or null if it could not be obtained.
-            async function csrfToken() {
-                // AJAX fragments arrive after DOMContentLoaded, so their bootstrap
-                // promise is null. In that case this handler owns both attempts.
-                var bootstrap = window.csrfTokenReady;
-                try {
-                    if (bootstrap) {
-                        await bootstrap;
-                    }
-                } catch (e) {
-                    // Bootstrap fetch failed; fall through to the retry below.
-                }
-                var csrf = document.querySelector('input[name="CSRF-TOKEN"]');
-                if (csrf && csrf.value) {
-                    return csrf.value;
-                }
-                var attempts = bootstrap ? 1 : 2;
-                for (var attempt = 0; attempt < attempts; attempt++) {
-                    try {
-                        await fetchCsrfToken('<%=request.getContextPath()%>');
-                    } catch (e) {
-                        // A transient fetch/parse failure can use the remaining attempt.
-                    }
-                    csrf = document.querySelector('input[name="CSRF-TOKEN"]');
-                    if (csrf && csrf.value) {
-                        return csrf.value;
-                    }
-                }
-                return null;
-            }
-
-            async function deleteImg(image) {
-                if (!confirm("${carlos:forJavaScript(imageDeleteConfirm)}")) {
-                    return;
-                }
-                // A form built after page load is never visited by CSRFGuard's
-                // injector, so the token has to be copied in by hand. Posting
-                // without it is rejected by CarlosCsrfGuardFilter with 403 and
-                // the delete silently does nothing, so say so plainly instead
-                // of submitting a doomed request.
-                var token = await csrfToken();
-                if (!token) {
-                    alert("${carlos:forJavaScript(imageDeleteTokenUnavailable)}");
-                    return;
-                }
-                var form = document.createElement('form');
-                form.method = 'post';
-                // scheduleNav=1 keeps the administration shell's top nav bar across the
-                // delete POST/redirect (same flag the upload iframe above carries).
-                form.action = '<%=request.getContextPath()%>/eform/deleteImage<%= "1".equals(request.getParameter("scheduleNav")) ? "?scheduleNav=1" : "" %>';
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'filename';
-                input.value = image;
-                form.appendChild(input);
-                var tokenInput = document.createElement('input');
-                tokenInput.type = 'hidden';
-                tokenInput.name = 'CSRF-TOKEN';
-                tokenInput.value = token;
-                form.appendChild(tokenInput);
-                document.body.appendChild(form);
-                form.submit();
-            }
-        </script>
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <link rel="stylesheet" href="<%= request.getContextPath() %>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css">
-<%-- AJAX fragments reuse the administration shell's jQuery and its registered plugins. --%>
-<%
-    // jQuery and CSRFGuard can each append the AJAX marker to this header, so it is a list.
-    // Shared with every other server-side reader rather than hand-rolled here.
-    boolean eformAjaxFragment = io.github.carlos_emr.carlos.utility.RequestNegotiation.isAjax(request);
-    if (!eformAjaxFragment) {
-%>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-<% } %>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-<%@ include file="eformBootstrapScript.jspf" %>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><fmt:message key="eform.uploadimages.msgImageLibrary"/></title>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <c:if test="${not page.isAjaxFragment()}">
+            <carlos:script src="/library/jquery/jquery-3.7.1.min.js"/>
+            <carlos:script src="/library/jquery/jquery-compat.js"/>
+        </c:if>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"/>
+        <%@ include file="eformBootstrapScript.jspf" %>
+        <carlos:script src="/js/global.js"/>
+        <carlos:script src="/js/carlosPage.js"/>
+        <carlos:script src="/js/eform/eformImageManager.js"/>
     </head>
-
-    <body topmargin="0" leftmargin="0" rightmargin="0">
-
-    <%-- deleteImg() above builds its POST form in JavaScript at click time,
-         so CSRFGuard's client script never sees a <form> to inject the token
-         into (this page has no other form either). Without this bootstrap the
-         delete POST reaches CarlosCsrfGuardFilter with no token and is
-         rejected with 403 ("Required Token is missing from the Request") —
-         the delete silently does nothing. See docs CLAUDE.md, "CSRF Token
-         Bootstrapping on AJAX JSPs". --%>
+    <body>
+    <div data-start="eform.imageManager" data-settings="${carlos:forJsonAttribute(page.settings)}">
     <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-
     <%@ include file="efmTopNav.jspf" %>
 
     <h3>Image Library</h3>
 
-
-    <%-- The upload panel navigates the whole window when it succeeds, so it needs to know whether
-         this visit is running inside the administration shell's top nav bar (scheduleNav=1). --%>
     <iframe id="uploadFrame" name="uploadFrame" frameborder="0" width="100%" height="auto" scrolling="no"
-            src="<%=request.getContextPath()%>/eform/partials/upload_image<%= "1".equals(request.getParameter("scheduleNav")) ? "?scheduleNav=1" : "" %>"></iframe>
+            src="${pageContext.request.contextPath}/eform/partials/upload_image${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}"></iframe>
 
     <table class="table table-sm table-striped table-hover" id="tblImage">
         <thead>
@@ -174,43 +76,23 @@
             <th><fmt:message key="eform.uploadimages.msgImgAction"/></th>
         </tr>
         </thead>
-
         <tbody>
-        <%
-            //CarlosProperties op = CarlosProperties.getInstance();
-            //String project_home = op.getProperty("project_home");
-            ArrayList images = EFormUtil.listImages();
-            request.setAttribute("images", images);
-            for (int i = 0; i < images.size(); i++) {
-                // An imported eForm package may bring any file name, markup included.
-                String curimage = (String) images.get(i);
-                String fileURL = request.getContextPath() + "/eform/displayImage?imagefile=" + SafeEncode.forUriComponent(curimage);
-        %>
-
+        <c:forEach items="${page.images}" var="img" varStatus="loop">
         <tr>
-            <td title="<carlos:encode value='<%= curimage %>' context="htmlAttribute"/>">
-                <a href="#" class="viewImage"
-                   onclick="showImage('<carlos:encode value='<%= fileURL %>' context="javaScriptAttribute"/>', '<%="image" + i%>'); return false;"><carlos:encode value='<%= curimage %>'/>
-                </a>
+            <td title="${carlos:forHtmlAttribute(img.name)}">
+                <a href="${carlos:forHtmlAttribute(img.fileUrl)}" class="viewImage"
+                   data-on-click="eform.showImage" data-window="image${loop.index}"><carlos:encode value="${img.name}"/></a>
             </td>
-
             <td>
-                <button type="button" onclick="deleteImg('<carlos:encode value='<%= curimage %>' context="javaScriptAttribute"/>');"
-                   class="btn btn-link p-0 border-0 align-baseline contentLink"><fmt:message key="eform.uploadimages.btnDelete"/></button>
+                <button type="button" data-on-click="eform.deleteImage" data-filename="${carlos:forHtmlAttribute(img.name)}"
+                        class="btn btn-link p-0 border-0 align-baseline contentLink"><fmt:message key="eform.uploadimages.btnDelete"/></button>
             </td>
         </tr>
-        <% } %>
+        </c:forEach>
         </tbody>
     </table>
 
-
     <%@ include file="efmFooter.jspf" %>
-
-    <script>
-        $('#tblImage').DataTable({
-            "order": [[0, "asc"]],
-            "paging": false
-        });
-    </script>
+    </div>
     </body>
 </html>

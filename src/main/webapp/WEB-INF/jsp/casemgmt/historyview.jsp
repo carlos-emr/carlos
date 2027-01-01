@@ -28,40 +28,20 @@
 
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_casemgmt.notes");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%
-    String caseNote_history = (String) request.getAttribute("caseNote_history");
-    if (caseNote_history == null) {
-        caseNote_history = "";
-    }
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <carlos:stylesheet href="/css/casemgmt.css" type="text/css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/casemgmt/windowActions.js" defer="defer"/>
     <title>Note History</title>
-    <c:set var="ctx" value="${pageContext.request.contextPath}"
-           scope="request"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/casemgmt.css"
-          type="text/css">
-
 </head>
 <body bgcolor="#eeeeff">
 <br>
@@ -69,40 +49,31 @@
 <br>
 <br>
 Client name:
-<I> <c:if test="${not empty requestScope.demoName}">
-    ${carlos:forHtml(requestScope.demoName)}
-</c:if>
-<c:if test="${empty requestScope.demoName}">
-    ${carlos:forHtml(param.demoName)}
-</c:if> </I>
+<I><c:choose>
+    <c:when test="${not empty requestScope.demoName}"><carlos:encode value="${requestScope.demoName}"/></c:when>
+    <c:otherwise><carlos:encode value="${param.demoName}"/></c:otherwise>
+</c:choose></I>
 <br>
 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; Age:
-<I> <c:if test="${not empty requestScope.demoName}">
-    ${carlos:forHtml(requestScope.demoAge)}
-</c:if>
-<c:if test="${empty requestScope.demoName}">
-    ${carlos:forHtml(param.demoAge)}
-</c:if> </I>
+<I><c:choose>
+    <c:when test="${not empty requestScope.demoName}"><carlos:encode value="${requestScope.demoAge}"/></c:when>
+    <c:otherwise><carlos:encode value="${param.demoAge}"/></c:otherwise>
+</c:choose></I>
 <br>
 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; DOB:
-<I> <c:if test="${not empty requestScope.demoName}">
-    ${carlos:forHtml(requestScope.demoDOB)}
-</c:if>
-<c:if test="${empty requestScope.demoName}">
-    ${carlos:forHtml(param.demoDOB)}
-</c:if> </I>
+<I><c:choose>
+    <c:when test="${not empty requestScope.demoName}"><carlos:encode value="${requestScope.demoDOB}"/></c:when>
+    <c:otherwise><carlos:encode value="${param.demoDOB}"/></c:otherwise>
+</c:choose></I>
 <br>
 <br>
 
-
-<input type="button" value=" Close This Page " onclick="self.close()">
+<input type="button" value=" Close This Page " data-on-click="casemgmt.closeWindow">
 <br>
 <table width="400" border="0">
     <tr>
         <td class="fieldValue">
-            <textarea name="caseNote_history" cols="107" rows="29" wrap="soft">
-                <carlos:encode value='<%= caseNote_history %>' context="html"/>                       
-            </textarea>
+            <textarea name="caseNote_history" cols="107" rows="29" wrap="soft"><carlos:encode value="${requestScope.caseNote_history}"/></textarea>
         </td>
     </tr>
 </table>

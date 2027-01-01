@@ -47,19 +47,17 @@ class MasterRecordPersonalFormEncodingJspUnitTest {
     /** Each stored personal value printed into a field: what it is, its expression, and how often it is printed. */
     static Stream<Arguments> storedValues() {
         return Stream.of(
-                Arguments.of("postal code", "StringUtils.trimToEmpty(demographic.getPostal())", 1),
-                Arguments.of("residential postal code", "StringUtils.trimToEmpty(demographic.getResidentialPostal())", 1),
-                Arguments.of("home phone", "StringUtils.trimToEmpty(StringUtils.trimToEmpty(demographic.getPhone()))", 1),
-                Arguments.of("home phone extension and its original",
-                        "StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get(\"hPhoneExt\")))", 2),
-                Arguments.of("work phone", "StringUtils.trimToEmpty(demographic.getPhone2())", 1),
-                Arguments.of("work phone extension and its original",
-                        "StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get(\"wPhoneExt\")))", 2),
-                Arguments.of("cell phone and its original", "StringUtils.trimToEmpty(demoExt.get(\"demo_cell\"))", 2),
-                Arguments.of("health card number", "StringUtils.trimToEmpty(demographic.getHin())", 1),
-                Arguments.of("health card version code", "StringUtils.trimToEmpty(demographic.getVer())", 1),
-                Arguments.of("SIN", "(demographic.getSin()==null||demographic.getSin().equals(\"null\"))?\"\":demographic.getSin()", 1),
-                Arguments.of("cytology number and its original", "StringUtils.trimToEmpty(demoExt.get(\"cytolNum\"))", 2));
+                Arguments.of("postal code", "editPage.postal", 1),
+                Arguments.of("residential postal code", "editPage.residentialPostal", 1),
+                Arguments.of("home phone", "editPage.phone", 1),
+                Arguments.of("home phone extension and its original", "editPage.homePhoneExt", 2),
+                Arguments.of("work phone", "editPage.phone2", 1),
+                Arguments.of("work phone extension and its original", "editPage.workPhoneExt", 2),
+                Arguments.of("cell phone and its original", "editPage.cellPhone", 2),
+                Arguments.of("health card number", "editPage.hin", 1),
+                Arguments.of("health card version code", "editPage.ver", 1),
+                Arguments.of("SIN", "editPage.sin", 1),
+                Arguments.of("cytology number and its original", "editPage.cytolNum", 2));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -69,31 +67,54 @@ class MasterRecordPersonalFormEncodingJspUnitTest {
         String jsp = read();
 
         assertThat(StringUtils.countMatches(jsp,
-                "value=\"<carlos:encode value='<%= " + expression + " %>' context=\"htmlAttribute\"/>\""))
+                "value=\"${carlos:forHtmlAttribute(" + expression + ")}\""))
                 .as(field).isEqualTo(occurrences);
-        assertThat(jsp).as(field).doesNotContain("value=\"<%=" + expression + "%>\"");
+        assertThat(jsp).as(field)
+                .doesNotContain("value=\"${" + expression + "}\"")
+                .doesNotContain("value='${" + expression + "}'")
+                .doesNotContain("value=\"<%=")
+                .doesNotContain("value='<%=");
     }
 
     @Test
     @DisplayName("should leave no stored value printed raw into a field value")
     void shouldLeaveNoRawStoredValue_inAnyFieldValue() throws IOException {
-        // A field value written by a scriptlet expression (not the encoder tag's own value='...' attribute).
-        // What may still be printed that way: an expression that encodes itself, the patient number, the date
-        // parts this page formats from stored dates (numbers only), and option values drawn from fixed lists
-        // (languages, provinces, countries).
-        // Option values from the fixed lists are allowed raw only on an <option>: the page also binds `province`
-        // to the patient's stored province, which must never be printed raw into a field.
-        Pattern rawValue = Pattern.compile("(<option\\s++)?(?<!carlos:encode )value=[\"']<%=([^%]++)%>");
-        Matcher matcher = rawValue.matcher(read());
+        String jsp = read();
+        // Every dynamic field value must be encoded for HTML attribute context via
+        // ${carlos:forHtmlAttribute(...)} or <carlos:encode value="..." context="htmlAttribute"/>.
+        // Any raw EL expression, raw scriptlet expression, unquoted dynamic value, or wrong encoder
+        // context fails the scan. The only unencoded EL value allowed is the <jsp:param name="demo">
+        // passed to the included First Nations editor rather than rendered into an HTML attribute.
+        Pattern unquotedDynamicValue = Pattern.compile("\\bvalue\\s*+=\\s*+[^\"'\\s>]*+(?:\\$\\{|<%)");
+        assertThat(unquotedDynamicValue.matcher(jsp).find())
+                .as("no unquoted dynamic value attribute").isFalse();
+
+        Pattern valueAttribute = Pattern.compile(
+                "(<jsp:param\\b[^>]*?name=\"demo\"\\s+)?(?<!carlos:encode )\\bvalue\\s*+=\\s*+"
+                        + "(?:\"(<carlos:encode\\b[^>]*/>|[^\"]*)\"|'(<carlos:encode\\b[^>]*/>|[^']*)')");
+        Pattern encodedElValue = Pattern.compile("^\\$\\{carlos:forHtmlAttribute\\([A-Za-z0-9_.]++\\)\\}$");
+        Pattern encodedTagValue = Pattern.compile(
+                "^<carlos:encode\\s+value=(?:'\\$\\{[A-Za-z0-9_.]++\\}'|\"\\$\\{[A-Za-z0-9_.]++\\}\")"
+                        + "\\s+context=[\"']htmlAttribute[\"']\\s*/>$");
+
+        Matcher matcher = valueAttribute.matcher(jsp);
         int checked = 0;
         while (matcher.find()) {
+            String attrValue = matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
+            if (!attrValue.contains("${") && !attrValue.contains("<%") && !attrValue.contains("<carlos:")) {
+                continue;
+            }
             checked++;
-            String allowed = matcher.group(1) != null ? "splang|pr2|province|cc\\.getCountryId\\(\\)"
-                    : "demographic_no|(effDate|renewDate)(Year|Month|Day)|"
-                            + "demographic\\.getEmail\\(\\) !=null \\? SafeEncode\\.forHtmlAttribute\\(demographic\\.getEmail\\(\\)\\) : \"\"";
-            assertThat(matcher.group(2)).as(matcher.group()).matches("\\s*+(?:" + allowed + ")\\s*+");
+            if (matcher.group(1) != null) {
+                assertThat(attrValue).as(matcher.group()).isEqualTo("${editPage.demographicNo}");
+            } else {
+                assertThat(encodedElValue.matcher(attrValue).matches()
+                        || encodedTagValue.matcher(attrValue).matches())
+                        .as("expected HTML-attribute-encoded value but found: %s", matcher.group())
+                        .isTrue();
+            }
         }
-        assertThat(checked).as("raw field values found by the scan").isPositive();
+        assertThat(checked).as("dynamic field values found by the scan").isPositive();
     }
 
     private static String read() throws IOException {
