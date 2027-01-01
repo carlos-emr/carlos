@@ -1,4 +1,6 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- CDS stores the source event here. Neither the receipt nor the last metadata edit is an upload. --%>
 <tr>
