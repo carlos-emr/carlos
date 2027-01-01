@@ -90,6 +90,10 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
             when(factory.getEDTDelegateInstance()).thenReturn(service);
             List<BigInteger> ids = List.of(BigInteger.valueOf(42), new BigInteger("4294967306"));
             Detail detail = new Detail();
+            var item = new ca.ontario.health.edt.DetailData();
+            item.setResourceID(BigInteger.valueOf(42));
+            item.setDescription("FAKE resource");
+            detail.getData().add(item);
             when(service.info(ids)).thenReturn(detail);
             var request = pages.signedIn("GET", "/mcedt/" + page);
             request.setParameter("resourceId", "42", "4294967306");
@@ -100,7 +104,13 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
             assertThat(reply.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/" + page + ".jsp");
             verify(service).info(ids);
             if (page.equals("info")) {
-                assertThat(request.getAttribute("detail")).isSameAs(detail);
+                assertThat(request.getAttribute("page")).isEqualTo(McedtInfoViewModel.of(detail));
+                assertThat(((McedtInfoViewModel) request.getAttribute("page")).items())
+                        .singleElement()
+                        .satisfies(entry -> {
+                            assertThat(entry.resourceId()).isEqualTo("42");
+                            assertThat(entry.description()).isEqualTo("FAKE resource");
+                        });
             } else {
                 assertThat(request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS)).isSameAs(detail);
             }

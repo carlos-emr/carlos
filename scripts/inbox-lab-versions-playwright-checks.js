@@ -59,7 +59,7 @@ async function workflow(s) {
   });
   await s.step('opening a filed version preserves the selected report identity', async () => {
     const row = page.locator(`tr[data-lab-type="HL7"][data-segment-id="${labs[0]}"]`);
-    const report = await s.popup(page, row.locator('a[onclick*="reportWindow"]').first(), 'lab-version-report');
+    const report = await s.popup(page, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'lab-version-report');
     const ids = await report.locator('form[id^="acknowledgeForm_"]')
       .evaluateAll(forms => forms.map(form => form.id.replace('acknowledgeForm_', '')));
     h.assert(ids.length === 1 && ids[0] === labs[0], 'The selected older lab silently opened a different version');

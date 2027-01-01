@@ -162,8 +162,9 @@ class HrmPagesIntegrationTest {
 
     @Test
     void shouldLeadToTheFetchPage_fromTheInbox() throws Exception {
-        assertThat(shown(INBOX, "hrmFetchOffered", true).select("#hrmFetchReports").attr("href"))
-                .contains("/hospitalReportManager/ViewFetchReports'");
+        var link = shown(INBOX, "hrmFetchOffered", true).select("#hrmFetchReports");
+        assertThat(link.attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/hospitalReportManager/ViewFetchReports");
+        assertThat(link.attr("data-on-click")).isEqualTo("open-window");
         assertThat(shown(INBOX, "hrmFetchOffered", false).select("#hrmFetchReports")).isEmpty();
     }
 

@@ -1068,7 +1068,7 @@ function rows(s, ctx) {
           await clickAndAwaitReload(nav, nav.locator('a#inboxLink').first(), { timeout: 45000, label: 'the Inbox link' });
           const row = nav.locator(`tr[data-segment-id="${lab}"][data-lab-type="HL7"]`).first();
           await row.waitFor({ state: 'attached', timeout: 30000 });
-          display = await s.popup(nav, row.locator('a[onclick*="reportWindow"]').first(), 'lab-display');
+          display = await s.popup(nav, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'lab-display');
           await display.waitForLoadState('domcontentloaded', { timeout: 45000 });
           await display.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
           const control = display.locator('input[onclick*="ackLab"], button[onclick*="ackLab"]').first();

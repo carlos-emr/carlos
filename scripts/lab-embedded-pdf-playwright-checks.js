@@ -266,7 +266,7 @@ async function openLabFromInbox(s, labNo, label) {
   h.assert(rows.includes(`HL7:${labNo}`),
     `the Inbox filtered to the owned patient does not list the seeded lab HL7:${labNo} (shown: ${rows.join(', ') || 'none'})`);
   const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`);
-  const report = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), `${label}-report`);
+  const report = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), `${label}-report`);
   await report.waitForLoadState('domcontentloaded');
   return { inbox, report };
 }

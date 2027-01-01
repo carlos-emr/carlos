@@ -79,7 +79,7 @@ async function workflow(s) {
   await inbox.locator('#statusNew').check(); await inbox.locator('#specificPatients').check();
   await inbox.locator('#inputLastName').fill(marker); await search(inbox);
   const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`).first();
-  const popup = await s.popup(inbox, row.locator('a[onclick*="reportWindow"]').first(), 'file-for-others-lab');
+  const popup = await s.popup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(), 'file-for-others-lab');
   const dialog = popup.locator(`#labFiling_${labNo}`);
   await popup.waitForFunction(() => Array.from(document.querySelectorAll('input[name="CSRF-TOKEN"]')).some(i => i.value));
   await s.step('crafted opt-out and unrouted requests are refused without partial filing', async () => {

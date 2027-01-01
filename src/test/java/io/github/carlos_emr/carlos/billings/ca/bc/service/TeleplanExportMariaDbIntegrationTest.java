@@ -165,7 +165,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var controller = newController(TeleplanFileController.class, security);
+        var controller = newController(TeleplanFileController.class, security, mock(TeleplanBatchSendService.class));
         var generated = new MockHttpServletResponse();
         var page = new ExtendedModelMap();
         controller.generate("91234", null, login, generated, page);

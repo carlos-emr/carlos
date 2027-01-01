@@ -459,7 +459,7 @@ async function openInboxhubFromSchedule(context) {
 async function openLabFromInboxhub(context, inboxhub) {
   const row = inboxhub.locator(`tr[data-segment-id="${segmentId}"][data-lab-type="HL7"]`).first();
   await row.waitFor({ state: 'attached', timeout: 30000 });
-  const labLink = row.locator('a[onclick*="reportWindow"]').first();
+  const labLink = row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first();
   assert(await labLink.count() > 0, `the Inboxhub row for lab ${segmentId} rendered no result link`);
 
   const popupPromise = context.waitForEvent('page', { timeout: 45000 });
@@ -505,7 +505,7 @@ async function openSupersededLabFromInboxhub(context) {
   const inboxhub = await openInboxhubFromSchedule(context);
   const row = inboxhub.locator(`tr[data-segment-id="${showLatestProbe.requested}"][data-lab-type="HL7"]`).first();
   await row.waitFor({ state: 'attached', timeout: 30000 });
-  const labLink = row.locator('a[onclick*="reportWindow"]').first();
+  const labLink = row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first();
   assert(await labLink.count() > 0,
     `the Inboxhub row for superseded lab ${showLatestProbe.requested} rendered no result link`);
 

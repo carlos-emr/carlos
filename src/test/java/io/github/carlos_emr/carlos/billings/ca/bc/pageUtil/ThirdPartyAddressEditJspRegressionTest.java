@@ -67,10 +67,23 @@ class ThirdPartyAddressEditJspRegressionTest {
     @ValueSource(strings = {"BC", "ON"})
     @DisplayName("should ask to confirm Save in the user's language")
     void shouldConfirmSave_inUserLanguage(String province) throws IOException {
-        assertThat(page(province))
+        String content = page(province);
+        assertThat(content)
                 .contains("<fmt:message key=\"" + CONFIRM_KEY + "\" var=\"confirmSaveMessage\"/>")
-                .contains("return confirm('${carlos:forJavaScript(confirmSaveMessage)}');")
                 .doesNotContain("confirm(\"Are you sure you want to save?\")");
+        if ("ON".equals(province)) {
+            assertThat(content)
+                    .contains("data-on-click=\"billing.thirdPartyEdit.confirmSave\"")
+                    .contains("data-confirm-message=\"${carlos:forHtmlAttribute(confirmSaveMessage)}\"")
+                    .contains("<carlos:script src=\"/js/billing/CA/ON/onAddEdit3rdAddr.js\"");
+            String script = Files.readString(Path.of("src/main/webapp/js/billing/CA/ON/onAddEdit3rdAddr.js"),
+                    StandardCharsets.UTF_8);
+            assertThat(script)
+                    .contains("'billing.thirdPartyEdit.confirmSave'")
+                    .contains("window.confirm(button.dataset.confirmMessage");
+        } else {
+            assertThat(content).contains("return confirm('${carlos:forJavaScript(confirmSaveMessage)}');");
+        }
     }
 
     @Test

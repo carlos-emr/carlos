@@ -380,7 +380,7 @@ async function workflow(s) {
     const beforeOthers = others('HL7', labPopup.labNo);
     const row = sender.locator(`tr[data-lab-type="HL7"][data-segment-id="${labPopup.labNo}"]`);
     await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-    const popup = await clickOpensPopup(sender, row.locator('a[onclick*="reportWindow"]').first(),
+    const popup = await clickOpensPopup(sender, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: s.context, recorder, label: 'inbox-ff-lab-popup', timeout: TIMEOUT });
     try {
       const button = popup.getByRole('button', { name: 'Forward', exact: true }).first();
@@ -425,7 +425,7 @@ async function workflow(s) {
   // popup's Forward control: a successful HTTP response alone did not expose issue #3878.
   const forwardPopupAgain = async () => {
     const row = sender.locator(`tr[data-lab-type="HL7"][data-segment-id="${labPopup.labNo}"]`);
-    const popup = await clickOpensPopup(sender, row.locator('a[onclick*="reportWindow"]').first(),
+    const popup = await clickOpensPopup(sender, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: s.context, recorder, label: 'inbox-ff-forward-again', timeout: TIMEOUT });
     try {
       await popup.getByRole('button', { name: 'Forward', exact: true }).first().click();

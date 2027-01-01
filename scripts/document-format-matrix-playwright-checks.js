@@ -285,7 +285,7 @@ async function workflow(s) {
     };
     s.context.on('response',observe);
     try {
-      const viewer=await ui.clickOpensPopup(readInbox,row.locator('a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'matrix-inbox-output',timeout:30000});
+      const viewer=await ui.clickOpensPopup(readInbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'matrix-inbox-output',timeout:30000});
       h.assert(new URL(viewer.url()).searchParams.get('segmentID')===stored.id,'Inbox opened a different uploaded document');
       const image=viewer.locator(`#docImg_${stored.id}`);
       h.assert(await image.count()===1,'Document matrix needs the native image-preview profile');

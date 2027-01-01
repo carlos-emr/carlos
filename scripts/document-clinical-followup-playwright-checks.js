@@ -96,7 +96,7 @@ async function workflow(s) {
       h.assert((await cells.nth(7).innerText()).trim()===OWNED_DOCUMENT_TYPE,'Inbox Discipline omits the exact seeded document type');
       h.assert((await cells.nth(1).innerText()).includes(marker+', Workflow'),'Inbox omits the originating synthetic patient identity');
     });
-    const viewer=await popup(inbox,row.locator('a[onclick*="reportWindow"]').first(),'review-forwarded-document');
+    const viewer=await popup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),'review-forwarded-document');
     h.assert(new URL(viewer.url()).searchParams.get('segmentID')===primary.id,'Inbox opened another document');
     for(const [selector,value] of [[`#docDesc_${primary.id}`,primary.label],[`#docType_${primary.id}`,'others'],[`#observationDate${primary.id}`,'2026/01/02']])
       h.assert(await viewer.locator(selector).inputValue()===value,`Viewer omitted or changed seeded clinical field ${selector}`);
@@ -134,7 +134,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM ticklerdocs WHERE tickler_id=${task} AND doctype='D' AND document_no=${primary.id}`)==='1','Task lost the reviewed document');
     h.assert(sql.value(`SELECT COUNT(*) FROM tickler WHERE tickler_no=${task} AND creator=${q(clinician.providerNo)} AND task_assigned_to=${q(clinician.providerNo)} AND status='A'`)==='1','Follow-up task was attributed incorrectly or completed before clinical action');
     await report.close();
-    const reopened=await popup(inbox,row.locator('a[onclick*="reportWindow"]').first(),'acknowledge-reviewed-document');
+    const reopened=await popup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),'acknowledge-reviewed-document');
     const closed=reopened.waitForEvent('close');
     await h.withExpectedDialogs(reopened,()=>reopened.locator(`#ackBtn_${primary.id}`).click(),{promptText:comment});await closed;
     await expectValue(sql,`SELECT CONCAT(status,'|',comment) FROM providerLabRouting WHERE ${mine}`,'A|'+comment,'Acknowledgement lost the review comment');

@@ -296,7 +296,7 @@ async function workflow(s) {
     await settle(inbox, 60000);
     const row = inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${labNo}"]`);
     await row.first().waitFor({ state: 'visible', timeout: TIMEOUT });
-    report = await ui.clickOpensPopup(inbox, row.locator('a[onclick*="reportWindow"]').first(),
+    report = await ui.clickOpensPopup(inbox, row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),
       { context: other, recorder, label: 'fwd-lab-display', timeout: TIMEOUT });
     const label = `FAKE ${stamp}`;
     await report.locator(`#acklabel_${labNo}`).fill(label);

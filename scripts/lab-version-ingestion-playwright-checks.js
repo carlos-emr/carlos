@@ -123,7 +123,7 @@ async function workflow(s) {
         const visible=await inbox.locator('tr[data-lab-type="HL7"]').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-segment-id')).sort());
         h.assert(JSON.stringify(visible)===JSON.stringify([...known.keys()].sort()),'Inbox ALL lost/duplicated a version or included the control patient');
         const row=inbox.locator(`tr[data-lab-type="HL7"][data-segment-id="${requested}"]`);await row.waitFor({state:'visible',timeout:30000});
-        const report=await ui.clickOpensPopup(inbox,row.locator('a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'ingested-version-report',timeout:30000});
+        const report=await ui.clickOpensPopup(inbox,row.locator('a[data-on-click="inboxhub.open-report"], a[onclick*="reportWindow"]').first(),{context:s.context,recorder:s.recorder,label:'ingested-version-report',timeout:30000});
         return {inbox,report};
       }
       async function retireReports(opened) {

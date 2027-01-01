@@ -175,7 +175,13 @@ class BillingOnCodeListPagesJspIntegrationTest {
     @Test
     @DisplayName("should write the ticked research codes into the bill")
     void shouldFillTheResearchFields_ofTheBill() throws Exception {
-        assertThat(confirm(RESEARCH_CODES, "", "P1")).contains("xml_research1.value = File0;", "CodeAttach('P1', '', '');");
+        Document page = org.jsoup.Jsoup.parse(confirm(RESEARCH_CODES, "", "P1"));
+        Element attach = page.expectFirst("[data-start=billing.researchCodeUpdate]");
+
+        assertThat(attach.attr("data-first")).isEqualTo("P1");
+        assertThat(attach.attr("data-second")).isEmpty();
+        assertThat(attach.attr("data-third")).isEmpty();
+        assertThat(page.select("script[src*=billingResearchCodeUpdate.js][integrity^=sha384-]")).hasSize(1);
     }
 
     @ParameterizedTest

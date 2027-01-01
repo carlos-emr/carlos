@@ -42,10 +42,12 @@ public class OtherIdManager {
     final public static Integer APPOINTMENT = 2;
     final public static Integer PROVIDER = 3;
 
-    private static OtherIdDAO otherIdDao = (OtherIdDAO) SpringUtils.getBean(OtherIdDAO.class);
+    private static OtherIdDAO otherIdDao() {
+        return SpringUtils.getBean(OtherIdDAO.class);
+    }
 
     public static void merge(OtherId otherId) {
-        otherIdDao.save(otherId);
+        otherIdDao().save(otherId);
     }
 
     public static String getDemoOtherId(Integer demographicNo, String otherKey) {
@@ -85,7 +87,7 @@ public class OtherIdManager {
         if (doNotSave(oid, otherId)) return;
 
         oid = new OtherId(APPOINTMENT, appointmentNo, otherKey, otherId);
-        otherIdDao.save(oid);
+        otherIdDao().save(oid);
     }
 
     public static void saveIdAppointment(String appointmentNo, String otherKey, String otherId) {
@@ -98,7 +100,7 @@ public class OtherIdManager {
         if (doNotSave(oid, otherId)) return;
 
         oid = new OtherId(DEMOGRAPHIC, demographicNo, otherKey, otherId);
-        otherIdDao.save(oid);
+        otherIdDao().save(oid);
     }
 
     public static void saveIdDemographic(String demographicNo, String otherKey, String otherId) {
@@ -107,18 +109,18 @@ public class OtherIdManager {
     }
 
     private static OtherId getOtherIdObj(Integer tableName, Integer tableId, String otherKey) {
-        return otherIdDao.getOtherId(tableName, tableId, otherKey);
+        return otherIdDao().getOtherId(tableName, tableId, otherKey);
     }
 
     public static OtherId searchTable(Integer tableName, String otherKey, String otherValue) {
-        return otherIdDao.searchTable(tableName, otherKey, otherValue);
+        return otherIdDao().searchTable(tableName, otherKey, otherValue);
     }
 
 
     private static void setDelete(OtherId otherId) {
         if (otherId != null) {
             otherId.setDeleted(Boolean.TRUE);
-            otherIdDao.save(otherId);
+            otherIdDao().save(otherId);
         }
     }
 

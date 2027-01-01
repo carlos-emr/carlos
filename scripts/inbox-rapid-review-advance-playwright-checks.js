@@ -103,7 +103,7 @@ function rowLink(page, identity) {
   const [type, segment] = identity.split(':');
   assert(/^[A-Za-z0-9_-]+$/.test(type) && /^[A-Za-z0-9_-]+$/.test(segment),
     `row identity ${identity} is not shaped like a rendered one`);
-  return page.locator(`#inboxhubListModeTableBody tr[data-segment-id="${segment}"][data-lab-type="${type}"] a[onclick*="reportWindow"]`).first();
+  return page.locator(`#inboxhubListModeTableBody tr[data-segment-id="${segment}"][data-lab-type="${type}"] a[data-on-click="inboxhub.open-report"], #inboxhubListModeTableBody tr[data-segment-id="${segment}"][data-lab-type="${type}"] a[onclick*="reportWindow"]`).first();
 }
 
 /**
@@ -164,7 +164,13 @@ function resultIdentityOf(url) {
  * unescaped the way the browser would before it reaches window.open.
  */
 async function rowLinkTarget(page, identity) {
-  const onclick = await rowLink(page, identity).getAttribute('onclick');
+  const link = rowLink(page, identity);
+  if (await link.getAttribute('data-on-click') === 'inboxhub.open-report') {
+    const href = await link.getAttribute('href');
+    assert(href, `the result link for ${identity} has no href`);
+    return href;
+  }
+  const onclick = await link.getAttribute('onclick');
   const match = /reportWindow\('((?:[^'\\]|\\.)*)'/.exec(onclick || '');
   assert(match, `the result link for ${identity} does not call reportWindow with a URL`);
   return match[1].replace(/\\x([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))

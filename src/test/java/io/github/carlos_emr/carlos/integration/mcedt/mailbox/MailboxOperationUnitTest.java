@@ -132,6 +132,9 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(delegates);
         if (address.equals("upload") || address.equals("autoUpload")) {
             files.verify(ActionUtils::stageGeneratedClaimFiles);
+        } else if (address.equals("kaimcedt")) {
+            files.verify(ActionUtils::getServiceIds);
+            files.verifyNoMoreInteractions();
         } else {
             files.verifyNoInteractions();
         }
