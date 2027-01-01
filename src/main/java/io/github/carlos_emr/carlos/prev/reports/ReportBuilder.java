@@ -241,13 +241,20 @@ public class ReportBuilder {
         boolean noPreventionsFound = true;
         boolean requirementsMet = true;
         boolean hasRefusedPrevention = false;
+        boolean hasUnknownStatus = false;
         boolean eligibilityReview = false;
 
         Date lastPreventionDate = null;
+        Date lastUnknownDate = null;
         for (PreventionSearchConfigTo1 preventionSearchConfig : rules) {
             List<Prevention> prev = getPreventionData(loggedInInfo, preventionSearchConfig, demographicNo);
             Date asOf = preventionSearchConfig.getAsOfDate() == null
                     ? searchConfig.getAgeAsOf() : preventionSearchConfig.getAsOfDate();
+            // An undated native record cannot count as a dose or be dismissed as a future event.
+            if (prev.stream().anyMatch(event -> event.getPreventionDate() == null && event.getRefusedRawValue() < 0)) {
+                noPreventionsFound = false;
+                hasUnknownStatus = true;
+            }
             List<Prevention> noFutureItem = removeFutureItems(prev, asOf);
 
             if (!noFutureItem.isEmpty()) {
@@ -256,6 +263,12 @@ public class ReportBuilder {
                 // The reader returns oldest first, including both names of a retired vaccine code.
                 hasRefusedPrevention |= noFutureItem.getLast().isRefused();
                 for (Prevention event : noFutureItem) {
+                    if (event.getRefusedRawValue() < 0) {
+                        hasUnknownStatus = true;
+                        if (lastUnknownDate == null || event.getPreventionDate().after(lastUnknownDate)) {
+                            lastUnknownDate = event.getPreventionDate();
+                        }
+                    }
                     if (event.isComplete() && (lastPreventionDate == null || event.getPreventionDate().after(lastPreventionDate))) {
                         lastPreventionDate = event.getPreventionDate();
                     }
@@ -323,6 +336,16 @@ public class ReportBuilder {
         if (noPreventionsFound) {
             //If not preventions were found return No Info
             setNoInfo(item);
+        } else if (hasUnknownStatus && !hasRefusedPrevention && (!requirementsMet || lastPreventionDate == null)) {
+            // Uncertain history alone cannot establish either completion or a need for recall.
+            // A dated event is not a completed dose. Preserve the event date only on unknown rows.
+            if (lastUnknownDate != null && (lastPreventionDate == null || lastUnknownDate.after(lastPreventionDate))) {
+                item.setLastDate(lastUnknownDate);
+                item.setNumMonths(UtilDateUtilities.getNumMonths(lastUnknownDate, rosterAsOf) + " months");
+            }
+            item.setState(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+            item.setColor("yellow");
+            return item;
         } else if (requirementsMet) {
             setUptoDate(item);
             report.incrementUp2Date();

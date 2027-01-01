@@ -7,6 +7,13 @@
   still enter these codes. Clinical flowsheets and clinic-supplied rules are unchanged,
   as are BC claim checks and optional chronic disease ticklers.
 - A forced reset requires a different password even when the clinic has disabled complexity checks.
+- Preventions with a missing, blank or unrecognized status now show “Status not known”.
+  Check the original record and select an outcome before saving an edit. The upgrade
+  does not change stored entries. Completion counts can fall, especially after an
+  OSCAR 19 import. Review saved dashboard queries for numeric comparisons such as
+  `p.refused = 0`. Use `p.refused = '0'` for given doses so MariaDB does not count
+  blank or nonnumeric codes as zero. REST clients should check `statusUnknown: true`
+  before interpreting the refusal and eligibility flags.
 - The unpaged lab list now shows the provider's acknowledgement separately from the result flag.
   Feeds using the shared HL7 flag rules now flag significant increases (`U`), significant decreases
   (`D`), worsening (`W`) and resistance (`R`) for review. Missing OBX-8 values remain unknown.

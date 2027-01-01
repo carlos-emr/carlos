@@ -294,7 +294,7 @@ public class PreventionPrintPdf {
                         : readableStatuses.get(entry.status());
 
                 if (procedureStatus == null) {
-                    procedureStatus = "N/A";
+                    procedureStatus = "Unknown status";
                 }
 
                 Phrase procedure = new Phrase(LEADING, "Date: ", PdfFonts.getFont(FontFactory.HELVETICA, 10, Font.NORMAL, Color.BLACK));
@@ -302,7 +302,6 @@ public class PreventionPrintPdf {
                 addLabelAndValue(procedure, null, entry.date(), font);
                 addLabelAndValue(procedure, "Age: ", entry.age(), font);
 
-                //Status is always printed: "N/A" stands in for an unknown code
                 procedure.add("Status: ");
                 procedure.add(new Chunk(procedureStatus, font));
                 procedure.add(Chunk.NEWLINE);

@@ -41,14 +41,19 @@ class PreventionReportingJspIntegrationTest {
                 clinician.setLoggedInProvider(new Provider("999998"));
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician);
                 request.setAttribute("prevention", "PAP");
-                request.setAttribute("returnReport", new ArrayList<>(List.of(row(1, true), row(2, false))));
-                request.setAttribute("reportDemographics", Map.of(1, patient(1), 2, patient(2)));
+                request.setAttribute("returnReport", new ArrayList<>(List.of(
+                        row(1, true), row(2, false), PreventionReportDisplay.unknownStatus(3))));
+                request.setAttribute("unknownStatuses", 1);
+                request.setAttribute("reportDemographics", Map.of(1, patient(1), 2, patient(2), 3, patient(3)));
             }).assertOk().document();
 
             var rows = page.select("#preventionTable tbody tr");
-            assertThat(rows).hasSize(2);
+            assertThat(rows).hasSize(3);
             assertThat(rows.getFirst().select("td:has(.badge)").text()).isEqualTo("Up to date Result pending");
-            assertThat(rows.getLast().select("td:has(.badge)").text()).isEqualTo("Up to date");
+            assertThat(rows.get(1).select("td:has(.badge)").text()).isEqualTo("Up to date");
+            assertThat(rows.getLast().select("td:has(.badge)").text()).isEqualTo("Status not known");
+            assertThat(page.select(".alert-warning").text()).contains("Patients with an unknown prevention status: 1");
+            assertThat(page.select("#preventionReportIncomplete")).isEmpty();
         }
     }
 

@@ -513,14 +513,22 @@ public class PreventionData {
         return records;
     }
 
+    /**
+     * Returns report rows, including undated native records and unknown outcomes (refused = -1).
+     * Only imported records are required to have exact dates.
+     * Each report must apply its as-of cutoff before checking for unknown outcomes.
+     *
+     * @param loggedInInfo LoggedInInfo the user requesting the report
+     * @param preventionType String the prevention type, or {@code null} for all types
+     * @param demographicId Integer the patient's demographic number
+     * @return ArrayList&lt;Map&lt;String, Object&gt;&gt; report rows, oldest first
+     * @throws PreventionDatePrecisionException if an imported date needs review
+     * @throws PreventionSourceUnavailableException if the patient or prevention data cannot be read
+     */
     public static ArrayList<Map<String, Object>> getExactPreventionData(LoggedInInfo loggedInInfo,
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
-        // Reports that assume a known status must not count an unclassified import as a dose.
-        if (rows.stream().anyMatch(row -> "-1".equals(row.get("refused")))) {
-            throw new PreventionSourceUnavailableException(new IllegalStateException("Unknown prevention status"));
-        }
         return rows;
     }
 
