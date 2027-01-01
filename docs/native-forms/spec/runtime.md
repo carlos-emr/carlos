@@ -57,6 +57,10 @@ For example, the sample `shape-map` has the historical reader `fakeShapes`. With
 
 If a package becomes unavailable after the first shared save, CARLOS refuses new records on the original pages for the whole clinic. It matches the record tables in `native_form_source` to the keys in the generic binding’s `evidence.sources` and checks for a shared revision of that form under any release. Removing a package before its first save leaves the original writer available unless another rule, such as a frozen source, prevents it.
 
+When a later package adds an approved source to a shared form, activation adds the source to the binding. It keeps the original manifest digest and earlier observations. Rolling back the package therefore leaves both sets of original tables protected.
+
+An original writer holds a shared lock on the source through its insert. Before the first shared save, CARLOS takes an exclusive lock on each registered source of the form and checks the original records and their children again. If an original writer has added rows since activation, the shared save is refused until the clinic reconciles its history. If the shared save rolls back, the original writer can still use the empty table.
+
 ### Preview and reconciliation
 
 1. Stop imports and saves. Back up the database and the installed generation together. Rehearse on a disposable restored copy with the same grants and province. Run the existing generation verifier, activate the candidate there and inspect the administration report. Compare the following read-only query before and after activation.

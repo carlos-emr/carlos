@@ -137,7 +137,6 @@ public class WCBAction22Action extends ActionSupport {
         try (var claim = attempt.claim()) {
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
-            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
             operation = operation();
             String digest = reportDigest();
             wcb = getWCB();
@@ -145,7 +144,8 @@ public class WCBAction22Action extends ActionSupport {
             if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
             if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
             wcb.setStatus("W");
-            SpringUtils.getBean(BillingmasterDAO.class).save(wcb, claim);
+            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb",
+                    () -> SpringUtils.getBean(BillingmasterDAO.class).save(wcb, claim));
             if (wcb.getId() <= 0) {
                 return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
             }

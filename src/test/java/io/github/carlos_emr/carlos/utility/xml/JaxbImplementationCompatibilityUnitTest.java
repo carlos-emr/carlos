@@ -369,6 +369,8 @@ class JaxbImplementationCompatibilityUnitTest {
                 && !Throwable.class.isAssignableFrom(type)
                 && Modifier.isPublic(type.getModifiers())
                 && !com.fasterxml.jackson.databind.AnnotationIntrospector.class.isAssignableFrom(type)
+                // SAX filters can use JAXB adapters for normalisation without being binding classes.
+                && !org.xml.sax.XMLFilter.class.isAssignableFrom(type)
                 && !jakarta.xml.bind.annotation.adapters.XmlAdapter.class.isAssignableFrom(type)) found.add(type);
         for (Class<?> nested : type.getDeclaredClasses()) {
             if (!nested.isSynthetic() && Stream.of(nested.getAnnotations())

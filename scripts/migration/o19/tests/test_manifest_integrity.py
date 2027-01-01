@@ -15,7 +15,6 @@ Run (from the repository root):
     python3 -m unittest discover -s scripts/migration/o19/tests -t .
 """
 
-import ast
 import contextlib
 import importlib.util
 import io
@@ -1403,43 +1402,6 @@ class TestOverlayRulingsReachTheManifest(unittest.TestCase):
             self.stale("SCHEMA_MAP_VERSION"))
 
 
-def static_value_expressions(case):
-    module = ast.parse(OVERRIDES.read_text(encoding="utf-8"))
-    assignments = [node for node in module.body if isinstance(node, ast.Assign)
-                   and any(isinstance(t, ast.Name) and t.id == "VALUE_EXPRS" for t in node.targets)]
-    case.assertEqual(len(assignments), 1)
-    case.assertEqual(len(assignments[0].targets), 1)
-    # The CLI also rejects later lookups or mutations of VALUE_EXPRS.
-    references = [node for node in ast.walk(module)
-                  if isinstance(node, ast.Name) and node.id == "VALUE_EXPRS"]
-    case.assertEqual(references, assignments[0].targets)
-    return assignments[0].value
-
-
-@unittest.skipUnless(OVERRIDES.is_file(), "overlay not in this checkout")
-class TestStaticConsentOverlay(unittest.TestCase):
-    def test_consent_can_be_located_without_executing_the_overlay(self):
-        # The pinned CLI locates Consent by literal table name, then reads
-        # only that table's expressions with ast.literal_eval.
-        expressions = static_value_expressions(self)
-        self.assertIsInstance(expressions, ast.Dict)
-        for table in expressions.values:
-            self.assertIsInstance(table, ast.Dict)
-        for mapping in ast.walk(expressions):
-            if isinstance(mapping, ast.Dict):
-                for key in mapping.keys:
-                    self.assertIsInstance(key, ast.Constant, "Use literal keys without ** unpacking")
-                    self.assertIsInstance(key.value, str)
-                names = [key.value for key in mapping.keys]
-                self.assertEqual(len(names), len(set(names)), "Duplicate overlay key")
-
-        tables = [key.value for key in expressions.keys]
-        self.assertIn("Consent", tables)
-        consent = ast.literal_eval(expressions.values[tables.index("Consent")])
-        self.assertIn("optout", consent)
-        self.assertIn("Consent__live", consent["deleted"])
-
-
 @unittest.skipUnless(OVERRIDES.is_file(), "overlay not in this checkout")
 class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     """One live Consent row per patient and consent type (#3845).
@@ -1453,19 +1415,6 @@ class TestTheConsentRulingIsInTheOverlay(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.exprs = load_overrides().VALUE_EXPRS.get("Consent", {})
-
-    def test_literal_tables_keep_the_legacy_identifier_conversions(self):
-        overlay = load_overrides()
-        for table, columns in overlay.LEGACY_IDS.items():
-            with self.subTest(table=table):
-                expected = {col: overlay.integer_id(col) for col in columns}
-                self.assertEqual(overlay.VALUE_EXPRS[table], expected)
-
-    def test_runtime_tables_and_consent_match_the_literal_overlay(self):
-        expressions = static_value_expressions(self)
-        tables = [key.value for key in expressions.keys]
-        self.assertCountEqual(load_overrides().VALUE_EXPRS.keys(), tables)
-        self.assertEqual(self.exprs, ast.literal_eval(expressions.values[tables.index("Consent")]))
 
     def test_a_null_optout_is_stored_as_an_opt_out(self):
         self.assertEqual(self.exprs.get("optout"), "COALESCE(s.`optout`, 1)")

@@ -325,7 +325,8 @@ public class BillingmasterDAO {
         return report.getId();
     }
 
-    /** Observe the same REQUIRES_NEW transaction that persists the report, including its rollback. */
+    /** Join the original form table lock transaction so the claim observes the report insert and its rollback. */
+    @Transactional(propagation = Propagation.REQUIRED)
     public void save(WCB wcb, FormSubmissionGuard.Claim claim) {
         claim.storageStarted();
         save(wcb);

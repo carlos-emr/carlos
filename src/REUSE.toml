@@ -540,10 +540,13 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# Record the existing long-form grant without changing the source blob
-# used by the measured coverage floor.
+# Record the existing long-form grants without changing the source blobs
+# used by the measured coverage floors.
 [[annotations]]
-path = "main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java"
+path = [
+  "main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java",
+  "main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterResponseWrapper.java",
+]
 precedence = "aggregate"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
