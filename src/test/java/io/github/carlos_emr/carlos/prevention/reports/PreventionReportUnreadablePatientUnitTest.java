@@ -373,7 +373,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseColonoscopyIntervalStart_whenTestingTheTenYearExclusion() throws Exception {
+    void shouldWithholdRecall_whenColonoscopyIntervalSpansTheTenYearCutoff() throws Exception {
         try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
             data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
                     .thenAnswer(read -> new ArrayList<Map<String, Object>>());
@@ -390,7 +390,70 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                 assertThat(row(rows(report), patient).state).isEqualTo("Ineligible");
                 assertThat(row(rows(report), patient).nextSuggestedProcedure).isEqualTo("----");
             }
+            var uncertain = row(rows(report), NO_HISTORY);
+            assertThat(uncertain.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            assertThat(uncertain.nextSuggestedProcedure).isEqualTo("----");
+            assertThat(uncertain.billStatus).isEqualTo("N");
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "1")
+                    .doesNotContainKeys("percent", "percentWithGrace", "inEligible");
+        }
+    }
+
+    @Test
+    void shouldUseBothColonoscopyBounds_whenAProcedureMayBeOutsideTheWindow() throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2026-11-01", "YYYY-MM", "3"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "0"), event("2026-11-01", "3"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, "COLONOSCOPY", NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2016-11-01", "0"), partialEvent("2016-10-01", "YYYY-MM", "0"),
+                            partialEvent("2026-12-01", "YYYY-MM", "0"), event("2026-09-01", "1"))));
+
+            data.when(() -> PreventionData.getExactPreventionData(user, "FOBT", UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(partialEvent("2026-09-01", "YYYY-MM", "0"))));
+
+            var report = new FOBTReport().runReport(user, patients(), day("2026-11-01"));
+            assertThat(row(rows(report), UNREADABLE).state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            assertThat(row(rows(report), UNREADABLE).lastDate).isEqualTo("2026-09");
+            assertThat(row(rows(report), UNREADABLE).numShots).isEqualTo("1");
+            assertThat(row(rows(report), UP_TO_DATE).state).isEqualTo("Ineligible");
             assertThat(row(rows(report), NO_HISTORY).state).isEqualTo("No Info");
+            assertThat(row(rows(report), NO_HISTORY).nextSuggestedProcedure).isEqualTo("L1");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Mammogram,MAM", "PAP,PAP", "FOBT,FOBT", "FOBT,COLONOSCOPY"})
+    void shouldWithholdRecallAndBilling_whenAConfirmedProcedureIsUndated(String reportName, String type) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UNREADABLE))
+                    .thenReturn(new ArrayList<>(List.of(Map.<String, Object>of("prevention_date", "Unknown",
+                            "prevention_date_info", PreventionDateDTO.from(null, null), "refused", "0"))));
+            data.when(() -> PreventionData.getExactPreventionData(user, type, UP_TO_DATE))
+                    .thenReturn(new ArrayList<>(List.of(event("Unknown", "3"))));
+            String primary = "COLONOSCOPY".equals(type) ? "FOBT" : type;
+            data.when(() -> PreventionData.getExactPreventionData(user, primary, NO_HISTORY))
+                    .thenReturn(new ArrayList<>(List.of(event("2026-10-01", "0"), event("Unknown", "3"))));
+
+            @SuppressWarnings("unchecked")
+            Hashtable<String, Object> report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+            assertThat(report).containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "3")
+                    .containsEntry("up2date", "0").doesNotContainKeys("percent", "percentWithGrace", "inEligible");
+            assertThat(rows(report)).hasSize(3).allSatisfy(row -> {
+                assertThat(row.state).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+                assertThat(row.nextSuggestedProcedure).isEqualTo("----");
+                assertThat(row.billStatus).isEqualTo("N");
+                assertThat(row.bonusStatus).isEqualTo("N");
+            });
+            assertThat(row(rows(report), UP_TO_DATE).lastDate).isEqualTo("------");
+            assertThat(row(rows(report), NO_HISTORY).lastDate).isEqualTo("2026-10-01");
+            assertThat(row(rows(report), NO_HISTORY).numShots).isEqualTo("2");
         }
     }
 

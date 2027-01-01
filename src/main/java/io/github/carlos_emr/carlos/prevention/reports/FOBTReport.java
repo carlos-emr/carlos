@@ -39,6 +39,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
@@ -82,10 +83,10 @@ public class FOBTReport implements PreventionReport {
             //search   prevention_date prevention_type  deleted   refused
             // Both reads decide this patient's row, so either failing makes the row unreadable.
             ArrayList<Map<String, Object>> prevs;
-            ArrayList<Map<String, Object>> colonoscopys;
+            ArrayList<Map<String, Object>> colonoscopies;
             try {
                 prevs = PreventionData.getExactPreventionData(loggedInInfo, "FOBT", demo);
-                colonoscopys = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
+                colonoscopies = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.
@@ -96,13 +97,14 @@ public class FOBTReport implements PreventionReport {
             }
 
             PreventionReportDisplay unknown = PreventionReportUtil.unknownOutcome(demo, asofDate,
-                    Stream.concat(prevs.stream(), colonoscopys.stream()));
+                    Stream.concat(prevs.stream(), colonoscopies.stream()));
             if (unknown != null) {
                 returnReport.add(unknown);
                 continue;
             }
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
 
+            ColonoscopyWindow window = colonoscopyWindow(colonoscopies, asofDate);
             PreventionReportDisplay uncertain = PreventionReportUtil.uncertainScreening(demo, prevs, noFutureItems, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
@@ -110,15 +112,21 @@ public class FOBTReport implements PreventionReport {
             prd.billStatus = "N";
             Date prevDate = null;
             if (ineligible(noFutureItems) || PreventionReportUtil.hasUncertainExclusion(prevs, asofDate)
-                    || colonoscopywith10(colonoscopys, asofDate)) {
+                    || window == ColonoscopyWindow.INSIDE) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
                 inList++;
-            } else if (uncertain != null) {
-                // A refusal or partial procedure already has a no-recall disposition.
+            } else if (window == ColonoscopyWindow.UNCERTAIN || uncertain != null) {
+                // Keep any partial FOBT history and never display a colonoscopy date as a completed FOBT.
+                if (window == ColonoscopyWindow.UNCERTAIN
+                        && (uncertain == null || !PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(uncertain.state))) {
+                    uncertain = PreventionReportDisplay.eligibilityReview(demo,
+                            PreventionReportUtil.latestDoseDate(noFutureItems.stream()),
+                            (int) noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count());
+                }
                 returnReport.add(uncertain);
                 continue;
             } else if (noFutureItems.size() == 0) {// no info
@@ -240,18 +248,29 @@ public class FOBTReport implements PreventionReport {
         return false;
     }
 
-    boolean colonoscopywith10(ArrayList<Map<String, Object>> list, Date asofDate) {
+    private enum ColonoscopyWindow { OUTSIDE, UNCERTAIN, INSIDE }
+
+    /** Only a confirmed procedure wholly inside (cutoff, as-of] establishes the ten-year exclusion. */
+    private static ColonoscopyWindow colonoscopyWindow(List<Map<String, Object>> list, Date asofDate) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(asofDate);
         cal.add(Calendar.YEAR, -10);
         String cutoff = UtilDateUtilities.DateToString(cal.getTime(), "yyyy-MM-dd");
         String through = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
+        ColonoscopyWindow result = ColonoscopyWindow.OUTSIDE;
         for (Map<String, Object> event : list) {
-            if (!"0".equals(event.get("refused"))) continue;
+            if (!PreventionReportUtil.isRecordedDose(event)) continue;
             String start = PreventionReportUtil.intervalStart(event);
-            if (start != null && start.compareTo(cutoff) > 0 && start.compareTo(through) <= 0) return true;
+            String end = PreventionReportUtil.intervalEnd(event);
+            if (start == null || end == null) {
+                result = ColonoscopyWindow.UNCERTAIN;
+            } else if (start.compareTo(cutoff) > 0 && end.compareTo(through) <= 0) {
+                return ColonoscopyWindow.INSIDE;
+            } else if (end.compareTo(cutoff) > 0 && start.compareTo(through) <= 0) {
+                result = ColonoscopyWindow.UNCERTAIN;
+            }
         }
-        return false;
+        return result;
     }
 
     //TODO: THIS MAY NEED TO BE REFACTORED AT SOME POINT IF MAM and PAP are exactly the same

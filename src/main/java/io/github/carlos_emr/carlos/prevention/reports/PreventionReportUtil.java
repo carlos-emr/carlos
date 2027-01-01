@@ -103,7 +103,7 @@ public final class PreventionReportUtil {
     }
 
     /** Use the latest possible day for ordering a refusal against a confirmed procedure. */
-    private static String intervalEnd(Map<String, Object> event) {
+    static String intervalEnd(Map<String, Object> event) {
         if (event.get("prevention_date_info") instanceof PreventionDateDTO info) return info.getIntervalEnd();
         String start = intervalStart(event);
         if (start == null) return null;
@@ -120,12 +120,19 @@ public final class PreventionReportUtil {
     static PreventionReportDisplay uncertainScreening(Integer patient, List<Map<String, Object>> history,
             List<Map<String, Object>> dated, Date asOf) {
         String through = UtilDateUtilities.DateToString(asOf, "yyyy-MM-dd");
+        int count = 0;
+        boolean undated = false;
         String latestStart = null;
         Map<String, Object> latestProcedure = null;
         for (Map<String, Object> event : history) {
             if (!isRecordedDose(event)) continue;
             String start = intervalStart(event);
-            if (start == null || start.compareTo(through) > 0) continue;
+            if (start != null && start.compareTo(through) > 0) continue;
+            count++;
+            if (start == null) {
+                undated = true;
+                continue;
+            }
             if (latestStart == null || start.compareTo(latestStart) > 0
                     || (start.equals(latestStart) && hasClinicalDay(event))) {
                 latestStart = start;
@@ -138,7 +145,7 @@ public final class PreventionReportUtil {
             if (end != null && latestStart != null && latestStart.compareTo(end) > 0) continue;
             if (hasClinicalDay(event)) {
                 // The exact-day report already handles the most recent dated refusal.
-                if (latestProcedure != null && !hasClinicalDay(latestProcedure)) return null;
+                if (undated || (latestProcedure != null && !hasClinicalDay(latestProcedure))) return null;
                 continue;
             }
             PreventionReportDisplay row = new PreventionReportDisplay();
@@ -152,10 +159,10 @@ public final class PreventionReportUtil {
             row.nextSuggestedProcedure = "----";
             return row;
         }
-        if (latestProcedure == null || hasClinicalDay(latestProcedure)) return null;
-        int count = (int) history.stream().filter(PreventionReportUtil::isRecordedDose)
-                .filter(event -> intervalStart(event) != null && !startsAfter(event, through)).count();
-        return PreventionReportDisplay.eligibilityReview(patient, (String) latestProcedure.get("prevention_date"), count);
+        // An undated procedure cannot establish an interval or be safely ordered against a dated one.
+        if (!undated && (latestProcedure == null || hasClinicalDay(latestProcedure))) return null;
+        String date = latestProcedure == null ? "------" : (String) latestProcedure.get("prevention_date");
+        return PreventionReportDisplay.eligibilityReview(patient, date, count);
     }
 
     /** A partial screening date can leave the cohort denominator unsettled even when all charts were read. */
