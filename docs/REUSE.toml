@@ -175,8 +175,9 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # The clean-room evidence is sealed: its files are hashed and signed, so the licence is
 # recorded here and never written into them. This entry replaces the GPL-2.0-or-later
-# statement in oneid-6440/README.md. Not listed: the DigiCert, GitHub and Sigstore public
-# keys in oneid-6440/seals/trust-roots/, which belong to those organizations.
+# statement in oneid-6440/README.md for CARLOS-authored material. The GitHub and Sigstore
+# keys have separate entries below. Leave the mixed DigiCert and FreeTSA tsa-root-ca.pem
+# bundle unannotated pending confirmation of FreeTSA redistribution rights.
 [[annotations]]
 path = [
   "security/cleanroom/oneid-6440/*",
@@ -190,6 +191,20 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# GitHub's signing keys for web commits, pinned by cleanroom-run-key-r3.json.
+# https://github.com/web-flow.gpg
+[[annotations]]
+path = "security/cleanroom/oneid-6440/seals/trust-roots/github-webflow-pubkey.asc"
+SPDX-FileCopyrightText = "NONE"
+SPDX-License-Identifier = "LicenseRef-Not-Copyrightable"
+
+# Sigstore's Rekor log verification key, identical to the CI copy.
+# https://github.com/sigstore/root-signing/blob/15b74e33246ce844e6d6cd03bb1dc8c3e4886969/targets/rekor.pub
+[[annotations]]
+path = "security/cleanroom/oneid-6440/seals/trust-roots/rekor-pubkey.pem"
+SPDX-FileCopyrightText = "2021 The Sigstore Authors"
+SPDX-License-Identifier = "Apache-2.0"
 
 # CARLOS test metadata used by the release verification scripts and CI.
 [[annotations]]
