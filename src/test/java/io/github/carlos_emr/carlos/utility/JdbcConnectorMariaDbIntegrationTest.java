@@ -592,6 +592,37 @@ class JdbcConnectorMariaDbIntegrationTest {
         }
     }
 
+    @Test
+    void shouldKeepConvertedNullsLocal_whenResultSetsUseDifferentZeroDatePolicies() throws Exception {
+        createZeroDateFixture(false);
+        String query = "SELECT date_value, timestamp_value, CAST(NULL AS DATE) AS missing FROM jdbc_zero_dates";
+        try (var nulls = source(false, "zeroDateTimeBehavior=CONVERT_TO_NULL");
+             var rounded = source(false, "zeroDateTimeBehavior=round");
+             var connection = nulls.getConnection();
+             var otherConnection = rounded.getConnection();
+             var statement = connection.createStatement();
+             var otherStatement = otherConnection.createStatement();
+             var rows = statement.executeQuery(query);
+             var other = otherStatement.executeQuery(query)) {
+            assertThat(rows.next()).isTrue();
+            assertThat(other.next()).isTrue();
+            assertThat(rows.getObject("date_value", LocalDate.class)).isNull();
+            assertThat(other.getObject(1, LocalDate.class)).isEqualTo(LocalDate.of(1, Month.JANUARY, 1));
+            assertThat(rows.wasNull()).isTrue();
+            assertThat(other.wasNull()).isFalse();
+
+            assertThat(rows.getTimestamp("timestamp_value")).isNull();
+            assertThat(rows.wasNull()).isTrue();
+            assertThat(other.getTime("timestamp_value").toLocalTime()).isEqualTo(LocalTime.MIDNIGHT);
+            assertThat(other.wasNull()).isFalse();
+            assertThat(rows.wasNull()).isTrue();
+            assertThat(other.getDate("missing")).isNull();
+            assertThat(other.wasNull()).isTrue();
+            assertThat(other.getDate(1)).hasToString("0001-01-01");
+            assertThat(other.wasNull()).isFalse();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPreserveZeroDateRefusalAndNullPolicies_whenConfiguredExplicitly(boolean legacy) throws Exception {
