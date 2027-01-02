@@ -28,41 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-
-
-
-
-<html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgCustomization"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <script type="text/javascript">
-            function popupOscarConS(vheight, vwidth, varpage, event) {
-                event.preventDefault(); 
-                event.stopPropagation(); 
-                
-                var popup = window.open(varpage, "...", 
-                    "height="+vheight+",width="+vwidth+",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes");
-                popup.focus();
-                return false;
-            }
-        </script>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/messenger/styles.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementCustomization.js" defer="defer"/>
     </head>
 
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/messenger/styles.css">
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
@@ -71,117 +55,99 @@
     </c:if>
     <table>
         <tr>
-            <td class=Title colspan="2"><fmt:message key="encounter.Measurements.msgGroup"/></td>
+            <td class="Title" colspan="2"><fmt:message key="encounter.Measurements.msgGroup"/></td>
         </tr>
         <tr>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupStyleSheetList', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.addMeasurementGroup"/></a></td>
-                    </tr>
-                </table>
-            </td>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupGroupList', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.editMeasurementGroup"/></a></td>
-                    </tr>
-                </table>
-            </td>
+            <c:forEach var="link" items="${page.groupLinks}">
+                <td>
+                    <table class="messButtonsA" cellspacing="0" cellpadding="3">
+                        <tr>
+                            <td class="messengerButtonsA" width="200"><a href="${carlos:forHtmlAttribute(link.href)}"
+                                                                         data-on-click="measurement.customization.open"
+                                                                         data-popup-height="${carlos:forHtmlAttribute(link.height)}"
+                                                                         data-popup-width="${carlos:forHtmlAttribute(link.width)}"
+                                                                         class="messengerButtons"><fmt:message key="${link.labelKey}"/></a></td>
+                        </tr>
+                    </table>
+                </td>
+            </c:forEach>
         </tr>
         <tr>
-            <td class=Title colspan="2"><fmt:message key="encounter.Measurements.msgType"/></td>
+            <td class="Title" colspan="2"><fmt:message key="encounter.Measurements.msgType"/></td>
         </tr>
         <tr>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(700,1000,'encounter/oscarMeasurements/SetupDisplayMeasurementTypes', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.viewMeasurementType"/></a></td>
-                    </tr>
-                </table>
-            </td>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupAddMeasurementType', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.addMeasurementType"/></a></td>
-                    </tr>
-                </table>
-            </td>
+            <c:forEach var="link" items="${page.typeLinks}">
+                <td>
+                    <table class="messButtonsA" cellspacing="0" cellpadding="3">
+                        <tr>
+                            <td class="messengerButtonsA" width="200"><a href="${carlos:forHtmlAttribute(link.href)}"
+                                                                         data-on-click="measurement.customization.open"
+                                                                         data-popup-height="${carlos:forHtmlAttribute(link.height)}"
+                                                                         data-popup-width="${carlos:forHtmlAttribute(link.width)}"
+                                                                         class="messengerButtons"><fmt:message key="${link.labelKey}"/></a></td>
+                        </tr>
+                    </table>
+                </td>
+            </c:forEach>
         </tr>
         <tr>
-            <td class=Title colspan="2">Mappings --
-                <a href=# onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/ViewViewMeasurementMap', event)" class="messengerButtons">View
-                    Mapping</a></td>
+            <td class="Title" colspan="2">Mappings --
+                <a href="${carlos:forHtmlAttribute(page.viewMappingLink.href)}"
+                   data-on-click="measurement.customization.open"
+                   data-popup-height="${carlos:forHtmlAttribute(page.viewMappingLink.height)}"
+                   data-popup-width="${carlos:forHtmlAttribute(page.viewMappingLink.width)}"
+                   class="messengerButtons"><carlos:encode value="${page.viewMappingLink.label}"/></a></td>
         </tr>
         <tr>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(700,1000,'encounter/oscarMeasurements/AddMeasurementMap', event)"
-                                                                     class="messengerButtons">Add Measurement
-                            Mapping</a></td>
-                    </tr>
-                </table>
-            </td>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(600,700,'encounter/oscarMeasurements/RemoveMeasurementMap', event)"
-                                                                     class="messengerButtons">Remove/Remap Measurement
-                            Mapping</a></td>
-                    </tr>
-                </table>
-            </td>
+            <c:forEach var="link" items="${page.mappingLinks}">
+                <td>
+                    <table class="messButtonsA" cellspacing="0" cellpadding="3">
+                        <tr>
+                            <td class="messengerButtonsA" width="200"><a href="${carlos:forHtmlAttribute(link.href)}"
+                                                                         data-on-click="measurement.customization.open"
+                                                                         data-popup-height="${carlos:forHtmlAttribute(link.height)}"
+                                                                         data-popup-width="${carlos:forHtmlAttribute(link.width)}"
+                                                                         class="messengerButtons"><carlos:encode value="${link.label}"/></a></td>
+                        </tr>
+                    </table>
+                </td>
+            </c:forEach>
         </tr>
         <tr>
-            <td class=Title colspan="2"><fmt:message key="encounter.Measurements.msgMeasuringInstruction"/></td>
+            <td class="Title" colspan="2"><fmt:message key="encounter.Measurements.msgMeasuringInstruction"/></td>
         </tr>
         <tr>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupAddMeasuringInstruction', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.addMeasuringInstruction"/></a>
-                        </td>
-                    </tr>
-                </table>
-            </td>
+            <c:forEach var="link" items="${page.instructionLinks}">
+                <td>
+                    <table class="messButtonsA" cellspacing="0" cellpadding="3">
+                        <tr>
+                            <td class="messengerButtonsA" width="200"><a href="${carlos:forHtmlAttribute(link.href)}"
+                                                                         data-on-click="measurement.customization.open"
+                                                                         data-popup-height="${carlos:forHtmlAttribute(link.height)}"
+                                                                         data-popup-width="${carlos:forHtmlAttribute(link.width)}"
+                                                                         class="messengerButtons"><fmt:message key="${link.labelKey}"/></a></td>
+                        </tr>
+                    </table>
+                </td>
+            </c:forEach>
         </tr>
         <tr>
-            <td class=Title colspan="2"><fmt:message key="encounter.Measurements.msgStyleSheets"/></td>
+            <td class="Title" colspan="2"><fmt:message key="encounter.Measurements.msgStyleSheets"/></td>
         </tr>
         <tr>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.viewMeasurementStyleSheet"/></a>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-            <td>
-                <table class=messButtonsA cellspacing=0 cellpadding=3>
-                    <tr>
-                        <td class="messengerButtonsA" width="200"><a href=#
-                                                                     onClick="popupOscarConS(300,1000,'encounter/oscarMeasurements/SetupAddMeasurementStyleSheet', event)"
-                                                                     class="messengerButtons"><fmt:message key="encounter.Index.measurements.addMeasurementStyleSheet"/></a>
-                        </td>
-                    </tr>
-                </table>
-            </td>
+            <c:forEach var="link" items="${page.styleSheetLinks}">
+                <td>
+                    <table class="messButtonsA" cellspacing="0" cellpadding="3">
+                        <tr>
+                            <td class="messengerButtonsA" width="200"><a href="${carlos:forHtmlAttribute(link.href)}"
+                                                                         data-on-click="measurement.customization.open"
+                                                                         data-popup-height="${carlos:forHtmlAttribute(link.height)}"
+                                                                         data-popup-width="${carlos:forHtmlAttribute(link.width)}"
+                                                                         class="messengerButtons"><fmt:message key="${link.labelKey}"/></a></td>
+                        </tr>
+                    </table>
+                </td>
+            </c:forEach>
         </tr>
         <tr>
             <td></td>

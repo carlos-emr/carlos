@@ -25,24 +25,58 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-/** The windows of an encounter that show a page without preparing it, and what all pages say about the program. */
+/** The windows of an encounter that show a page or print a retained chart revision, and what all pages say about the program. */
 @Controller
 @RequiresPrivilege("_eChart")
 public class EncounterWindowController {
 
-    private final NamedPatientAccess patients;
+    private static final String ECHART_SECURITY_REDIRECT = "redirect:/securityError?type=_eChart";
+    private static final String FORM_SECURITY_REDIRECT = "redirect:/securityError?type=_form";
 
-    public EncounterWindowController(NamedPatientAccess patients) {
+    private final NamedPatientAccess patients;
+    private final SecurityInfoManager securityInfoManager;
+    private final CarlosEncounterErrorViewModelAssembler errorAssembler;
+    private final CarlosFormListViewModelAssembler formListAssembler;
+    private final CarlosEchartHistoryPrintViewModelAssembler echartHistoryPrintAssembler;
+    private final CarlosEncounterPrintViewModelAssembler encounterPrintAssembler;
+
+    /**
+     * Creates the controller with patient access checking, security evaluation, and view-model assemblers.
+     *
+     * @param patients                    NamedPatientAccess validates patient parameters and chart locks
+     * @param securityInfoManager         SecurityInfoManager verifies patient-scoped privileges
+     * @param errorAssembler              CarlosEncounterErrorViewModelAssembler builds {@code error.jsp} page data
+     * @param formListAssembler           CarlosFormListViewModelAssembler builds {@code formlist.jsp} page data
+     * @param echartHistoryPrintAssembler CarlosEchartHistoryPrintViewModelAssembler builds {@code echarthistoryprint.jsp} page data
+     * @param encounterPrintAssembler     CarlosEncounterPrintViewModelAssembler builds {@code encounterPrint.jsp} page data
+     */
+    public EncounterWindowController(
+            NamedPatientAccess patients,
+            SecurityInfoManager securityInfoManager,
+            CarlosEncounterErrorViewModelAssembler errorAssembler,
+            CarlosFormListViewModelAssembler formListAssembler,
+            CarlosEchartHistoryPrintViewModelAssembler echartHistoryPrintAssembler,
+            CarlosEncounterPrintViewModelAssembler encounterPrintAssembler) {
         this.patients = patients;
+        this.securityInfoManager = securityInfoManager;
+        this.errorAssembler = errorAssembler;
+        this.formListAssembler = formListAssembler;
+        this.echartHistoryPrintAssembler = echartHistoryPrintAssembler;
+        this.encounterPrintAssembler = encounterPrintAssembler;
     }
 
     @GetMapping("/encounter/ViewAbout")
@@ -65,26 +99,75 @@ public class EncounterWindowController {
     }
 
     @GetMapping("/encounter/ViewError")
-    public String error(HttpServletRequest request, LoggedInInfo user) {
+    public String error(HttpServletRequest request, LoggedInInfo user, Model model) {
         patients.require(request, user);
+        model.addAttribute("page", errorAssembler.assemble());
         return "encounter/error";
     }
 
     @GetMapping("/encounter/ViewFormlist")
-    public String forms(HttpServletRequest request, LoggedInInfo user) {
+    public String forms(
+            @RequestParam(name = "demographic_no", required = false) String demoNo,
+            @RequestParam(name = "provider_no", required = false) String provNo,
+            @RequestParam(name = "limit1", required = false) String limit1,
+            @RequestParam(name = "limit2", required = false) String limit2,
+            HttpServletRequest request,
+            LoggedInInfo user,
+            Model model) {
         patients.require(request, user);
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demoNo);
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        try {
+            model.addAttribute("page",
+                    formListAssembler.assemble(user, request.getContextPath(), patient, provNo, limit1, limit2));
+        } catch (SecurityException noAccess) {
+            return FORM_SECURITY_REDIRECT;
+        }
         return "encounter/formlist";
     }
 
     @GetMapping("/encounter/ViewEcharthistoryprint")
-    public String printOlderChart(HttpServletRequest request, LoggedInInfo user) {
+    public String printOlderChart(
+            @RequestParam(name = "echartid", required = false) String echartid,
+            HttpServletRequest request,
+            LoggedInInfo user,
+            Model model) {
         patients.require(request, user);
+        String printedPatient = requirePrintedPatient(request);
+        if (!canReadPatientChart(user, printedPatient)) {
+            return ECHART_SECURITY_REDIRECT;
+        }
+        model.addAttribute("page", echartHistoryPrintAssembler.assemble(user, printedPatient, echartid));
         return "encounter/echarthistoryprint";
     }
 
     @GetMapping("/encounter/ViewEncounterPrint")
-    public String printEncounter(HttpServletRequest request, LoggedInInfo user) {
+    public String printEncounter(
+            @RequestParam(name = "echartid", required = false) String echartid,
+            HttpServletRequest request,
+            LoggedInInfo user,
+            Model model) {
         patients.require(request, user);
+        String printedPatient = requirePrintedPatient(request);
+        if (!canReadPatientChart(user, printedPatient)) {
+            return ECHART_SECURITY_REDIRECT;
+        }
+        model.addAttribute("page", encounterPrintAssembler.assemble(user, printedPatient, echartid));
         return "encounter/encounterPrint";
+    }
+
+    private static String requirePrintedPatient(HttpServletRequest request) {
+        try {
+            return EncounterPatientContext.requireDemographicNo(request);
+        } catch (IllegalArgumentException invalidPatient) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidPatient.getMessage());
+        }
+    }
+
+    private boolean canReadPatientChart(LoggedInInfo user, String printedPatient) {
+        return securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, printedPatient)
+                && securityInfoManager.isAllowedAccessToPatientRecord(user, Integer.valueOf(printedPatient));
     }
 }

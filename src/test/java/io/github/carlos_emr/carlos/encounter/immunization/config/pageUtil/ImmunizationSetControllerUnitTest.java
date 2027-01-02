@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.w3c.dom.Document;
 
 import java.util.List;
 import java.util.Map;
@@ -55,14 +54,20 @@ class ImmunizationSetControllerUnitTest {
 
     @BeforeEach
     void open() {
-        grant("_prevention", true);
-        grant("_demographic", true);
+        grant("_prevention", "w", true);
+        grant("_demographic", "w", true);
+        grant("_eChart", "r", true);
+        inUse.setId(41);
+        inUse.setName("FAKE infants");
         inUse.setXmlDoc("<immunizationSet name='FAKE infants'/>");
+        deleted.setId(42);
+        deleted.setName("FAKE archived");
         when(sets.find(41)).thenReturn(inUse);
         when(sets.findByArchived(0, true)).thenReturn(List.of(inUse));
         when(sets.findByArchived(2, true)).thenReturn(List.of(deleted));
+        ImmunizationSetViewModelAssembler viewModels = new ImmunizationSetViewModelAssembler(sets);
         pages = PageServletFixture.with(rights, ImmunizationSetController.class,
-                () -> new ImmunizationSetController(sets, persister));
+                () -> new ImmunizationSetController(rights, persister, viewModels));
     }
 
     @AfterEach
@@ -70,8 +75,8 @@ class ImmunizationSetControllerUnitTest {
         pages.close();
     }
 
-    private void grant(String object, boolean granted) {
-        when(rights.hasPrivilege(any(), eq(object), eq("w"), isNull())).thenReturn(granted);
+    private void grant(String object, String level, boolean granted) {
+        when(rights.hasPrivilege(any(), eq(object), eq(level), isNull())).thenReturn(granted);
     }
 
     /** @param parameters name and value in turn; a value that is null is not sent */
@@ -96,11 +101,13 @@ class ImmunizationSetControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"_prevention,GET,initConfig", "_prevention,GET,ImmunizationSetDisplay", "_prevention,POST,CreateInitImmunization",
-        "_prevention,POST,CreateImmunizationSetConfig", "_demographic,POST,deleteImmunizationSet",
-        "_demographic,POST,restoreImmunizationSet"})
-    void shouldRefuseUser_withoutTheRight(String object, String method, String address) throws Exception {
-        grant(object, false);
+    @CsvSource({"_prevention,w,GET,initConfig", "_prevention,w,GET,ImmunizationSetDisplay",
+        "_prevention,w,POST,CreateInitImmunization", "_prevention,w,POST,CreateImmunizationSetConfig",
+        "_demographic,w,POST,deleteImmunizationSet", "_demographic,w,POST,restoreImmunizationSet",
+        "_eChart,r,GET,initConfig", "_eChart,r,GET,ImmunizationSetDisplay",
+        "_eChart,r,POST,CreateInitImmunization"})
+    void shouldRefuseUser_withoutTheRight(String object, String level, String method, String address) throws Exception {
+        grant(object, level, false);
 
         assertThat(send(method, address, "setId", "41", "chkSetId", "41").getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("fieldErrors")).isNull();
@@ -110,20 +117,24 @@ class ImmunizationSetControllerUnitTest {
     @Test
     void shouldListTheSetsInUse_orTheDeletedOnes() throws Exception {
         assertThat(send("GET", "initConfig").getForwardedUrl()).isEqualTo(PAGES + "AdministrateImmunizationSets.jsp");
-        assertThat(request.getAttribute("immunizationSets")).isEqualTo(List.of(inUse));
-        assertThat(request.getAttribute("deletedList")).isEqualTo(false);
+        CarlosImmunizationSetListViewModel activeVm = (CarlosImmunizationSetListViewModel) request.getAttribute("page");
+        assertThat(activeVm.deletedList()).isFalse();
+        assertThat(activeVm.sets()).extracting(CarlosImmunizationSetListViewModel.SetSummary::name)
+                .containsExactly("FAKE infants");
 
         send("GET", "initConfig", "stat", "2");
-        assertThat(request.getAttribute("immunizationSets")).isEqualTo(List.of(deleted));
-        assertThat(request.getAttribute("deletedList")).isEqualTo(true);
+        CarlosImmunizationSetListViewModel deletedVm = (CarlosImmunizationSetListViewModel) request.getAttribute("page");
+        assertThat(deletedVm.deletedList()).isTrue();
+        assertThat(deletedVm.sets()).extracting(CarlosImmunizationSetListViewModel.SetSummary::name)
+                .containsExactly("FAKE archived");
     }
 
     @Test
     void shouldShowTheSet_thatTheAddressNames() throws Exception {
         assertThat(send("GET", "ImmunizationSetDisplay", "setId", "41").getForwardedUrl())
                 .isEqualTo(PAGES + "ImmunizationSetDisplay.jsp");
-        assertThat(((Document) request.getAttribute("immunizationSet")).getDocumentElement().getAttribute("name"))
-                .isEqualTo("FAKE infants");
+        CarlosImmunizationSetDisplayViewModel vm = (CarlosImmunizationSetDisplayViewModel) request.getAttribute("page");
+        assertThat(vm.setName()).isEqualTo("FAKE infants");
     }
 
     @ParameterizedTest
@@ -160,9 +171,12 @@ class ImmunizationSetControllerUnitTest {
                 "setName", "FAKE set", "numRows", "2", "numCols", "3");
 
         assertThat(answer.getForwardedUrl()).isEqualTo(PAGES + "CreateImmunizationSetConfig.jsp");
-        assertThat(request.getAttribute("name")).isEqualTo("FAKE set");
-        assertThat(request.getAttribute("rows")).isEqualTo(2);
-        assertThat(request.getAttribute("cols")).isEqualTo(3);
+        CarlosImmunizationSetConfigViewModel vm = (CarlosImmunizationSetConfigViewModel) request.getAttribute("page");
+        assertThat(vm.setName()).isEqualTo("FAKE set");
+        assertThat(vm.rows()).isEqualTo(3);
+        assertThat(vm.cols()).isEqualTo(4);
+        assertThat(vm.rowIndices()).containsExactly(0, 1, 2);
+        assertThat(vm.colIndices()).containsExactly(0, 1, 2, 3);
     }
 
     @Test

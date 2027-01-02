@@ -18,11 +18,9 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
+import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -30,7 +28,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -145,11 +142,11 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
                     common.getType(), common.getTypeDisplayName(), "Isolation", "", validation.getId().toString()));
             for (Demographic patient : List.of(a, b, a)) {
                 String expected = patient == a ? "61.25" : "92.75";
-                Collection<EctMeasurementsDataBean> history = history(patient);
-                assertThat(history).extracting(EctMeasurementsDataBean::getDataField).containsExactly(expected);
-                assertThat(history).extracting(EctMeasurementsDataBean::getDemo)
-                        .containsExactly(patient.getDemographicNo().toString());
-                assertThat(index(patient)).extracting(EctMeasurementsDataBean::getType)
+                CarlosMeasurementHistoryViewModel.HistoryPage historyPage = history(patient);
+                assertThat(historyPage.demo()).isEqualTo(patient.getDemographicNo().toString());
+                assertThat(historyPage.rows()).extracting(CarlosMeasurementHistoryViewModel.HistoryRow::dataField)
+                        .containsExactly(expected);
+                assertThat(index(patient).rows()).extracting(CarlosMeasurementHistoryViewModel.IndexRow::type)
                         .containsExactlyInAnyOrder(common.getType(), patient == a ? aOnly.getType() : bOnly.getType());
             }
             verify(security, times(4)).hasPrivilege(login, "_measurement", "r", a.getDemographicNo().toString());
@@ -161,15 +158,17 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPrefillEachRequestedPatientsRealLatestReadingWithoutPublishingSessionBeans() throws Exception {
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            MeasurementManager measurementManager = mock(MeasurementManager.class);
+            when(measurementManager.getDShtml(group.getName())).thenReturn("");
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean(MeasurementManager.class)).thenReturn(measurementManager);
             for (Demographic patient : List.of(a, b, a)) {
                 MockHttpServletRequest request = request(patient);
                 PageRequests.call(newController(MeasurementEntryController.class), "showForm", request, new MockHttpServletResponse(), login);
-                EctMeasurementTypesBeanHandler handler = (EctMeasurementTypesBeanHandler) request.getAttribute("measurementTypes");
-                assertThat(handler).isNotNull();
-                assertThat(handler.getMeasurementTypeVector()).hasSize(1);
-                EctMeasurementTypesBean type = (EctMeasurementTypesBean) handler.getMeasurementTypeVector().get(0);
-                assertThat(type.getLastData()).isEqualTo(patient == a ? "61.25" : "92.75");
+                CarlosMeasurementEntryViewModel page = (CarlosMeasurementEntryViewModel) request.getAttribute("page");
+                assertThat(page).isNotNull();
+                assertThat(page.rows()).hasSize(1);
+                assertThat(page.rows().getFirst().lastData()).isEqualTo(patient == a ? "61.25" : "92.75");
             }
             assertThat(session.getAttribute("measurementTypes")).isNull();
             assertGlobalUnchanged();
@@ -407,20 +406,20 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         return request;
     }
 
-    private Collection<EctMeasurementsDataBean> history(Demographic patient) throws Exception {
-        return readings("SetupDisplayHistory", patient);
+    private CarlosMeasurementHistoryViewModel.HistoryPage history(Demographic patient) throws Exception {
+        return (CarlosMeasurementHistoryViewModel.HistoryPage) readings("SetupDisplayHistory", patient);
     }
 
-    private Collection<EctMeasurementsDataBean> index(Demographic patient) throws Exception {
-        return readings("SetupHistoryIndex", patient);
+    private CarlosMeasurementHistoryViewModel.IndexPage index(Demographic patient) throws Exception {
+        return (CarlosMeasurementHistoryViewModel.IndexPage) readings("SetupHistoryIndex", patient);
     }
 
-    private Collection<EctMeasurementsDataBean> readings(String page, Demographic patient) throws Exception {
+    private Object readings(String page, Demographic patient) throws Exception {
         try (PageServletFixture pages = historyPages()) {
             MockHttpServletRequest request = request(pages, "GET", page, patient);
             request.setParameter("type", common.getType());
             assertThat(pages.send(request).getStatus()).isEqualTo(200);
-            return ((EctMeasurementsDataBeanHandler) request.getAttribute("measurementsData")).getMeasurementsDataVector();
+            return request.getAttribute("page");
         }
     }
 

@@ -73,8 +73,9 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
 
         assertThat(page.select(".action-errors li").eachText())
                 .containsExactly("Enter at least one measurement before saving.");
-        assertThat(page.body().hasAttr("onload")).isFalse();
+        assertThat(page.select("[data-start=measurements.closeOnly]")).isEmpty();
         assertThat(page.select("button").eachText()).containsExactly("Back");
+        assertThat(page.selectFirst("button").attr("data-on-click")).isEqualTo("go-back");
     }
 
     @Test
@@ -82,7 +83,8 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
         Document page = server.render(PAGE, ProcessMeasurementsSubmissionJspIntegrationTest::signIn)
                 .assertOk().document();
 
-        assertThat(page.body().attr("onload")).isEqualTo("closeWin();");
+        assertThat(page.body().hasAttr("onload")).isFalse();
+        assertThat(page.select("[data-start=measurements.closeOnly]")).hasSize(1);
         assertThat(page.select(".action-errors, button")).isEmpty();
     }
 }

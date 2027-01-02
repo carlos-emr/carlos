@@ -83,6 +83,9 @@ class UpdateFlowsheetJspIntegrationTest {
     Path files;
 
     private final FlowSheetCustomizationDao stored = mock(FlowSheetCustomizationDao.class);
+    private final FlowSheetCustomizationService customizationService = mock(FlowSheetCustomizationService.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
+    private final DemographicManager demographicManager = mock(DemographicManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private JspRenderServer server;
@@ -99,13 +102,12 @@ class UpdateFlowsheetJspIntegrationTest {
             setting.setEnabled(true);
             return setting;
         });
-        DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographic("1001")).thenReturn(new Demographic());
         server = JspRenderServer.builder(files)
                 .jsp(UPDATE, EDIT)
                 .grantRole("doctor", "x", security)
                 .bean(FlowSheetCustomizationDao.class, stored)
-                .bean(FlowSheetCustomizationService.class, mock(FlowSheetCustomizationService.class))
+                .bean(FlowSheetCustomizationService.class, customizationService)
                 .bean(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class))
                 .bean(FlowSheetDxDao.class, mock(FlowSheetDxDao.class))
                 .bean(FlowsheetDao.class, settings)
@@ -114,7 +116,7 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(MeasurementTypeLoader.class, mock(MeasurementTypeLoader.class))
                 .bean(DemographicDao.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(DemographicManager.class, demographicManager)
                 .start();
         previousConfiguration = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
     }
@@ -185,7 +187,7 @@ class UpdateFlowsheetJspIntegrationTest {
         use(periodicHealthVisit());
 
         for (String language : List.of("en", "es", "fr", "pl", "pt-BR")) {
-            Document page = render(server.request(UPDATE).header("Accept-Language", language), "phv", "BCTR");
+            Document page = render(server.request(UPDATE).header("Accept-Language", language), false, "phv", "BCTR");
             assertThat(page.select("select[name=type1c1] option").eachAttr("value")).contains("-1")
                     .containsAll(RecommendationCondition.TYPES).hasSize(RecommendationCondition.TYPES.size() + 1);
             assertThat(page.select("select[name=type1c1] option, select[name=strength1] option").eachText()).as(language)
@@ -266,7 +268,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldNameTheListOfMeasurements_whenAnItemIsAddedToTheFlowsheet() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
 
-        Document page = render(server.request(EDIT), "diab2", "ECG");
+        Document page = render(server.request(EDIT), true, "diab2", "ECG");
 
         assertThat(FieldNames.of(page, "select[name=measurement]")).containsExactly("Select a Measurement");
     }
@@ -275,30 +277,34 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepVisitInLinksAndCustomizations_whenEditingFromTracker() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
         Document page = render(server.request(EDIT).parameter("demographic", "1001")
-                .parameter("htracker", "true").parameter("appointmentNo", "501"), "diab2", "ECG");
+                .parameter("htracker", "true").parameter("appointmentNo", "501"), true, "diab2", "ECG");
 
         assertThat(page.expectFirst("a[href*=ViewHealthTracker]").attr("href")).contains("&appointmentNo=501");
         assertThat(page.select("a[href*=ViewUpdateFlowsheet]").eachAttr("href"))
                 .isNotEmpty().allSatisfy(link -> assertThat(link).contains("&htracker&appointmentNo=501"));
-        assertThat(page.expectFirst("script:containsData(function submitFlowsheetCustom)").data())
-                .contains("params.appointmentNo = '501'");
+        assertThat(page.expectFirst("#editFlowsheetBody").attr("data-settings"))
+                .contains("\"fromTracker\":true", "\"appointmentNo\":\"501\"");
         assertThat(page.expectFirst("#FlowSheetCustomActionForm input[type=hidden][name=appointmentNo]").val())
                 .isEqualTo("501");
     }
 
     @Test
     void shouldRejectMalformedVisit_whenOpeningEditorFromTracker() throws Exception {
-        var response = renderPage(server.request(EDIT).parameter("demographic", "1001")
-                .parameter("htracker", "true").parameter("appointmentNo", "abc"), "diab2", "ECG");
-
-        assertThat(response.status()).isEqualTo(400);
+        use(shipped("omdDiabetesFlowsheet.xml"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> renderPage(
+                        server.request(EDIT).parameter("demographic", "1001")
+                                .parameter("htracker", "true").parameter("appointmentNo", "abc"), true, "diab2", "ECG"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((org.springframework.web.server.ResponseStatusException) ex.getCause())
+                        .getStatusCode().value()).isEqualTo(400));
     }
 
     @Test
     void shouldKeepVisitOnSubmitAndCancel_whenEditingFromTracker() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
         Document page = render(server.request(UPDATE).parameter("htracker", "true")
-                .parameter("appointmentNo", "501"), "diab2", "ECG");
+                .parameter("appointmentNo", "501"), false, "diab2", "ECG");
 
         assertThat(page.expectFirst("form input[name=appointmentNo]").val()).isEqualTo("501");
         assertThat(page.expectFirst("a:contains(Cancel)").attr("href")).contains("htracker", "appointmentNo=501");
@@ -349,15 +355,20 @@ class UpdateFlowsheetJspIntegrationTest {
     }
 
     private Document open(String flowsheet, String item) throws Exception {
-        return render(server.request(UPDATE), flowsheet, item);
+        return render(server.request(UPDATE), false, flowsheet, item);
     }
 
-    private Document render(JspRenderServer.Request request, String flowsheet, String item) throws Exception {
-        return renderPage(request, flowsheet, item).assertOk().document();
-    }
-
-    private JspRenderServer.RenderedPage renderPage(JspRenderServer.Request request, String flowsheet, String item)
+    private Document render(JspRenderServer.Request request, boolean edit, String flowsheet, String item)
             throws Exception {
+        return renderPage(request, edit, flowsheet, item).assertOk().document();
+    }
+
+    private JspRenderServer.RenderedPage renderPage(JspRenderServer.Request request, boolean edit,
+            String flowsheet, String item) throws Exception {
+        var updateAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosUpdateFlowsheetViewModelAssembler(demographicManager);
+        var editAssembler = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosEditFlowsheetViewModelAssembler(customizationService, patients);
         return request.parameter("flowsheet", flowsheet).parameter("measurement", item).render(page -> {
             page.getSession().setAttribute("user", PROVIDER);
             page.getSession().setAttribute("userrole", "doctor");
@@ -365,6 +376,33 @@ class UpdateFlowsheetJspIntegrationTest {
             WebApplicationContext beans = mock(WebApplicationContext.class);
             when(beans.getBean(FlowSheetCustomizationDao.class)).thenReturn(stored);
             page.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, beans);
+            var templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            String scope = page.getParameter("scope");
+            String demographic = io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                    .CarlosEditFlowsheetViewModelAssembler.resolveDemographic(page, null);
+            Integer patientId = (demographic != null && !demographic.isEmpty() && demographic.matches("\\d+"))
+                    ? Integer.valueOf(demographic) : null;
+            List<FlowSheetCustomization> custList;
+            if ("clinic".equals(scope)) {
+                custList = stored.getFlowSheetCustomizations(flowsheet);
+            } else if (patientId == null) {
+                custList = stored.getFlowSheetCustomizations(flowsheet, PROVIDER);
+            } else {
+                custList = stored.getFlowSheetCustomizations(flowsheet, PROVIDER, patientId);
+            }
+            if (custList == null) {
+                custList = List.of();
+            }
+            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(flowsheet, PROVIDER, patientId, custList);
+            if (edit) {
+                MeasurementFlowSheet savedFlowsheet = templateConfig.getFlowSheet(flowsheet, PROVIDER, patientId);
+                boolean forAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+                boolean forProvider = patientId == null || templateConfig.getFlowSheet(flowsheet, PROVIDER, null) != null;
+                page.setAttribute("page", editAssembler.assemble(page, user, flowsheet, null, null,
+                        savedFlowsheet, mFlowsheet, custList, forAllPatients, forProvider, templateConfig));
+            } else {
+                page.setAttribute("page", updateAssembler.assemble(page, user, page.getLocale(), mFlowsheet));
+            }
         });
     }
 
@@ -376,7 +414,17 @@ class UpdateFlowsheetJspIntegrationTest {
 
     /** Sends the form of the page to its address, and says where the user is afterwards. */
     private String send(Document page) throws Exception {
-        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(FlowSheetCustomController.class)) {
+        var editAssembler = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil
+                .CarlosEditFlowsheetViewModelAssembler.class);
+        var service = new io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService(
+                stored, mock(SecurityInfoManager.class));
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any(Integer.class))).thenReturn(true);
+        var persister = new io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister(stored, service);
+        var patientHeaders = mock(io.github.carlos_emr.carlos.demographic.PatientHeaderViewModelAssembler.class);
+        try (PageServletFixture pages = PageServletFixture.with(security, FlowSheetCustomController.class,
+                () -> new FlowSheetCustomController(persister, stored, service, security, patientHeaders, editAssembler))) {
             MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
             for (var entry : page.expectForm("form[action$=" + CHANGE + "]").formData()) {
                 request.addParameter(entry.key(), entry.value());

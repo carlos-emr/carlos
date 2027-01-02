@@ -9,12 +9,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -24,7 +28,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,9 +44,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 @Tag("consultation")
 class AddSpecialistJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final DepartmentDao DEPARTMENTS = mock(DepartmentDao.class);
     private static final ProfessionalSpecialistDao SPECIALISTS = mock(ProfessionalSpecialistDao.class);
+    private static final CarlosConsultationConfigViewModelAssembler ASSEMBLER =
+            new CarlosConsultationConfigViewModelAssembler(
+                    mock(InstitutionDao.class),
+                    DEPARTMENTS,
+                    mock(InstitutitionDepartmentDao.class),
+                    mock(ConsultationServiceDao.class),
+                    SPECIALISTS,
+                    mock(ServiceSpecialistsDao.class),
+                    mock(EFormDao.class),
+                    mock(PropertyDao.class));
 
     @TempDir
     static Path directory;
@@ -58,14 +73,9 @@ class AddSpecialistJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .controller(ConsultationSpecialistController.class,
-                        () -> new ConsultationSpecialistController(SPECIALISTS, mock(ConsultationDirectoryPersister.class)))
+                        () -> new ConsultationSpecialistController(SPECIALISTS,
+                                mock(ConsultationDirectoryPersister.class), ASSEMBLER))
                 .grantRole("admin", "x", security)
-                .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
-                .bean(InstitutionDao.class, mock(InstitutionDao.class))
-                .bean(InstitutitionDepartmentDao.class, mock(InstitutitionDepartmentDao.class))
-                .bean(DepartmentDao.class, DEPARTMENTS)
-                .bean(EFormDao.class, mock(EFormDao.class))
-                .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
                 .start();
     }
 
@@ -79,6 +89,8 @@ class AddSpecialistJspIntegrationTest {
     private static Document page(JspRenderServer.RequestSetup attributes) throws Exception {
         return server.render(PAGE, request -> {
             signIn(request);
+            request.setAttribute("page",
+                    ASSEMBLER.assembleAddSpecialist(request, Locale.ENGLISH, null, null, null, false, false));
             attributes.prepare(request);
         }).assertOk().document();
     }
@@ -101,6 +113,10 @@ class AddSpecialistJspIntegrationTest {
         return specialist;
     }
 
+    private static JsonNode scriptSettings(Document document) throws Exception {
+        return JSON.readTree(document.selectFirst("[data-start=encounter.addSpecialist]").attr("data-settings"));
+    }
+
     /** The widths are those of the professionalSpecialists columns. */
     @ParameterizedTest
     @CsvSource({"referralNo,6", "firstName,32", "lastName,32", "proLetters,20", "address,255", "website,128", "email,128"})
@@ -118,7 +134,9 @@ class AddSpecialistJspIntegrationTest {
     /** The shipped pattern takes letters as well, so asking for a number would name the wrong mistake. */
     @Test
     void shouldAskForLettersAndDigits_whenTheReferralNumberIsRefused() throws Exception {
-        assertThat(page(request -> request.setAttribute("referralNoInvalid", true)).select(".text-danger").eachText())
+        Document html = page(request -> request.setAttribute("page",
+                ASSEMBLER.assembleAddSpecialist(request, Locale.ENGLISH, null, null, null, false, true)));
+        assertThat(html.select(".text-danger").eachText())
                 .containsExactly("This referral number is invalid. Use letters and digits only");
     }
 
@@ -146,7 +164,8 @@ class AddSpecialistJspIntegrationTest {
         assertThat(page.select("#privatePhoneNumber, #cellPhoneNumber, #pagerNumber").eachAttr("value"))
                 .containsExactlyInAnyOrder("604-555-0102", "604-555-0103", "604-555-0104");
         assertThat(page.select("#hideFromView option[selected]").eachAttr("value")).containsExactly("true");
-        assertThat(page.select("form script").html()).contains("department.value = '5'");
+        assertThat(page.select("form script")).isEmpty();
+        assertThat(scriptSettings(page).get("selectedDepartment").asText()).isEqualTo("5");
         assertThat(page.select("#salutation option[selected]").eachAttr("value")).containsExactly("Dr.");
         assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/AddSpecialist");
         assertThat(page.select(".alert-success")).isEmpty();
@@ -173,18 +192,16 @@ class AddSpecialistJspIntegrationTest {
             throws Exception {
         when(SPECIALISTS.find(7)).thenReturn(stored(department));
 
-        String script = server.open("/encounter/EditSpecialists").parameter("specId", "7")
-                .render(AddSpecialistJspIntegrationTest::signIn).assertOk().document().select("form script").html();
-        // The encoder writes some plain characters as codes too.
-        script = Pattern.compile("\\\\x(\\p{XDigit}{2})").matcher(script)
-                .replaceAll(code -> String.valueOf((char) Integer.parseInt(code.group(1), 16)));
+        Document rendered = server.open("/encounter/EditSpecialists").parameter("specId", "7")
+                .render(AddSpecialistJspIntegrationTest::signIn).assertOk().document();
+        JsonNode settings = scriptSettings(rendered);
 
-        assertThat(script).contains("department.value = '" + department + "'");
+        assertThat(rendered.select("form script")).isEmpty();
+        assertThat(settings.get("selectedDepartment").asText()).isEqualTo(String.valueOf(department));
         if (offered) {
-            assertThat(script).containsSubsequence("if (department.selectedIndex < 0)",
-                    "department.add(new Option('FAKE Unlisted Clinic', '5', true, true))");
+            assertThat(settings.get("selectedDepartmentName").asText()).isEqualTo("FAKE Unlisted Clinic");
         } else {
-            assertThat(script).doesNotContain("new Option");
+            assertThat(settings.get("selectedDepartmentName").isNull()).isTrue();
         }
     }
 }

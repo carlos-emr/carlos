@@ -203,10 +203,10 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
         String nav = source(LEFT_NAV_JSP);
 
         assertThat(nav)
-                .contains("if (dao.isFiledInFolders()) {")
-                .contains("numDisplayed = displayFolders(dao, jscode, displayThreshold, reloadURL.toString(), request, out);")
-                .contains("aria-expanded=")
-                .contains("SafeEncode.forHtmlContent(name)");
+                .contains("<c:when test=\"${leftNavBar.filedInFolders()}\">")
+                .contains("<c:forEach var=\"folder\" items=\"${leftNavBar.folders()}\">")
+                .contains("aria-expanded=\"false\"")
+                .contains("<carlos:encode value=\"${folder.name()}\"/>");
     }
 
     @Test

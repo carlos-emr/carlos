@@ -371,6 +371,11 @@ public abstract class EctDisplayController {
 
         request.setAttribute("DAO", dao);
         boolean unused = isLeftOutWhenUnused() && dao.numItems() == 0 && dao.getLeftPopup() == null;
+        if (!unused) {
+            request.setAttribute("leftNavBar", new CarlosLeftNavBarViewModelAssembler(securityInfoManager)
+                    .assemble(dao, cmd, cmd, request.getParameter("reloadURL"),
+                            request.getParameter("numToDisplay"), login, request.getLocale()));
+        }
         return unused ? null : PANEL;
     }
 

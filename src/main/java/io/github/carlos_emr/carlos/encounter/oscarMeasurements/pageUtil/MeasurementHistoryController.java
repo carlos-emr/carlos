@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -45,7 +46,6 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementHistoryPersister;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -63,39 +63,39 @@ public class MeasurementHistoryController {
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementTypeDao measurementTypeDao;
     private final MeasurementHistoryPersister persister;
+    private final CarlosMeasurementHistoryViewModelAssembler viewModels;
 
     public MeasurementHistoryController(SecurityInfoManager securityInfoManager, MeasurementTypeDao measurementTypeDao,
-            MeasurementHistoryPersister persister) {
+            MeasurementHistoryPersister persister, CarlosMeasurementHistoryViewModelAssembler viewModels) {
         this.securityInfoManager = securityInfoManager;
         this.measurementTypeDao = measurementTypeDao;
         this.persister = persister;
+        this.viewModels = viewModels;
     }
 
     /** @param historyPage which page of the readings, the newest first; the first is 0 */
     @GetMapping("/encounter/oscarMeasurements/SetupDisplayHistory")
     @RequiresSignIn("checks _measurement for the patient")
-    public String show(HttpServletRequest request, LoggedInInfo user, Model model, @RequestParam String type,
-                       @RequestParam(defaultValue = "0") int historyPage) {
+    public String show(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model,
+                       @RequestParam String type, @RequestParam(defaultValue = "0") int historyPage) {
         int patient = Integer.parseInt(patient(request, user, "r"));
         if (historyPage < 0 || historyPage >= Integer.MAX_VALUE / HISTORY_PAGE_SIZE
                 || measurementTypeDao.findByType(type).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        model.addAttribute("demographicNo", patient);
-        model.addAttribute("type", type);
-        model.addAttribute("historyPage", historyPage);
-        model.addAttribute("measurementsData",
-                new EctMeasurementsDataBeanHandler(patient, type, historyPage * HISTORY_PAGE_SIZE, false));
+        model.addAttribute("page", viewModels.assembleHistory(
+                user, patient, type, historyPage, request.getContextPath(), locale));
         return "encounter/oscarMeasurements/DisplayHistory";
     }
 
     /** The kinds of readings that the patient has, each with a link to its history. */
     @GetMapping("/encounter/oscarMeasurements/SetupHistoryIndex")
     @RequiresSignIn("checks _measurement for the patient")
-    public String showIndex(HttpServletRequest request, LoggedInInfo user, Model model) {
+    public String showIndex(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model,
+                            @RequestParam(required = false) String type) {
         int patient = Integer.parseInt(patient(request, user, "r"));
-        model.addAttribute("demographicNo", patient);
-        model.addAttribute("measurementsData", new EctMeasurementsDataBeanHandler(patient));
+        model.addAttribute("page", viewModels.assembleIndex(
+                request.getSession(false), patient, type, request.getContextPath(), locale));
         return "encounter/oscarMeasurements/HistoryIndex";
     }
 

@@ -32,7 +32,6 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -44,14 +43,20 @@
             <tr>
                 <td class="wcblayerTitle">Date</td>
                 <td class="wcblayerTitle" style="text-align: right;">
-                    <a href="#" onclick="hidepic('splitChartLayer');" style="text-decoration: none;">X</a>
+                    <button type="button" class="plain-button"
+                            data-on-click="encounter.hide-layer"
+                            data-layer="splitChartLayer">X</button>
                 </td>
             </tr>
             <c:forEach var="chartEntry" items="${splitChart}">
                 <tr>
                     <td class="wcblayerTitle">
-                        <a href="#"
-                           onclick="hidepic('splitChartLayer');popupPage(600,700,'<fmt:message key="encounter.Index.popupPage2Window"/>','${ctx}/encounter/ViewEcharthistoryprint?echartid=${carlos:forJavaScript(chartEntry[0])}&amp;demographic_no=${carlos:forJavaScript(bean.demographicNo)}');return false;">
+                        <a href="${carlos:forHtmlAttribute(ctx)}/encounter/ViewEcharthistoryprint?echartid=${carlos:forUriComponent(chartEntry[0])}&amp;demographic_no=${carlos:forUriComponent(bean.demographicNo)}"
+                           data-on-click="encounter.open-split-chart-entry"
+                           data-layer="splitChartLayer"
+                           data-popup-height="600"
+                           data-popup-width="700"
+                           data-window-name="<fmt:message key='encounter.Index.popupPage2Window'/>">
                             ${carlos:forHtml(chartEntry[1])}
                         </a>
                     </td>

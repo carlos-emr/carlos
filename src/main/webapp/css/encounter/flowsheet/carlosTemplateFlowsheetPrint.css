@@ -1,0 +1,291 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+div.ImmSet {
+    background-color: #ffffff;
+    clear: left;
+    margin-top: 10px;
+}
+
+div.ImmSet li a {
+    text-decoration: none;
+    color: blue;
+}
+
+div.ImmSet li a:hover {
+    text-decoration: none;
+    color: red;
+}
+
+div.ImmSet li a:visited {
+    text-decoration: none;
+    color: blue;
+}
+
+body {
+    font-size: 100%;
+}
+
+input[type=checkbox].css-checkbox {
+    position: absolute;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    height: 1px;
+    width: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+}
+
+input[type=checkbox].css-checkbox + label.css-label {
+    padding-left: 20px;
+    height: 15px;
+    display: inline-block;
+    line-height: 15px;
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    font-size: 15px;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+input[type=checkbox].css-checkbox:checked + label.css-label {
+    background-position: 0 -15px;
+}
+
+.css-label {
+    background-image: url(../../../images/dark-check-green.png);
+}
+
+div.leftBox {
+    width: 90%;
+    margin-top: 2px;
+    margin-left: 3px;
+    margin-right: 3px;
+    float: left;
+}
+
+span.footnote {
+    background-color: #ccccee;
+    border: 1px solid #000;
+    width: 4px;
+}
+
+div.leftBox h3 {
+    background-color: #ccccff;
+    font-size: 8pt;
+    font-variant: small-caps;
+    font-weight: bold;
+    margin-top: 0;
+    padding-top: 0;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+div.leftBox ul {
+    font-size: 1.0em;
+    list-style: none;
+    list-style-type: none;
+    list-style-position: outside;
+    padding-left: 1px;
+    margin-left: 1px;
+    margin-top: 0;
+    padding-top: 1px;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+div.leftBox li {
+    padding-right: 15px;
+    white-space: nowrap;
+}
+
+.DoNotScreen {
+    display: none;
+}
+
+div.headPrevention {
+    vertical-align: top;
+    display: inline-block;
+    width: 20%;
+}
+
+div.headPrevention p {
+    display: inline;
+    margin: 0;
+    padding: 4px 4px;
+    line-height: 1.2;
+}
+
+div.headPrevention a {
+    text-decoration: none;
+}
+
+.inner {
+    display: inline-block;
+    width: 70%;
+}
+
+div.preventionProcedure {
+    display: inline-block;
+    width: 9em;
+    margin-left: 3px;
+    margin-bottom: 3px;
+}
+
+div.preventionProcedure p {
+    vertical-align: top;
+    font-size: 0.8em;
+    font-family: verdana, tahoma, sans-serif;
+    background: #F0F0E7;
+    margin: 0;
+    padding: 1px 2px;
+}
+
+div.preventionSection {
+    position: relative;
+    width: 100%;
+    margin-top: 5px;
+    border-bottom: thin solid #c6c6c6;
+}
+
+div.preventionSet {
+    border: thin solid grey;
+    clear: left;
+}
+
+div.recommendations {
+    font-family: verdana, tahoma, sans-serif;
+    font-size: 1.2em;
+}
+
+div.recommendations ul {
+    padding-left: 15px;
+    margin-left: 1px;
+    margin-top: 0;
+    padding-top: 1px;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+.module-block {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background-color: #333;
+    color: #fff;
+    font-size: 20px;
+    padding: 6px;
+    padding-right: 20px;
+}
+
+.module-block a {
+    text-decoration: none;
+    color: #fff;
+}
+
+.controls {
+    display: inline-block;
+    padding-right: 20px;
+}
+
+#scrollToTop {
+    position: fixed;
+    display: none;
+    bottom: 30px;
+    right: 15px;
+}
+
+.input-error {
+    border-color: rgba(229, 103, 23, 0.8) !important;
+    box-shadow: 0 1px 1px rgba(229, 103, 23, 0.075) inset, 0 0 8px rgba(229, 103, 23, 0.6) !important;
+    outline: 0 none !important;
+}
+
+#wrapper-header {
+    padding: 0;
+    margin: 0;
+}
+
+#wrapper-content {
+    position: relative;
+    width: 100%;
+}
+
+#mtype-list {
+    padding-top: 2px;
+}
+
+.alert {
+    display: none;
+    position: absolute;
+    top: 40px;
+    right: 4px;
+    z-index: 999;
+}
+
+.header-card {
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+
+.view-control-bar {
+    margin: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    background-color: #c6c6c6;
+    overflow: hidden;
+}
+
+.view-control-actions {
+    float: right;
+}
+
+.print-checkbox-col {
+    position: relative;
+    float: left;
+    padding-right: 10px;
+}
+
+.prevention-unreadable {
+    color: #842029;
+    font-weight: bold;
+    padding: 2px 4px;
+}
+
+.refine-results {
+    display: none;
+    position: relative;
+}
+
+.refine-select {
+    width: 110px;
+}
+
+.refine-num {
+    display: none;
+    width: 20px;
+}
+
+.refine-date-input {
+    width: 90px;
+}
+
+@media print {
+    .DoNotPrint {
+        display: none;
+    }
+
+    .inner {
+        display: inline-block;
+        width: 100%;
+    }
+
+    div.headPrevention a:active,
+    div.headPrevention a:hover,
+    div.headPrevention a:link,
+    div.headPrevention a:visited {
+        color: black;
+    }
+}

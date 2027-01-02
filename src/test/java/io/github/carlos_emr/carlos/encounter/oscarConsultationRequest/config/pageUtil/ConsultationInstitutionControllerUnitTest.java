@@ -33,11 +33,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
+import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.Institution;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.AddDepartmentPage;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.AddInstitutionPage;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
@@ -70,13 +75,19 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         when(departments.find(4)).thenReturn(department);
         when(links.replace(eq(12), any())).thenReturn(true);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
-        ConsultationDirectoryPersister directory = new ConsultationDirectoryPersister(mock(ConsultationServiceDao.class),
-                mock(ServiceSpecialistsDao.class), mock(ProfessionalSpecialistDao.class),
+        ConsultationServiceDao services = mock(ConsultationServiceDao.class);
+        ServiceSpecialistsDao serviceSpecialists = mock(ServiceSpecialistsDao.class);
+        ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
+        ConsultationDirectoryPersister directory = new ConsultationDirectoryPersister(services,
+                serviceSpecialists, specialists,
                 mock(ReferralSpecialistService.class), institutions, departments,
                 mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
                 mock(org.springframework.transaction.PlatformTransactionManager.class));
+        CarlosConsultationConfigViewModelAssembler config = new CarlosConsultationConfigViewModelAssembler(
+                institutions, departments, mock(InstitutitionDepartmentDao.class), services, specialists,
+                serviceSpecialists, mock(EFormDao.class), mock(PropertyDao.class));
         pages = PageServletFixture.with(rights, ConsultationInstitutionController.class,
-                () -> new ConsultationInstitutionController(institutions, departments, directory, links));
+                () -> new ConsultationInstitutionController(institutions, departments, directory, links, config));
     }
 
     @AfterEach
@@ -110,7 +121,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
                         Institution::getAnnotation)
                 .containsExactly("FAKE New", "1 FAKE Road", "FAKE City", "BC", "V0V 0V0", "fake.example",
                         "fake@example.com", "FAKE note");
-        assertThat(request.getAttribute("Added")).isEqualTo("FAKE New");
+        assertThat(added(request)).isEqualTo("FAKE New");
         assertThat(shown(request, "name")).isNull();
         assertThat(shown(request, "address")).isNull();
         assertThat(shown(request, "annotation")).as("ready for the next one").isEqualTo("FAKE note");
@@ -169,7 +180,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
 
         assertThatTheNameIsAskedFor(request);
         assertThat(shown(request, "address")).isEqualTo("1 FAKE Road");
-        assertThat(request.getAttribute("id")).isEqualTo(address.endsWith("UpdateInstitution") ? 12 : null);
+        assertThat(entryId(request)).isEqualTo(address.endsWith("UpdateInstitution") ? 12 : null);
         assertThat(institution.getName()).isEqualTo("FAKE Institution");
         verify(institutions, never()).merge(any());
         verify(institutions, never()).persist(any());
@@ -183,8 +194,8 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "AddDepartment.jsp");
 
         assertThatTheNameIsAskedFor(request);
-        assertThat(request.getAttribute("annotation")).isEqualTo("Second floor");
-        assertThat(request.getAttribute("id")).isEqualTo(address.endsWith("UpdateDepartment") ? 4 : null);
+        assertThat(departmentPage(request).annotation()).isEqualTo("Second floor");
+        assertThat(entryId(request)).isEqualTo(address.endsWith("UpdateDepartment") ? 4 : null);
         assertThat(department.getName()).isEqualTo("FAKE Department");
         verify(departments, never()).merge(any());
         verify(departments, never()).persist(any());
@@ -193,7 +204,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
     private static void assertThatTheNameIsAskedFor(MockHttpServletRequest request) {
         assertThat(request.getAttribute("actionErrors")).asInstanceOf(list(String.class))
                 .containsExactly("Please enter a name. Nothing was saved.");
-        assertThat(request.getAttribute("Added")).isNull();
+        assertThat(added(request)).isNull();
     }
 
     @ParameterizedTest
@@ -244,13 +255,13 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
 
         String page = pages.send(first).getForwardedUrl();
-        assertThat(first.getAttribute("Added")).isEqualTo("FAKE New");
+        assertThat(added(first)).isEqualTo("FAKE New");
         assertThat(pages.send(again).getForwardedUrl()).isEqualTo(page);
 
         boolean forInstitutions = address.endsWith("Institution");
-        assertThat(again.getAttribute("Added")).as("the entry that is stored")
+        assertThat(added(again)).as("the entry that is stored")
                 .isEqualTo(forInstitutions ? "FAKE Institution" : "FAKE Department");
-        assertThat(forInstitutions ? shown(again, "annotation") : again.getAttribute("annotation")).isEqualTo("FAKE note");
+        assertThat(forInstitutions ? shown(again, "annotation") : departmentPage(again).annotation()).isEqualTo("FAKE note");
         verify(forInstitutions ? institutions : departments, times(1)).persist(any());
     }
 
@@ -271,7 +282,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(answer.getStatus()).isEqualTo(409);
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
-        assertThat(corrected.getAttribute("Added")).isNull();
+        assertThat(added(corrected)).isNull();
         verify(address.endsWith("Institution") ? institutions : departments, times(1)).persist(any());
     }
 
@@ -312,7 +323,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
             assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "AddDepartment.jsp");
 
             assertThatItIsTooLong(request, "Name", 255);
-            assertThat(request.getAttribute("name")).isEqualTo("1".repeat(256));
+            assertThat(departmentPage(request).name()).isEqualTo("1".repeat(256));
         }
         verify(departments, never()).persist(any());
         verify(departments, never()).merge(any());
@@ -322,7 +333,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("actionErrors")).asInstanceOf(list(String.class))
                 .containsExactly(label + " exceeds the maximum length of " + width
                         + " characters. Your entries have been kept; shorten the field and save again.");
-        assertThat(request.getAttribute("Added")).isNull();
+        assertThat(added(request)).isNull();
     }
 
     @ParameterizedTest
@@ -337,7 +348,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         pages.send(first);
         pages.send(again);
 
-        assertThat(again.getAttribute("Added")).isEqualTo("FAKE New");
+        assertThat(added(again)).isEqualTo("FAKE New");
     }
 
     @Test
@@ -360,9 +371,9 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         verify(departments).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("FAKE New");
         assertThat(stored.getValue().getAnnotation()).isEqualTo("FAKE note");
-        assertThat(request.getAttribute("Added")).isEqualTo("FAKE New");
-        assertThat(request.getAttribute("name")).isNull();
-        assertThat(request.getAttribute("annotation")).as("ready for the next one").isEqualTo("FAKE note");
+        assertThat(added(request)).isEqualTo("FAKE New");
+        assertThat(departmentPage(request).name()).isNull();
+        assertThat(departmentPage(request).annotation()).as("ready for the next one").isEqualTo("FAKE note");
     }
 
     @Test
@@ -438,7 +449,37 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
+    private static AddInstitutionPage institutionPage(MockHttpServletRequest request) {
+        return (AddInstitutionPage) request.getAttribute("page");
+    }
+
+    private static AddDepartmentPage departmentPage(MockHttpServletRequest request) {
+        return (AddDepartmentPage) request.getAttribute("page");
+    }
+
+    private static String added(MockHttpServletRequest request) {
+        Object page = request.getAttribute("page");
+        if (page instanceof AddInstitutionPage inst) {
+            return inst.added();
+        }
+        if (page instanceof AddDepartmentPage dept) {
+            return dept.added();
+        }
+        return null;
+    }
+
+    private static Integer entryId(MockHttpServletRequest request) {
+        Object page = request.getAttribute("page");
+        if (page instanceof AddInstitutionPage inst) {
+            return inst.id();
+        }
+        if (page instanceof AddDepartmentPage dept) {
+            return dept.id();
+        }
+        return null;
+    }
+
     private static Object shown(MockHttpServletRequest request, String field) {
-        return ReflectionTestUtils.invokeMethod(request.getAttribute("institution"), field);
+        return ReflectionTestUtils.invokeMethod(institutionPage(request).institution(), field);
     }
 }

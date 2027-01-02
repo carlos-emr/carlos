@@ -26,14 +26,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.InstitutionDepartment;
 import io.github.carlos_emr.carlos.commn.model.InstitutionDepartmentPK;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class InstitutionPagesJspIntegrationTest {
 
     private static final String CONFIG = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/";
+    private static final String VIEWS = "/encounter/oscarConsultationRequest/config/";
 
     @TempDir
     static Path directory;
@@ -66,25 +71,26 @@ class InstitutionPagesJspIntegrationTest {
         when(departments.findAll()).thenReturn(all);
         InstitutitionDepartmentDao links = mock(InstitutitionDepartmentDao.class);
         when(links.find(new InstitutionDepartmentPK(12, 4))).thenReturn(new InstitutionDepartment());
+        ConsultationServiceDao services = mock(ConsultationServiceDao.class);
+        ServiceSpecialistsDao serviceSpecialists = mock(ServiceSpecialistsDao.class);
+        ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
+        CarlosConsultationConfigViewModelAssembler assembler = new CarlosConsultationConfigViewModelAssembler(
+                institutions, departments, links, services, specialists, serviceSpecialists,
+                mock(EFormDao.class), mock(PropertyDao.class));
         server = JspRenderServer.builder(directory)
                 .jsp(CONFIG + "AddInstitution.jsp", CONFIG + "EditInstitutions.jsp", CONFIG + "AddDepartment.jsp",
                         CONFIG + "EditDepartments.jsp", CONFIG + "DisplayInstitution.jsp")
+                .controller(ConsultationDirectoryController.class,
+                        () -> new ConsultationDirectoryController(new NamedPatientAccess(rights), assembler))
                 .controller(ConsultationInstitutionController.class, () -> new ConsultationInstitutionController(
                         institutions, departments,
-                        new ConsultationDirectoryPersister(mock(ConsultationServiceDao.class),
-                                mock(io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao.class),
-                                mock(ProfessionalSpecialistDao.class),
+                        new ConsultationDirectoryPersister(services, serviceSpecialists, specialists,
                                 mock(io.github.carlos_emr.carlos.consultation.ReferralSpecialistService.class),
                                 institutions, departments,
                                 mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
                                 mock(org.springframework.transaction.PlatformTransactionManager.class)),
-                        mock(InstitutionDepartmentPersister.class)))
+                        mock(InstitutionDepartmentPersister.class), assembler))
                 .grantRole("admin", "x", rights)
-                .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
-                .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
-                .bean(InstitutionDao.class, institutions)
-                .bean(DepartmentDao.class, departments)
-                .bean(InstitutitionDepartmentDao.class, links)
                 .start();
     }
 
@@ -116,7 +122,7 @@ class InstitutionPagesJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"Institution", "Department"})
     void shouldPostToTheAdd_whenTheFormIsOpenedForANewEntry(String entry) throws Exception {
-        Document page = render(server.request(CONFIG + "Add" + entry + ".jsp"));
+        Document page = render(server.open(VIEWS + "ViewAdd" + entry));
 
         assertThat(page.title()).isEqualTo("Add " + entry);
         assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/Add" + entry);
@@ -155,7 +161,7 @@ class InstitutionPagesJspIntegrationTest {
     @CsvSource({"Institution,name,255", "Institution,address,255", "Institution,city,100", "Institution,province,100",
             "Institution,postal,10", "Institution,website,100", "Institution,email,50", "Department,name,255"})
     void shouldLimitTyping_toTheWidthOfTheColumn(String entry, String field, String width) throws Exception {
-        Document page = render(server.request(CONFIG + "Add" + entry + ".jsp"));
+        Document page = render(server.open(VIEWS + "ViewAdd" + entry));
 
         assertThat(page.select("form [name=" + field + "]").attr("maxlength")).isEqualTo(width);
     }
@@ -164,12 +170,14 @@ class InstitutionPagesJspIntegrationTest {
     @CsvSource({"Institutions,institutions,Delete Institution", "Departments,specialists,Delete Department"})
     void shouldAskBeforeItDeletes_inEveryLanguage(String list, String boxes, String label) throws Exception {
         for (String language : List.of("pl", "fr", "en")) {
-            Document page = render(server.request(CONFIG + "Edit" + list + ".jsp").header("Accept-Language", language));
+            Document page = render(server.open(VIEWS + "ViewEdit" + list).header("Accept-Language", language));
 
             assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/Delete" + list);
             assertThat(page.select("form input[type=checkbox][name=" + boxes + "]")).as(language).isNotEmpty();
             Element delete = page.selectFirst("form button[type=submit]");
-            assertThat(delete.attr("onclick")).startsWith("return confirm(");
+            assertThat(delete.hasAttr("onclick")).isFalse();
+            assertThat(delete.attr("data-on-click")).isEqualTo("encounter.config.confirmDelete");
+            assertThat(delete.attr("data-confirm-message")).startsWith("Are you sure you want to delete ");
             assertThat(delete.text()).as(language).isNotBlank().doesNotContain("&");
             if ("en".equals(language)) {
                 assertThat(delete.text()).isEqualTo(label);

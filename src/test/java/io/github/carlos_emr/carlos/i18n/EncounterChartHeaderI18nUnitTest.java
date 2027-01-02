@@ -263,14 +263,19 @@ class EncounterChartHeaderI18nUnitTest {
     @Test
     @DisplayName("should set the negotiated JSTL locale before loading each translated fragment's bundle")
     void shouldShareLocale_betweenJavaAndJstl() throws IOException {
-        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP,
-                MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf"))) {
+        for (Path jsp : List.of(HEADER_JSP, CHART_NOTES_JSP, LAYOUT_JSP)) {
             String source = stripComments(read(jsp));
             int locale = source.indexOf("<fmt:setLocale value=\"<%= LocaleUtils.resolveBundleLocale(request) %>\"/>");
             int bundle = source.indexOf("<fmt:setBundle");
             assertThat(locale).as("negotiated locale in %s", jsp).isGreaterThanOrEqualTo(0);
             assertThat(bundle).as("bundle must load after the locale in %s", jsp).isGreaterThan(locale);
         }
+        Path headerBar = MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf");
+        String headerBarSource = stripComments(read(headerBar));
+        int barLocale = headerBarSource.indexOf("<fmt:setLocale value=\"${encounterBundleLocale}\"/>");
+        int barBundle = headerBarSource.indexOf("<fmt:setBundle");
+        assertThat(barLocale).as("negotiated locale in %s", headerBar).isGreaterThanOrEqualTo(0);
+        assertThat(barBundle).as("bundle must load after the locale in %s", headerBar).isGreaterThan(barLocale);
     }
 
     private static List<String> fmtMessageKeys(Path jsp) throws IOException {

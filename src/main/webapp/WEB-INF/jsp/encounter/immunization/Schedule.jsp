@@ -29,194 +29,41 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Schedule.jsp - Patient Immunization Schedule
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.demographic.data.*" %>
-<%@ page import="org.w3c.dom.*" %>
-<%@ page import="java.util.Optional" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Immunizations" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    // The patient this request names: the chart or prevention link that opened the schedule, or
-    // the form a save, template, delete or restore posted. Never the login-wide EctSessionBean,
-    // which follows whichever chart was entered last in any window (issue #4673).
-    String demoNo;
-    try {
-        demoNo = EncounterPatientContext.requireDemographicNo(request);
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-        return;
-    }
-    // The record itself, as the schedule's own save, template, delete and restore check it: a
-    // patient this user is excluded from is neither shown nor offered for change.
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (!SpringUtils.getBean(SecurityInfoManager.class).isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");
-        return;
-    }
-    // Reading the record checks _demographic read for this patient.
-    Demographic demographic = new DemographicData().getDemographic(loggedInInfo, demoNo);
-    if (demographic == null) {
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        return;
-    }
-    String last_name = demographic.getLastName();
-    String first_name = demographic.getFirstName();
-    String sex = demographic.getSex();
-    String age = demographic.getAge();
-
-    Immunizations currentSchedule = new EctImmImmunizationData().getCurrentSchedule(demoNo);
-    String sDoc = currentSchedule == null ? null : currentSchedule.getImmunizations();
-    if (sDoc == null) {
-        // demoNo is a validated, canonical patient number.
-        response.sendRedirect("loadConfig?demographic_no=" + demoNo);
-        return;
-    }
-    Document doc = UtilXML.parseXML(sDoc);
-    Element root = doc.getDocumentElement();
-    NodeList sets = root.getElementsByTagName("immunizationSet");
-
-%>
+    Model: page (CarlosImmunizationScheduleViewModel), assembled by
+    ImmunizationScheduleViewModelAssembler via ImmunizationScheduleController.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<html>
+<carlos:scriptPolicy/>
+<fmt:message key="global.btnSave" var="btnSaveLabel"/>
+<fmt:message key="encounter.immunization.Schedule.btnConf" var="btnConfLabel"/>
+<fmt:message key="global.btnClose" var="btnCloseLabel"/>
+<fmt:message key="encounter.immunization.Schedule.msgRecordImm" var="recordImmTitle"/>
+<fmt:message key="encounter.immunization.Schedule.msgRefused" var="refusedLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title><fmt:message key="encounter.immunization.Schedule.title"/></title>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-    <script language="javascript">
-        function onClose() {
-            var x = window.confirm("Are you sure your wish to exit without saving?");
-            if (x) {
-                window.close();
-            }
-        }
-
-        function edit(nodeName, colName) {
-            windowprops = "height=443,width=630,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            window.open("<%= request.getContextPath() %>/encounter/immunization/ViewScheduleEdit?node=" + encodeURIComponent(nodeName) + "&name=" + encodeURIComponent(colName)
-                + "&demographic_no=<%= SafeEncode.forJavaScriptBlock(SafeEncode.forUriComponent(demoNo)) %>", "<fmt:message key='encounter.immunization.Schedule.msgRecordImm'/>", windowprops);
-        }
-
-        function returnEdit(nodeName, givenDate, refusedDate, lot, provider, comments) {
-            var frm = document.forms[0];
-
-            var label;
-            if (givenDate != "") {
-                label = givenDate;
-            } else {
-                if (refusedDate != "") {
-                    label = "<fmt:message key="encounter.immunization.Schedule.msgRefused"/>" + " " + refusedDate;
-                } else {
-                    label = "";
-                }
-            }
-
-            document.getElementById(nodeName + '_label').textContent = label;
-
-            var setField = function (suffix, val) {
-                if (frm && frm.elements && frm.elements[nodeName + suffix]) {
-                    frm.elements[nodeName + suffix].value = val;
-                }
-            };
-            setField('_givenDate', givenDate);
-            setField('_refusedDate', refusedDate);
-            setField('_lot', lot);
-            setField('_provider', provider);
-            setField('_comments', comments);
-        }
-
-        document.addEventListener('click', function (ev) {
-            var btn = ev.target && ev.target.closest ? ev.target.closest('.imm-edit-trigger') : null;
-            if (btn) {
-                ev.preventDefault();
-                edit(btn.getAttribute('data-node-name') || '', btn.getAttribute('data-col-name') || '');
-            }
-        });
-
-        function showSet(tblName, ev) {
-            var tbl = document.getElementById(tblName);
-            var b = false;
-
-            if (ev.target != null) {
-                if (ev.target.checked) {
-                    b = true;
-                }
-            } else {
-                if (event.srcElement.checked) {
-                    b = true;
-                }
-            }
-
-            if (b == true) {
-                tbl.style.display = '';
-                //document.tblSetBar.style.display='';
-                // document.getElementById("tblSetBar").style.display='';
-            } else {
-                tbl.style.display = 'none';
-                // document.getElementById("tblSetBar").style.display='none';
-            }
-        }
-
-        function showSetName(tblName, chkId) {
-            var tbl = document.getElementById(tblName);
-            var b = false;
-
-            if (chkId != null) {
-                if (document.getElementById(chkId).checked) {
-                    document.getElementById(chkId).checked = false;
-                    b = false;
-                } else {
-                    document.getElementById(chkId).checked = true;
-                    b = true;
-                }
-            }
-
-            if (b == true) {
-                tbl.style.display = '';
-                // document.getElementById("tblSetBar").style.display='';
-            } else {
-                tbl.style.display = 'none';
-                // document.getElementById("tblSetBar").style.display='none';
-            }
-        }
-
-    </script>
-
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSchedule.js" defer="defer"/>
 </head>
-<body class="BodyStyle" vlink="#0000FF">
-<!--  -->
+<body class="BodyStyle">
+<div data-start="encounter.immunization.schedule"
+     data-edit-base-url="${carlos:forHtmlAttribute(page.editBaseUrl())}"
+     data-demo-no="${carlos:forHtmlAttribute(page.demoNo())}"
+     data-record-imm-title="${carlos:forHtmlAttribute(recordImmTitle)}"
+     data-refused-label="${carlos:forHtmlAttribute(refusedLabel)}">
 <table class="MainTable" id="scrollNumber1" name="encounterTable">
     <tr class="MainTableTopRow">
         <td class="MainTableTopRowLeftColumn">
@@ -225,50 +72,46 @@
         <td class="MainTableTopRowRightColumn">
             <table class="TopStatusBar">
                 <tr>
-                    <td class="Header"
-                        style="padding-left:2px;padding-right:2px;border-right:2px solid #003399;text-align:left;font-size:80%;font-weight:bold;width:100%;"
-                        NOWRAP>
-                        <carlos:encode value='<%= last_name %>' context="html"/>, <carlos:encode value='<%= first_name %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> <carlos:encode value='<%= age %>' context="html"/>
+                    <td class="Header imm-header-cell">
+                        ${carlos:forHtmlContent(page.patientLastName())}, ${carlos:forHtmlContent(page.patientFirstName())} ${carlos:forHtmlContent(page.patientSex())} ${carlos:forHtmlContent(page.patientAge())}
                     </td>
-                    <td>
-                    </td>
-                    <td style="text-align:right" NOWRAP>
-                        <a href="javascript:window.close();"><fmt:message key="global.btnClose"/></a> |
+                    <td></td>
+                    <td class="imm-text-right-nowrap">
+                        <a href="#" data-on-click="encounter.immunization.close"><fmt:message key="global.btnClose"/></a> |
                     </td>
                 </tr>
             </table>
         </td>
     </tr>
-    <tr style="vertical-align:top">
-        <td class="MainTableLeftColumn">
-
-        </td>
+    <tr class="imm-vertical-top">
+        <td class="MainTableLeftColumn"></td>
         <td class="MainTableRightColumn">
-            <form action="${pageContext.request.contextPath}/encounter/immunization/saveSchedule" method="post">
-                <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
-                <table name="encounterTableRightCol" width="100%">
+            <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/immunization/saveSchedule" method="post">
+                <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demoNo())}"/>
+                <table name="encounterTableRightCol" class="imm-full-width">
                     <tr>
                         <td>
-
-                            <table border=0>
+                            <table border="0">
                                 <tr>
                                     <td>
-
-                                        <input type="button" value="<fmt:message key="global.btnSave"/>"
-                                               onclick="this.form.submit();" style="width:100px"/>
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnSaveLabel)}"
+                                               data-on-click="encounter.immunization.save" class="imm-action-btn"/>
                                     </td>
-                                    <td align="right">
-                                        <input type="button"
-                                               value="<fmt:message key="encounter.immunization.Schedule.btnConf"/>"
-                                               onclick="openForPatient('/encounter/immunization/loadConfig');" style="width:100px"/>
-                                    </td>
-                                    <td>
-                                        <input type="button" value="Show All" onclick="openForPatient('/encounter/immunization/showAllSets');"
-                                               style="width:100px"/>
+                                    <td class="imm-align-right">
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnConfLabel)}"
+                                               data-on-click="encounter.immunization.navigate"
+                                               data-target-url="${carlos:forHtmlAttribute(page.configUrl())}"
+                                               class="imm-action-btn"/>
                                     </td>
                                     <td>
-                                        <input type="button" value="<fmt:message key="global.btnClose"/>"
-                                               onclick="window.close();" style="width:100px"/>
+                                        <input type="button" value="Show All"
+                                               data-on-click="encounter.immunization.navigate"
+                                               data-target-url="${carlos:forHtmlAttribute(page.showAllUrl())}"
+                                               class="imm-action-btn"/>
+                                    </td>
+                                    <td>
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnCloseLabel)}"
+                                               data-on-click="close-window" class="imm-action-btn"/>
                                     </td>
                                 </tr>
                             </table>
@@ -276,221 +119,148 @@
                     </tr>
                     <tr>
                         <td>
-
-                            <input type="hidden" name="scheduleVersion" value="<%= currentSchedule.getId() %>"/>
-                            <%
-
-                                for (int i = 0; i < sets.getLength(); i++) {
-                                    Element set = (Element) sets.item(i);
-
-                                    String status = set.getAttribute("status");
-                                    String showDeleted = (String) request.getAttribute("showDeleted");
-                                    if (showDeleted == null) {
-                                        showDeleted = "";
-                                    }
-
-                                    if ((status != null && !status.equals("deleted")) || showDeleted.equals("true")) {
-                                        String fontStyle = "";
-                                        if (status.equals("deleted")) {
-                                            fontStyle = "style=\"text-decoration: line-through;\"";
-                                        } %>
-                            <div style="font-weight: bold">
-                                <input type="checkbox" onclick="javascript:showSet('tblSet<%=i%>', event);"
-                                       id="chkSet<%=i%>"/>
-                                <a href=#
-                                   onclick="javascript:showSetName('tblSet<%=i%>', 'chkSet<%=i%>');" <%=fontStyle%> >
-                                    <carlos:encode value='<%= set.getAttribute("name") %>' context="html"/>
-                                </a>
-                                &nbsp;&nbsp;
-
-                                <% if (!status.equals("deleted")) { %>
-                                <a href="javascript:void(0)"
-                                   onclick="if(confirm('Are you sure you want to delete this record ?')){submitScheduleMutation('/encounter/immunization/deleteScheduleSet', <%=i%>)}">del</a>
-                                <%} else {%>
-                                <a href="javascript:void(0)"
-                                   onclick="if(confirm('Are you sure you want to restore this record ?')){submitScheduleMutation('/encounter/immunization/restoreScheduleSet', <%=i%>)}">restore</a>
-                                <%}%>
-
-                            </div>
-                            <%}%>
-                            <table cellpadding=2 cellspacing=0 border="2px" rules="all" id="tblSet<%=i%>"
-                                   style="display:none">
-                                <%
-
-                                    int colCount = -1;
-                                    Element columnList = (Element) set.getElementsByTagName("columnList").item(0);
-                                    NodeList columns = columnList.getElementsByTagName("column");
-
-                                    if (set.getAttribute("headers").equalsIgnoreCase("true")) {%>
-                                <tr>
-                                    <td class="head">&nbsp;</td>
-                                    <%
-                                        for (int j = 0; j < columns.getLength(); j++) {
-                                            Element column = (Element) columns.item(j);%>
-                                    <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="htmlWithBreakMarkers"/>&nbsp;</td>
-                                    <%
-                                            colCount = j + 2;
-                                        }
-                                    %>
-                                    <td class="head"><fmt:message key="encounter.immunization.Schedule.msgComments"/></td>
-                                </tr>
-                                <%
-                                    }
-                                    Element rowList = (Element) set.getElementsByTagName("rowList").item(0);
-                                    NodeList rows = rowList.getElementsByTagName("row");
-
-                                    for (int j = 0; j < rows.getLength(); j++) {
-                                        Element row = (Element) rows.item(j);
-
-                                        String sName = row.getAttribute("name");
-                                        if (sName.length() < 1) {
-                                            String s = "tdSet" + i + "_Row" + j + "_name";
-                                %>
-                                <tr>
-                                    <td class="head" id="<%=s%>"><%=genText(s, "")%>
-                                    </td>
-                                            <%   }else{%>
-
-                                <tr>
-                                    <td class="head"><carlos:encode value='<%= sName %>' context="html"/>
-                                    </td>
-                                    <% }
-
-                                        if (colCount > 0) {
-                                            int n = 0;
-                                            NodeList cells = row.getElementsByTagName("cell");
-                                            for (int k = 1; k < colCount; k++) {
-                                                Element cell = (Element) cells.item(n);
-                                                if (cell != null) {
-                                                    if (String.valueOf(k).equals(cell.getAttribute("index"))) {
-                                                        String s = "tdSet" + i + "_Row" + j + "_Col" + k; %>
-                                    <td class="normal"
-                                        id="<%=s%>"><%= genCell(s, cell, sName + " - " + ((Element) columns.item(k - 1)).getAttribute("name").replace("<br>", " "))%>
-                                    </td>
-                                    <% n++;
-                                    } else { %>
-                                    <td class="grey">&nbsp;</td>
-                                    <%
-                                        }
-                                    } else { %>
-                                    <td class="grey">&nbsp;</td>
-                                    <%
-                                            }
-                                        }
-                                    } else {
-                                        NodeList cells = row.getElementsByTagName("cell");
-                                        for (int k = 0; k < cells.getLength(); k++) {
-                                            Element cell = (Element) cells.item(k);
-
-                                            if (cell.getAttribute("index").equals(String.valueOf(k + 1))) {
-                                                String s = "tdSet" + i + "_Row" + j + "_Col" + (k + 1);
-                                    %>
-                                    <td id="<%=s%>"><%= genCell(s, cell, "")%>
-                                    </td>
-                                    <%} else {%>
-                                    <td class="grey">&nbsp;</td>
-                                    <%
-                                                }
-                                            }
-                                        }
-
-                                        String sID = "tdSet" + i + "_Row" + j + "_comments";
-                                        Node comment = row.getElementsByTagName("comments").item(0);
-                                        Optional<String> editable = comment == null
-                                                ? Optional.of("") : UtilXML.getEditableText(comment);
-                                    %>
-                                    <td id="<%=sID%>"><%= editable.isPresent() ? genText(sID, editable.get())
-                                            : SafeEncode.forHtmlContent(comment.getTextContent()) %></td>
-                                </tr>
-                                <%
-                                    }
-                                %>
-                            </table>
-                            <%
-                                    //}
-                                }
-
-                            %> <%!
-                            String genText(String id, String value) {
-                                String s = "\n<span style='width:100%'>"
-                                        + "<input type=text style='width:100%;' name='"
-                                        + SafeEncode.forHtmlAttribute(id) + "_text' value='" + SafeEncode.forHtmlAttribute(value) + "'></input>"
-                                        + "</span>\n";
-
-                                return s;
-                            }
-
-                            String genCell(String id, Element cell, String colName) {
-                                String s = "\n<span style='width:100%'>";
-
-                                String givenDate = cell.getAttribute("givenDate");
-                                String refusedDate = cell.getAttribute("refusedDate");
-                                String lot = cell.getAttribute("lot");
-                                // A schedule saved before a namespace rename has "provider"; one saved during it has "providers".
-                                String provider = cell.getAttribute("providers").isEmpty() ? cell.getAttribute("provider") : cell.getAttribute("providers");
-                                String comments = cell.getAttribute("comments");
-
-                                String safeId = SafeEncode.forHtmlAttribute(id);
-                                s += "<input type=hidden name='" + safeId + "_givenDate' value='" + SafeEncode.forHtmlAttribute(givenDate) + "' />"
-                                        + "<input type=hidden name='" + safeId + "_refusedDate' value='" + SafeEncode.forHtmlAttribute(refusedDate) + "' />"
-                                        + "<input type=hidden name='" + safeId + "_lot' value='" + SafeEncode.forHtmlAttribute(lot) + "' />"
-                                        + "<input type=hidden name='" + safeId + "_provider' value='" + SafeEncode.forHtmlAttribute(provider) + "' />"
-                                        + "<input type=hidden name='" + safeId + "_comments' value='" + SafeEncode.forHtmlAttribute(comments) + "' />";
-
-                                s += "<span id='" + safeId + "_label' style='font-size:8pt;width:75px'>";
-                                if (givenDate.length() > 0) {
-                                    s += SafeEncode.forHtml(givenDate);
-                                } else {
-                                    if (refusedDate.length() > 0) {
-                                        s += "Refused " + SafeEncode.forHtml(refusedDate);
-                                    } else {
-                                        s += "&nbsp;";
-                                    }
-                                }
-                                s += "</span>";
-
-                                s += "<span style='text-align:right;width:15px'><button type=\"button\" class=\"imm-edit-trigger\" "
-                                        + "style=\"border:0;background:transparent;padding:0;cursor:pointer;\" "
-                                        + "data-node-name=\"" + safeId + "\" data-col-name=\"" + SafeEncode.forHtmlAttribute(colName) + "\">"
-                                        + "<img border=\"0\" src=\"img/edit.gif\" alt=\"Edit\" /></button></span>";
-                                s += "</span>\n";
-
-                                return s;
-                            }
-                        %>
-                            <script language="javascript">
-                                function submitScheduleMutation(address, index) {
-                                    var form = document.getElementById('scheduleMutationForm');
-                                    form.action = '<%= request.getContextPath() %>' + address;
-                                    form.elements.namedItem('tblSet').value = index;
-                                    form.submit();
-                                }
-
-                                function openForPatient(address) {
-                                    window.location.href = '<%= request.getContextPath() %>' + address
-                                        + '?demographic_no=<%= SafeEncode.forJavaScriptBlock(SafeEncode.forUriComponent(demoNo)) %>';
-                                }
-                            </script>
+                            <input type="hidden" name="scheduleVersion" value="${carlos:forHtmlAttribute(page.scheduleVersion())}"/>
+                            <c:forEach var="set" items="${page.sets()}">
+                                <c:if test="${set.visible()}">
+                                    <div class="imm-set-title-bold">
+                                        <input type="checkbox" id="chkSet${carlos:forHtmlAttribute(set.index())}"
+                                               data-on-click="encounter.immunization.toggleSet"
+                                               data-target-id="tblSet${carlos:forHtmlAttribute(set.index())}"/>
+                                        <a href="#" class="${set.deleted() ? 'imm-deleted-set' : ''}"
+                                           data-on-click="encounter.immunization.toggleSetName"
+                                           data-target-id="tblSet${carlos:forHtmlAttribute(set.index())}"
+                                           data-checkbox-id="chkSet${carlos:forHtmlAttribute(set.index())}">${carlos:forHtmlContent(set.name())}</a>
+                                        &nbsp;&nbsp;
+                                        <c:choose>
+                                            <c:when test="${not set.deleted()}">
+                                                <a href="#"
+                                                   data-on-click="encounter.immunization.mutateSet"
+                                                   data-mutation-kind="delete"
+                                                   data-set-index="${carlos:forHtmlAttribute(set.index())}"
+                                                   data-confirm-message="Are you sure you want to delete this record ?">del</a>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <a href="#"
+                                                   data-on-click="encounter.immunization.mutateSet"
+                                                   data-mutation-kind="restore"
+                                                   data-set-index="${carlos:forHtmlAttribute(set.index())}"
+                                                   data-confirm-message="Are you sure you want to restore this record ?">restore</a>
+                                            </c:otherwise>
+                                        </c:choose>
+                                    </div>
+                                </c:if>
+                                <table cellpadding="2" cellspacing="0" border="2px" rules="all"
+                                       id="tblSet${carlos:forHtmlAttribute(set.index())}" class="imm-hidden">
+                                    <c:if test="${set.showHeaders()}">
+                                        <tr>
+                                            <td class="head">&nbsp;</td>
+                                            <c:forEach var="colName" items="${set.columns()}">
+                                                <td class="head">${carlos:forHtmlContentWithBreakMarkers(colName)}&nbsp;</td>
+                                            </c:forEach>
+                                            <td class="head"><fmt:message key="encounter.immunization.Schedule.msgComments"/></td>
+                                        </tr>
+                                    </c:if>
+                                    <c:forEach var="row" items="${set.rows()}">
+                                        <tr>
+                                            <c:choose>
+                                                <c:when test="${row.editableName()}">
+                                                    <td class="head" id="${carlos:forHtmlAttribute(row.nameFieldId())}">
+                                                        <span class="imm-full-width">
+                                                            <input type="text" class="imm-full-width"
+                                                                   name="${carlos:forHtmlAttribute(row.nameFieldId())}_text" value=""/>
+                                                        </span>
+                                                    </td>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <td class="head">${carlos:forHtmlContent(row.name())}</td>
+                                                </c:otherwise>
+                                            </c:choose>
+                                            <c:forEach var="cell" items="${row.cells()}">
+                                                <c:choose>
+                                                    <c:when test="${cell.present()}">
+                                                        <td class="${carlos:forHtmlAttribute(cell.cellClass())}"
+                                                            id="${carlos:forHtmlAttribute(cell.fieldId())}">
+                                                            <span class="imm-full-width">
+                                                                <input type="hidden" name="${carlos:forHtmlAttribute(cell.fieldId())}_givenDate"
+                                                                       value="${carlos:forHtmlAttribute(cell.givenDate())}"/>
+                                                                <input type="hidden" name="${carlos:forHtmlAttribute(cell.fieldId())}_refusedDate"
+                                                                       value="${carlos:forHtmlAttribute(cell.refusedDate())}"/>
+                                                                <input type="hidden" name="${carlos:forHtmlAttribute(cell.fieldId())}_lot"
+                                                                       value="${carlos:forHtmlAttribute(cell.lot())}"/>
+                                                                <input type="hidden" name="${carlos:forHtmlAttribute(cell.fieldId())}_provider"
+                                                                       value="${carlos:forHtmlAttribute(cell.provider())}"/>
+                                                                <input type="hidden" name="${carlos:forHtmlAttribute(cell.fieldId())}_comments"
+                                                                       value="${carlos:forHtmlAttribute(cell.comments())}"/>
+                                                                <span id="${carlos:forHtmlAttribute(cell.fieldId())}_label" class="imm-dose-label">
+                                                                    <c:choose>
+                                                                        <c:when test="${not empty cell.givenDate()}">${carlos:forHtmlContent(cell.givenDate())}</c:when>
+                                                                        <c:when test="${not empty cell.refusedDate()}"><fmt:message key="encounter.immunization.Schedule.msgRefused"/> ${carlos:forHtmlContent(cell.refusedDate())}</c:when>
+                                                                        <c:otherwise>&nbsp;</c:otherwise>
+                                                                    </c:choose>
+                                                                </span>
+                                                                <span class="imm-dose-edit-wrap">
+                                                                    <button type="button" class="imm-edit-trigger"
+                                                                            data-on-click="encounter.immunization.editDose"
+                                                                            data-node-name="${carlos:forHtmlAttribute(cell.fieldId())}"
+                                                                            data-col-name="${carlos:forHtmlAttribute(cell.colName())}">
+                                                                        <img class="imm-edit-icon"
+                                                                             src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/immunization/img/edit.gif"
+                                                                             alt="Edit"/>
+                                                                    </button>
+                                                                </span>
+                                                            </span>
+                                                        </td>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <td class="grey">&nbsp;</td>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </c:forEach>
+                                            <td id="${carlos:forHtmlAttribute(row.commentsFieldId())}">
+                                                <c:choose>
+                                                    <c:when test="${row.editableComments()}">
+                                                        <span class="imm-full-width">
+                                                            <input type="text" class="imm-full-width"
+                                                                   name="${carlos:forHtmlAttribute(row.commentsFieldId())}_text"
+                                                                   value="${carlos:forHtmlAttribute(row.commentsText())}"/>
+                                                        </span>
+                                                    </c:when>
+                                                    <c:otherwise>${carlos:forHtmlContent(row.commentsText())}</c:otherwise>
+                                                </c:choose>
+                                            </td>
+                                        </tr>
+                                    </c:forEach>
+                                </table>
+                            </c:forEach>
                             <table>
                                 <tr>
-                                    <td><input type="button"
-                                               value="<fmt:message key="global.btnSave"/>"
-                                               onclick="this.form.submit();" style="width: 100px"/></td>
-                                    <td><input type="button"
-                                               value="<fmt:message key="encounter.immunization.Schedule.btnConf"/>"
-                                               onclick="openForPatient('/encounter/immunization/loadConfig');" style="width: 100px"/></td>
-                                    <td><input type="button" value="Show All"
-                                               onclick="openForPatient('/encounter/immunization/showAllSets');" style="width: 100px"/></td>
-                                    <td><input type="button"
-                                               value="<fmt:message key="global.btnClose"/>"
-                                               onclick="window.close();" style="width: 100px"/></td>
+                                    <td>
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnSaveLabel)}"
+                                               data-on-click="encounter.immunization.save" class="imm-action-btn"/>
+                                    </td>
+                                    <td>
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnConfLabel)}"
+                                               data-on-click="encounter.immunization.navigate"
+                                               data-target-url="${carlos:forHtmlAttribute(page.configUrl())}"
+                                               class="imm-action-btn"/>
+                                    </td>
+                                    <td>
+                                        <input type="button" value="Show All"
+                                               data-on-click="encounter.immunization.navigate"
+                                               data-target-url="${carlos:forHtmlAttribute(page.showAllUrl())}"
+                                               class="imm-action-btn"/>
+                                    </td>
+                                    <td>
+                                        <input type="button" value="${carlos:forHtmlAttribute(btnCloseLabel)}"
+                                               data-on-click="close-window" class="imm-action-btn"/>
+                                    </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                    <!----End new rows here-->
                 </table>
-            </form></td>
+            </form>
+        </td>
     </tr>
     <tr>
         <td class="MainTableBottomRowLeftColumn"></td>
@@ -499,10 +269,15 @@
 </table>
 
 <%-- Keep this separate from the save form: HTML does not permit nested forms. --%>
-<form id="scheduleMutationForm" method="post" action="${pageContext.request.contextPath}/encounter/immunization/deleteScheduleSet" style="display:none">
-    <input type="hidden" name="scheduleVersion" value="<%= currentSchedule.getId() %>"/>
+<form id="scheduleMutationForm" method="post"
+      action="${carlos:forHtmlAttribute(page.deleteAction())}"
+      data-delete-action="${carlos:forHtmlAttribute(page.deleteAction())}"
+      data-restore-action="${carlos:forHtmlAttribute(page.restoreAction())}"
+      class="imm-hidden">
+    <input type="hidden" name="scheduleVersion" value="${carlos:forHtmlAttribute(page.scheduleVersion())}"/>
     <input type="hidden" name="tblSet"/>
-    <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.demoNo())}"/>
 </form>
+</div>
 </body>
 </html>

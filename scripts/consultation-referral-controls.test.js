@@ -33,24 +33,33 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const form = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
+const formJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/encounter/carlosConsultationFormRequest.js'), 'utf8');
+const attachmentsJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/encounter/carlosConsultationFormAttachments.js'), 'utf8');
+const assembler = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java'), 'utf8');
 const cover = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
 
 test('shouldRefuseAnUnreadableDate_beforeSubmitOrUpdatePostsIt', () => {
-  const check = form.slice(form.indexOf('function checkForm(address, options)'), form.indexOf('ShowSpin(true);'));
-  const guard = check.slice(check.lastIndexOf('// ', check.indexOf('var unreadableDate')));
+  const check = formJs.slice(formJs.indexOf('function checkForm(address, options)'), formJs.indexOf('ShowSpin(true);'));
+  const guard = check.slice(check.indexOf('const dateLabels'));
   assert.doesNotMatch(guard.slice(0, guard.indexOf('if (unreadableDate)')), /options|address/,
     'the date guard covers every save button and the unsaved Print Preview, which would print without the date');
   for (const id of ['referalDate', 'appointmentDate', 'followUpDate']) assert.ok(check.includes(`'${id}'`), `the guard skips ${id}`);
   assert.match(check, /validity\.badInput/, 'an unreadable date is what the browser reports as badInput');
   assert.match(check, /return false;/, 'the guard must stop the submit');
-  assert.match(form, /msgInvalidDate">\s*<fmt:param value="__FIELD__"\/>/, 'the alert names the refused field');
+  assert.match(assembler, /msgInvalidDate"\)\.replace\("\{0\}", "__FIELD__"\)/, 'the alert names the refused field');
+  assert.match(check, /invalidDateMessage\.replace\('__FIELD__', dateLabels\[unreadableDate\.id\]\)/, 'the alert substitutes the refused field label');
 });
 
 test('shouldSelectTheSavedSite_inTheMultisiteSiteList', () => {
+  const buildSites = assembler.slice(assembler.indexOf('private static List<SiteOption> buildSiteOptions('),
+    assembler.indexOf('private static List<TeamOption> buildTeamOptions('));
+  assert.match(buildSites, /name\.equals\(defaultSiteName\)/, 'the option matching the saved or defaulted site must be identified');
+  assert.match(buildSites, /savedSiteOffered = true;/, 'a matching active site marks the saved site as offered');
+  assert.match(buildSites, /if \(!savedSiteOffered\)\s*\{\s*options\.add\(new SiteOption\(defaultSiteName, "", true\)\);/,
+    'a saved site the login is not linked to must stay selected');
   const select = form.slice(form.indexOf('<select name="siteName" id="siteName"'), form.indexOf('</select>', form.indexOf('id="siteName"')));
-  assert.match(select, /te\.equals\(defaultSiteName\)/, 'the option matching the saved or defaulted site must be identified');
-  assert.match(select, /selectedSite \? " selected" : ""/, 'that option must render selected');
-  assert.match(select, /if \(!savedSiteOffered\)[\s\S]*selected>/, 'a saved site the login is not linked to must stay selected');
+  assert.match(select, /items="\$\{page\.siteOptions\}"/, 'the site list must render the assembled options');
+  assert.match(select, /\$\{site\.selected \? 'selected' : ''\}/, 'the matching option must render selected');
 });
 
 test('shouldSelectTheChosenSender_byItsFaxNumberOnTheCoverPage', () => {
@@ -135,48 +144,74 @@ test('shouldNeverDeleteAFileOutsideTheDocumentStore_whenRemovingOwnedFaxJobs', (
 
 test('serializes individual and bulk HRM removal and keeps the draft version current', async () => {
   const vm = require('node:vm');
-  const individual = form.slice(form.indexOf('let hrmDetachPending'), form.indexOf('var readOnlyConsult'));
-  const bulk = form.slice(form.indexOf('function removeUnavailableHrmAttachments'), form.indexOf('</script>', form.indexOf('function removeUnavailableHrmAttachments')));
   const version = {value: 'opened'};
-  const csrf = {value: 'csrf'};
   const output = {};
   const row = {disabled: false, dataset: {request: '42', association: '1'},
     parentElement: {querySelector: () => output}, closest: () => ({remove() {}})};
   const group = {disabled: false, dataset: {selection: 'opaque'}};
   const unavailable = {disabled: true};
-  const select = name => name.includes('CSRF-TOKEN') ? csrf : name.includes('consultationVersion') ? version : row;
+  const select = name => name.includes('consultationVersion') ? version : row;
   const requests = [];
-  let click;
+  const clickHandlers = {};
+  let startFn;
   const document = {
-    addEventListener(name, handler) { if (name === 'click') click = handler; },
-    querySelector: select, querySelectorAll: () => [row, group, unavailable],
+    querySelector: select,
+    querySelectorAll: selector => selector.includes('consultAttachmentsNotIncluded') ? [] : [row, group, unavailable],
     getElementById: id => id === 'EctConsultationFormRequest2Form' ? {querySelector: select} : output
   };
-  const fixture = {document, URLSearchParams, window: {confirm: () => true},
-    fetch: (url, options) => new Promise(resolve => requests.push({options, resolve}))};
-  vm.runInNewContext((individual + bulk).replace(/<carlos:encode[\s\S]*?\/>/g, 'test'), fixture);
-  const event = {target: {closest: () => row}, preventDefault() {}};
+  const settings = {
+    detachHrmUrl: '/carlos/encounter/DetachConsultationHrm',
+    removeUnavailableHrmUrl: '/carlos/documentManager/removeUnavailableHrm',
+    messages: {
+      hrmDetachFailed: 'Detach failed',
+      removeHrmConfirm: 'Remove unavailable?',
+      removeHrmDone: 'Removed',
+      removeHrmFailed: 'Remove failed'
+    }
+  };
+  const carlosPage = {
+    start(name, fn) { if (name === 'consultation.attachments') startFn = fn; },
+    on(type, map) { if (type === 'click') Object.assign(clickHandlers, map); },
+    send(url, data) {
+      return new Promise(resolve => requests.push({url, options: {body: new URLSearchParams(data)}, resolve}));
+    }
+  };
+  const fixture = {
+    document,
+    carlosPage,
+    URLSearchParams,
+    window: {confirm: () => true}
+  };
+  const instrumented = attachmentsJs.replace(/\}\(\)\);\s*$/,
+    'globalThis.__hrm = { detachUnavailableHrm, removeUnavailableHrmAttachments };\n}());');
+  const origGetElementById = document.getElementById;
+  document.getElementById = id => id === 'consultationFormRoot'
+    ? {dataset: {settings: JSON.stringify(settings)}} : origGetElementById(id);
+  vm.runInNewContext(instrumented, fixture);
+  startFn();
+  assert.equal(typeof clickHandlers['consultation.detachUnavailableHrm'], 'function');
+  assert.equal(typeof clickHandlers['consultation.removeUnavailableHrm'], 'function');
 
-  const first = click(event);
+  const first = fixture.__hrm.detachUnavailableHrm(row);
   assert.equal(requests[0].options.body.get('consultationVersion'), 'opened');
   assert.ok(row.disabled && group.disabled);
-  await fixture.removeUnavailableHrmAttachments(group);
+  await fixture.__hrm.removeUnavailableHrmAttachments(group);
   assert.equal(requests.length, 1);
   requests[0].resolve({status: 204, text: async () => '', headers: {get: () => 'after-single'}});
   await first;
   assert.equal(version.value, 'after-single');
   assert.ok(!row.disabled && !group.disabled && unavailable.disabled);
 
-  const second = fixture.removeUnavailableHrmAttachments(group);
+  const second = fixture.__hrm.removeUnavailableHrmAttachments(group);
   assert.equal(requests[1].options.body.get('consultationVersion'), 'after-single');
-  await click(event);
+  await fixture.__hrm.detachUnavailableHrm(row);
   assert.equal(requests.length, 2);
   requests[1].resolve({ok: true, json: async () => ({success: true}), headers: {get: () => 'after-bulk'}});
   await second;
   assert.equal(version.value, 'after-bulk');
   assert.ok(group.hidden && !row.disabled && unavailable.disabled);
 
-  const stale = click(event);
+  const stale = fixture.__hrm.detachUnavailableHrm(row);
   requests[2].resolve({status: 204, text: async () => '', headers: {get: () => null}});
   await stale;
   assert.equal(version.value, 'after-bulk');

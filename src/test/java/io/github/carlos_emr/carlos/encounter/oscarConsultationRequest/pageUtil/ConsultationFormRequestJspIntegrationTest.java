@@ -24,7 +24,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.text.StringEscapeUtils;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -45,6 +46,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
@@ -57,6 +60,7 @@ import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -72,6 +76,7 @@ import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -89,6 +94,7 @@ class ConsultationFormRequestJspIntegrationTest {
     private static final int REQUEST = 9;
     private static final String SIGNED_IN = "900001";
     private static final String CLINIC = "FAKE Clinic";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final ClinicDAO CLINICS = mock(ClinicDAO.class);
     private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
@@ -103,6 +109,7 @@ class ConsultationFormRequestJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static ConsultationFormValuesLoader formValues;
+    private static CarlosConsultationFormRequestViewModelAssembler assembler;
     /** What the snapshot loader finds; null for a new request. */
     private static ConsultationRequest stored;
 
@@ -119,6 +126,29 @@ class ConsultationFormRequestJspIntegrationTest {
         ConsultationEditSnapshotLoader snapshots = mock(ConsultationEditSnapshotLoader.class);
         when(snapshots.load(any(), anyString(), nullable(String.class), nullable(EctConsultationFormRequest2Form.class), any()))
                 .thenAnswer(call -> snapshot(call.getArgument(0)));
+        ConsultationRequestDao consultationRequestDao = mock(ConsultationRequestDao.class);
+        ConsultationServiceDao consultationServiceDao = mock(ConsultationServiceDao.class);
+        ContactSpecialtyDao contactSpecialtyDao = mock(ContactSpecialtyDao.class);
+        ConsultationSignatureService consultationSignatureService = mock(ConsultationSignatureService.class);
+        assembler = new CarlosConsultationFormRequestViewModelAssembler(
+                snapshots,
+                consultationRequestDao,
+                security,
+                PATIENTS,
+                mock(SiteDao.class),
+                PROVIDERS,
+                PREFERENCES,
+                CLINICS,
+                consultationServiceDao,
+                contactSpecialtyDao,
+                new CarlosConsultationHealthCareTeamLinker(TEAM_LINKS),
+                PROGRAMS,
+                LISTS,
+                FAX_ACCOUNTS,
+                consultationSignatureService,
+                mock(CaseManagementManager.class),
+                mock(AllergyDao.class),
+                mock(RxManager.class));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x", security)
@@ -131,12 +161,12 @@ class ConsultationFormRequestJspIntegrationTest {
                 .bean(UserPropertyDAO.class, PREFERENCES)
                 .bean(ProgramDao.class, PROGRAMS)
                 .bean(LookupListManager.class, LISTS)
-                .bean(ConsultationRequestDao.class, mock(ConsultationRequestDao.class))
+                .bean(ConsultationRequestDao.class, consultationRequestDao)
                 .bean(ConsultationRequestExtDao.class, mock(ConsultationRequestExtDao.class))
-                .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
-                .bean(ConsultationSignatureService.class, mock(ConsultationSignatureService.class))
+                .bean(ConsultationServiceDao.class, consultationServiceDao)
+                .bean(ConsultationSignatureService.class, consultationSignatureService)
                 .bean(ContactDao.class, mock(ContactDao.class))
-                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
+                .bean(ContactSpecialtyDao.class, contactSpecialtyDao)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(FaxClientLogDao.class, mock(FaxClientLogDao.class))
                 .bean(FaxConfigDao.class, FAX_ACCOUNTS)
@@ -157,6 +187,7 @@ class ConsultationFormRequestJspIntegrationTest {
         details.loadStoredRequest(info, Integer.toString(REQUEST), stored, List.of());
         details.editVersion = "FAKE-version";
         var form = new EctConsultationFormRequest2Form();
+        form.setFollowUpDate("");
         formValues.fillStoredValues(info, form, stored, List.of());
         return new ConsultationEditSnapshotLoader.Snapshot(PATIENT, details, form, List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), new ArrayList<>(), "", Map.of(), Map.of());
@@ -253,10 +284,23 @@ class ConsultationFormRequestJspIntegrationTest {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", SIGNED_IN);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+            String requestId = null;
             if (stored != null) {
-                request.setAttribute("id", Integer.toString(REQUEST));
+                requestId = Integer.toString(REQUEST);
+                request.setAttribute("id", requestId);
+            } else {
+                EctConsultationFormRequest2Form form = new EctConsultationFormRequest2Form();
+                form.setFollowUpDate("");
+                request.setAttribute("EctConsultationFormRequest2Form", form);
             }
+            request.setAttribute("page", assembler.assemble(request, info, requestId));
         }).assertOk().document();
+    }
+
+    private static JsonNode settings(Document page) throws Exception {
+        Element root = page.getElementById("consultationFormRoot");
+        assertThat(root).as("consultationFormRoot").isNotNull();
+        return JSON.readTree(root.attr("data-settings"));
     }
 
     private static String selected(Document page, String select) {
@@ -283,18 +327,14 @@ class ConsultationFormRequestJspIntegrationTest {
     }
 
     /** What the page's script puts on the letterhead when the clinic is picked from the list. */
-    private static List<String> clinicLetterhead(Document page) {
-        String script = page.select("script").stream().map(Element::data)
-                .filter(data -> data.contains("const providerData")).findFirst().orElseThrow();
-        List<String> values = new ArrayList<>();
-        for (String start : List.of("addr = '", "ph = '", "fx = '", ".faxAccount =\n            '")) {
-            int from = script.indexOf(start);
-            assertThat(from).as(start).isPositive();
-            from += start.length();
-            String literal = script.substring(from, script.indexOf('\'', from));
-            values.add(StringEscapeUtils.unescapeEcmaScript(literal.replaceAll("\\\\x(..)", "\\\\u00$1")));
-        }
-        return values;
+    private static List<String> clinicLetterhead(Document page) throws Exception {
+        JsonNode clinic = settings(page).path("providerData").path(CLINIC);
+        assertThat(clinic.isObject()).as("providerData[%s]", CLINIC).isTrue();
+        return List.of(
+                clinic.path("address").asText(),
+                clinic.path("phone").asText(),
+                clinic.path("fax").asText(),
+                clinic.path("faxAccount").asText());
     }
 
     private static ConsultationRequest savedRequestOnLetterhead(String name) {
@@ -398,19 +438,24 @@ class ConsultationFormRequestJspIntegrationTest {
     void shouldAskForTheConsultantsOfItsOwnService_forASavedRequest() throws Exception {
         savedRequest().setServiceId(53);
 
-        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists?savedServiceId=53'");
+        assertThat(settings(page()).path("allSpecialistsUrl").asText())
+                .endsWith("/ConsultationLookupAllSpecialists?savedServiceId=53");
     }
 
     @Test
     void shouldAskForTheConsultantsOfServicesInUse_forANewRequest() throws Exception {
-        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists'").doesNotContain("savedServiceId");
+        assertThat(settings(page()).path("allSpecialistsUrl").asText())
+                .endsWith("/ConsultationLookupAllSpecialists")
+                .doesNotContain("savedServiceId");
     }
 
     @Test
     void shouldAskForTheConsultantsOfServicesInUse_forASavedRequestWithoutAService() throws Exception {
         savedRequest().setServiceId(null);
 
-        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists'").doesNotContain("savedServiceId");
+        assertThat(settings(page()).path("allSpecialistsUrl").asText())
+                .endsWith("/ConsultationLookupAllSpecialists")
+                .doesNotContain("savedServiceId");
     }
 
     @Test
@@ -490,7 +535,7 @@ class ConsultationFormRequestJspIntegrationTest {
         Document page = page();
 
         assertThat(selected(page, "letterheadName")).isEqualTo("900009");
-        assertThat(page.html()).contains("providerData['prov_900009'] = {}");
+        assertThat(settings(page).path("providerData").has("prov_900009")).isTrue();
         assertThat(selected(page, "providerNoSelect")).isEqualTo(SIGNED_IN);
     }
 
@@ -514,7 +559,7 @@ class ConsultationFormRequestJspIntegrationTest {
         Document page = page();
 
         assertThat(selected(page, "letterheadName")).isEqualTo("prog_77");
-        assertThat(page.html()).contains("providerData['prog_77'] = {}");
+        assertThat(settings(page).path("providerData").has("prog_77")).isTrue();
         assertThat(page.select("#letterheadName option[value=prog_5]")).hasSize("true".equals(offered) ? 1 : 0);
     }
 

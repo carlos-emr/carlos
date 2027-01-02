@@ -67,26 +67,29 @@ public class MeasurementGroupController {
     private final MeasurementGroupCreationService creation;
     private final MeasurementGroupPersister persister;
     private final MeasurementManager measurements;
+    private final CarlosMeasurementGroupViewModelAssembler viewModels;
 
     public MeasurementGroupController(MeasurementGroupLoader groups, MeasurementGroupCreationService creation,
-            MeasurementGroupPersister persister, MeasurementManager measurements) {
+            MeasurementGroupPersister persister, MeasurementManager measurements,
+            CarlosMeasurementGroupViewModelAssembler viewModels) {
         this.groups = groups;
         this.creation = creation;
         this.persister = persister;
         this.measurements = measurements;
+        this.viewModels = viewModels;
     }
 
     @GetMapping("/encounter/oscarMeasurements/SetupGroupList")
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     public String list(Model model) {
-        model.addAttribute("groups", groups.names());
+        model.addAttribute("page", viewModels.assembleGroupList());
         return "encounter/oscarMeasurements/SelectMeasurementGroup";
     }
 
     @GetMapping("/encounter/oscarMeasurements/SetupStyleSheetList")
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     public String showNewGroup(Model model) {
-        model.addAttribute("allStyleSheets", groups.styleSheets());
+        model.addAttribute("page", viewModels.assembleDefineGroup());
         return NEW_GROUP;
     }
 
@@ -113,9 +116,8 @@ public class MeasurementGroupController {
     public String showTypes(@RequestParam(required = false) String groupName,
             @RequestParam(required = false) String styleSheet, Model model) {
         refuseUnless(MeasurementGroupCreationService.isValidGroupName(groupName));
-        model.addAttribute("groupName", groupName);
-        model.addAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
-        model.addAttribute("allTypeDisplayNames", groups.typeNames());
+        model.addAttribute("page", viewModels.assembleAddGroup(
+                groupName, MeasurementGroupCreationService.parseCssId(styleSheet)));
         return FIRST_TYPES;
     }
 
@@ -142,9 +144,7 @@ public class MeasurementGroupController {
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     public String showEditForm(@RequestParam(required = false) String groupName, Model model) {
         refuseUnless(MeasurementGroupCreationService.isNameOfAGroup(groupName));
-        model.addAttribute("groupName", groupName);
-        model.addAttribute("existingTypeDisplayNames", groups.typeNamesOf(groupName));
-        model.addAttribute("allTypeDisplayNames", groups.typeNamesOutside(groupName));
+        model.addAttribute("page", viewModels.assembleEditGroup(groupName));
         return "encounter/oscarMeasurements/EditMeasurementGroup";
     }
 
@@ -178,24 +178,21 @@ public class MeasurementGroupController {
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     public String chooseForStyle(@RequestParam(required = false) String selectedGroupName, Model model) {
         refuseUnless(MeasurementGroupCreationService.isNameOfAGroup(selectedGroupName));
-        model.addAttribute("groupName", selectedGroupName);
-        model.addAttribute("css", groups.styleSheetOf(selectedGroupName));
-        model.addAttribute("allStyleSheets", groups.styleSheets());
+        model.addAttribute("page", viewModels.assembleStyleGroup(selectedGroupName));
         return "encounter/oscarMeasurements/EditMeasurementGroupStyle";
     }
 
     /** Shows the page that adds a decision support to the group, or the one that removes it from the group. */
     @PostMapping("/encounter/oscarMeasurements/SelectMeasurementGroupDecisionSupport")
-    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
+    @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     public String chooseForDecisionSupport(@RequestParam(required = false) String selectedGroupName, Model model) {
         refuseUnless(MeasurementGroupCreationService.isNameOfAGroup(selectedGroupName));
-        model.addAttribute("groupName", selectedGroupName);
         String present = groups.decisionSupportOf(measurements.findGroupId(selectedGroupName));
         if (present != null) {
-            model.addAttribute("decisionSupport", present);
+            model.addAttribute("page", viewModels.assembleDsRemove(selectedGroupName, present));
             return "encounter/oscarMeasurements/MeasurementGroupDSremove";
         }
-        model.addAttribute("decisionSupports", groups.decisionSupports());
+        model.addAttribute("page", viewModels.assembleDsAdd(selectedGroupName));
         return "encounter/oscarMeasurements/MeasurementGroupDSadd";
     }
 
@@ -215,7 +212,7 @@ public class MeasurementGroupController {
         idOf(groupName);
         refuseUnless(htmlName != null && groups.decisionSupports().contains(htmlName));
         measurements.addMeasurementGroupDS(groupName, htmlName);
-        model.addAttribute("dsState", "added");
+        model.addAttribute("page", viewModels.assembleDsComplete("added"));
         return DECISION_SUPPORT_CHANGED;
     }
 
@@ -223,7 +220,7 @@ public class MeasurementGroupController {
     @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     public String removeDecisionSupport(@RequestParam(required = false) String groupName, Model model) {
         measurements.removeMeasurementGroupDS(MeasurementGroupLoader.decisionSupportKey(idOf(groupName)));
-        model.addAttribute("dsState", "removed");
+        model.addAttribute("page", viewModels.assembleDsComplete("removed"));
         return DECISION_SUPPORT_CHANGED;
     }
 

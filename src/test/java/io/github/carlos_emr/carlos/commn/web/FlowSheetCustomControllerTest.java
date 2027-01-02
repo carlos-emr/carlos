@@ -89,6 +89,7 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
         stored = createAndRegisterMock(FlowSheetCustomizationDao.class);
         createAndRegisterMock(DemographicDao.class);
         createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModelAssembler.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         allow("_flowsheet");
         allow("_demographic");

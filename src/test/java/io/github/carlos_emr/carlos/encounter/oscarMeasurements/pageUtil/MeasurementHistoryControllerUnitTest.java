@@ -31,6 +31,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementHistoryPersister;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -81,12 +83,15 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         pages = PageServletFixture.with(rights, MeasurementHistoryController.class,
                 () -> new MeasurementHistoryController(rights, types,
-                        new MeasurementHistoryPersister(measurements, copies)));
+                        new MeasurementHistoryPersister(measurements, copies),
+                        new CarlosMeasurementHistoryViewModelAssembler(rights)));
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("d"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("42"))).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("42"))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         when(types.findByType("BP")).thenReturn(List.of(new MeasurementType()));
+        createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(DemographicManager.class);
     }
 
     @AfterEach
@@ -109,10 +114,14 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
                     .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/DisplayHistory.jsp");
 
             assertThat(loaded).containsExactly(List.of(42, "BP", firstReading, false));
-            assertThat(request.getAttribute("measurementsData")).isSameAs(readings.constructed().getFirst());
-            assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
-            assertThat(request.getAttribute("type")).isEqualTo("BP");
-            assertThat(request.getAttribute("historyPage")).isEqualTo(page);
+            CarlosMeasurementHistoryViewModel.HistoryPage model =
+                    (CarlosMeasurementHistoryViewModel.HistoryPage) request.getAttribute("page");
+            assertThat(model).isNotNull();
+            assertThat(model.demographicNo()).isEqualTo(42);
+            assertThat(model.type()).isEqualTo("BP");
+            assertThat(model.historyPage()).isEqualTo(page);
+            assertThat(model.pageNumber()).isEqualTo(page + 1);
+            assertThat(readings.constructed()).hasSize(1);
         }
     }
 
@@ -125,7 +134,7 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("type")).isNull();
+        assertThat(request.getAttribute("page")).isNull();
     }
 
     @Test
@@ -139,8 +148,12 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
                     .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp");
 
             assertThat(loaded).containsExactly(List.of(42));
-            assertThat(request.getAttribute("measurementsData")).isSameAs(readings.constructed().getFirst());
-            assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
+            CarlosMeasurementHistoryViewModel.IndexPage model =
+                    (CarlosMeasurementHistoryViewModel.IndexPage) request.getAttribute("page");
+            assertThat(model).isNotNull();
+            assertThat(model.demographicNo()).isEqualTo(42);
+            assertThat(model.demo()).isEqualTo("42");
+            assertThat(readings.constructed()).hasSize(1);
         }
     }
 

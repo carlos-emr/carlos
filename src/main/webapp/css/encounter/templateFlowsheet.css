@@ -1,0 +1,208 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+html {
+    overscroll-behavior: none;
+}
+
+:root *:not(h1, h2, h3, h4) {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+    font-size: 12px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+div.ImmSet { background-color: #ffffff; clear: left; margin-top: 10px; }
+div.ImmSet h2 span { font-size: smaller; }
+div.ImmSet li a { text-decoration: none; color: blue; }
+div.ImmSet li a:hover { text-decoration: none; color: red; }
+div.ImmSet li a:visited { text-decoration: none; color: blue; }
+
+table {
+    width: 100%;
+}
+
+div#prevention-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    align-items: stretch;
+}
+
+div.leftBox {
+    width: 90%;
+    margin-bottom: 5px;
+    margin-left: 3px;
+    margin-right: 3px;
+    float: left;
+    background-color: transparent;
+    box-shadow: 0 2px 4px 0 rgba(38, 40, 42, 0.3);
+    border-radius: 0 0 4px 4px;
+}
+
+span.footnote {
+    background-color: #ccccee;
+    border: 1px solid #000;
+    width: 4px;
+}
+
+div.leftBox h3 {
+    background-color: silver;
+    font-weight: bold;
+    font-size: 13px;
+    margin: 0;
+    padding: 5px;
+    line-height: initial;
+    border: 1px silver solid;
+    border-radius: 4px 4px 0 0;
+}
+
+div.leftBox h3 a,
+div.leftBox h3 button.link-button {
+    display: block;
+}
+
+div.leftBox div.wrapper {
+    padding: 5px;
+    border-radius: 0 0 4px 4px;
+    border: 1px silver solid;
+    border-top: none;
+}
+
+div.leftBox ul {
+    list-style: none;
+    list-style-type: none;
+    list-style-position: outside;
+    padding-left: 1px;
+    margin-left: 1px;
+    margin-top: 0;
+    padding-top: 1px;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+div.leftBox li {
+    padding-right: 15px;
+    white-space: nowrap;
+}
+
+div.headPrevention a {
+    text-decoration: none;
+}
+
+div.preventionProcedure {
+    width: 9em;
+    float: left;
+    margin-left: 3px;
+    margin-bottom: 3px;
+    background-color: transparent;
+    box-shadow: 0 2px 4px 0 rgba(38, 40, 42, 0.3);
+    border-radius: 4px;
+}
+
+div.preventionProcedure p {
+    background: #F0F0E7;
+    margin: 0;
+    padding: 0 4px;
+    border-radius: 4px;
+}
+
+div.preventionSection {
+    width: 100%;
+    display: flex;
+    gap: 3px;
+    flex-direction: row;
+}
+
+div.preventionSet {
+    border: thin solid grey;
+    clear: left;
+}
+
+div.recommendations ul {
+    padding-left: 15px;
+    margin-left: 1px;
+    margin-top: 0;
+    padding-top: 1px;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+@media print {
+    .DoNotPrint {
+        display: none;
+    }
+
+    .noborder {
+        border: 0 solid #FFF;
+    }
+
+    div.headPrevention {
+        width: 22em;
+    }
+
+    div.headPrevention a:active,
+    div.headPrevention a:hover,
+    div.headPrevention a:link,
+    div.headPrevention a:visited {
+        color: black;
+    }
+}
+
+@media screen {
+    .DoNotScreen {
+        display: none;
+    }
+
+    div.panel {
+        background-color: whitesmoke;
+        padding: 5px;
+        margin-top: 5px;
+        width: 100%;
+        border-radius: 4px;
+    }
+
+    div.headPrevention {
+        width: 12em;
+        background-color: silver;
+        box-shadow: 0 2px 4px 0 rgba(38, 40, 42, 0.3);
+        border-radius: 4px;
+    }
+
+    div.headPrevention a:active,
+    div.headPrevention a:hover,
+    div.headPrevention a:link,
+    div.headPrevention a:visited {
+        color: black;
+    }
+
+    div.headPrevention p {
+        font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
+        margin: 0;
+        padding: 4px;
+        background-color: transparent;
+    }
+}

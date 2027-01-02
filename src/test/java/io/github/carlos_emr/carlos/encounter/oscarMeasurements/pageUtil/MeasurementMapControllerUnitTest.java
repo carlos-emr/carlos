@@ -71,8 +71,12 @@ class MeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         mappings = createAndRegisterMock(MeasurementMapDao.class);
         recycleBin = createAndRegisterMock(RecycleBinDao.class);
-        createAndRegisterMock(MeasurementsExtDao.class);
+        MeasurementsExtDao measurementsExtDao = createAndRegisterMock(MeasurementsExtDao.class);
+        io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader measurementTypeLoader =
+                createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader.class);
         registerMock(MeasurementMapService.class, new MeasurementMapService(mappings, recycleBin));
+        registerMock(CarlosMeasurementMapViewModelAssembler.class,
+                new CarlosMeasurementMapViewModelAssembler(mappings, measurementsExtDao, measurementTypeLoader));
         SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_admin.measurements"), eq("w"), isNull())).thenReturn(true);
         when(mappings.findByLoincCodeAndLabType(any(), any())).thenReturn(List.of());
@@ -88,7 +92,7 @@ class MeasurementMapControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource({"AddMeasurementMap,addMeasurementMap", "RemoveMeasurementMap,removeMeasurementMap"})
     void shouldShowThePage_withoutAnOutcome(String address, String page) throws Exception {
         assertThat(outcome(request("GET", address, "searchstring", "FAKE"), page)).isNull();
-        verifyNoInteractions(mappings, recycleBin);
+        verifyNothingChanged();
     }
 
     @ParameterizedTest

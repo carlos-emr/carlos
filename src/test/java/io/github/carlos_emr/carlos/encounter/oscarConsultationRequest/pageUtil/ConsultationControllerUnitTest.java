@@ -78,6 +78,10 @@ class ConsultationControllerUnitTest extends CarlosUnitTestBase {
     private final ProfessionalSpecialistDao professionalSpecialistDao = mock(ProfessionalSpecialistDao.class);
     private final ConsultationListProviderScopeResolver scopeResolver = mock(ConsultationListProviderScopeResolver.class);
     private final ConsultationPacketAssemblerService packets = mock(ConsultationPacketAssemblerService.class);
+    private final CarlosConsultationListViewModelAssembler consultationList =
+            mock(CarlosConsultationListViewModelAssembler.class);
+    private final CarlosConsultationFormRequestViewModelAssembler formAssembler =
+            mock(CarlosConsultationFormRequestViewModelAssembler.class);
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
@@ -87,7 +91,8 @@ class ConsultationControllerUnitTest extends CarlosUnitTestBase {
         when(consultationRequestDao.findDistinctConsultMrps()).thenReturn(List.of(MRP_IN_SCOPE, MRP_OUT_OF_SCOPE));
         when(scopeResolver.resolveAllowedProviderNos(any())).thenReturn(Optional.empty());
         pages = PageServletFixture.with(rights, ConsultationController.class, () -> new ConsultationController(
-                new ConsultationListFilterResolver(consultationRequestDao, professionalSpecialistDao, scopeResolver), packets));
+                new ConsultationListFilterResolver(consultationRequestDao, professionalSpecialistDao, scopeResolver),
+                packets, consultationList, formAssembler));
         request = pages.signedIn("GET", "/encounter/ViewConsultation");
     }
 
@@ -113,7 +118,8 @@ class ConsultationControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(send("consultantId", "5", "filterProviderNo", "101").getStatus()).isEqualTo(403);
 
-        verifyNoInteractions(consultationRequestDao, professionalSpecialistDao, scopeResolver, packets);
+        verifyNoInteractions(consultationRequestDao, professionalSpecialistDao, scopeResolver, packets,
+                consultationList, formAssembler);
     }
 
     @Test

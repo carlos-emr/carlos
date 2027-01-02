@@ -50,6 +50,8 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationPersister.Target;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
@@ -60,6 +62,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModelAssembler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerReturn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleParser;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.FlowsheetRuleValidator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
@@ -85,17 +89,24 @@ public class FlowSheetCustomController {
     private static final String EDITOR = "encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet";
 
     private final FlowSheetCustomizationPersister changes;
+    private final FlowSheetCustomizationDao flowSheetCustomizationDao;
     private final FlowSheetCustomizationService scopes;
     private final SecurityInfoManager securityInfoManager;
     private final PatientHeaderViewModelAssembler patientHeaders;
+    private final CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels;
 
-    public FlowSheetCustomController(FlowSheetCustomizationPersister changes, FlowSheetCustomizationService scopes,
+    public FlowSheetCustomController(FlowSheetCustomizationPersister changes,
+                                     FlowSheetCustomizationDao flowSheetCustomizationDao,
+                                     FlowSheetCustomizationService scopes,
                                      SecurityInfoManager securityInfoManager,
-                                     PatientHeaderViewModelAssembler patientHeaders) {
+                                     PatientHeaderViewModelAssembler patientHeaders,
+                                     CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels) {
         this.changes = changes;
+        this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.scopes = scopes;
         this.securityInfoManager = securityInfoManager;
         this.patientHeaders = patientHeaders;
+        this.editFlowsheetViewModels = editFlowsheetViewModels;
     }
 
     /**
@@ -112,11 +123,11 @@ public class FlowSheetCustomController {
         Map<String, String> fields = fields(request);
         String measurement = form.measurement();
         if (StringUtils.isBlank(measurement)) {
-            return refused(model, "Measurement is required to save a flowsheet customization.", form.patient());
+            return refused(request, user, model, form.flowsheet(), "Measurement is required to save a flowsheet customization.", form.patient());
         }
         // An item whose type the clinic does not have can be neither shown nor entered.
         if (new EctMeasurementTypeBeanHandler().getMeasurementType(measurement) == null) {
-            return refused(model, messages.text("flowsheet.chooseMeasurement"), form.patient());
+            return refused(request, user, model, form.flowsheet(), messages.text("flowsheet.chooseMeasurement"), form.patient());
         }
         List<String> measurements = flowsheet(target).getMeasurementList();
         if (count != null && count != 0 && (count < 0 || count >= measurements.size())) {
@@ -126,11 +137,11 @@ public class FlowSheetCustomController {
 
         List<Recommendation> rules = FlowsheetRuleParser.monthRanges(fields, measurement);
         if (!areValid(rules, List.of(), measurement)) {
-            return refused(model, "Invalid rule definition.", form.patient());
+            return refused(request, user, model, form.flowsheet(), "Invalid rule definition.", form.patient());
         }
         FlowSheetItem item = item(measurement, fields);
         item.setRecommendations(rules);
-        return answer(changes.add(target, measurement, xml(item), after), "Cannot add measurement: blocked at", form, model, form.patient());
+        return answer(changes.add(target, measurement, xml(item), after), "Cannot add measurement: blocked at", request, user, form, model, form.patient());
     }
 
     /** Reads the settings from the request itself, because the fields of the rules and targets are numbered. */
@@ -145,7 +156,7 @@ public class FlowSheetCustomController {
         List<Recommendation> rules = FlowsheetRuleParser.recommendations(fields);
         List<TargetColour> targets = FlowsheetRuleParser.targets(fields);
         if (!areValid(rules, targets, item.getItemName())) {
-            return refused(model, "Invalid rule definition.", form.patient());
+            return refused(request, user, model, form.flowsheet(), "Invalid rule definition.", form.patient());
         }
         item.setTargetColour(targets);
         item.setRecommendations(rules);
@@ -154,36 +165,36 @@ public class FlowSheetCustomController {
     }
 
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomHideMeasurement")
-    public String hideMeasurement(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
+    public String hideMeasurement(@ModelAttribute FlowSheetChangeForm form, HttpServletRequest request, LoggedInInfo user, Model model) {
         Target target = authorizedTarget(form, user);
         flowsheet(target);
         requireMeasurement(form);
         Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
-        return answer(changes.hide(target, form.measurement()), "Cannot hide measurement: blocked at", form, model, authorizedPatient);
+        return answer(changes.hide(target, form.measurement()), "Cannot hide measurement: blocked at", request, user, form, model, authorizedPatient);
     }
 
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRestoreMeasurement")
-    public String restoreMeasurement(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
+    public String restoreMeasurement(@ModelAttribute FlowSheetChangeForm form, HttpServletRequest request, LoggedInInfo user, Model model) {
         Target target = authorizedTarget(form, user);
         requireMeasurement(form);
         Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
-        return answer(changes.restore(target, form.measurement()), "Cannot restore measurement: blocked at", form, model, authorizedPatient);
+        return answer(changes.restore(target, form.measurement()), "Cannot restore measurement: blocked at", request, user, form, model, authorizedPatient);
     }
 
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRevertMeasurement")
-    public String revertMeasurement(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
+    public String revertMeasurement(@ModelAttribute FlowSheetChangeForm form, HttpServletRequest request, LoggedInInfo user, Model model) {
         Target target = authorizedTarget(form, user);
         requireMeasurement(form);
         Integer authorizedPatient = target.level() == ScopeLevel.PATIENT ? form.patient() : null;
-        return answer(changes.revert(target, form.measurement()), "Cannot revert measurement: blocked at", form, model, authorizedPatient);
+        return answer(changes.revert(target, form.measurement()), "Cannot revert measurement: blocked at", request, user, form, model, authorizedPatient);
     }
 
     /** @param id the change to take back, as the list of changes names it */
     @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomRemoveChange")
-    public String removeChange(@ModelAttribute FlowSheetChangeForm form, @RequestParam int id, LoggedInInfo user, Model model) {
+    public String removeChange(@ModelAttribute FlowSheetChangeForm form, @RequestParam int id, HttpServletRequest request, LoggedInInfo user, Model model) {
         requireNamedPatient(form, user);
         Target target = authorizedTarget(form, user);
-        return answer(changes.takeBack(target, id), "Cannot remove customization: created at", form, model, form.patient());
+        return answer(changes.takeBack(target, id), "Cannot remove customization: created at", request, user, form, model, form.patient());
     }
 
     /**
@@ -191,12 +202,51 @@ public class FlowSheetCustomController {
      * sees it. Links open {@code ViewEditFlowsheet}, which belongs to the chart and asks for the right to that.
      */
     @GetMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor")
-    public String showEditor(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user, Model model) {
+    public String showEditor(@ModelAttribute FlowSheetChangeForm form, HttpServletRequest request, LoggedInInfo user, Model model) {
         requireNamedPatient(form, user);
         authorizedTarget(form, user);
-        if (form.patient() != null) {
-            model.addAttribute("patientHeader", patientHeaders.assemble(form.patient().toString()));
+        String patientId = form.patient() == null ? null : form.patient().toString();
+        if (patientId != null) {
+            model.addAttribute("patientHeader", patientHeaders.assemble(patientId));
         }
+        CarlosHealthTrackerReturn.fromRequest(request);
+        String flowsheet = CarlosEditFlowsheetViewModelAssembler.resolveFlowsheet(request, form.flowsheet());
+        String demographic = CarlosEditFlowsheetViewModelAssembler.resolveDemographic(request, patientId);
+        boolean hasErrorMessage = request.getAttribute("errorMessage") != null;
+        boolean hasDemographic = demographic != null && !demographic.isEmpty();
+        boolean demographicIsNumeric = !hasDemographic || demographic.matches("\\d+");
+        MeasurementTemplateFlowSheetConfig templateConfig = null;
+        MeasurementFlowSheet savedFlowsheet = null;
+        MeasurementFlowSheet mFlowsheet = null;
+        List<FlowSheetCustomization> custList = List.of();
+        boolean forAllPatients = false;
+        boolean forProvider = false;
+        if (!flowsheet.isEmpty() && !(hasDemographic && !demographicIsNumeric && !hasErrorMessage)) {
+            String providerNo = user.getLoggedInProviderNo();
+            Integer flowsheetPatient = hasDemographic && demographicIsNumeric ? Integer.valueOf(demographic) : null;
+            templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            savedFlowsheet = templateConfig.getFlowSheet(flowsheet, providerNo, flowsheetPatient);
+            if (savedFlowsheet != null) {
+                String scope = request.getParameter("scope");
+                if ("clinic".equals(scope)) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet);
+                } else if (flowsheetPatient == null) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet, providerNo);
+                } else {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet, providerNo, flowsheetPatient);
+                }
+                if (custList == null) {
+                    custList = List.of();
+                }
+                forAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+                forProvider = flowsheetPatient == null
+                        || templateConfig.getFlowSheet(flowsheet, providerNo, null) != null;
+                mFlowsheet = templateConfig.getFlowSheet(flowsheet, providerNo, flowsheetPatient, custList);
+            }
+        }
+        model.addAttribute("page", editFlowsheetViewModels.assemble(
+                request, user, form.flowsheet(), patientId, null,
+                savedFlowsheet, mFlowsheet, custList, forAllPatients, forProvider, templateConfig));
         return EDITOR;
     }
 
@@ -266,16 +316,58 @@ public class FlowSheetCustomController {
         }
     }
 
-    private String answer(CascadeCheckResult result, String refusal, FlowSheetChangeForm form, Model model, Integer authorizedPatient) {
-        return result.isBlocked() ? refused(model, refusal + " " + result.getBlockingLevel() + " level", authorizedPatient) : editor(form);
+    private String answer(CascadeCheckResult result, String refusal, HttpServletRequest request, LoggedInInfo user,
+                          FlowSheetChangeForm form, Model model, Integer authorizedPatient) {
+        return result.isBlocked()
+                ? refused(request, user, model, form.flowsheet(), refusal + " " + result.getBlockingLevel() + " level", authorizedPatient)
+                : editor(form);
     }
 
     /** The editor reads the flowsheet and the patient from the request, which is the one that was refused. */
-    private String refused(Model model, String message, Integer authorizedPatient) {
-        if (authorizedPatient != null) {
-            model.addAttribute("patientHeader", patientHeaders.assemble(authorizedPatient.toString()));
+    private String refused(HttpServletRequest request, LoggedInInfo user, Model model,
+                           String flowsheet, String message, Integer authorizedPatient) {
+        String patientId = authorizedPatient == null ? null : authorizedPatient.toString();
+        if (patientId != null) {
+            model.addAttribute("patientHeader", patientHeaders.assemble(patientId));
         }
         model.addAttribute("errorMessage", message);
+        CarlosHealthTrackerReturn.fromRequest(request);
+        String resolvedFlowsheet = CarlosEditFlowsheetViewModelAssembler.resolveFlowsheet(request, flowsheet);
+        String demographic = CarlosEditFlowsheetViewModelAssembler.resolveDemographic(request, patientId);
+        boolean hasDemographic = demographic != null && !demographic.isEmpty();
+        boolean demographicIsNumeric = !hasDemographic || demographic.matches("\\d+");
+        MeasurementTemplateFlowSheetConfig templateConfig = null;
+        MeasurementFlowSheet savedFlowsheet = null;
+        MeasurementFlowSheet mFlowsheet = null;
+        List<FlowSheetCustomization> custList = List.of();
+        boolean forAllPatients = false;
+        boolean forProvider = false;
+        if (!resolvedFlowsheet.isEmpty()) {
+            String providerNo = user.getLoggedInProviderNo();
+            Integer flowsheetPatient = hasDemographic && demographicIsNumeric ? Integer.valueOf(demographic) : null;
+            templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            savedFlowsheet = templateConfig.getFlowSheet(resolvedFlowsheet, providerNo, flowsheetPatient);
+            if (savedFlowsheet != null) {
+                String scope = request.getParameter("scope");
+                if ("clinic".equals(scope)) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(resolvedFlowsheet);
+                } else if (flowsheetPatient == null) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(resolvedFlowsheet, providerNo);
+                } else {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(resolvedFlowsheet, providerNo, flowsheetPatient);
+                }
+                if (custList == null) {
+                    custList = List.of();
+                }
+                forAllPatients = templateConfig.getFlowSheet(resolvedFlowsheet) != null;
+                forProvider = flowsheetPatient == null
+                        || templateConfig.getFlowSheet(resolvedFlowsheet, providerNo, null) != null;
+                mFlowsheet = templateConfig.getFlowSheet(resolvedFlowsheet, providerNo, flowsheetPatient, custList);
+            }
+        }
+        model.addAttribute("page", editFlowsheetViewModels.assemble(
+                request, user, flowsheet, patientId, message,
+                savedFlowsheet, mFlowsheet, custList, forAllPatients, forProvider, templateConfig));
         return EDITOR;
     }
 

@@ -28,69 +28,55 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.measurements" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.measurements");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-
-
-<%
-    // "added" or "removed"
-    String state = (String) request.getAttribute("dsState");
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
     <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - complete</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" media="screen">
-
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
 </head>
 
 <body>
 <div class="container">
 
-    <h3><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - Modify Decision Support for
-        Group </h3>
+    <h3><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - Modify Decision Support for Group</h3>
 
-    <% if (state != null) { %>
-    <div class="alert alert-success">
-        <h4>Success!</h4>
-        You have successfully <%=state%> the decision support!
-    <% } else { %>
-    <div class="alert alert-info">
-        The group's decision support was not changed.
-    <% } %>
+    <c:choose>
+        <c:when test="${not empty page.dsState}">
+            <div class="alert alert-success">
+                <h4>Success!</h4>
+                You have successfully <carlos:encode value="${page.dsState}"/> the decision support!
+                <div style="width:100%;text-align:right;margin-top:10px">
+                    <button type="button" class="btn btn-secondary" data-on-click="close-window">Done</button>
+                    <a href="${pageContext.request.contextPath}/encounter/oscarMeasurements/SetupGroupList"
+                       class="btn btn-info">Modify another group</a>
+                </div>
+            </div>
+        </c:when>
+        <c:otherwise>
+            <div class="alert alert-info">
+                The group's decision support was not changed.
+                <div style="width:100%;text-align:right;margin-top:10px">
+                    <button type="button" class="btn btn-secondary" data-on-click="close-window">Done</button>
+                    <a href="${pageContext.request.contextPath}/encounter/oscarMeasurements/SetupGroupList"
+                       class="btn btn-info">Modify another group</a>
+                </div>
+            </div>
+        </c:otherwise>
+    </c:choose>
 
-        <div style="width:100%;text-align:right;margin-top:10px"><a class="btn btn-secondary" onclick="window.close();">Done</a> <a
-                href="SetupGroupList" class="btn btn-info">Modify another group</a></div>
-
-    </div>
-
-</div><!-- container -->
-
-<script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-<script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-<script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
+</div>
 </body>
 </html>

@@ -32,12 +32,19 @@ import org.springframework.mock.web.MockHttpSession;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
+import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.AddServicePage;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.DisplayServicePage;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.EnableRequestResponsePage;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.ShowAllServicesPage;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,13 +79,19 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         assignment.setId(new ServiceSpecialistsPK(53, 9000));
         when(assignments.findByServiceId(53)).thenReturn(List.of(assignment));
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        InstitutionDao institutions = mock(InstitutionDao.class);
+        DepartmentDao departments = mock(DepartmentDao.class);
+        ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
         ConsultationDirectoryPersister directory = new ConsultationDirectoryPersister(services, assignments,
-                mock(ProfessionalSpecialistDao.class), mock(ReferralSpecialistService.class),
-                mock(InstitutionDao.class), mock(DepartmentDao.class),
+                specialists, mock(ReferralSpecialistService.class),
+                institutions, departments,
                 mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
                 mock(org.springframework.transaction.PlatformTransactionManager.class));
+        CarlosConsultationConfigViewModelAssembler config = new CarlosConsultationConfigViewModelAssembler(
+                institutions, departments, mock(InstitutitionDepartmentDao.class), services, specialists,
+                assignments, mock(EFormDao.class), mock(PropertyDao.class));
         pages = PageServletFixture.with(rights, ConsultationServiceController.class,
-                () -> new ConsultationServiceController(services, directory, consultations));
+                () -> new ConsultationServiceController(services, directory, consultations, rights, config));
     }
 
     @AfterEach
@@ -96,7 +109,12 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + page + ".jsp");
 
-        assertThat(request.getAttribute("serviceId")).isEqualTo("53".equals(id) ? "53" : null);
+        if ("53".equals(id)) {
+            assertThat(request.getAttribute("page")).isInstanceOf(DisplayServicePage.class);
+            assertThat(((DisplayServicePage) request.getAttribute("page")).serviceId()).isEqualTo("53");
+        } else {
+            assertThat(request.getAttribute("page")).isInstanceOf(ShowAllServicesPage.class);
+        }
     }
 
     @ParameterizedTest
@@ -160,7 +178,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         verify(services).persist(saved.capture());
         assertThat(saved.getValue().getServiceDesc()).isEqualTo("FAKE Neurology");
         assertThat(saved.getValue().getActive()).isEqualTo(ConsultationServiceDao.ACTIVE);
-        assertThat(request.getAttribute("SERVADD")).isEqualTo("FAKE Neurology");
+        assertThat(addedService(request)).isEqualTo("FAKE Neurology");
         verifyNoMoreInteractions(services);
     }
 
@@ -177,7 +195,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(again).getForwardedUrl()).isEqualTo(PAGES + "AddService.jsp");
 
         verify(services).persist(any());
-        assertThat(again.getAttribute("SERVADD")).as("the service that was stored").isEqualTo("FAKE Cardiology");
+        assertThat(addedService(again)).as("the service that was stored").isEqualTo("FAKE Cardiology");
     }
 
     @Test
@@ -205,8 +223,8 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Service exceeds the maximum length of 255"
                 + " characters. Your entries have been kept; shorten the field and save again."));
-        assertThat(request.getAttribute("service")).isEqualTo("1".repeat(256));
-        assertThat(request.getAttribute("SERVADD")).isNull();
+        assertThat(((AddServicePage) request.getAttribute("page")).service()).isEqualTo("1".repeat(256));
+        assertThat(addedService(request)).isNull();
         verifyNoInteractions(services);
     }
 
@@ -251,7 +269,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getForwardedUrl()).isEqualTo(REFUSED);
         assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo(message);
-        assertThat(request.getAttribute("SERVADD")).isNull();
+        assertThat(addedService(request)).isNull();
     }
 
     @Test
@@ -265,6 +283,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         verify(services).findForUpdate(53);
         verify(services).findForUpdate(54);
         verify(services).merge(stored);
+        verify(services).findActive();
         verifyNoMoreInteractions(services);
     }
 
@@ -294,7 +313,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(form).getForwardedUrl()).isEqualTo(PAGES + "EnableRequestResponse.jsp");
 
         verify(consultations).enableConsultRequestResponse(requests, responses);
-        assertThat(form.getAttribute("ENABLE_REQUEST_RESPONSE_UPDATED")).isEqualTo("updated");
+        assertThat(((EnableRequestResponsePage) form.getAttribute("page")).updated()).isTrue();
     }
 
     /** The clinical right to consultations and the right to read the administration do not allow a change. */
@@ -339,6 +358,16 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(services, assignments);
     }
 
+    @Test
+    void shouldAskForTheRightToAdministerConsultations_beforeItShowsTheServices() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), any())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_admin.consult"), eq("r"), any())).thenReturn(false);
+
+        assertThat(pages.send(pages.signedIn("GET", "/encounter/ShowAllServices")).getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(services, assignments);
+    }
+
     private MockHttpSession session = new MockHttpSession();
 
     private String token() {
@@ -359,5 +388,9 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest again(MockHttpServletRequest first) {
         return post(first.getServletPath(), "service", first.getParameter("service"), FormSubmissionGuard.PARAMETER,
                 first.getParameter(FormSubmissionGuard.PARAMETER));
+    }
+
+    private static String addedService(MockHttpServletRequest request) {
+        return request.getAttribute("page") instanceof AddServicePage page ? page.added() : null;
     }
 }

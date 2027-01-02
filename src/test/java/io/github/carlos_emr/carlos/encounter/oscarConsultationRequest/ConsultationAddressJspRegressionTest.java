@@ -34,9 +34,10 @@ class ConsultationAddressJspRegressionTest {
         String source = Files.readString(PAGE, StandardCharsets.UTF_8);
 
         assertThat(source)
-                .contains("SafeEncode.forHtml(thisForm.getPatientAddress()).replaceAll(\"\\r\\n|\\r|\\n\", \"<br>\")")
+                .contains("${carlos:forHtmlContentWithBreaks(page.patientAddress)}")
                 .doesNotContainPattern("getPatientAddress\\(\\)\\s*\\)?\\.replace\\(");
-        assertThat("12 Main St\r\nApt 4\rSt. John's\nNL".replaceAll("\r\n|\r|\n", "<br>"))
-                .isEqualTo("12 Main St<br>Apt 4<br>St. John's<br>NL");
+        assertThat(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContentWithBreaks(
+                "12 Main St\r\nApt 4\rSt. John's <tag>\nNL"))
+                .isEqualTo("12 Main St<br/>Apt 4<br/>St. John's &lt;tag&gt;<br/>NL");
     }
 }

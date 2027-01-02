@@ -28,43 +28,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.InstitutionDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Institution" %>
-<%@page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-<%
-    InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
-    List<Institution> institutions = institutionDao.findAll();
-%>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosConsultationConfig.js" defer="defer"/>
         <title>Edit Institutions</title>
     </head>
 
@@ -74,18 +50,19 @@
             <h5 class="page-header-title">Edit Institutions</h5>
         </div>
 
-<c:if test="${not empty actionErrors}">
-    <div class="action-errors">
-        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-    </div>
-</c:if>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
@@ -93,7 +70,8 @@
 
                 <form action="${pageContext.request.contextPath}/encounter/DeleteInstitutions" method="post">
                     <button type="submit" class="btn btn-danger mb-3"
-                           onclick="return confirm('Are you sure you want to delete the selected institutions?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditInstitutions.btnDeleteInstitution"/></button>
+                            data-on-click="encounter.config.confirmDelete"
+                            data-confirm-message="Are you sure you want to delete the selected institutions?"><fmt:message key="encounter.oscarConsultationRequest.config.EditInstitutions.btnDeleteInstitution"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>
                             <tr>
@@ -104,18 +82,14 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <%
-                                for (Institution i : institutions) {
-                                    String contextPath = request.getContextPath();
-                                    String url = contextPath + "/encounter/EditInstitutions?id=" + i.getId();
-                            %>
-                            <tr>
-                                <td><input type="checkbox" name="institutions" value="<%=i.getId()%>"></td>
-                                <td><a href="<%= url %>"><carlos:encode value='<%= i.getName() %>' context="html"/></a></td>
-                                <td><carlos:encode value='<%= i.getPhone() %>' context="html"/></td>
-                                <td><carlos:encode value='<%= i.getFax() %>' context="html"/></td>
-                            </tr>
-                            <% } %>
+                            <c:forEach items="${page.institutions}" var="institution">
+                                <tr>
+                                    <td><input type="checkbox" name="institutions" value="${carlos:forHtmlAttribute(institution.id)}"></td>
+                                    <td><a href="${carlos:forHtmlAttribute(institution.editUrl)}"><carlos:encode value="${institution.name}"/></a></td>
+                                    <td><carlos:encode value="${institution.phone}"/></td>
+                                    <td><carlos:encode value="${institution.fax}"/></td>
+                                </tr>
+                            </c:forEach>
                         </tbody>
                     </table>
                 </form>

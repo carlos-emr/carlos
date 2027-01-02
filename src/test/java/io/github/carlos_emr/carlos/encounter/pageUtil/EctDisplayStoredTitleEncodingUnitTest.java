@@ -530,7 +530,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                         "item.setTitle(warning(problem) + SafeEncode.forHtmlContent(StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));"),
                 Arguments.of(root + "EctDisplayPreventionController.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayDocsController.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));
+                Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp",
+                        "<carlos:encode value=\"${row.valueText()}\"/>"));
     }
 
     @ParameterizedTest(name = "{0}")

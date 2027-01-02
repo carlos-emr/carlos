@@ -137,7 +137,7 @@ async function main() {
     const candidates = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
 
     // Start the filter from a later page, so the offset reset below is observable.
-    const next = list.locator('button[onclick="gotoPage(true);"]');
+    const next = list.locator('button[data-page-direction="next"]');
     let startOffset = '0';
     if (await next.count() === 1) {
       await Promise.all([
@@ -195,7 +195,7 @@ async function main() {
     // d. Sorting and paging keep the filter.
     await Promise.all([
       list.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: TIMEOUT }),
-      list.locator('a[onclick*="setOrder(\'7\')"]').click(),
+      list.locator('a[data-on-click="encounter.consultationList.sort"][data-order="7"]').click(),
     ]);
     await assertNotErrorPage(list, 'consultation list after sorting');
     assert(listParam(list, 'consultantId') === consultantId, 'sorting dropped the consultant filter');
@@ -206,7 +206,7 @@ async function main() {
       await assertNotErrorPage(list, 'consultation list with limit=1');
       await Promise.all([
         list.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: TIMEOUT }),
-        list.locator('button[onclick="gotoPage(true);"]').click(),
+        list.locator('button[data-page-direction="next"]').click(),
       ]);
       assert(listParam(list, 'consultantId') === consultantId, 'paging dropped the consultant filter');
       assert(listParam(list, 'offset') === '1', `paging did not advance (offset ${listParam(list, 'offset')})`);

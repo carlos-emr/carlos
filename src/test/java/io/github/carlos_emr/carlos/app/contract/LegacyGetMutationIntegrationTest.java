@@ -208,7 +208,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(consultations, "serviceDao", consultationServiceDao);
         try (PageServletFixture pages = PageServletFixture.with(permissiveSecurity, ConsultationServiceController.class,
                 () -> new ConsultationServiceController(consultationServiceDao, mock(ConsultationDirectoryPersister.class),
-                        consultations))) {
+                        consultations, permissiveSecurity,
+                        mock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModelAssembler.class)))) {
             for (String method : List.of("GET", "HEAD", "POST")) {
                 MockHttpServletRequest form = pages.request(method, "/encounter/EnableConRequestResponse");
                 form.setParameter("consultRequestEnabled", "true");

@@ -28,44 +28,35 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgAddMeasurementStyleSheet"/></title>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
+    <body class="BodyStyle">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementStyleSheet"
-            method="POST" enctype="multipart/form-data">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+          method="post" enctype="multipart/form-data">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgAddMeasurementStyleSheet"/></td>
                         </tr>
@@ -75,52 +66,49 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
-                                <table>
+                                <table role="presentation">
                                     <tr>
                                         <td>
                                             <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                                         </td>
+                                    </tr>
                                     <tr>
-                                        <td align="left"><fmt:message key="encounter.oscarMeasurements.createNewMeasurementStyleSheet"/>
+                                        <td align="left"><label for="file"><fmt:message key="encounter.oscarMeasurements.createNewMeasurementStyleSheet"/></label>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="file" name="file" id="file" size="35"/>
-                                            <span title="<fmt:message key="global.uploadWarningBody"/>"
+                                            <span title="<fmt:message key='global.uploadWarningBody'/>"
                                                   style="vertical-align:middle;font-family:arial;font-size:20px;font-weight:bold;color:#ABABAB;cursor:pointer"><img
-                                                    border="0" src="<%= request.getContextPath() %>/images/icon_alertsml.gif"/></span></span>
-
+                                                    style="border:0;" src="${pageContext.request.contextPath}/images/icon_alertsml.gif" alt=""/></span>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td>
-                                            <table>
+                                            <table role="presentation">
                                                 <tr>
                                                     <td><input type="button" name="Button"
-                                                               value="<fmt:message key="global.btnClose"/>"
-                                                               onClick="window.close()"></td>
-                                                    <td><input type="button" name="Button"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.continueBtn"/>"
-                                                               onclick="submit();"/></td>
+                                                               value="<fmt:message key='global.btnClose'/>"
+                                                               data-on-click="close-window"></td>
+                                                    <td><input type="submit" name="Button"
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.continueBtn'/>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
                                     </tr>
+                                </table>
                             </td>
                         </tr>
                     </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
     </body>

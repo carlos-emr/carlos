@@ -140,10 +140,10 @@ legacyHarness.runLegacyCheck('consultation-nullable-fields', async () => {
       const listRows = await listPage.locator('table.consult-table tbody tr').count();
       assert(listRows > 0, 'consultation list rendered no rows for the demo dataset');
 
-      // The request id lives in the row's onclick handler (not in an anchor).
+      // The request id lives in the row's data-view-url attribute (not in an anchor).
       // Require the exact staged row to render so direct form navigation cannot
       // hide a consultation-list failure such as a NULL urgency dereference.
-      const requestRows = listPage.locator("table.consult-table tbody tr[onclick*='requestId=']");
+      const requestRows = listPage.locator("table.consult-table tbody tr[data-view-url*='requestId=']");
       let requestRow;
       // Results are newest first, and seeded request 2 is older than the first
       // 100 results. Follow the list's own pagination to exercise its real row.
@@ -151,11 +151,10 @@ legacyHarness.runLegacyCheck('consultation-nullable-fields', async () => {
       for (let pageNumber = 1; pageNumber <= maxPages; pageNumber += 1) {
         cancellation.throwIfCancelled();
         const matchingRowIndexes = await requestRows.evaluateAll((rows, targetRequestId) => rows.flatMap((row, index) => {
-          const onclick = row.getAttribute('onclick') || '';
-          const targetMatch = /['"]([^'"]*\/encounter\/ViewRequest\?[^'"]*)['"]/.exec(onclick);
-          if (!targetMatch) return [];
+          const rawUrl = row.getAttribute('data-view-url') || '';
+          if (!rawUrl) return [];
           try {
-            const targetUrl = new URL(targetMatch[1], window.location.href);
+            const targetUrl = new URL(rawUrl, window.location.href);
             return targetUrl.searchParams.get('requestId') === targetRequestId ? [index] : [];
           } catch {
             return [];
@@ -168,7 +167,7 @@ legacyHarness.runLegacyCheck('consultation-nullable-fields', async () => {
           break;
         }
 
-        const nextButton = listPage.locator('button[onclick="gotoPage(true);"]');
+        const nextButton = listPage.locator('button[data-page-direction="next"]');
         assert(await nextButton.count() === 1,
           `consultation list pagination ended without staged request ${requestId}`);
         const previousOffset = Number(await listPage.locator('input[name="offset"]').inputValue());

@@ -28,169 +28,28 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Provider provider = loggedInInfo.getLoggedInProvider();
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Flowsheet Manager</title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script src="<%=request.getContextPath() %>/js/global.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-                const pending = new URLSearchParams(location.search).get('refreshPending') === '1';
-                document.getElementById('refresh-pending').hidden = !pending;
-                listSystemFlowsheets();
-                listFlowsheets1();
-            });
-
-            function triggerCell(labels) {
-                const cell = jQuery('<td>');
-                for (const [index, label] of (labels || []).entries()) {
-                    if (index > 0) cell.append(document.createElement('br'));
-                    cell.append(document.createTextNode(label));
-                }
-                return cell;
-            }
-
-            function listSystemFlowsheets() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetListSystem", {},
-                    function (xml) {
-                        var tbody = jQuery('#systemFsTable tbody');
-                        tbody.empty();
-                        var arr = [];
-                        if (Array.isArray(xml.results)) {
-                            arr = xml.results;
-                        } else if (xml.results) {
-                            arr = [xml.results];
-                        }
-
-                        for (var i = 0; i < arr.length; i++) {
-                            var fs = arr[i];
-                            if (!fs) {
-                                continue;
-                            }
-                            var $tr = jQuery('<tr>');
-                            $tr.append(jQuery('<td>'));
-                            $tr.append(jQuery('<td>').text(fs.displayName != null ? fs.displayName : ''));
-                            $tr.append(jQuery('<td>').text(fs.name != null ? fs.name : ''));
-                            $tr.append(triggerCell(fs.triggers));
-                            tbody.append($tr);
-                        }
-                    });
-            }
-
-            function listFlowsheets1() {
-                listFlowsheets('clinic');
-                listFlowsheets('provider');
-                listFlowsheets('patient');
-            }
-
-            function listFlowsheets(scope) {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetList?scope=" + encodeURIComponent(scope), {},
-                    function (xml) {
-                        var tbody = jQuery('#' + scope + 'Table tbody');
-                        tbody.empty();
-                        var arr = [];
-                        if (Array.isArray(xml.results)) {
-                            arr = xml.results;
-                        } else if (xml.results) {
-                            arr = [xml.results];
-                        }
-
-                        for (var i = 0; i < arr.length; i++) {
-                            (function (fs) {
-                                if (!fs) {
-                                    return;
-                                }
-                                var $tr = jQuery('<tr>');
-                                var $deleteLink = jQuery('<a>')
-                                    .attr({
-                                        href: 'javascript:void(0)',
-                                        title: 'Remove',
-                                        'aria-label': 'Remove'
-                                    })
-                                    .on('click', function () { deleteFlowsheet(fs.id); })
-                                    .append(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
-                                        '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
-                                        '</svg>'
-                                    );
-                                $tr.append(jQuery('<td>').append($deleteLink));
-
-                                var $editLink = jQuery('<a>')
-                                    .attr('href', 'javascript:void(0)')
-                                    .text(fs.displayName != null ? fs.displayName : '')
-                                    .on('click', function () { editFlowsheet(fs.id); });
-                                $tr.append(jQuery('<td>').append(jQuery('<u>').append($editLink)));
-                                $tr.append(jQuery('<td>').text(fs.template != null ? fs.template : ''));
-                                $tr.append(triggerCell(fs.triggers));
-                                $tr.append(jQuery('<td>').text(fs.dateCreated != null ? fs.dateCreated : ''));
-                                $tr.append(jQuery('<td>').text(fs.createdBy != null ? fs.createdBy : ''));
-                                $tr.append(jQuery('<td>').text(fs.details != null ? fs.details : ''));
-                                tbody.append($tr);
-                            })(arr[i]);
-                        }
-                    });
-            }
-
-            function addNewFlowsheet(scope) {
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAdd?scope=' + encodeURIComponent(scope);
-            }
-
-            function editFlowsheet(id) {
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor?id=' + encodeURIComponent(id);
-            }
-
-            function deleteFlowsheet(id) {
-                if (confirm('Are you sure you would like to delete this flowhseet?')) {
-                    jQuery.post("<%=request.getContextPath()%>/admin/FlowsheetDelete",
-                        {id: id},
-                        function (xml) {
-                            document.getElementById('refresh-pending').hidden = !xml.refreshPending;
-                            listSystemFlowsheets();
-                            listFlowsheets1();
-                        }, 'json'
-                    );
-                }
-            }
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/flowsheet/carlosFlowsheetManager.js" defer="defer"/>
     </head>
 
-    <body>
+    <body data-start="encounter.flowsheetManager" data-settings="${carlos:forJsonAttribute(page.settings())}">
     <h2>Manage Flowsheets</h2>
     <p id="refresh-pending" role="status" hidden><fmt:message key="flowsheet.refreshPending"/></p>
     <br/>
@@ -231,7 +90,7 @@
         </tbody>
     </table>
     <input type="button" class="btn btn-primary" value="Add New Custom Flowsheet for the clinic"
-           onClick="addNewFlowsheet('clinic')"/>
+           data-on-click="encounter.flowsheetManager.add" data-scope="clinic"/>
 
 
     <br/><br/>
@@ -252,7 +111,7 @@
         </tbody>
     </table>
     <input type="button" class="btn btn-primary" value="Add New Custom Flowsheet for a Provider"
-           onClick="addNewFlowsheet('provider')"/>
+           data-on-click="encounter.flowsheetManager.add" data-scope="provider"/>
 
 
     <br/><br/>
@@ -273,7 +132,7 @@
         </tbody>
     </table>
     <input type="button" class="btn btn-primary" value="Add New Custom Flowsheet for a Patient"
-           onClick="addNewFlowsheet('patient')"/>
+           data-on-click="encounter.flowsheetManager.add" data-scope="patient"/>
 
     </body>
 </html>

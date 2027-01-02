@@ -28,154 +28,107 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    CreateImmunizationSetInit.jsp - Step 1 for Creating a Clinic Immunization Set
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+    Served by ImmunizationWindowController#newSet and re-rendered with validation
+    errors by ImmunizationSetController#showGrid.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
-
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="encounter.immunization.config.createImmunizationSetinit.title"/>
-        </title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-    </head>
-    <script language="javascript">
-        function BackToOscar() {
-            window.close();
-        }
-
-
-    </script>
-
-
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-    <body topmargin="0" leftmargin="0" vlink="#0000FF"
-          onload="window.focus();">
-    <c:if test="${not empty actionErrors or not empty fieldErrors}">
-        <div class="action-errors">
-            <carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="errorMessage"/>
-        </div>
-    </c:if>
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
-        <tr>
-            <td width="100%"
-                style="padding-left: 3; padding-right: 3; padding-top: 2; padding-bottom: 2"
-                height="0%" colspan="2">
-
-            </td>
-        </tr>
-        <tr>
-            <td width="10%" height="37" bgcolor="#000000">&nbsp;</td>
-            <td width="100%" bgcolor="#000000"
-                style="border-left: 2px solid #A9A9A9; padding-left: 5" height="0%">
-                <p class="ScreenTitle"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgCreateNewSet"/></p>
-            </td>
-        </tr>
-        <tr>
-            <td></td>
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
-                valign="top">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
-
-                    <!----Start new rows here-->
-                    <tr>
-                        <td>
-                            <div><fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgFollowSteps"/>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td>
-                            <div class="DivContentTitle"><br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep1"/><br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep2"/><br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep3"/><br>
-
-                                <br>
-                                <br>
-
-
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td><form action="${pageContext.request.contextPath}/encounter/immunization/config/CreateInitImmunization" method="post">
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.immunization.config.createImmunizationSetinit.btnNext" var="btnNextLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+    <title><fmt:message key="encounter.immunization.config.createImmunizationSetinit.title"/></title>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSet.js" defer="defer"/>
+</head>
+<body data-start="encounter.immunization.set.focusWindow">
+<c:if test="${not empty actionErrors or not empty fieldErrors}">
+    <div class="action-errors">
+        <carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="errorMessage"/>
+    </div>
+</c:if>
+<table border="0" cellpadding="0" cellspacing="0" class="imm-config-shell" id="AutoNumber1">
+    <tr>
+        <td class="imm-full-width imm-config-pad" colspan="2"></td>
+    </tr>
+    <tr>
+        <td class="imm-config-bar-left">&nbsp;</td>
+        <td class="imm-config-bar-right">
+            <p class="ScreenTitle"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgCreateNewSet"/></p>
+        </td>
+    </tr>
+    <tr>
+        <td></td>
+        <td class="imm-config-main">
+            <table cellpadding="0" cellspacing="2" class="imm-config-shell">
+                <tr>
+                    <td>
+                        <div><fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgFollowSteps"/></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div class="DivContentTitle"><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep1"/><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep2"/><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetinit.msgStep3"/><br/>
+                            <br/><br/>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/immunization/config/CreateInitImmunization" method="post">
                             <table cellspacing="1">
                                 <tr>
-                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formSetName"/>:
-                                    </td>
-                                    <td class="cells"><input type="text" name="setName" id="setName" /></td>
+                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formSetName"/>:</td>
+                                    <td class="cells"><input type="text" name="setName" id="setName"/></td>
                                 </tr>
                                 <tr>
-                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formNRows"/>:
-                                    </td>
-                                    <td class="cells"><input type="text" name="numRows" id="numRows" /></td>
+                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formNRows"/>:</td>
+                                    <td class="cells"><input type="text" name="numRows" id="numRows"/></td>
                                 </tr>
                                 <tr>
-                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formNCol"/>:
-                                    </td>
-                                    <td class="cells"><input type="text" name="numCols" id="numCols" /></td>
+                                    <td class="cells"><fmt:message key="encounter.immunization.config.createImmunizationSetinit.formNCol"/>:</td>
+                                    <td class="cells"><input type="text" name="numCols" id="numCols"/></td>
                                 </tr>
-
                                 <tr>
-                                    <td><input type="submit"
-                                               value="<fmt:message key="encounter.immunization.config.createImmunizationSetinit.btnNext"/>"/>
+                                    <td>
+                                        <input type="submit" value="${carlos:forHtmlAttribute(btnNextLabel)}"/>
                                     </td>
                                 </tr>
                             </table>
-                        </form></td>
-
-                    </tr>
-
-
-                    <!----End new rows here-->
-
-                    <tr height="100%">
-                        <td></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-
-        <tr>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-        </tr>
-        <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
-        </tr>
-        <tr>
-            <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC"
-                colspan="2"></td>
-        </tr>
-    </table>
-    </body>
+                        </form>
+                    </td>
+                </tr>
+                <tr>
+                    <td></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="imm-config-divider"></td>
+        <td class="imm-config-divider"></td>
+    </tr>
+    <tr>
+        <td class="imm-full-width" colspan="2">&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="imm-config-footer" colspan="2"></td>
+    </tr>
+</table>
+</body>
 </html>

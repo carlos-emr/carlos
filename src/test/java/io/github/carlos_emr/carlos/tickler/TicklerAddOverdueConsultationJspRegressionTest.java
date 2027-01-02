@@ -90,10 +90,14 @@ class TicklerAddOverdueConsultationJspRegressionTest {
     @Test
     @DisplayName("should build the overdue link with the helper instead of hand-written parameter names")
     void shouldBuildOverdueLink_withHelper() throws IOException {
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/"
+                        + "CarlosConsultationListViewModelAssembler.java"), StandardCharsets.UTF_8);
         String list = Files.readString(CONSULTATION_LIST_JSP, StandardCharsets.UTF_8);
 
-        assertThat(list)
+        assertThat(assembler)
                 .contains("EctViewConsultationRequestsUtil.overdueTicklerPath(")
                 .doesNotContain("\"demo=").doesNotContain("&demo=").doesNotContain("&message=");
+        assertThat(list).doesNotContain("\"demo=").doesNotContain("&demo=").doesNotContain("&message=");
     }
 }

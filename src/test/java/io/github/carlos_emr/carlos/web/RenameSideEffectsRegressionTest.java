@@ -68,9 +68,15 @@ class RenameSideEffectsRegressionTest {
         assertThat(FlowSheetUserCreated.isProviderScope("clinic")).isFalse();
         assertThat(FlowSheetUserCreated.isProviderScope(null)).isFalse();
         String add = read(JSP.resolve("encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp"));
+        String addJs = read(JS.resolve("encounter/flowsheet/carlosFlowsheetAdd.js"));
+        String assembler = read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/"
+                        + "CarlosFlowsheetEditorViewModelAssembler.java"));
         // The page shows the provider field for the option value it sends, and preselects it for either spelling.
-        assertThat(add).contains("if (scopeVal == \"provider\")").contains("FlowSheetUserCreated.isProviderScope(scope)");
-        assertThat(read(JSP.resolve("encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp")))
+        assertThat(addJs).contains("if (scopeVal === 'provider')");
+        assertThat(assembler).contains("FlowSheetUserCreated.isProviderScope(scope)");
+        assertThat(add).contains("page.providerScope()").contains("page.providerSelected()");
+        assertThat(read(JS.resolve("encounter/flowsheet/carlosFlowsheetManager.js")))
                 .contains("listFlowsheets('provider')");
     }
 
@@ -78,8 +84,10 @@ class RenameSideEffectsRegressionTest {
     @DisplayName("should keep a legacy immunization schedule's provider, saved under either attribute")
     void shouldReadBothProviderAttributes_inImmunizationSchedule() throws IOException {
         String reader = "String provider = cell.getAttribute(\"providers\").isEmpty() ? cell.getAttribute(\"provider\") : cell.getAttribute(\"providers\");";
-        assertThat(read(JSP.resolve("encounter/immunization/Schedule.jsp"))).contains(reader);
-        assertThat(read(JSP.resolve("encounter/immunization/config/ImmunizationSetDisplay.jsp"))).contains(reader);
+        assertThat(read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/ImmunizationScheduleViewModelAssembler.java"))).contains(reader);
+        assertThat(read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/config/pageUtil/ImmunizationSetViewModelAssembler.java"))).contains(reader);
         String writer = read(Path.of(
                 "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/service/ImmunizationSchedulePersister.java"));
         assertThat(writer).contains("cell.setAttribute(\"provider\", provider);").contains("cell.removeAttribute(\"providers\");")

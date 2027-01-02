@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.consult-table th a {
+    color: var(--carlos-text);
+    text-decoration: none;
+}
+
+.consult-table th a:hover {
+    text-decoration: underline;
+}
+
+.consult-row-overdue {
+    color: red;
+}
+
+.consult-status-1 { background-color: #eeeeFF; }
+.consult-status-2 { background-color: #ccccFF; }
+.consult-status-3 { background-color: #B8B8FF; }
+.consult-status-4 { background-color: #eeeeff; }
+.consult-status-5 { background-color: rgb(212, 212, 254); }
+
+.urgency-urgent {
+    color: red;
+    font-weight: bold;
+}
+
+.filter-bar {
+    background: var(--carlos-bg-light);
+    border: 1px solid var(--carlos-border);
+    border-radius: 4px;
+    padding: 10px 15px;
+    margin-bottom: 12px;
+}
+
+.filter-bar .form-check-input:checked {
+    background-color: var(--carlos-primary);
+    border-color: var(--carlos-primary);
+}
+
+.consult-table tbody tr {
+    cursor: pointer;
+}
+
+.consultant-search {
+    position: relative;
+    min-width: 16rem;
+}
+
+.consultant-suggestions {
+    position: absolute;
+    z-index: 1000;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 18rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--carlos-bg, #fff);
+    border: 1px solid var(--carlos-border);
+    border-radius: 0 0 4px 4px;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.consultant-suggestions li {
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 0.875rem;
+}
+
+.consultant-suggestions li[aria-selected="true"],
+.consultant-suggestions li:hover {
+    background: var(--carlos-primary);
+    color: #fff;
+}
+
+.consultant-suggestions li.consultant-no-match {
+    cursor: default;
+    font-style: italic;
+}
+
+.consultant-suggestions li.consultant-no-match:hover {
+    background: transparent;
+    color: inherit;
+}
+
+.consult-table tbody tr:hover td {
+    filter: brightness(0.95);
+}

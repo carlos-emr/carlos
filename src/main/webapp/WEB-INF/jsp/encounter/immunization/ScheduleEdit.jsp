@@ -28,284 +28,45 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    ScheduleEdit.jsp - Record Immunization Dose Popup
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
+    Model: page (CarlosImmunizationScheduleEditViewModel), assembled by
+    ImmunizationScheduleViewModelAssembler via ImmunizationWindowController.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
     <title>Record Immunization</title>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    <%
-        // The dose's "given by" default is the logged-in provider. It was the provider of the
-        // login-wide EctSessionBean, named by whichever chart was entered last in any window, and
-        // the page failed before any chart was entered (issue #4673).
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();
-        // The header names the patient whose schedule opened this window (Schedule.jsp passes it);
-        // a template preview (ImmunizationSetDisplay.jsp) names no patient and shows none.
-        Demographic headerPatient = null;
-        if (request.getParameter("demographic_no") != null || request.getParameter("demographicNo") != null) {
-            String headerPatientNo;
-            try {
-                headerPatientNo = EncounterPatientContext.requireDemographicNo(request);
-            } catch (IllegalArgumentException invalidPatient) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-                return;
-            }
-            // The record itself, as the schedule that opened this window checks it.
-            if (!SpringUtils.getBean(SecurityInfoManager.class).isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(headerPatientNo))) {
-                response.sendRedirect(request.getContextPath() + "/securityError?type=_demographic");
-                return;
-            }
-            // Reading the record checks _demographic read for this patient.
-            headerPatient = new DemographicData().getDemographic(loggedInInfo, headerPatientNo);
-            if (headerPatient == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return;
-            }
-        }
-        String node = request.getParameter("node").toString();
-        String immName = "";
-        if (request.getParameter("name") != null)
-            immName = request.getParameter("name");
-    %>
-    <script lanbuage="javascript">
-        function changeStatus(status) {
-            var frm = document.forms[0];
-            switch (status) {
-                case 1:
-                    chgGiven(true);
-                    chgRefused(false);
-                    setCurrent(frm.givenYear, frm.givenMonth, frm.givenDay);
-                    if (frm.provider.value < 1) {
-                        frm.provider.value = "<carlos:encode value='<%= loggedInProviderNo %>' context="javaScriptBlock"/>";
-                    }
-
-                    frm.lot.focus();
-                    break;
-                case 2:
-                    chgGiven(false);
-                    chgRefused(true);
-                    setCurrent(frm.refusedYear, frm.refusedMonth, frm.refusedDay);
-                    frm.refusedYear.focus();
-                    break;
-                default:
-                    chgGiven(false);
-                    chgRefused(false);
-            }
-
-            function chgGiven(active) {
-                var style = active ? "active" : "grey";
-                frm.givenYear.className = style;
-                frm.givenMonth.className = style;
-                frm.givenDay.className = style;
-                frm.lot.className = style;
-                frm.provider.className = style;
-                frm.givenYear.disabled = !active;
-                frm.givenMonth.disabled = !active;
-                frm.givenDay.disabled = !active;
-                frm.lot.disabled = !active;
-                frm.provider.disabled = !active;
-            }
-
-            function chgRefused(active) {
-                var style = active ? "active" : "grey";
-                frm.refusedYear.className = style;
-                frm.refusedMonth.className = style;
-                frm.refusedDay.className = style;
-                frm.refusedYear.disabled = !active;
-                frm.refusedMonth.disabled = !active;
-                frm.refusedDay.disabled = !active;
-            }
-
-            function setCurrent(txtYear, cmbMonth, txtDay) {
-                if (txtYear.value.length < 1 || txtDay.value.length < 1 || cmbMonth.selectedIndex < 1) {
-                    var dt = new Date();
-                    txtYear.value = dt.getFullYear();
-                    txtDay.value = dt.getDate();
-                    cmbMonth.selectedIndex = dt.getMonth();
-                }
-            }
-        }
-
-        function setHiddenDate(txtHidden, txtYear, cmbMonth, txtDay) {
-            try {
-                var y = txtYear.value;
-                var m = cmbMonth.selectedIndex;
-                var d = txtDay.value;
-                var dt = new Date(y, m, d);
-                var s = (dt.getFullYear() + '/' + (dt.getMonth() + 1) + '/' + dt.getDate());
-                txtHidden.value = s;
-                return true;
-            } catch (ex) {
-                alert('Invalid date. Please fix the value and resubmit.');
-                return false;
-            }
-        }
-
-        /*
-            function valDate(dateString)
-            {
-                var s = dateString.split('/');
-
-                var y = s[0];
-                var m = s[1];
-                var d = s[2];
-
-                var dt = new Date(y, m - 1, d);
-
-                if(! isDate(dt))
-                {
-                    alert('bad date');
-                }
-            }
-        */
-
-        function parseHiddenDate(txtHidden, txtYear, cmbMonth, txtDay) {
-            try {
-                var dt = new Date(txtHidden.value);
-                var y = dt.getFullYear();
-                var m = dt.getMonth();
-                var d = dt.getDay();
-                if (isNaN(y) || isNaN(m) || isNaN(d)) {
-                    throw ('');
-                } else {
-                    txtYear.value = dt.getFullYear(); //y2k compliance is very important
-                    txtDay.value = dt.getDate();
-                    var m = dt.getMonth();
-                    cmbMonth.selectedIndex = m; //js dates are 0-based
-                }
-            } catch (ex) {
-                txtHidden.value = '';
-                txtYear.value = '';
-                cmbMonth.selectedIndex = 0;
-                txtDay.value = '';
-            }
-            return;
-        }
-
-        function loadPage() {
-            var frm = window.opener.document.forms[0];
-            var vGivenDate = frm['<carlos:encode value='<%= node + "_givenDate" %>' context="javaScriptBlock"/>'].value;
-            var vLot = frm['<carlos:encode value='<%= node + "_lot" %>' context="javaScriptBlock"/>'].value;
-            var vProvider = frm['<carlos:encode value='<%= node + "_provider" %>' context="javaScriptBlock"/>'].value;
-            var vRefusedDate = frm['<carlos:encode value='<%= node + "_refusedDate" %>' context="javaScriptBlock"/>'].value;
-            var vComments = frm['<carlos:encode value='<%= node + "_comments" %>' context="javaScriptBlock"/>'].value;
-            var editFrm = document.forms[0];
-
-            if (vGivenDate.length > 0) {
-                editFrm.chkStatus[1].click();
-                editFrm.givenDate.value = vGivenDate;
-                editFrm.lot.value = vLot;
-                editFrm.provider.value = vProvider;
-                editFrm.refusedDate.value = '';
-            } else if (vRefusedDate.length > 0) {
-                editFrm.chkStatus[2].click();
-                editFrm.refusedDate.value = vRefusedDate;
-                editFrm.givenDate.value = '';
-                editFrm.lot.value = '';
-                editFrm.provider.value = '';
-            } else {
-                editFrm.chkStatus[0].click();
-                editFrm.givenDate.value = '';
-                editFrm.lot.value = '';
-                editFrm.provider.value = '';
-                editFrm.refusedDate.value = '';
-            }
-
-            parseHiddenDate(editFrm.givenDate, editFrm.givenYear, editFrm.givenMonth, editFrm.givenDay);
-            parseHiddenDate(editFrm.refusedDate, editFrm.refusedYear, editFrm.refusedMonth, editFrm.refusedDay);
-            editFrm.comments.value = vComments;
-        }
-
-        function saveClose() {
-            var node = '<carlos:encode value='<%= node %>' context="javaScriptBlock"/>';
-            var frm = document.forms[0];
-            var vGivenDate = '';
-            var vRefusedDate = '';
-            var vLot = '';
-            var vProvider = '';
-            var vComments = '';
-            vComments = frm.comments.value;
-
-            if (frm.chkStatus[1].checked) // given
-            {
-                setHiddenDate(frm.givenDate, frm.givenYear,
-                    frm.givenMonth, frm.givenDay);
-                vGivenDate = frm.givenDate.value;
-                vLot = frm.lot.value;
-                vProvider = frm.provider.value;
-            } else if (frm.chkStatus[2].checked) // refused
-            {
-                setHiddenDate(frm.refusedDate, frm.refusedYear,
-                    frm.refusedMonth, frm.refusedDay);
-                vRefusedDate = frm.refusedDate.value;
-            }
-            // call method defined in Schedule.jsp
-            window.opener.returnEdit(node, vGivenDate, vRefusedDate, vLot, vProvider, vComments);
-            window.close();
-        }
-
-        function popupStart(vheight, vwidth, varpage) {
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            var popup = window.open(varpage, "", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-        }
-    </script>
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSchedule.js" defer="defer"/>
 </head>
-
-<body class="BodyStyle" vlink="#0000FF" onload="loadPage();"
-      bottommargin="0">
-<!--  -->
+<body class="BodyStyle">
+<div data-start="encounter.immunization.edit"
+     data-node="${carlos:forHtmlAttribute(page.node())}"
+     data-default-provider="${carlos:forHtmlAttribute(page.loggedInProviderNo())}">
 <table class="MainTable" id="scrollNumber1" name="encounterTable">
     <tr class="MainTableTopRow">
         <td class="MainTableTopRowLeftColumn">record immunization</td>
         <td class="MainTableTopRowRightColumn">
             <table class="TopStatusBarShort">
                 <tr>
-                    <td class="Header"
-                        style="padding-left: 2px; padding-right: 2px; border-right: 2px solid #003399; text-align: left; font-size: 80%; font-weight: bold; width: 100%;"
-                        NOWRAP><% if (headerPatient != null) { %><carlos:encode value='<%= headerPatient.getLastName() %>' context="html"/>, <carlos:encode value='<%= headerPatient.getFirstName() %>' context="html"/>
-                        <carlos:encode value='<%= headerPatient.getSex() %>' context="html"/> <carlos:encode value='<%= headerPatient.getAge() %>' context="html"/><% } %>
+                    <td class="Header imm-header-cell">
+                        <c:if test="${page.hasHeaderPatient()}">${carlos:forHtmlContent(page.patientLastName())}, ${carlos:forHtmlContent(page.patientFirstName())} ${carlos:forHtmlContent(page.patientSex())} ${carlos:forHtmlContent(page.patientAge())}</c:if>
                     </td>
                     <td></td>
-                    <td style="text-align: right" NOWRAP> |</td>
+                    <td class="imm-text-right-nowrap"> |</td>
                 </tr>
             </table>
         </td>
@@ -313,34 +74,36 @@
     <tr>
         <td class="MainTableLeftColumn"></td>
         <td class="MainTableRightColumn">
-            <form name="<%=request.getContextPath() %>/encounter/scheduleEdit">
+            <form name="scheduleEditForm">
                 <table>
                     <tr>
-                        <td style="font-weight: bold">&nbsp;<carlos:encode value='<%= immName %>' context="html"/>
+                        <td class="imm-set-title-bold">&nbsp;${carlos:forHtmlContent(page.immName())}</td>
+                    </tr>
+                    <tr>
+                        <td class="imm-set-title-bold">
+                            <input type="radio" name="chkStatus" value="0" checked="checked"
+                                   data-on-click="encounter.immunization.changeStatus" data-status="0"/>
+                            <span class="imm-status-label"
+                                  data-on-click="encounter.immunization.selectStatus" data-status="0">Not Given</span>
                         </td>
                     </tr>
                     <tr>
-                        <td style="font-weight: bold"><input type="radio"
-                                                             name="chkStatus" onclick="javascript:changeStatus(0);"
-                                                             value="0"
-                                                             checked="checked"></input> <span
-                                onclick="chkStatus[0].click()">Not
-				Given</span></td>
-                    </tr>
-                    <tr>
-                        <td style="font-weight: bold"><input type="radio"
-                                                             name="chkStatus" onclick="javascript:changeStatus(1);"
-                                                             value="1"></input>
-                            <span onclick="chkStatus[1].click()">Immunization Given</span></td>
+                        <td class="imm-set-title-bold">
+                            <input type="radio" name="chkStatus" value="1"
+                                   data-on-click="encounter.immunization.changeStatus" data-status="1"/>
+                            <span class="imm-status-label"
+                                  data-on-click="encounter.immunization.selectStatus" data-status="1">Immunization Given</span>
+                        </td>
                     </tr>
                     <tr>
                         <td>
-                            <table
-                                    style="margin-left: 50px; border-width: 2px; border-style: solid;">
+                            <table class="imm-edit-subtable">
                                 <tr>
-                                    <td align="right" width="120px">Given Date:</td>
-                                    <td><input type="hidden" id="givenDate"/> <input
-                                            type="text" id="givenYear" style="width: 50px" maxlength=4/> <b>-</b>
+                                    <td class="imm-align-right" width="120px">Given Date:</td>
+                                    <td>
+                                        <input type="hidden" id="givenDate"/>
+                                        <input type="text" id="givenYear" class="imm-edit-date-input" maxlength="4"/>
+                                        <b>-</b>
                                         <select id="givenMonth">
                                             <option value="1">January</option>
                                             <option value="2">February</option>
@@ -354,37 +117,46 @@
                                             <option value="10">October</option>
                                             <option value="11">November</option>
                                             <option value="12">December</option>
-                                        </select> <b>-</b> <input type=text id="givenDay" style="width: 50px"
-                                                                  maxlength=2/></td>
+                                        </select>
+                                        <b>-</b>
+                                        <input type="text" id="givenDay" class="imm-edit-date-input" maxlength="2"/>
+                                    </td>
                                 </tr>
                                 <tr>
-                                    <td align="right">Lot Number:</td>
+                                    <td class="imm-align-right">Lot Number:</td>
                                     <td><input type="text" id="lot"/></td>
                                 </tr>
                                 <tr>
-                                    <td align="right">Provider:</td>
-                                    <td><select id="provider">
-                                        <%= providerCombo() %>
-                                    </select></td>
+                                    <td class="imm-align-right">Provider:</td>
+                                    <td>
+                                        <select id="provider">
+                                            <c:forEach var="prov" items="${page.providers()}">
+                                                <option value="${carlos:forHtmlAttribute(prov.value())}">${carlos:forHtmlContent(prov.label())}</option>
+                                            </c:forEach>
+                                        </select>
+                                    </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
                     <tr>
-                        <td style="font-weight: bold"><input type="radio"
-                                                             name="chkStatus" onclick="javascript:changeStatus(2);"
-                                                             value="2"></input>
-                            <span onclick="chkStatus[2].click()">Refused</span></td>
+                        <td class="imm-set-title-bold">
+                            <input type="radio" name="chkStatus" value="2"
+                                   data-on-click="encounter.immunization.changeStatus" data-status="2"/>
+                            <span class="imm-status-label"
+                                  data-on-click="encounter.immunization.selectStatus" data-status="2">Refused</span>
+                        </td>
                     </tr>
                     <tr>
                         <td>
-                            <table
-                                    style="margin-left: 50px; border-width: 2px; border-style: solid;">
+                            <table class="imm-edit-subtable">
                                 <tr>
-                                    <td align="right" width="120px">Refused Date:</td>
-                                    <td><input type="hidden" id="refusedDate"/> <input
-                                            type="text" id="refusedYear" style="width: 50px" maxlength=4/>
-                                        <b>-</b> <select id="refusedMonth">
+                                    <td class="imm-align-right" width="120px">Refused Date:</td>
+                                    <td>
+                                        <input type="hidden" id="refusedDate"/>
+                                        <input type="text" id="refusedYear" class="imm-edit-date-input" maxlength="4"/>
+                                        <b>-</b>
+                                        <select id="refusedMonth">
                                             <option value="1">January</option>
                                             <option value="2">February</option>
                                             <option value="3">March</option>
@@ -397,45 +169,35 @@
                                             <option value="10">October</option>
                                             <option value="11">November</option>
                                             <option value="12">December</option>
-                                        </select> <b>-</b> <input type=text id="refusedDay" style="width: 50px"
-                                                                  maxlength=2/></td>
+                                        </select>
+                                        <b>-</b>
+                                        <input type="text" id="refusedDay" class="imm-edit-date-input" maxlength="2"/>
+                                    </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
                     <tr>
-                        <td><br/>
-                            <div style="font-weight: bold">Comments</div>
-                            <textarea id="comments" style='width: 100%; height: 80px'></textarea>
+                        <td>
+                            <br/>
+                            <div class="imm-set-title-bold">Comments</div>
+                            <textarea id="comments" class="imm-edit-comments"></textarea>
                         </td>
                     </tr>
                     <tr>
-                        <td align="right"><br/>
-                            <input type="button" style="width: 120px"
-                                   onclick="javascript:saveClose();" value="Save and Close"/> <input
-                                    type="button" style="width: 120px"
-                                    onclick="javascript:window.close();" value="Cancel"/></td>
+                        <td class="imm-align-right">
+                            <br/>
+                            <input type="button" class="imm-edit-btn-wide"
+                                   data-on-click="encounter.immunization.saveEdit" value="Save and Close"/>
+                            <input type="button" class="imm-edit-btn-wide"
+                                   data-on-click="close-window" value="Cancel"/>
+                        </td>
                     </tr>
                 </table>
             </form>
-            <%!
-                String providerCombo()
-                        throws java.sql.SQLException {
-                    StringBuffer sb = new StringBuffer();
-
-                    EctImmImmunizationData imm = new EctImmImmunizationData();
-                    String[] prov = imm.getProviders();
-
-                    for (int i = 0; i < prov.length; i++) {
-                        String sVal = prov[i].split("/")[0];
-                        String sTxt = prov[i].split("/")[1];
-
-                        sb.append("<option value='" + SafeEncode.forHtmlAttribute(sVal) + "'>" + SafeEncode.forHtml(sTxt) + "</option>");
-                    }
-                    return new String(sb);
-                }
-            %></td>
+        </td>
     </tr>
 </table>
+</div>
 </body>
 </html>

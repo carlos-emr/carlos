@@ -32,330 +32,157 @@
 <%--
   Purpose: Display the simple arithmetic calculator from the encounter menu.
   Features: Browser-side numeric entry, operators and clearing, with styling
-  resolved against the application context from the nested calculator route.
+  and scripts resolved against the application context from the nested route.
   Parameters: No request parameters are consumed; button input stays in the browser.
   @since 2026-09-17
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 
-<html>
-
-
-    <head>
+<head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="encounter.calculators.SimpleCalculator.title"/></title>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
-        <SCRIPT LANGUAGE="JavaScript">
+    <title><fmt:message key="encounter.calculators.SimpleCalculator.title"/></title>
+    <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosSimpleCalculator.js" defer="defer"/>
+</head>
 
-            var x = 0;
-            var y = 0;
-            var z = 0;
-            var clearflag = true;
-            var lastop = "";
-            var op = "";
-            var dirty = false;
-            var lastDigitEntered = "";
+<body class="BodyStyle" vlink="#0000FF">
+<table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.calculators.SimpleCalculator.module"/></td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td><fmt:message key="encounter.calculators.SimpleCalculator.msgTitle"/></td>
+                    <td>&nbsp;</td>
+                    <td style="text-align: right"><a
+                            href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                            href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn">&nbsp;</td>
+        <td class="MainTableRightColumn">
+            <table>
+                <tr>
+                    <td style="text-align: center;">
+                        <table>
+                            <tr>
+                                <td id="blah"></td>
+                            </tr>
+                        </table>
+                        <fmt:message key="encounter.calculators.SimpleCalculator.MsgUsage"/>
 
-
-            function AddDigit(form, digit) {
-                //alert(lastop);
-                if (lastop != "") {
-                    clearEquationView();
-                }
-                if (dirty) {
-                    clearEquationView();
-                }
-                if (clearflag) {
-                    form.display.value = "";
-                }
-                form.display.value += digit;
-                addEquationView(digit);
-                lastop = "";
-                clearflag = false;
-                lastDigitEntered = digit;
-            }
-
-            function Clear(form) {
-                x = 0;
-                y = 0;
-                op = "";
-                form.display.value = "0";
-                lastop = "";
-                clearflag = true;
-                clearEquationView();
-            }
-
-            function ClearEntry(form) {
-                if (lastop != "") {
-                    clearEquationView();
-                } else {
-                    document.getElementById('blah').innerHTML = findLastInstanceAndSwitch(lastDigitEntered, "");
-                }
-                form.display.value = "0";
-                lastop = "";
-                clearflag = true;
-            }
-
-            function Memory(form, func) {
-
-                if (func == "+") {
-                    z += parseFloat(form.display.value);
-                    dirty = true;
-                }
-                if (func == "-") {
-                    z -= parseFloat(form.display.value);
-                    dirty = true;
-                }
-                if (func == "S") {
-                    z = parseFloat(form.display.value);
-                    dirty = true;
-                }
-                if (func == "C") {
-                    z = 0;
-                }
-                if (func == "R") {
-//  	 alert ( op +"  "+lastop);
-                    if (op == "") {
-                        replaceEquationView(z);
-                    } else {
-                        addEquationView(z);
-                    }
-                    lastDigitEntered = z;
-                    form.display.value = z;
-                }
-                lastop = "";
-                clearflag = true;
-            }
-
-            function Op(form, func) {
-
-                if (op != "") {
-                    Eq(form);
-                }
-                addEquationView(func);
-
-                x = parseFloat(form.display.value);
-
-                if (func == "+") {
-                    op = "+";
-                }
-                if (func == "-") {
-                    op = "-";
-                }
-                if (func == "*") {
-                    op = "*";
-                }
-                if (func == "/") {
-                    op = "/";
-                }
-                if (func == "^") {
-                    op = "^";
-                }
-                lastop = "";
-                clearflag = true;
-                dirty = false;
-
-            }
-
-            function ReverseSign(form) {
-
-                var strFrom = form.display.value;
-                form.display.value = -parseFloat(form.display.value);
-                var strTo = form.display.value;
-                document.getElementById('blah').innerHTML = findLastInstanceAndSwitch(strFrom, strTo);
-                lastop = "";
-                clearflag = true;
-                dirty = true;
-            }
-
-            function Eq(form) {
-                addEquationView(" = ");
-
-                if (lastop == "") {
-                    y = parseFloat(form.display.value);
-                } else {
-                    x = parseFloat(form.display.value);
-                    op = lastop;
-                }
-
-                if (op == "+") {
-                    form.display.value = x + y;
-                }
-                if (op == "-") {
-                    form.display.value = x - y;
-                }
-                if (op == "*") {
-                    form.display.value = x * y;
-                }
-                if (op == "/") {
-                    form.display.value = x / y;
-                }
-                if (op == "^") {
-                    form.display.value = Math.pow(x, y);
-                }
-                addEquationView(form.display.value);
-
-                lastop = op;
-                op = "";
-                clearflag = true;
-
-            }
-
-
-            function addEquationView(str) {
-                var whatsInside = document.getElementById('blah').innerHTML;
-                whatsInside = whatsInside + str;
-                document.getElementById('blah').innerHTML = whatsInside;
-            }
-
-            function findLastInstanceAndSwitch(strFrom, strTo) {
-                var whatsInside = new String(document.getElementById('blah').innerHTML);
-                var indy = whatsInside.lastIndexOf(strFrom);
-                return whatsInside.substring(0, indy) + strTo;
-            }
-
-            function replaceEquationView(str) {
-                document.getElementById('blah').innerHTML = str;
-            }
-
-            function clearEquationView() {
-                document.getElementById('blah').innerHTML = "";
-            }
-
-            function popupStart(vheight, vwidth, varpage) {
-                var page = varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(varpage, "", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                }
-            }
-        </SCRIPT>
-
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.calculators.SimpleCalculator.module"/></td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td><fmt:message key="encounter.calculators.SimpleCalculator.msgTitle"/></td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="<%= request.getContextPath() %>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%= request.getContextPath() %>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn">&nbsp;</td>
-            <td class="MainTableRightColumn">
-                <table>
-                    <tr>
-                        <td style="text-align: center;">
-
-
+                        <form name="rcform"><input type="text" value="0" name="display">
                             <table>
                                 <tr>
-                                    <td id="blah"></td>
+                                    <td><input type="button" value="M+"
+                                               data-on-click="encounter.simpleCalculator.memory" data-op="+"
+                                               class="calFunctionButton" title="Add to Memory"></td>
+                                    <td><input type="button" value="M-"
+                                               data-on-click="encounter.simpleCalculator.memory" data-op="-"
+                                               class="calFunctionButton" title="Subtract from Memory"></td>
+                                    <td><input type="button" value="MS"
+                                               data-on-click="encounter.simpleCalculator.memory" data-op="S"
+                                               class="calFunctionButton" title="Save this Number to Memory"></td>
+                                    <td><input type="button" value="MC"
+                                               data-on-click="encounter.simpleCalculator.memory" data-op="C"
+                                               class="calFunctionButton" title="Clear Memory"></td>
+                                    <td><input type="button" value="MR"
+                                               data-on-click="encounter.simpleCalculator.memory" data-op="R"
+                                               class="calFunctionButton" title="Recall Memory"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="button" value="+/-"
+                                               data-on-click="encounter.simpleCalculator.reverseSign"
+                                               class="calFunctionButton"></td>
+                                    <td><input type="button" value="7"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="7"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="8"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="8"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="9"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="9"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="/"
+                                               data-on-click="encounter.simpleCalculator.op" data-op="/"
+                                               class="calFunctionButton"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="button" value="^"
+                                               data-on-click="encounter.simpleCalculator.op" data-op="^"
+                                               class="calFunctionButton"></td>
+                                    <td><input type="button" value="4"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="4"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="5"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="5"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="6"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="6"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="*"
+                                               data-on-click="encounter.simpleCalculator.op" data-op="*"
+                                               class="calFunctionButton"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="button" value="C"
+                                               data-on-click="encounter.simpleCalculator.clear"
+                                               class="calFunctionButton"></td>
+                                    <td><input type="button" value="1"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="1"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="2"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="2"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="3"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="3"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="-"
+                                               data-on-click="encounter.simpleCalculator.op" data-op="-"
+                                               class="calFunctionButton"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="button" value="CE"
+                                               data-on-click="encounter.simpleCalculator.clearEntry"
+                                               class="calFunctionButton"></td>
+                                    <td><input type="button" value="0"
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="0"
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="."
+                                               data-on-click="encounter.simpleCalculator.digit" data-digit="."
+                                               class="calDigitButton"></td>
+                                    <td><input type="button" value="="
+                                               data-on-click="encounter.simpleCalculator.equals"
+                                               class="calFunctionButton"></td>
+                                    <td><input type="button" value="+"
+                                               data-on-click="encounter.simpleCalculator.op" data-op="+"
+                                               class="calFunctionButton"></td>
                                 </tr>
                             </table>
-                            <fmt:message key="encounter.calculators.SimpleCalculator.MsgUsage"/>
-
-                            <FORM NAME="rcform"><INPUT TYPE="text" VALUE="0"
-                                                       NAME="display">
-                                <TABLE>
-                                    <TR>
-                                        <TD><INPUT TYPE=button VALUE="M+"
-                                                   onClick="Memory(this.form, '+')" class="calFunctionButton"
-                                                   title="Add to Memory"></td>
-                                        <TD><INPUT TYPE=button VALUE="M-"
-                                                   onClick="Memory(this.form, '-')" class="calFunctionButton"
-                                                   title="Subtract from Memory"></td>
-                                        <TD><INPUT TYPE=button VALUE="MS"
-                                                   onClick="Memory(this.form, 'S')" class="calFunctionButton"
-                                                   title="Save this Number to Memory"></td>
-                                        <TD><INPUT TYPE=button VALUE="MC"
-                                                   onClick="Memory(this.form, 'C')" class="calFunctionButton"
-                                                   title="Clear Memory"></td>
-                                        <TD><INPUT TYPE=button VALUE="MR"
-                                                   onClick="Memory(this.form, 'R')" class="calFunctionButton"
-                                                   title="Recall Memory"></td>
-                                    </tr>
-                                    <TR>
-                                        <TD><INPUT TYPE=button VALUE="+/-"
-                                                   onClick="ReverseSign(this.form)" class="calFunctionButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="7"
-                                                   onClick="AddDigit(this.form, '7')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="8"
-                                                   onClick="AddDigit(this.form, '8')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="9"
-                                                   onClick="AddDigit(this.form, '9')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="/" onClick="Op(this.form, '/')"
-                                                   class="calFunctionButton"></td>
-                                    </tr>
-                                    <TR>
-                                        <TD><INPUT TYPE=button VALUE="^" onClick="Op(this.form, '^')"
-                                                   class="calFunctionButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="4"
-                                                   onClick="AddDigit(this.form, '4')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="5"
-                                                   onClick="AddDigit(this.form, '5')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="6"
-                                                   onClick="AddDigit(this.form, '6')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="*" onClick="Op(this.form, '*')"
-                                                   class="calFunctionButton"></td>
-                                    </tr>
-                                    <TR>
-                                        <TD><INPUT TYPE=button VALUE="C" onClick="Clear(this.form)"
-                                                   class="calFunctionButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="1"
-                                                   onClick="AddDigit(this.form, '1')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="2"
-                                                   onClick="AddDigit(this.form, '2')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="3"
-                                                   onClick="AddDigit(this.form, '3')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="-" onClick="Op(this.form, '-')"
-                                                   class="calFunctionButton"></td>
-                                    </tr>
-                                    <TR>
-                                        <TD><INPUT TYPE=button VALUE="CE"
-                                                   onClick="ClearEntry(this.form)" class="calFunctionButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="0"
-                                                   onClick="AddDigit(this.form, '0')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="."
-                                                   onClick="AddDigit(this.form, '.')" class="calDigitButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="=" onClick="Eq(this.form)"
-                                                   class="calFunctionButton"></td>
-                                        <TD><INPUT TYPE=button VALUE="+" onClick="Op(this.form, '+')"
-                                                   class="calFunctionButton"></td>
-                                    </tr>
-
-                                </TABLE>
-                            </FORM>
-
-
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
-    </table>
-    </body>
+                        </form>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn"></td>
+        <td class="MainTableBottomRowRightColumn"></td>
+    </tr>
+</table>
+</body>
 </html>

@@ -19,11 +19,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
+import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
@@ -34,7 +41,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -52,6 +58,10 @@ class MeasurementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager rights;
     private MeasurementDao measurements;
     private MeasurementTypeDao types;
+    private MeasurementGroupDao groupDao;
+    private MeasurementGroupStyleDao styleDao;
+    private MeasurementCSSLocationDao cssDao;
+    private MeasurementManager measurementManager;
     private CaseManagementManager notes;
     private PageServletFixture pages;
     private MockHttpSession session;
@@ -61,6 +71,12 @@ class MeasurementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         measurements = createAndRegisterMock(MeasurementDao.class);
         types = createAndRegisterMock(MeasurementTypeDao.class);
+        groupDao = createAndRegisterMock(MeasurementGroupDao.class);
+        styleDao = createAndRegisterMock(MeasurementGroupStyleDao.class);
+        cssDao = createAndRegisterMock(MeasurementCSSLocationDao.class);
+        measurementManager = createAndRegisterMock(MeasurementManager.class);
+        createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(DemographicManager.class);
         notes = createAndRegisterMock(CaseManagementManager.class);
         var transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
@@ -88,24 +104,42 @@ class MeasurementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowTheFormOfEachPatient_inOneSession() throws Exception {
-        List<List<?>> loaded = new ArrayList<>();
-        try (var validation = mockConstruction(EctValidation.class);
-             var handlers = mockConstruction(EctMeasurementTypesBeanHandler.class,
-                     (handler, context) -> loaded.add(context.arguments()))) {
-            for (String patient : List.of("101", "202", "101")) {
-                MockHttpServletRequest request = request("GET", FORM, Map.of("demographic_no", patient));
+        MeasurementGroup member = new MeasurementGroup();
+        member.setName("Vitals");
+        member.setTypeDisplayName("Weight");
+        MeasurementType weightType = new MeasurementType();
+        weightType.setType("WT");
+        weightType.setTypeDisplayName("Weight");
+        weightType.setTypeDescription("Weight");
+        weightType.setMeasuringInstruction("kg");
+        weightType.setValidation("5");
+        when(styleDao.findByGroupName("Vitals")).thenReturn(List.of());
+        when(groupDao.findByName("Vitals")).thenReturn(List.of(member));
+        when(types.findByTypeDisplayName("Weight")).thenReturn(List.of(weightType));
+        when(measurementManager.getDShtml("Vitals")).thenReturn("");
+        List<Integer> lookedUp = new ArrayList<>();
+        when(measurements.findLastEntered(anyInt(), eq("WT"))).thenAnswer(call -> {
+            lookedUp.add(call.getArgument(0));
+            return null;
+        });
 
-                assertThat(pages.send(request).getForwardedUrl())
-                        .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp");
+        for (String patient : List.of("101", "202", "101")) {
+            MockHttpServletRequest request = request("GET", FORM, Map.of("demographic_no", patient));
 
-                assertThat(request.getAttribute("demographicNo")).isEqualTo(patient);
-                assertThat(request.getAttribute("measurementTypes")).isSameAs(handlers.constructed().getLast());
-            }
+            assertThat(pages.send(request).getForwardedUrl())
+                    .isEqualTo("/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp");
+
+            CarlosMeasurementEntryViewModel page = (CarlosMeasurementEntryViewModel) request.getAttribute("page");
+            assertThat(page).isNotNull();
+            assertThat(page.demo()).isEqualTo(patient);
+            assertThat(page.groupName()).isEqualTo("Vitals");
+            assertThat(page.rows()).hasSize(1);
+            assertThat(page.rows().getFirst().type()).isEqualTo("WT");
         }
-        assertThat(loaded).containsExactly(
-                List.of("Vitals", "101"), List.of("Vitals", "202"), List.of("Vitals", "101"));
+        assertThat(lookedUp).containsExactly(101, 202, 101);
         verify(rights, times(2)).hasPrivilege(any(), eq("_measurement"), eq("r"), eq("101"));
         verify(rights).hasPrivilege(any(), eq("_measurement"), eq("r"), eq("202"));
+        verifyNoInteractions(cssDao);
     }
 
     @Test

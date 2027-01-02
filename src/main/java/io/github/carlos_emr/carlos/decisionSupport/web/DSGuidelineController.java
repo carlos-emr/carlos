@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.decisionSupport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.model.DecisionSupportException;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
@@ -46,6 +47,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -58,18 +60,25 @@ public class DSGuidelineController {
     private final DSService dsService;
     private final DemographicManager demographicManager;
     private final GuidelineConditionLoader conditions;
+    private final CarlosGuidelineListViewModelAssembler listViewModel;
+    private final CarlosGuidelineDetailViewModelAssembler detailViewModel;
 
     public DSGuidelineController(SecurityInfoManager securityInfoManager, DSService dsService,
-            DemographicManager demographicManager, GuidelineConditionLoader conditions) {
+            DemographicManager demographicManager, GuidelineConditionLoader conditions,
+            CarlosGuidelineListViewModelAssembler listViewModel,
+            CarlosGuidelineDetailViewModelAssembler detailViewModel) {
         this.securityInfoManager = securityInfoManager;
         this.dsService = dsService;
         this.demographicManager = demographicManager;
         this.conditions = conditions;
+        this.listViewModel = listViewModel;
+        this.detailViewModel = detailViewModel;
     }
 
     @GetMapping("/encounter/decisionSupport/guidelineList")
     public String list(@RequestParam(name = "provider_no", required = false) String providerNo,
-            @RequestParam(name = "demographic_no", required = false) String demographicNo, LoggedInInfo user, Model model)
+            @RequestParam(name = "demographic_no", required = false) String demographicNo,
+            LoggedInInfo user, Locale locale, Model model)
             throws DecisionSupportException {
         String patient = patient(demographicNo, user);
         List<DSGuideline> guidelines = providerNo == null ? List.of() : dsService.getDsGuidelinesByProvider(providerNo);
@@ -81,30 +90,41 @@ public class DSGuidelineController {
         }
         model.addAttribute("guidelines", guidelines);
         model.addAttribute("guidelineResults", results);
+        model.addAttribute("page", listViewModel.assemble(guidelines, results, patient, providerNo, locale));
         return "encounter/decisionSupport/guidelineList";
     }
 
     @GetMapping("/encounter/decisionSupport/guidelineDetail")
     public String detail(@RequestParam int guidelineId,
-            @RequestParam(name = "demographic_no", required = false) String demographicNo, LoggedInInfo user, Model model)
+            @RequestParam(name = "demographic_no", required = false) String demographicNo,
+            @RequestParam(name = "provider_no", required = false) String providerNo,
+            LoggedInInfo user, Model model)
             throws DecisionSupportException {
         String patient = patient(demographicNo, user);
         DSGuideline guideline = dsService.findGuideline(guidelineId);
         if (guideline == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        String patientName = null;
+        List<DSConsequence> consequences = null;
+        List<GuidelineCondition> conditionResults;
         if (patient == null) {
-            model.addAttribute("conditionResults", conditions.load(guideline));
+            conditionResults = conditions.load(guideline);
         } else {
             Demographic chart = demographicManager.getDemographic(user, patient);
             if (chart == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
-            model.addAttribute("patientName", chart.getFirstName() + " " + chart.getLastName());
-            model.addAttribute("consequences", guideline.evaluate(user, patient));
-            model.addAttribute("conditionResults", conditions.evaluate(guideline, user, patient));
+            patientName = chart.getFirstName() + " " + chart.getLastName();
+            consequences = guideline.evaluate(user, patient);
+            conditionResults = conditions.evaluate(guideline, user, patient);
+            model.addAttribute("patientName", patientName);
+            model.addAttribute("consequences", consequences);
         }
+        model.addAttribute("conditionResults", conditionResults);
         model.addAttribute("guideline", guideline);
+        model.addAttribute("page", detailViewModel.assemble(
+                guideline, patientName, consequences, conditionResults, patient, providerNo));
         return "encounter/decisionSupport/guidelineDetail";
     }
 

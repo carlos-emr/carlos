@@ -77,7 +77,10 @@ class FlowsheetCreateControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         stored = createAndRegisterMock(FlowSheetUserCreatedDao.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao.class);
         createAndRegisterMock(PlatformTransactionManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosNewFlowsheetViewModelAssembler.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.flowsheet"), eq("w"), any())).thenReturn(true);
         lookup = mockStatic(MeasurementTemplateFlowSheetConfig.class);

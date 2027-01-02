@@ -105,7 +105,8 @@ class HealthTrackerUpdateControllerUnitTest {
         ectProgram.when(() -> EctProgram.programFor(programs, PROVIDER)).thenReturn("10");
         pages = PageServletFixture.with(securityInfoManager, HealthTrackerUpdateController.class,
                 () -> new HealthTrackerUpdateController(securityInfoManager, flowSheetCustomizationDao,
-                        submissionService, appointmentDao, programs, mock(PatientHeaderViewModelAssembler.class)));
+                        submissionService, appointmentDao, programs, mock(PatientHeaderViewModelAssembler.class),
+                        mock(CarlosHealthTrackerViewModelAssembler.class)));
         request = pages.signedIn("POST", "/encounter/oscarMeasurements/HealthTrackerUpdate");
         request.addParameter("demographic_no", "111");
         grantPrivilege(true);

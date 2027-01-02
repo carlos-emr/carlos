@@ -32,10 +32,6 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.carlosrx.RxPageResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -46,26 +42,32 @@
     <div class="card-header d-flex align-items-center">
         <div class="flex-grow-1 d-flex gap-3">
             <span>
-                <a href="#"
-                   onclick="popupPage(700,960,'allergy','${ctx}<%= SafeEncode.forJavaScriptAttribute(RxPageResolver.allergies(LoggedInInfo.getLoggedInInfoFromSession(request))) %>?demographicNo=${bean.demographicNo}');return false;">
+                <a href="${carlos:forHtmlAttribute(ctx)}${carlos:forHtmlAttribute(allergiesPath)}?demographicNo=${carlos:forUriComponent(bean.demographicNo)}"
+                   data-on-click="encounter.open-popup"
+                   data-popup-height="700"
+                   data-popup-width="960"
+                   data-window-name="allergy">
                     <fmt:message key="global.allergies"/>
                 </a>:
             </span>
             <span></span>
             <span>
-                <a href="#"
-                   onclick="popupPage(700,1027,'Rx','${ctx}<%= SafeEncode.forJavaScriptAttribute(RxPageResolver.prescribe(LoggedInInfo.getLoggedInInfoFromSession(request))) %>?providerNo=${bean.providerNo}&amp;demographicNo=${bean.demographicNo}');return false;">
+                <a href="${carlos:forHtmlAttribute(ctx)}${carlos:forHtmlAttribute(prescribePath)}?providerNo=${carlos:forUriComponent(bean.providerNo)}&amp;demographicNo=${carlos:forUriComponent(bean.demographicNo)}"
+                   data-on-click="encounter.open-popup"
+                   data-popup-height="700"
+                   data-popup-width="1027"
+                   data-window-name="Rx">
                     <fmt:message key="global.prescriptions"/>
                 </a>
             </span>
         </div>
         <div class="resize-controls">
-            <a href="javascript:presBoxX();" title="<fmt:message key="encounter.Index.tooltipClose"/>"><fmt:message key="encounter.Index.x"/></a> |
-            <a href="javascript:presBoxSmall();" title="<fmt:message key="encounter.Index.tooltipSmall"/>"><fmt:message key="encounter.Index.s"/></a> |
-            <a href="javascript:presBoxNormal();" title="<fmt:message key="encounter.Index.tooltipNormal"/>"><fmt:message key="encounter.Index.n"/></a> |
-            <a href="javascript:presBoxLarge();" title="<fmt:message key="encounter.Index.tooltipLarge"/>"><fmt:message key="encounter.Index.l"/></a> |
-            <a href="javascript:presBoxFull();" title="<fmt:message key="encounter.Index.tooltipFull"/>"><fmt:message key="encounter.Index.f"/></a> |
-            <a href="javascript:reset();" title="<fmt:message key="encounter.Index.tooltipReset"/>"><fmt:message key="encounter.Index.r"/></a>
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="presBoxX" title="<fmt:message key='encounter.Index.tooltipClose'/>"><fmt:message key="encounter.Index.x"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="presBoxSmall" title="<fmt:message key='encounter.Index.tooltipSmall'/>"><fmt:message key="encounter.Index.s"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="presBoxNormal" title="<fmt:message key='encounter.Index.tooltipNormal'/>"><fmt:message key="encounter.Index.n"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="presBoxLarge" title="<fmt:message key='encounter.Index.tooltipLarge'/>"><fmt:message key="encounter.Index.l"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="presBoxFull" title="<fmt:message key='encounter.Index.tooltipFull'/>"><fmt:message key="encounter.Index.f"/></button> |
+            <button type="button" class="plain-button" data-on-click="encounter.row-resize" data-action="reset" title="<fmt:message key='encounter.Index.tooltipReset'/>"><fmt:message key="encounter.Index.r"/></button>
         </div>
     </div>
     <div class="card-body">

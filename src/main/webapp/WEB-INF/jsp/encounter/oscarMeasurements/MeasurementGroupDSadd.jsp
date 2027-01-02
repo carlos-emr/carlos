@@ -28,81 +28,49 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.measurements" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.measurements");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@ page import="java.util.List" %>
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
-
-<%
-    String groupName = (String) request.getAttribute("groupName");
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <carlos:encode value='<%= groupName %>' context="html"/>
-    </title>
+    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <carlos:encode value="${page.groupName}" context="html"/></title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" media="screen">
-
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
 </head>
 
 <body>
 <div class="container">
 
     <h3><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - Add Decision Support to <em
-            class="text-info"><carlos:encode value='<%= groupName %>' context="html"/>
-    </em> Group </h3>
+            class="text-info"><carlos:encode value="${page.groupName}" context="html"/></em> Group</h3>
     <p><em>The following listed decision support files are available for both the flowsheets and the Health
-        Tracker. Make a
-        selection and press "add" to make that decision support available on the <strong><carlos:encode value='<%= groupName %>' context="html"/>
-        </strong> measurement group.</em></p>
+        Tracker. Make a selection and press "add" to make that decision support available on the
+        <strong><carlos:encode value="${page.groupName}" context="html"/></strong> measurement group.</em></p>
 
-
-    <form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/MeasurementGroupDecisionSupportAdd" method="post" name="formAdd">
-        <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>">
-        <select name="htmlName">
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/MeasurementGroupDecisionSupportAdd"
+          method="post" name="formAdd">
+        <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(page.groupName)}">
+        <select name="htmlName" aria-label="Select Decision Support">
             <option value="-1">Select Decision Support</option>
-            <%
-                List<String> files = (List<String>) request.getAttribute("decisionSupports");
-                for (String file : files) {%>
-
-            <option value="<carlos:encode value='<%= file %>' context="htmlAttribute"/>"><carlos:encode value='<%= StringUtils.substringBeforeLast(file, ".") %>'/>
-            </option>
-
-            <%}%>
+            <c:forEach var="option" items="${page.decisionSupports}">
+                <option value="${carlos:forHtmlAttribute(option.fileName)}"><carlos:encode value="${option.displayName}"/></option>
+            </c:forEach>
         </select>
 
         <button type="submit" class="btn btn-primary" style="margin-top:-10px">Add</button>
-        <a href="SetupGroupList" class="btn btn-secondary" style="margin-top:-10px">Cancel</a>
+        <a href="${pageContext.request.contextPath}/encounter/oscarMeasurements/SetupGroupList"
+           class="btn btn-secondary" style="margin-top:-10px">Cancel</a>
     </form>
 
-</div><!-- container -->
-
-<script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-<script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-<script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
+</div>
 </body>
 </html>

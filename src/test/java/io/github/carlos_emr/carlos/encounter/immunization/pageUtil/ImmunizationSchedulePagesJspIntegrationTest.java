@@ -6,12 +6,10 @@ package io.github.carlos_emr.carlos.encounter.immunization.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.ImmunizationsDao;
 import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Immunizations;
-import io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData;
 import io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSchedulePersister;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,16 +69,12 @@ class ImmunizationSchedulePagesJspIntegrationTest {
         set.setName("FAKE <b>set</b>");
         ConfigImmunizationDao sets = mock(ConfigImmunizationDao.class);
         when(sets.findAll()).thenReturn(List.of(set));
+        ImmunizationScheduleViewModelAssembler assembler = new ImmunizationScheduleViewModelAssembler(
+                rights, patients, SCHEDULES, sets, mock(ProviderDao.class));
         server = JspRenderServer.builder(directory)
-                .controller(ImmunizationScheduleController.class, () -> new ImmunizationScheduleController(rights,
-                        new ImmunizationSchedulePersister(SCHEDULES, sets)))
-                .isolateClass(EctImmImmunizationData.class)
+                .controller(ImmunizationScheduleController.class, () -> new ImmunizationScheduleController(
+                        rights, new ImmunizationSchedulePersister(SCHEDULES, sets), assembler))
                 .grantRole("doctor", "x", rights)
-                .bean(DemographicManager.class, patients)
-                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(ImmunizationsDao.class, SCHEDULES)
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ConfigImmunizationDao.class, sets)
                 .start();
     }
 
@@ -121,10 +115,11 @@ class ImmunizationSchedulePagesJspIntegrationTest {
         assertThat(form.selectFirst("[name=scheduleVersion]").val()).isEqualTo("5");
         assertThat(form.selectFirst("[name=tdSet0_Row0_Col1_lot]").val()).isEqualTo("FAKE-LOT");
         assertThat(form.select("[name=hdnAction], [name=xmlDoc]")).isEmpty();
-        assertThat(form.select("input[type=button][value=Save]").eachAttr("onclick"))
-                .containsExactly("this.form.submit();", "this.form.submit();");
-        assertThat(form.select("input[value=\"Show All\"]").attr("onclick"))
-                .isEqualTo("openForPatient('/encounter/immunization/showAllSets');");
+        assertThat(form.select("input[type=button][value=Save]").eachAttr("data-on-click"))
+                .containsExactly("encounter.immunization.save", "encounter.immunization.save");
+        Element showAll = form.selectFirst("input[value=\"Show All\"]");
+        assertThat(showAll.attr("data-on-click")).isEqualTo("encounter.immunization.navigate");
+        assertThat(showAll.attr("data-target-url")).isEqualTo("/carlos/encounter/immunization/showAllSets?demographic_no=" + PATIENT);
     }
 
     /** A line break in the heading of a column is stored as a mark, which is the only markup a heading can have. */
@@ -143,17 +138,22 @@ class ImmunizationSchedulePagesJspIntegrationTest {
     @Test
     void shouldOfferToDeleteASet_andToRestoreADeletedOne() throws Exception {
         Document page = open("loadSchedule").assertOk().document();
-        assertThat(page.select("a[onclick*=submitScheduleMutation]").eachAttr("onclick")).singleElement().asString()
-                .contains("submitScheduleMutation('/encounter/immunization/deleteScheduleSet', 0)");
+        Element deleteLink = page.select("a[data-on-click=encounter.immunization.mutateSet]").first();
+        assertThat(page.select("a[data-on-click=encounter.immunization.mutateSet]")).hasSize(1);
+        assertThat(deleteLink.attr("data-mutation-kind")).isEqualTo("delete");
+        assertThat(deleteLink.attr("data-set-index")).isEqualTo("0");
         assertThat(page.text()).contains("FAKE used").doesNotContain("FAKE gone");
         Element form = page.getElementById("scheduleMutationForm");
         assertThat(form.select("input").eachAttr("name")).containsExactly("scheduleVersion", "tblSet", "demographic_no");
         assertThat(form.attr("action")).isEqualTo("/carlos/encounter/immunization/deleteScheduleSet");
+        assertThat(form.attr("data-delete-action")).isEqualTo("/carlos/encounter/immunization/deleteScheduleSet");
+        assertThat(form.attr("data-restore-action")).isEqualTo("/carlos/encounter/immunization/restoreScheduleSet");
 
         Document all = open("showAllSets").assertOk().document();
         assertThat(all.text()).contains("FAKE used", "FAKE gone");
-        assertThat(all.select("a[onclick*=submitScheduleMutation]").last().attr("onclick"))
-                .contains("submitScheduleMutation('/encounter/immunization/restoreScheduleSet', 1)");
+        Element restoreLink = all.select("a[data-on-click=encounter.immunization.mutateSet]").last();
+        assertThat(restoreLink.attr("data-mutation-kind")).isEqualTo("restore");
+        assertThat(restoreLink.attr("data-set-index")).isEqualTo("1");
     }
 
     @Test

@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -61,64 +62,83 @@ public class ConsultationSpecialistController {
 
     private static final String FORM = "encounter/oscarConsultationRequest/config/AddSpecialist";
     private static final String LIST = "encounter/oscarConsultationRequest/config/EditSpecialists";
+    private static final String PHONE_ERROR = "common/phoneFormError";
     private static final String LABEL = "encounter.oscarConsultationRequest.config.AddSpecialist.";
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final ConsultationDirectoryPersister directory;
+    private final CarlosConsultationConfigViewModelAssembler config;
 
     public ConsultationSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao,
-            ConsultationDirectoryPersister directory) {
+            ConsultationDirectoryPersister directory, CarlosConsultationConfigViewModelAssembler config) {
         this.professionalSpecialistDao = professionalSpecialistDao;
         this.directory = directory;
+        this.config = config;
     }
 
     @GetMapping(path = "/encounter/EditSpecialists", params = "!delete")
-    public String open(Model model, @RequestParam int specId) {
-        model.addAttribute("specId", specId);
-        model.addAttribute("specialist", ConsultationSpecialistForm.of(find(specId)));
+    public String open(HttpServletRequest request, Locale locale, Model model, @RequestParam int specId) {
+        model.addAttribute("page", config.assembleAddSpecialist(request, locale, specId,
+                ConsultationSpecialistForm.of(find(specId)), null, false, false));
         return FORM;
     }
 
     @PostMapping(path = "/encounter/AddSpecialist", params = "!whichType")
-    public String add(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
-                      PageMessages messages, @ModelAttribute ConsultationSpecialistForm form) {
+    public String add(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Locale locale,
+                      Model model, PageMessages messages, @ModelAttribute ConsultationSpecialistForm form) {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_SPECIALIST_ADD, claim -> {
                     ProfessionalSpecialist specialist = new ProfessionalSpecialist();
-                    String refusal = save(request, response, user, model, messages, form, specialist, claim);
-                    if (refusal != null) {
-                        return refusal;
+                    SaveOutcome outcome = save(request, response, user, messages, form, specialist, claim);
+                    if (outcome.refusal() == RefusalKind.PHONE_ERROR) {
+                        return PHONE_ERROR;
+                    }
+                    if (outcome.refusal() == RefusalKind.FORM) {
+                        model.addAttribute("page", config.assembleAddSpecialist(request, locale, null, form, null,
+                                outcome.referralNoInUse(), outcome.referralNoInvalid()));
+                        return FORM;
                     }
                     ConsultationDirectorySubmission.saved(request, claim, specialist.getId());
-                    model.addAttribute("specialist", form.forTheNextOne());
+                    model.addAttribute("page", config.assembleAddSpecialist(request, locale, null,
+                            form.forTheNextOne(), outcome.addedName(), false, false));
                     return FORM;
                 }, id -> {
                     ProfessionalSpecialist added = professionalSpecialistDao.find(id);
                     if (added == null) {
                         return null;
                     }
-                    nameIn(model, added);
-                    model.addAttribute("specialist", form.forTheNextOne());
+                    model.addAttribute("page", config.assembleAddSpecialist(request, locale, null,
+                            form.forTheNextOne(), addedName(added), false, false));
                     return FORM;
                 });
     }
 
     @PostMapping("/encounter/UpdateSpecialist")
-    public String update(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
-                         PageMessages messages, @ModelAttribute ConsultationSpecialistForm form,
+    public String update(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Locale locale,
+                         Model model, PageMessages messages, @ModelAttribute ConsultationSpecialistForm form,
                          @RequestParam int specId) {
         ProfessionalSpecialist specialist = find(specId);
         // Refused values must not reach the database, as changes of a managed object would.
         professionalSpecialistDao.detach(specialist);
-        model.addAttribute("specId", specId);
-        String refusal = save(request, response, user, model, messages, form, specialist, null);
-        return refusal == null ? LIST : refusal;
+        SaveOutcome outcome = save(request, response, user, messages, form, specialist, null);
+        if (outcome.refusal() == RefusalKind.PHONE_ERROR) {
+            return PHONE_ERROR;
+        }
+        if (outcome.refusal() == RefusalKind.FORM) {
+            model.addAttribute("page", config.assembleAddSpecialist(request, locale, specId, form, null,
+                    outcome.referralNoInUse(), outcome.referralNoInvalid()));
+            return FORM;
+        }
+        model.addAttribute("page", config.assembleEditSpecialists(request, outcome.addedName()));
+        return LIST;
     }
 
     /** @param specialists the ticked ones, null if there is none */
     @PostMapping("/encounter/DeleteSpecialists")
-    public String delete(LoggedInInfo user, @RequestParam(required = false) List<Integer> specialists) {
+    public String delete(HttpServletRequest request, LoggedInInfo user, Model model,
+                         @RequestParam(required = false) List<Integer> specialists) {
         directory.deleteSpecialists(user, ListUtils.emptyIfNull(specialists));
+        model.addAttribute("page", config.assembleEditSpecialists(request, null));
         return LIST;
     }
 
@@ -130,40 +150,50 @@ public class ConsultationSpecialistController {
         return specialist;
     }
 
-    /** Stores the values of the form. Returns null, or the page that says why it stored nothing. */
-    private String save(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
-                        PageMessages messages, ConsultationSpecialistForm form, ProfessionalSpecialist specialist,
-                        FormSubmissionGuard.Claim claim) {
+    /** Kind of refusal when a specialist form is not stored. */
+    private enum RefusalKind {
+        NONE,
+        PHONE_ERROR,
+        FORM
+    }
+
+    /** Outcome of validating and saving a specialist form. */
+    private record SaveOutcome(RefusalKind refusal, String addedName, boolean referralNoInUse,
+            boolean referralNoInvalid) {
+    }
+
+    /** Stores the values of the form. Returns a refusal outcome when nothing was stored. */
+    private SaveOutcome save(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+                             PageMessages messages, ConsultationSpecialistForm form, ProfessionalSpecialist specialist,
+                             FormSubmissionGuard.Claim claim) {
         PhoneColumnForm phones = phones(request, specialist);
         PhoneFormResult checked = phones.check();
         if (checked.refused()) {
             phones.refuse(checked, response);
-            return "common/phoneFormError";
+            return new SaveOutcome(RefusalKind.PHONE_ERROR, null, false, false);
         }
         form.copyTo(specialist);
-        if (!accepts(specialist, model, messages)) {
-            model.addAttribute("specialist", form);
-            return FORM;
+        SaveOutcome validation = validate(specialist, messages);
+        if (validation != null) {
+            return validation;
         }
         try {
             directory.saveSpecialist(user, specialist, phones, checked, claim);
         } catch (IllegalArgumentException unknownService) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, unknownService);
         }
-        nameIn(model, specialist);
-        return null;
+        return new SaveOutcome(RefusalKind.NONE, addedName(specialist), false, false);
     }
 
-    private static void nameIn(Model model, ProfessionalSpecialist stored) {
-        model.addAttribute("Added", StringUtils.trimToEmpty(
-                StringUtils.trimToEmpty(stored.getFirstName()) + " " + stored.getLastName()));
+    private static String addedName(ProfessionalSpecialist stored) {
+        return StringUtils.trimToEmpty(StringUtils.trimToEmpty(stored.getFirstName()) + " " + stored.getLastName());
     }
 
     /**
      * Checks what the database would take without a word: it cuts a value that is wider than its column, and a shortened
      * referral number can belong to another doctor.
      */
-    private boolean accepts(ProfessionalSpecialist specialist, Model model, PageMessages messages) {
+    private SaveOutcome validate(ProfessionalSpecialist specialist, PageMessages messages) {
         if (specialist.getLastName() == null) {
             // The lists show a specialist by the last name, so one without it cannot be found again.
             messages.addError("encounter.oscarConsultationRequest.config.AddSpecialist.msgLastNameRequired");
@@ -175,24 +205,25 @@ public class ConsultationSpecialistController {
         requireFits(messages, "website", specialist.getWebSite(), 128);
         requireFits(messages, "email", specialist.getEmailAddress(), 128);
         requireFits(messages, "referralNo", specialist.getReferralNo(), 6);
-        return !messages.hasErrors() && acceptsReferralNumber(specialist, model);
+        if (messages.hasErrors()) {
+            return new SaveOutcome(RefusalKind.FORM, null, false, false);
+        }
+        return validateReferralNumber(specialist);
     }
 
-    private boolean acceptsReferralNumber(ProfessionalSpecialist specialist, Model model) {
+    private SaveOutcome validateReferralNumber(ProfessionalSpecialist specialist) {
         String number = specialist.getReferralNo();
         if (StringUtils.isEmpty(number)) {
-            return true;
+            return null;
         }
         if (!number.matches(CarlosProperties.getInstance().getProperty("referral_no.pattern", "^[a-zA-Z0-9]*$"))) {
-            model.addAttribute("referralNoInvalid", true);
-            return false;
+            return new SaveOutcome(RefusalKind.FORM, null, false, true);
         }
         ProfessionalSpecialist owner = professionalSpecialistDao.getByReferralNo(number);
         if (owner != null && !owner.getId().equals(specialist.getId())) {
-            model.addAttribute("referralNoInUse", true);
-            return false;
+            return new SaveOutcome(RefusalKind.FORM, null, true, false);
         }
-        return true;
+        return null;
     }
 
     private static void requireFits(PageMessages messages, String label, String value, int width) {

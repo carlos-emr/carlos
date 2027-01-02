@@ -22,10 +22,10 @@ const { runWorkflow } = require('./lib/workflow-session');
 const k = require('./lib/search-sort-helpers');
 
 async function readRows(page) {
-  return page.$$eval('table.consult-table tbody tr', trs => trs.filter(tr => /requestId=/.test(tr.getAttribute('onclick') || '')).map(tr => {
+  return page.$$eval('table.consult-table tbody tr', trs => trs.filter(tr => /requestId=/.test(tr.getAttribute('data-view-url') || '')).map(tr => {
     const td = i => ((tr.children[i] || {}).textContent || '').replace(/\s+/g, ' ').trim();
     return {
-      id: /requestId=(\d+)/.exec(tr.getAttribute('onclick'))[1],
+      id: /requestId=(\d+)/.exec(tr.getAttribute('data-view-url'))[1],
       statusCode: (/consult-status-(\d)/.exec((tr.children[0] || {}).className || '') || [])[1],
       urgency: td(1), team: td(2), patient: td(3), provider: td(4), service: td(5), consultant: td(6),
       referral: td(7), appointment: td(8), followUp: td(9),

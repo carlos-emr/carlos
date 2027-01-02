@@ -40,27 +40,38 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
 
     private static final int MAX_PARENT_SEARCH_DEPTH = 8;
     private static final Pattern EL_EXPRESSION = Pattern.compile("\\$\\{([^}]*)}");
+    private static final Pattern SCRIPTLET_EXPRESSION_OR_DECLARATION = Pattern.compile("<%(?!@|--)");
     private static final Pattern SCRIPTLET_OUTPUT =
             Pattern.compile("<%=\\s*+((?:[^%]++|%(?!>))*+)%>");
     private static final Pattern ATTRIBUTE_START = Pattern.compile("([\\w:-]+)\\s*=\\s*([\"'])");
     private static final Pattern CONTROL_EXPRESSION = Pattern.compile(
-            "(?:empty css|not empty css|not empty groupName|not empty actionErrors|not empty measurementType\\.lastData"
-                    + "|fn:split\\(measurementType\\.measuringInstrc\\.substring\\(12\\), ','\\)"
-                    + "|measurementType\\.measuringInstrc\\.startsWith\\('Choose radio'\\)"
-                    + "|measurementTypes\\.measurementTypeVector)");
+            "(?:empty page\\.groupName|not empty page\\.groupName|not empty page\\.dsHtml|not empty actionErrors"
+                    + "|not empty measurementType\\.lastData|measurementType\\.radioValue"
+                    + "|page\\.calendarLang == 'calendar-(?:es|fr|pl|pt)\\.js'"
+                    + "|page\\.rows|measurementType\\.radioOptions)");
     private static final Pattern SAFE_RENDERED_EXPRESSION = Pattern.compile(
             "(?:ctr\\.index|instructionStatus\\.index|optionStatus\\.index"
-                    + "|fn:length\\(measurementTypes\\.measurementTypeVector\\))");
+                    + "|pageContext\\.request\\.(?:contextPath|locale\\.language)|pageContext\\.response\\.locale\\.language"
+                    + "|fn:length\\(page\\.rows\\))");
     private static final Path JSP = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF", "jsp",
             "encounter", "oscarMeasurements", "Measurements.jsp"));
+    private static final Path ENTRY_SCRIPT = resolveProjectPath(Path.of("src", "main", "webapp", "js",
+            "encounter", "measurements", "carlosMeasurementEntry.js"));
+    private static final Path ENTRY_ASSEMBLER = resolveProjectPath(Path.of("src", "main", "java",
+            "io", "github", "carlos_emr", "carlos", "encounter", "oscarMeasurements", "pageUtil",
+            "CarlosMeasurementEntryViewModelAssembler.java"));
     private static final Path ADD_MEASUREMENT_JSP = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF",
             "jsp", "encounter", "oscarMeasurements", "AddMeasurementData.jsp"));
+    private static final Path ADD_MEASUREMENT_JS = resolveProjectPath(Path.of("src", "main", "webapp", "js",
+            "encounter", "flowsheet", "carlosAddMeasurementData.js"));
     private static final Path CASE_MANAGEMENT_RECEIVER = resolveProjectPath(Path.of("src", "main", "webapp", "js",
             "newCaseManagementView.js"));
-    private static final Path TEMPLATE_FLOWSHEET = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF",
-            "jsp", "encounter", "oscarMeasurements", "TemplateFlowSheetPage.jspf"));
+    private static final Path TEMPLATE_FLOWSHEET = resolveProjectPath(Path.of("src", "main", "webapp", "js",
+            "encounter", "flowsheet", "carlosTemplateFlowsheet.js"));
     private static final Path TEMPLATE_FLOWSHEET_PRINT = resolveProjectPath(Path.of("src", "main", "webapp",
             "WEB-INF", "jsp", "encounter", "oscarMeasurements", "TemplateFlowSheetPrint.jsp"));
+    private static final Path TEMPLATE_FLOWSHEET_PRINT_JS = resolveProjectPath(Path.of("src", "main", "webapp", "js",
+            "encounter", "flowsheet", "carlosTemplateFlowsheetPrint.js"));
     private static final List<Path> RESOURCE_BUNDLES = List.of("en", "es", "fr", "pl", "pt_BR").stream()
             .map(locale -> resolveProjectPath(Path.of("src", "main", "resources", "oscarResources_" + locale + ".properties")))
             .toList();
@@ -71,35 +82,40 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
     @DisplayName("should ignore a second Submit while a save is out and re-enable it for a retry (issue #4410)")
     void shouldGuardSubmit_whileMeasurementSaveIsInFlight() throws Exception {
         String jsp = readJsp();
-        int check = jsp.indexOf("function check() {");
-        int fetch = jsp.indexOf("fetch(", check);
-        int errors = jsp.indexOf("if (data.errors && data.errors.length > 0) {", fetch);
-        int failure = jsp.indexOf(".catch(error => {", fetch);
+        String script = Files.readString(ENTRY_SCRIPT, StandardCharsets.UTF_8);
+        int check = script.indexOf("function check() {");
+        int fetch = script.indexOf("fetch(", check);
+        int errors = script.indexOf("if (data.errors && data.errors.length > 0) {", fetch);
+        int failure = script.indexOf(".catch((error) => {", fetch);
 
         assertThat(check).isPositive();
         assertThat(fetch).isGreaterThan(check);
         assertThat(errors).isGreaterThan(fetch);
         assertThat(failure).isGreaterThan(fetch);
         // The guard is the first thing check() does, and the save is marked out before it is sent.
-        assertThat(jsp.substring(check, check + 120)).contains("if (measurementSaveInFlight) {");
-        assertThat(jsp.lastIndexOf("setMeasurementSaving(true);", fetch)).isGreaterThan(check);
+        assertThat(script.substring(check, check + 120)).contains("if (measurementSaveInFlight) {");
+        assertThat(script.lastIndexOf("setMeasurementSaving(true);", fetch)).isGreaterThan(check);
         // Validation errors and failures hand the button back; only a stored save closes the window.
-        assertThat(jsp.indexOf("setMeasurementSaving(false);", errors)).isBetween(errors, errors + 120);
-        assertThat(jsp.indexOf("setMeasurementSaving(false);", failure)).isBetween(failure, failure + 120);
+        assertThat(script.indexOf("setMeasurementSaving(false);", errors)).isBetween(errors, errors + 120);
+        assertThat(script.indexOf("setMeasurementSaving(false);", failure)).isBetween(failure, failure + 120);
         assertThat(jsp).contains("id=\"measurementSubmit\"")
-                .contains("var submit = document.getElementById('measurementSubmit');");
+                .contains("data-on-click=\"measurements.submit\"");
+        assertThat(script).contains("const submit = document.getElementById('measurementSubmit');");
     }
 
     @Test
     @DisplayName("should canonicalize the demographic identifier before rendering patient data")
     void shouldCanonicalizeDemographicIdentifier_beforeRenderingPatientData() throws Exception {
         String jsp = readJsp();
+        String assembler = Files.readString(ENTRY_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .contains("ConversionUtils.fromIntString(")
-                .contains("getNameAgeString(")
+                .contains("getNameAgeString(");
+        assertThat(jsp)
                 .doesNotContain("String demo = request.getParameter(\"demographicNo\")")
-                .doesNotContain("<oscar:nameage");
+                .doesNotContain("<oscar:nameage")
+                .doesNotContainPattern(SCRIPTLET_EXPRESSION_OR_DECLARATION);
     }
 
     @Test
@@ -119,30 +135,21 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
         }
 
         Matcher scriptletOutputs = SCRIPTLET_OUTPUT.matcher(jsp);
-        while (scriptletOutputs.find()) {
-            String expression = scriptletOutputs.group(1).trim();
-            if (!expression.equals("measurementManager.getDShtml(groupName)")) {
-                assertThat(isInsideEncodingTag(jsp, scriptletOutputs.start(), scriptletOutputs.end()))
-                        .as("scriptlet output without an explicit encoder at character %s", scriptletOutputs.start())
-                        .isTrue();
-            }
-        }
+        assertThat(scriptletOutputs.find()).isFalse();
 
         assertThat(jsp)
+                .contains("<carlos:scriptPolicy/>")
                 .doesNotContain("<oscar:nameage")
                 .doesNotContain("request.getServerName()")
-                .contains("<fmt:param value=\"${patientNameAge}\"/>")
-                .contains("${carlos:forHtmlAttribute(carlos:forUriComponent(demo))}")
-                .contains("${carlos:forJavaScriptAttribute(carlos:forUriComponent(measurementType.type))}")
-                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
-                .contains("Trusted clinic decision-support template HTML")
-                .contains("<%=measurementManager.getDShtml(groupName)%>");
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"")
+                .contains("data-ds-html=\"${carlos:forHtmlAttribute(page.dsHtml)}\"")
+                .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>");
     }
 
     @Test
     @DisplayName("should exempt the instruction collection only as a forEach items binding")
     void shouldRecognizeInstructionCollection_onlyWithinForEachItems() {
-        String expression = "measurementTypes.measuringInstrcHdVector[ctr.index].measuringInstructionList";
+        String expression = "measurementType.instructions";
         String binding = "${" + expression + "}";
         String loop = "<c:forEach var=\"mInstrc\" items=\"" + binding + "\">";
 
@@ -155,7 +162,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
             assertThat(isNonRenderingExpression(sink, sink.indexOf(binding), expression))
                     .as("rendered or non-collection use: %s", sink).isFalse();
         }
-        String otherExpression = "measurementTypes.measuringInstrcHdVector[ctr.index].unencodedValue";
+        String otherExpression = "measurementType.unencodedValue";
         String otherLoop = "<c:forEach items=\"${" + otherExpression + "}\">";
         assertThat(isNonRenderingExpression(otherLoop, otherLoop.indexOf("${"), otherExpression)).isFalse();
     }
@@ -202,19 +209,20 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
     @Test
     @DisplayName("should keep measurement messages on the same origin")
     void shouldKeepMeasurementMessages_onSameOrigin() throws Exception {
-        String jsp = readJsp();
-        String addMeasurementJsp = Files.readString(ADD_MEASUREMENT_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(ENTRY_SCRIPT, StandardCharsets.UTF_8);
+        String addMeasurementJs = Files.readString(ADD_MEASUREMENT_JS, StandardCharsets.UTF_8);
         String receiver = Files.readString(CASE_MANAGEMENT_RECEIVER, StandardCharsets.UTF_8);
         String templateFlowsheet = Files.readString(TEMPLATE_FLOWSHEET, StandardCharsets.UTF_8);
         String templateFlowsheetPrint = Files.readString(TEMPLATE_FLOWSHEET_PRINT, StandardCharsets.UTF_8);
+        String templateFlowsheetPrintJs = Files.readString(TEMPLATE_FLOWSHEET_PRINT_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
+        assertThat(script)
                 .contains("if (!response.ok)")
-                .contains("if (window.opener && !window.opener.closed)")
-                .contains("window.opener.postMessage(data, window.location.origin)")
+                .contains("const target = carlosPage.opener();")
+                .contains("target.postMessage(data, window.location.origin)")
                 .doesNotContain("postMessage(data, \"*\")");
-        assertThat(addMeasurementJsp)
-                .contains("opener.opener.postMessage(data, window.location.origin)")
+        assertThat(addMeasurementJs)
+                .contains("window.opener.opener.postMessage(data, window.location.origin)")
                 .doesNotContain("postMessage(data, \"*\")");
         assertThat(receiver)
                 .contains("page.includes(\"/encounter/oscarMeasurements/SetupMeasurements\")")
@@ -228,22 +236,26 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 .contains("try {")
                 .contains("data = JSON.parse(data);");
         assertThat(templateFlowsheet)
-                .contains("window.opener.registerNestedMeasurementWindow(window, measurementPopup)");
+                .contains("carlosPage.opener()")
+                .contains("opener.registerNestedMeasurementWindow(window, measurementPopup)");
         assertThat(templateFlowsheetPrint)
-                .contains("openMeasurementPopup(465,635")
+                .contains("data-on-click=\"flowsheetPrint.openMeasurement\"")
+                .contains("data-height=\"465\" data-width=\"635\"");
+        assertThat(templateFlowsheetPrintJs)
+                .contains("openMeasurementPopup(height, width, url, windowName)")
                 .contains("window.opener.registerNestedMeasurementWindow(window, measurementPopup)");
     }
 
     @Test
     @DisplayName("should render AJAX validation errors as text")
     void shouldRenderAjaxValidationErrors_asText() throws Exception {
-        String jsp = readJsp();
-        String addMeasurementJsp = Files.readString(ADD_MEASUREMENT_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(ENTRY_SCRIPT, StandardCharsets.UTF_8);
+        String addMeasurementJs = Files.readString(ADD_MEASUREMENT_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("li.textContent = data.errors[x]")
-                .doesNotContain("append(data.errors[x])");
-        assertThat(addMeasurementJsp)
+        assertThat(script)
+                .contains("li.textContent = messages[i]")
+                .doesNotContain("append(data.errors");
+        assertThat(addMeasurementJs)
                 .contains("showErrors(data.errors)", "li.textContent = message", "list.appendChild(li)")
                 .doesNotContain("append(data.errors[x])");
     }
@@ -284,7 +296,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
         int tagStart = jsp.lastIndexOf('<', expressionStart);
         int tagEnd = jsp.indexOf('>', tagStart);
         if (tagStart >= 0 && tagEnd >= expressionStart
-                && expression.equals("measurementTypes.measuringInstrcHdVector[ctr.index].measuringInstructionList")) {
+                && expression.equals("measurementType.instructions")) {
             String tagPrefix = jsp.substring(tagStart, expressionStart);
             // JSTL consumes this collection as data; its rendered child values still require encoders.
             if (tagPrefix.startsWith("<c:forEach ")
@@ -292,9 +304,11 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 return true;
             }
         }
-        // carlos:messages encodes each text of the list it gets.
+        // carlos:encode and carlos:messages encode each value they receive.
         return tagStart >= 0 && tagEnd >= expressionStart
-                && (jsp.startsWith("<fmt:param ", tagStart) || jsp.startsWith("<carlos:messages ", tagStart));
+                && (jsp.startsWith("<fmt:param ", tagStart)
+                        || jsp.startsWith("<carlos:messages ", tagStart)
+                        || jsp.startsWith("<carlos:encode ", tagStart));
     }
 
     private static String expectedEncoderForSink(String jsp, int expressionStart) {
@@ -306,6 +320,9 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
             if (attributeEnd >= expressionStart) {
                 containingAttribute = attributes.group(1);
             }
+        }
+        if ("data-settings".equals(containingAttribute)) {
+            return "carlos:forJsonAttribute(";
         }
         if (!containingAttribute.isEmpty()) {
             return containingAttribute.toLowerCase().startsWith("on")

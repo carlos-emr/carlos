@@ -28,137 +28,115 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.consult" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.consult");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<fmt:message var="operation" key="${empty id ? 'encounter.oscarConsultationRequest.config.AddInstitution.addOperation' : 'encounter.oscarConsultationRequest.config.AddInstitution.updateOperation'}"/>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message var="operation" key="${empty page.id ? 'encounter.oscarConsultationRequest.config.AddInstitution.addOperation' : 'encounter.oscarConsultationRequest.config.AddInstitution.updateOperation'}"/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <title>${carlos:forHtml(operation)}</title>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <title><carlos:encode value="${operation}"/></title>
     </head>
 
     <body>
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid">
         <div class="page-header-bar">
-            <h5 class="page-header-title">${carlos:forHtml(operation)}</h5>
+            <h5 class="page-header-title"><carlos:encode value="${operation}"/></h5>
         </div>
 
-<c:if test="${not empty actionErrors}">
-    <div class="action-errors">
-        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-    </div>
-</c:if>
+        <c:if test="${not empty actionErrors}">
+            <div class="action-errors">
+                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+            </div>
+        </c:if>
 
         <div class="row">
             <div class="col-md-3 consult-sidebar">
-                <%
-                    EctConTitlebar titlebar = new EctConTitlebar(request);
-                    out.print(titlebar.estBar(request));
-                %>
+                <nav class="nav nav-pills flex-column">
+                    <c:forEach items="${page.navItems}" var="item">
+                        <a href="${carlos:forHtmlAttribute(item.href)}" class="nav-link${item.active ? ' active' : ''}"<c:if test="${item.active}"> aria-current="page"</c:if>><fmt:message key="${item.labelKey}"/></a>
+                    </c:forEach>
+                </nav>
             </div>
 
             <div class="col-md-9">
-                <%
-                    String added = (String) request.getAttribute("Added");
-                    if (added != null) {
-                %>
-                <div class="alert alert-success">
-                    <fmt:message key="encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded">
-                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
-                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
-                    </fmt:message>
-                </div>
-                <% } %>
+                <c:if test="${not empty page.added}">
+                    <div class="alert alert-success">
+                        <fmt:message key="encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded" var="msgInstitutionAdded">
+                            <fmt:param value="${page.added}"/>
+                        </fmt:message>
+                        <carlos:encode value="${msgInstitutionAdded}"/>
+                    </div>
+                </c:if>
 
-                <form action="${pageContext.request.contextPath}${empty id ? '/encounter/AddInstitution' : '/encounter/UpdateInstitution'}" method="post">
-                    <c:if test="${empty id}">
-                        <%-- One entry for each rendering: a second click, or a reload after an add, ends as the first add did.
-                             The page that confirms an add gets a token of its own, so another entry can follow. --%>
-                        <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_INSTITUTION_ADD, null) %>' context="htmlAttribute"/>"/>
+                <form action="${pageContext.request.contextPath}${empty page.id ? '/encounter/AddInstitution' : '/encounter/UpdateInstitution'}" method="post">
+                    <c:if test="${empty page.id and not empty page.submissionToken}">
+                        <input type="hidden" name="${carlos:forHtmlAttribute(page.submissionTokenParameter)}"
+                               value="${carlos:forHtmlAttribute(page.submissionToken)}"/>
                     </c:if>
-                    <c:if test="${not empty id}">
-                        <input type="hidden" name="id" id="id" value="<carlos:encode value='${id}' context="htmlAttribute"/>"/>
+                    <c:if test="${not empty page.id}">
+                        <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(page.id)}"/>
                     </c:if>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="inst-name" class="form-label">Name</label>
-                            <input type="text" name="name" id="inst-name" maxlength="255" class="form-control" value="<carlos:encode value='${institution.name}' context="htmlAttribute"/>"/>
+                            <input type="text" name="name" id="inst-name" maxlength="255" class="form-control" value="${carlos:forHtmlAttribute(page.institution.name)}"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="address" class="form-label">Address</label>
-                            <input type="text" name="address" id="address" maxlength="255" class="form-control" value="<carlos:encode value='${institution.address}' context="htmlAttribute"/>"/>
+                            <input type="text" name="address" id="address" maxlength="255" class="form-control" value="${carlos:forHtmlAttribute(page.institution.address)}"/>
                         </div>
                         <div class="col-md-6">
                             <label for="city" class="form-label">City</label>
-                            <input type="text" name="city" id="city" maxlength="100" class="form-control" value="<carlos:encode value='${institution.city}' context="htmlAttribute"/>"/>
+                            <input type="text" name="city" id="city" maxlength="100" class="form-control" value="${carlos:forHtmlAttribute(page.institution.city)}"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="province" class="form-label">Province</label>
-                            <input type="text" name="province" id="province" maxlength="100" class="form-control" value="<carlos:encode value='${institution.province}' context="htmlAttribute"/>"/>
+                            <input type="text" name="province" id="province" maxlength="100" class="form-control" value="${carlos:forHtmlAttribute(page.institution.province)}"/>
                         </div>
                         <div class="col-md-6">
                             <label for="postal" class="form-label">Postal Code</label>
-                            <input type="text" name="postal" id="postal" maxlength="10" class="form-control" value="<carlos:encode value='${institution.postal}' context="htmlAttribute"/>"/>
+                            <input type="text" name="postal" id="postal" maxlength="10" class="form-control" value="${carlos:forHtmlAttribute(page.institution.postal)}"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="phone" class="form-label">Phone</label>
-                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${institution.phone}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="${carlos:forHtmlAttribute(page.institution.phone)}"/>
                         </div>
                         <div class="col-md-6">
                             <label for="fax" class="form-label">Fax</label>
-                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${institution.fax}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="${carlos:forHtmlAttribute(page.institution.fax)}"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="website" class="form-label">Website</label>
-                            <input type="text" name="website" id="website" maxlength="100" class="form-control" value="<carlos:encode value='${institution.website}' context="htmlAttribute"/>"/>
+                            <input type="text" name="website" id="website" maxlength="100" class="form-control" value="${carlos:forHtmlAttribute(page.institution.website)}"/>
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label">Email</label>
-                            <input type="text" name="email" id="email" maxlength="50" class="form-control" value="<carlos:encode value='${institution.email}' context="htmlAttribute"/>"/>
+                            <input type="text" name="email" id="email" maxlength="50" class="form-control" value="${carlos:forHtmlAttribute(page.institution.email)}"/>
                         </div>
                     </div>
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <label for="annotation" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.Annotation"/></label>
-                            <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value='${institution.annotation}' context="html"/></textarea>
+                            <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value="${page.institution.annotation}"/></textarea>
                         </div>
                     </div>
-                    <input type="submit" class="btn btn-primary" value="<carlos:encode value='${operation}' context="htmlAttribute"/>"/>
+                    <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(operation)}"/>
                 </form>
             </div>
         </div>
