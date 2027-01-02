@@ -1,5 +1,8 @@
 # CARLOS Database Schema Management
 
+For the release/2026.08 upgrade checks and deferred schema work, see
+[persistence priorities](architecture/persistence-priorities.md).
+
 ## Why this exists
 
 Historically CARLOS built its database by running raw SQL through shell scripts with **no version

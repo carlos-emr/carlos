@@ -100,6 +100,7 @@ records the staged persistence migration and module follow-ups.
 | [Library conventions for new code](architecture/library-conventions.md) | Preferred JDK and library APIs, HTTP-client decision, and legacy compatibility boundaries (#5485) |
 | [GitHub Issue Management](github-issue-management.md) | Issue tracking and workflow |
 | [Database Schema Management](database-schema-management.md) | Flyway baseline, forward migrations, where migrations run |
+| [Persistence priorities for 2026.08](architecture/persistence-priorities.md) | Release holds, tagged migration checks, form and DAO migration order, deferred schema work |
 | [MariaDB JDBC connector](mariadb-connector-migration.md) | Connector migration, legacy configuration compatibility, packaging and physical database validation |
 | [Database Index Review (2026-09-04)](database-index-review-2026-09-04.md) | Index state vs. DAO query patterns; rationale for the V1.0.18/V1.0.19 index migrations |
 | [MCEDT and health number validation tests](Testing_Exclusion_of_MCEDT_and_HinValidator_tests.md) | Running the offline Ontario SOAP checks and understanding the former JUnit 4 exclusions |

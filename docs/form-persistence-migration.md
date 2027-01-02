@@ -15,10 +15,10 @@ owns referral, assessment and outcome. The clinical registry now has 21 forms.
 
 ## Historical list reconciliation
 
-The historical list has 46 names. Two names are still present verbatim
-(Growth0_36 and MentalHealth). The other names have no current Java class or
-direct caller; four of them belong to Rourke forms that moved to packages. Their absence is not evidence that an old deployment's stored
-clinical data can be deleted. No schema or published migration is changed here.
+The historical list has 46 names. Growth0_36 and MentalHealth have both
+retired their original record classes. Four historical names belong to Rourke
+forms that moved to packages. Preserve stored clinical data even when the
+original class has gone. No schema or published migration is changed here.
 
 | Historical class | Current disposition |
 | --- | --- |
@@ -71,12 +71,28 @@ clinical data can be deleted. No schema or published migration is changed here.
 
 ## Current record paths
 
-There were 62 concrete `Frm*Record` classes at the baseline; 61 remained after
-the Growth slice, 43 remained after the rehabilitation-study slice, and 27 remain
-after the single-table clinical-forms slice (15 single-table classes and dead
-`FrmPolicyRecord` retired; 7 kept as thin JPA subclasses of `ClinicalForm` for
-JSP helper methods/constants; 20 JDBC-backed records remain to be migrated in
-subsequent slices). The eighteen retired rehabilitation-study rows and the 22
+The baseline had 62 concrete `Frm*Record` classes. Growth left 61, the
+rehabilitation study left 43 and #7577 left 27. Of those 27, seven were
+`ClinicalForm` subclasses and BCAR 2020 already had a transactional save
+service. That left the 19 records cited in [#7482](architecture/persistence-priorities.md).
+[#7661](https://github.com/carlos-emr/carlos/pull/7661) removed five Rourke
+records and [#7966](https://github.com/carlos-emr/carlos/pull/7966) removed
+the migrated Mental Health subclass.
+
+At `1e1169c15ea` the 21 concrete records comprise **14 helper-backed saves**,
+six `ClinicalForm` subclasses and BCAR 2020. Exclude the base `FrmRecord`.
+Reproduce the inventory from the repository root and inspect each match
+against the table below. The second search finds delegated saves, including
+those with no direct JDBC call. The third includes shared code.
+
+```sh
+forms=src/main/java/io/github/carlos_emr/carlos/form
+git grep -h 'class Frm.*Record extends' -- "$forms/Frm*Record.java" | sort
+git grep -lF '.saveFormRecord(' -- "$forms/Frm*Record.java"
+git grep -lF 'LegacyJdbcQuery' -- "$forms/"
+```
+
+The eighteen retired rehabilitation-study rows and the 22
 migrated single-table clinical forms are listed under their slices below. Generic
 factory-created saves pass through `Frm2Action`; BCAR 2020 also has its
 specialized action and save service.
@@ -104,9 +120,9 @@ registrations remain another runtime caller.
 | [FrmBCNewBorn2008Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmBCNewBorn2008Record.java) | `demographic`, `demographicExt`, `formBCNewBorn2008` | load/prefill, version save, print | JDBC/helper persistence; `Demographic`, `DemographicExt`; existing DAOs: `DemographicDao`, `DemographicDaoImpl`, `DemographicExtDao`, `DemographicExtDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formBCNewBorn2008](../src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008.jsp), [formBCNewBorn2008pg1](../src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp), [formBCNewBorn2008pg2](../src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp), [formBCNewBorn2008pg3](../src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp) |
 | [FrmBCNewBornRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmBCNewBornRecord.java) | `demographic`, `demographicExt`, `formBCNewBorn` | load/prefill, version save, print | JDBC/helper persistence; `Demographic`, `DemographicExt`; existing DAOs: `DemographicDao`, `DemographicDaoImpl`, `DemographicExtDao`, `DemographicExtDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formbcnewborn](../src/main/webapp/WEB-INF/jsp/form/formbcnewborn.jsp), [formbcnewbornpg1](../src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp), [formbcnewbornpg2](../src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg2.jsp), [formbcnewbornpg3](../src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg3.jsp) |
 | [FrmConsultantRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmConsultantRecord.java) | `clinic`, `demographic`, `formConsult`, `professionalSpecialists`, `provider` | load/prefill, version save, JSP specialist/provider helpers | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormConsult`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formConsultant](../src/main/webapp/WEB-INF/jsp/form/formConsultant.jsp) |
-| [FrmCounsellorAssessmentRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmCounsellorAssessmentRecord.java) | `demographic` (no Flyway table) | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formcounsellorassessment](../src/main/webapp/WEB-INF/jsp/form/formcounsellorassessment.jsp) |
+| [FrmCounsellorAssessmentRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmCounsellorAssessmentRecord.java) | `demographic`, `formcounsellorassessment` (site table, verify availability) | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formcounsellorassessment](../src/main/webapp/WEB-INF/jsp/form/formcounsellorassessment.jsp) |
 | [FrmDischargeSummaryRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmDischargeSummaryRecord.java) | `admission`, `allergies`, `casemgmt_issue`, `demographic`, `drugs`, `formDischargeSummary`, `issue`, `program`, `provider` | load/prefill, CAISI prefill, version save | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormDischargeSummary` + JPA DAOs); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formDischargeSummary](../src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp), [formDischargeSummaryPrint](../src/main/webapp/WEB-INF/jsp/form/formDischargeSummaryPrint.jsp) |
-| [FrmInvoiceRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmInvoiceRecord.java) | `demographic` (no Flyway table) | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formInvoice](../src/main/webapp/WEB-INF/jsp/form/formInvoice.jsp) |
+| [FrmInvoiceRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmInvoiceRecord.java) | `demographic`, `formInvoice` (V1.0.59.102) | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formInvoice](../src/main/webapp/WEB-INF/jsp/form/formInvoice.jsp) |
 | [FrmLabReq07Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq07Record.java) | `clinic`, `demographic`, `formLabReq07`, `provider` | load/prefill, version save, print | Mixed JDBC/helper and typed DAO paths; `Clinic`, `Demographic`, `FormLabReq07`, `Provider`, `ProviderData`; existing DAOs: `ClinicDAO`, `ClinicDAOImpl`, `DemographicDao`, `DemographicDaoImpl`, `FormLabReq07Dao`, `FormLabReq07DaoImpl`, `ProviderDataDao`, `ProviderDataDaoImpl`; called DAOs: `ClinicDAO` | [Frm2Action](../src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java), [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [Pregnancy2Action](../src/main/java/io/github/carlos_emr/carlos/commn/web/Pregnancy2Action.java), [formMentalHealthForm1](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm1.jsp), [formMentalHealthForm14](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm14.jsp), [formMentalHealthForm42](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm42.jsp), [formlabreq07](../src/main/webapp/WEB-INF/jsp/form/formlabreq07.jsp) |
 | [FrmLabReq10Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq10Record.java) | `clinic`, `demographic`, `formLabReq10`, `provider` | load/prefill, version save, print | Mixed JDBC/helper and typed DAO paths (`FrmRecordHelp` + `ClinicDAO`, `ProviderDao`); `Clinic`, `Demographic`, `Provider`, `ProviderData` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [Pregnancy2Action](../src/main/java/io/github/carlos_emr/carlos/commn/web/Pregnancy2Action.java), [formlabreq10](../src/main/webapp/WEB-INF/jsp/form/formlabreq10.jsp) |
 | [FrmLabReqRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java) | `clinic`, `demographic`, `formLabReq`, `provider` | load/prefill, version save, print | Mixed JDBC/helper and typed DAO paths; `Clinic`, `Demographic`, `Provider`, `ProviderData`; existing DAOs: `ClinicDAO`, `ClinicDAOImpl`, `DemographicDao`, `DemographicDaoImpl`, `ProviderDataDao`, `ProviderDataDaoImpl`; called DAOs: `ClinicDAO` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formlabreq](../src/main/webapp/WEB-INF/jsp/form/formlabreq.jsp) |
@@ -129,9 +145,9 @@ registrations remain another runtime caller.
 - `Frm2Action`: patient/form authorization, form version dispatch, then audit
   and navigation. Its update, ordinary save and autosave paths all pass the
   actor to the record. Existing audit and navigation occur after save returns.
-- `FrmForm2Action` / `FrmSetupForm2Action`: XML-defined measurement forms use
-  `FrmRecordHelp`; the save's TransactionTemplate also writes measurements.
-  This is not a completed JPA migration.
+- `FrmSetupForm2Action` reads through `EncounterFormDao`. The XML form save in
+  `FrmForm2Action` still calls `FrmRecordHelp` inside the same
+  `TransactionTemplate` as the measurement writes.
 - `FrmFormRHPrevention2Action` / `FrmFormAddRHWorkFlow2Action`: existing
   TransactionTemplate boundaries combine RH form, prevention and workflow
   writes. Their record/helper portions remain to be migrated together.
@@ -144,20 +160,13 @@ registrations remain another runtime caller.
 - `FrmBCAR2020Record`, `BCAR2020FormSaveService`, `FormBCAR2020Dao`,
   `FormBCAR2020DataDao`, `FormBCAR2020TextDao`: existing JPA implementation and
   multi-table atomic save from #5605; retain its ownership/rollback coverage.
-- `form/data/FrmData`, `FrmRecordFactory`, `LastVisitedPageResolver`: form registry,
-  shortcut resolution, dispatch and page selection also require review
-  when their dependent persistence paths move. A class rename alone does not
-  migrate a persistence boundary. Growth history, current-study-form and latest
-  shortcut reads in `FrmData` now delegate to the same typed history projection
-  as `EctFormData`; registry lookups and other forms remain unchanged.
-- `EctFormData`: the Growth list and grouped-list routes now use the typed DAO;
-  `INTERNAL_FORM_TABLES` is removed. Generic encounter/eForm JDBC paths belong
-  to #5547. Grouped Growth history uses the maximum ID and edit timestamp per
-  edit day and takes `formCreated` from that selected ID, removing the old
-  query's arbitrary non-grouped creation date.
-- `JDBCUtil`: XML import remains shared legacy JDBC and retains its independent
-  import allowlist for Growth. Do not remove it or shared JDBC lifecycle cleanup
-  while these and other modules still depend on them.
+- [Encounter queries and XML import](architecture/encounter-query-migration.md)
+  moved under #5547. `FrmData` and `EctFormData` use `EncounterFormDao` for
+  registry and history operations and a typed Growth projection. Grouped
+  Growth history keeps the maximum ID and edit timestamp per day and reads
+  `formCreated` from that ID. `JDBCUtil` keeps its own Growth allowlist and
+  delegates import to `FormXmlImportService`. Review dispatch through
+  `FrmRecordFactory` and `LastVisitedPageResolver` when a record moves.
 
 ### Numeric field names in form archives
 
@@ -416,13 +425,39 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
 
 ## Remaining slices
 
-1. **Tier 2A (Lab requisitions + BCINR + RhImmuneGlobulin):** `FrmLabReqRecord`,
-   `FrmLabReq07Record`, `FrmLabReq10Record`, `FrmBCINRRecord`, `FrmRhImmuneGlobulinRecord`
-   (including `FrmFormRHPrevention2Action` / `FrmFormAddRHWorkFlow2Action`).
-2. **Tier 2B (Legacy BC perinatal & newborn):** `FrmBCARRecord`, `FrmBCAR2007Record`,
-   `FrmBCAR2012Record`, `FrmBCBrithSumMoRecord`, `FrmBCBirthSumMo2008Record`,
-   `FrmBCNewBornRecord`, `FrmBCNewBorn2008Record`.
-3. **Tier 2C (schema-less records + shared helpers):** schema-less `FrmInvoiceRecord` / `FrmCounsellorAssessmentRecord`, `FrmForm2Action` /
-   `FrmSetupForm2Action`, and `FrmData` / `EctFormData` / `FrmRecordHelp`, then prove zero
-   production `LegacyJdbcQuery` callers in `form/`. Coordinate generic encounter/eForm/XML-import
-   paths with #5547 and report progress to #2249.
+Follow this order under #5693. Before each change check the clinic's
+`encounterForm` registrations, the [installed package](native-forms/capabilities.md),
+the physical schema and the current writer. Preserve historical reads when
+a package replaces the legacy route. Avoid introducing a second writer.
+
+1. **Tier 2A (5 records).** Start with `FrmLabReq07Record`, which already has
+   a mapped entity and DAO. Check column coverage before reuse. Then migrate
+   `FrmLabReqRecord` and `FrmLabReq10Record` with their practitioner defaults,
+   presets and print paths. Isolate `FrmBCINRRecord` with patient-routed HL7
+   prefill. Move `FrmRhImmuneGlobulinRecord` with `FrmFormRHPrevention2Action`
+   and `FrmFormAddRHWorkFlow2Action` to preserve prevention and workflow rollback.
+2. **Tier 2B (7 records).** Work by edition through `FrmBCARRecord`,
+   `FrmBCAR2007Record` and `FrmBCAR2012Record`, then the maternal summaries
+   `FrmBCBrithSumMoRecord` and `FrmBCBirthSumMo2008Record`, then
+   `FrmBCNewBornRecord` and `FrmBCNewBorn2008Record`. Compare page and print
+   values across revisions. Keep BCAR 2020 on its dedicated save service.
+3. **Tier 2C (2 records).** Check existing clinic layouts before mapping
+   `FrmInvoiceRecord` and `FrmCounsellorAssessmentRecord`. V1.0.59.102 creates
+   `formInvoice` if absent and retains existing columns. V1.0.59.104 records
+   a mapping for `formcounsellorassessment` without creating that table.
+   Verify missing and incompatible layouts refuse writes safely.
+4. **Shared paths.** Move the remaining `FrmForm2Action` insert and measurements
+   together. Recheck `FrmSetupForm2Action`, `FrmData`, `EctFormData` and XML
+   import for patient binding, history order and rollback. Separate navigation
+   and value conversion from `FrmRecordHelp` storage. Verify zero production
+   `LegacyJdbcQuery` callers under `form/` before handing the
+   [overload review](architecture/persistence-priorities.md#incremental-work-after-202608)
+   to #2249.
+
+For each writer use a Spring-proxied service transaction. Exercise new, reopen,
+edit, print, wrong-patient and stale-version paths on the applicable provincial
+Flyway schemas. Compare identifiers, nulls, dates, text, provider attribution
+and audit. Force a failure after the first write and check from a separate
+transaction that no partial version or dependent rows survived. Publish optional
+XML only after commit. Retire a class only after checking direct and dynamic
+callers.
