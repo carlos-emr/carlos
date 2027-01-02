@@ -1265,6 +1265,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             recordLines.add(line);
         }
         if (recordLines.isEmpty()) {
+            if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())) throw new StaleFaxPreview();
             logger.warn("Refusing to fax prescription: its record has no drug lines");
             return null;
         }

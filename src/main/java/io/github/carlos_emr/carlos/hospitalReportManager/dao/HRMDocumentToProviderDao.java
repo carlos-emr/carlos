@@ -319,6 +319,24 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             Integer pageSize,
             Date signedOffSince,
             Collection<Integer> supersededDocumentIds) {
+        return findForInbox(providerNo, demographicNumbers, patient, newestDate, oldestDate, viewed,
+                signedOff, isPaged, page, pageSize, signedOffSince, supersededDocumentIds, null);
+    }
+
+    /** Restrict unlinked documents before provider deduplication and pagination. */
+    public List<HRMDocumentToProvider> findForInbox(
+            String providerNo,
+            List<Integer> demographicNumbers,
+            PatientSearch patient,
+            Date newestDate,
+            Date oldestDate,
+            Integer viewed,
+            Integer signedOff,
+            boolean isPaged,
+            Integer page,
+            Integer pageSize,
+            Date signedOffSince,
+            Collection<Integer> supersededDocumentIds, Collection<String> unmatchedProviders) {
         String dateColumn = resolveInboxDateColumn();
         boolean filterViewed = viewed != null && viewed.intValue() != 2;
         boolean filterSignedOff = signedOff != null && signedOff.intValue() != 2;
@@ -330,6 +348,15 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
                         + "WHERE p.hrmDocumentId = d.id");
         if (!anyProvider) {
             jpql.append(" AND p.providerNo = :providerNo");
+        }
+
+        if (unmatchedProviders != null) {
+            jpql.append(" AND (EXISTS (SELECT 1 FROM HRMDocumentToDemographic link WHERE link.hrmDocumentId = d.id)");
+            if (!unmatchedProviders.isEmpty()) {
+                jpql.append(" OR EXISTS (SELECT 1 FROM HRMDocumentToProvider ownerRoute"
+                        + " WHERE ownerRoute.hrmDocumentId = d.id AND ownerRoute.providerNo IN :unmatchedProviders)");
+            }
+            jpql.append(')');
         }
 
         boolean unmatchedDemographic = demographicNumbers != null
@@ -418,6 +445,9 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
 
         TypedQuery<HRMDocumentToProvider> query =
                 resolveEntityManager().createQuery(jpql.toString(), HRMDocumentToProvider.class);
+        if (unmatchedProviders != null && !unmatchedProviders.isEmpty()) {
+            query.setParameter("unmatchedProviders", unmatchedProviders);
+        }
         if (!anyProvider) {
             query.setParameter("providerNo", providerNo);
         }

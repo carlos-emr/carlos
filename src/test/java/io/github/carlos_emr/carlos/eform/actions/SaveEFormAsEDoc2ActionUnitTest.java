@@ -191,6 +191,16 @@ class SaveEFormAsEDoc2ActionUnitTest {
     }
 
     @Test
+    void shouldPreserveApprovalWhenThePatientIsLocked() {
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("renderApproval", "ticket");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
+    }
+
+    @Test
     @DisplayName("should consume the eDoc approval and archive the already-saved form with it")
     void shouldConsumeEDocApproval_andArchiveSavedFormWithIt() throws Exception {
         request.setParameter("fdid", "42");

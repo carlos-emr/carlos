@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.report.data.ReportRowAccess;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -179,11 +180,13 @@ public class PatientListByAppt extends HttpServlet {
         Path spoolFile = null;
 
         try {
+            var scope = ReportRowAccess.resolve(getSecurityInfoManager(), loggedInInfo);
             spoolFile = createExportSpoolFile();
             OscarAppointmentDao dao = getAppointmentDao();
             try (BufferedWriter writer = Files.newBufferedWriter(
                     spoolFile, StandardCharsets.UTF_8)) {
                 dao.streamPatientAppointments(providerNo, from, to, row -> {
+                    if (!scope.allowsAppointment(row.demographicNo(), row.providerNo(), row.location())) return;
                     if (rowCount[0] >= MAX_EXPORT_ROWS) {
                         throw new ExportLimitExceededException(
                                 "Export exceeds maximum of " + MAX_EXPORT_ROWS + " rows", "RowLimitExceeded");

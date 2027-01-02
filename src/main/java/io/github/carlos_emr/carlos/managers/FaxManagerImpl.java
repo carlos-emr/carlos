@@ -1124,7 +1124,10 @@ public class FaxManagerImpl implements FaxManager {
 
     private void requireFaxAccess(LoggedInInfo login, FaxJob job, String right) {
         // Incoming jobs belong to the shared inbox. Outgoing jobs belong to their sender.
-        if (job.getDirection() != FaxJob.Direction.IN
+        boolean legacyInbox = job.getDirection() == null
+                && (job.getOscarUser() == null || job.getOscarUser().isBlank())
+                && (job.getStatus() == FaxJob.STATUS.RECEIVED || job.getStatus() == FaxJob.STATUS.RESOLVED);
+        if (job.getDirection() != FaxJob.Direction.IN && !legacyInbox
                 && (job.getOscarUser() == null || !job.getOscarUser().equals(login.getLoggedInProviderNo()))
                 && !securityInfoManager.hasPrivilege(login, "_admin.fax", right, null)
                 && !securityInfoManager.hasPrivilege(login, "_admin", right, null)) {

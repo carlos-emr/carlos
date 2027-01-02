@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,6 +100,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void registerActionDependencies() {
+        var access = createAndRegisterMock(BillingCorrectionAccessService.class);
         mockSecurityInfoManager = mock(SecurityInfoManager.class);
         mockLoggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
@@ -506,6 +508,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldListPaymentsWithReason_whenDeletionIsRefused() throws Exception {
+        storedPayment(7, 42);
         // The deletion service refuses an OSCAR 19 payment whose amount cannot be confirmed; the
         // operator sees the payments again with the reason instead of the generic failure page.
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -897,9 +900,13 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
             when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
         }
         var request = viewPaymentRequest(22);
+        if (unavailable != MissingLedger.PAYMENT_ENTRY) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new BillingOnPayments2Action().viewPayment_ext())
+                    .isInstanceOf(SecurityException.class);
+            return;
+        }
 
         assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
-
         assertDisplayedPaymentAmounts(request, "20.00", "2.00", "3.00", "4.00");
         if (unavailable == MissingLedger.BILLING_NO) {
             org.mockito.Mockito.verifyNoInteractions(headerDao);
@@ -1041,7 +1048,15 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     // -- Payment deletion audit (#7154 F3): who removed which payment from which invoice.
 
     /** A POST deleting payment 9 of invoice 4242 whose deletion service is {@code deletion}. */
+    private void storedPayment(int id, int bill) {
+        var payments = createAndRegisterMock(BillingONPaymentDao.class);
+        var payment = new BillingONPayment();
+        payment.setBillingNo(bill);
+        when(payments.find(id)).thenReturn(payment);
+    }
+
     private MockHttpServletRequest deletePayment9Of4242(BillingPaymentDeletionService deletion) {
+        storedPayment(9, 4242);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("id", "9");

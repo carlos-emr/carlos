@@ -63,6 +63,9 @@
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.DaySheetSelection" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.report.data.ReportRowAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <jsp:useBean id="myGroupBean" class="java.util.Properties" scope="page"/>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
@@ -145,6 +148,11 @@
         boolean newOnly = !"all".equals(request.getParameter("dsmode"));
         String selectedProvider = provider_no.equals("*") || provider_no.startsWith("_grp_") ? null : provider_no;
         daySheetRows = appointmentDao.findDaySheet(sdate, edate, sTime, eTime, selectedProvider, newOnly, orderby);
+        LoggedInInfo sheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+        ReportRowAccess sheetScope = ReportRowAccess.resolve(SpringUtils.getBean(SecurityInfoManager.class), sheetLogin);
+        daySheetRows = daySheetRows.stream().filter(row -> sheetScope.allowsAppointment(
+                row.demographicNo(), row.providerNo(), row.location())).toList();
+        ReportRowAccess.audit(sheetLogin, "Appointment day sheet");
         // GET/HEAD and sort links are read-only. CSRFGuard validates this route's POST before dispatch.
         boolean acknowledge = newOnly && "POST".equals(request.getMethod())
                 && "true".equals(request.getParameter("acknowledge"));

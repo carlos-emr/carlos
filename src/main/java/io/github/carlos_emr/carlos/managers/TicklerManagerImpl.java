@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
@@ -235,7 +236,7 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> getTicklers(LoggedInInfo loggedInInfo, CustomFilter filter, int offset, int limit) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter, offset, limit), null, null);
+        return readablePage(loggedInInfo, offset, limit, (start, size) -> ticklerDao.getTicklers(filter, start, size));
     }
 
     @Override
@@ -244,8 +245,31 @@ public class TicklerManagerImpl implements TicklerManager {
                                      boolean includeAssignee) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter, offset, limit, includeComments, includeUpdates, includeProvider,
-                includeAssignee), null, null);
+        return readablePage(loggedInInfo, offset, limit, (start, size) -> ticklerDao.getTicklers(
+                filter, start, size, includeComments, includeUpdates, includeProvider, includeAssignee));
+    }
+
+    // DAO order has a stable ID tie-breaker. Count only visible rows against the requested offset.
+    private List<Tickler> readablePage(LoggedInInfo login, int offset, int limit,
+                                      BiFunction<Integer, Integer, List<Tickler>> fetch) {
+        if (!CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
+            return fetch.apply(offset, limit);
+        }
+        final int batchSize = 200;
+        List<Tickler> page = new ArrayList<>();
+        for (int start = 0; ; start = Math.addExact(start, batchSize)) {
+            List<Tickler> batch = fetch.apply(start, batchSize);
+            if (batch == null || batch.isEmpty()) return page;
+            for (Tickler tickler : filterForProvider(login, batch, null, null)) {
+                if (offset > 0) {
+                    offset--;
+                    continue;
+                }
+                page.add(tickler);
+                if (limit > 0 && page.size() == limit) return page;
+            }
+            if (batch.size() < batchSize) return page;
+        }
     }
 
     @Override
@@ -344,7 +368,7 @@ public class TicklerManagerImpl implements TicklerManager {
         }
         List<Tickler> result = new ArrayList<>();
         for (Tickler tickler : ticklers) {
-            if (tickler.getProgramId() == null || programs.contains(tickler.getProgramId())) result.add(tickler);
+            if (tickler.getProgramId() == null || tickler.getProgramId() == 0 || programs.contains(tickler.getProgramId())) result.add(tickler);
         }
         return result;
     }
@@ -370,7 +394,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
             // If the ticklers are not in any program (old ticklers), show them.
             // They will not be filtered by the role access.
-            if (programId == null || "".equals(programId) || "null".equals(programId)) {
+            if (t.getProgramId() == null || t.getProgramId() == 0) {
                 filteredTicklers.add(t);
                 continue;
             }

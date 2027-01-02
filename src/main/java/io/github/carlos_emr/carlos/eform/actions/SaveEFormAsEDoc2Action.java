@@ -147,6 +147,9 @@ public class SaveEFormAsEDoc2Action extends ActionSupport {
                     request, APPROVAL_EXPIRED_MESSAGE_KEY, APPROVAL_EXPIRED_MESSAGE_FALLBACK));
             return "error";
         }
+        // Approval covers the rendered content, not continuing permission to file it.
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                securityInfoManager, loggedInInfo, storedDemographicNo, "_edoc", SecurityInfoManager.WRITE);
         EFormRenderApproval approval = renderApprovalService.consume(
                 request, loggedInInfo, fdidValue, storedDemographicNo,
                 EFormRenderApprovalService.Operation.EDOC, approvalToken);
@@ -161,9 +164,6 @@ public class SaveEFormAsEDoc2Action extends ActionSupport {
             return "error";
         }
 
-        // Approval covers the rendered content, not continuing permission to file it.
-        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
-                securityInfoManager, loggedInInfo, storedDemographicNo, "_edoc", SecurityInfoManager.WRITE);
         // saveEFormAsEDoc reads these as request ATTRIBUTES, not parameters.
         request.setAttribute("fdid", fdid);
         request.setAttribute("demographicId", storedDemographicNo);

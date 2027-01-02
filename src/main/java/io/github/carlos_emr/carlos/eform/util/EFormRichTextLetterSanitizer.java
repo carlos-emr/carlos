@@ -131,7 +131,6 @@ final class EFormRichTextLetterSanitizer {
                 + "<html>\n"
                 + "<head>\n"
                 + "<meta charset=\"UTF-8\">\n"
-                + "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'\">\n"
                 + "<style type=\"text/css\" media=\"print\">\n"
                 + "* { color: #000000; }\n"
                 + ".DoNotPrint { display: none; }\n"

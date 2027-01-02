@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -103,6 +104,11 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        var access = createAndRegisterMock(BillingCorrectionAccessService.class);
+        var scope = org.mockito.Mockito.mock(BillingCorrectionAccessService.Scope.class);
+        when(access.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(scope);
+        when(scope.permitsProvider(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(scope.permits(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();

@@ -36,8 +36,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -62,7 +60,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class MEDITECHHandler implements MessageHandler {
 
     private static Logger logger = MiscUtils.getLogger();
-    private final String XML = "<(\\S+?)(.*?)>(.*?)</\\1>";
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
@@ -107,18 +104,14 @@ public class MEDITECHHandler implements MessageHandler {
 
     private List<String> textOrXml(InputStream is) throws ParserConfigurationException, SAXException, IOException {
 
-        Pattern pattern;
-        Matcher matcher;
 
         String hl7Body = getString(is).trim();
         List<String> hl7BodyList = null;
 
         if (hl7Body != null && hl7Body.length() > 0) {
 
-            pattern = Pattern.compile(XML, Pattern.CASE_INSENSITIVE | Pattern.DOTALL | Pattern.MULTILINE);
-            matcher = pattern.matcher(hl7Body);
-
-            if (matcher.matches()) {
+            // Inspect the opening character and leave XML syntax to the secure parser.
+            if (hl7Body.stripLeading().startsWith("<")) {
                 hl7BodyList = parseXml(hl7Body);
             } else {
                 hl7BodyList = parseText(hl7Body);
@@ -138,10 +131,10 @@ public class MEDITECHHandler implements MessageHandler {
         DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
 
         DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-        Document doc = docBuilder.parse(hl7Body);
+        Document doc = docBuilder.parse(new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)));
 
         if (doc != null) {
-            messageSpec = doc.getFirstChild();
+            messageSpec = doc.getDocumentElement();
         }
 
         if (messageSpec != null) {

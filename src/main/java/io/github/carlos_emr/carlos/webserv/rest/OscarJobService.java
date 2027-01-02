@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import org.springframework.scheduling.support.CronExpression;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import java.util.Date;
 import java.util.List;
 
@@ -332,9 +334,12 @@ public class OscarJobService extends AbstractServiceImpl {
     private OscarJobResponse updateStoredCron(Integer jobId, String[] parts) {
         OscarJob job = requireStoredJob(jobId);
         String expression = String.join(" ", parts);
-        if (!org.springframework.scheduling.support.CronExpression.isValidExpression(expression)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid job schedule");
+        try {
+            if (CronExpression.parse(expression).next(java.time.LocalDateTime.now()) == null) {
+                throw new RestBadRequestException();
+            }
+        } catch (IllegalArgumentException invalidSchedule) {
+            throw new RestBadRequestException();
         }
         job.setCronExpression(expression);
         oscarJobManager.updateJob(getLoggedInInfo(), job);

@@ -392,7 +392,7 @@ public final class ScopedExportDrafts {
     }
 
     private static DxRegistedPTInfo copyDxRow(DxRegistedPTInfo src) {
-        return new DxRegistedPTInfo(
+        var copy = new DxRegistedPTInfo(
                 src.getStrFirstName(),
                 src.getStrLastName(),
                 src.getStrSex(),
@@ -404,6 +404,8 @@ public final class ScopedExportDrafts {
                 src.getStrStartDate(),
                 src.getStrUpdateDate(),
                 src.getStrStatus());
+        copy.setDemographicNo(src.getDemographicNo());
+        return copy;
     }
 
     private static long estimateDxRowBytes(DxRegistedPTInfo row) {

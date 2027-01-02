@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -164,10 +165,8 @@ public class RptDemographicQuery2Builder {
             getprovider |= "provider_name".equals(key);
         }
 
-        if (historicalRoster) {
-            // Hidden last column for the roster-history check; never copied into a result row.
-            stringBuffer.append(", d.demographic_no ");
-        }
+        // Hidden key for chart access and the optional roster-history check.
+        stringBuffer.append(", d.demographic_no ");
         stringBuffer.append(" from demographic d ");
         if (getprovider) {
             stringBuffer.append(historicalRoster ? " left join provider p" : " inner join provider p");
@@ -417,8 +416,12 @@ public class RptDemographicQuery2Builder {
             MiscUtils.getLogger().info(stringBuffer.toString());
 
             FormsDao dao = SpringUtils.getBean(FormsDao.class);
-            for (Object[] o : dao.runParameterizedNativeQuery(stringBuffer.toString(), params)) {
-                if (o == null) {
+            var rows = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
+            var allowed = ReportCohortAccessResolver.fromSpring().filterAllowedDemographics(loggedInInfo,
+                    rows.stream().filter(row -> row != null && row.length > select.length)
+                            .map(row -> Integer.valueOf(String.valueOf(row[select.length]))).toList());
+            for (Object[] o : rows) {
+                if (o == null || o.length <= select.length || !allowed.contains(Integer.valueOf(String.valueOf(o[select.length])))) {
                     continue;
                 }
 

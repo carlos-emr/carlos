@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -147,6 +149,8 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
             return ERROR;
         }
         PatientRecordAccess.require(security, loggedInInfo, patient, "_billing", "w");
+        SpringUtils.getBean(BillingCorrectionAccessService.class)
+                .requireProviderAndPatient(loggedInInfo, bill.getProviderNo(), bill.getDemographicNo());
         String status = bill.getStatus();
         if (status == null || status.isEmpty() || status.startsWith("B") || BillingStatus.isSubmittedOrSettled(status)) {
             return CANNOT_DELETE;

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -190,7 +191,8 @@ public class CdsImportAccessService {
 
     private void requireImportPrivilege(LoggedInInfo actor) {
         if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()
-                && security.hasPrivilegeReadOnly(actor, "_site_access_privacy", "r", null)) deny();
+                && security.hasPrivilegeReadOnly(actor, "_site_access_privacy", "r", null)
+                && !SuperRootRole.isHeldByFullAdministrator(security, actor)) deny();
         if (!security.hasPrivilegeReadOnly(actor, "_admin", "w", null)
                 && !security.hasPrivilegeReadOnly(actor, "_cds_import", "w", null)) {
             throw new SecurityException("CDS import administration privilege required");

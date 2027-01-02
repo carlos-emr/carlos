@@ -34,6 +34,7 @@ import java.io.Serializable;
  */
 public class DxRegistedPTInfo implements Serializable {
 
+    private Integer demographicNo;
     private String strFirstName;
     private String strLastName;
     private String strSex;
@@ -61,6 +62,14 @@ public class DxRegistedPTInfo implements Serializable {
         this.strStartDate = strStartDate;
         this.strUpdateDate = strUpdateDate;
         this.strStatus = strStatus;
+    }
+
+    public Integer getDemographicNo() {
+        return demographicNo;
+    }
+
+    public void setDemographicNo(Integer demographicNo) {
+        this.demographicNo = demographicNo;
     }
 
     public String getStrCode() {

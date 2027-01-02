@@ -42,7 +42,22 @@ public record PatientAppointmentExportRow(
         String appointmentType,
         String providerFirstName,
         String providerLastName,
+        String location, Integer demographicNo, String providerNo) {
+
+    public PatientAppointmentExportRow(
+        String patientLastName,
+        String patientFirstName,
+        String phone,
+        String alternatePhone,
+        Date startTime,
+        Date appointmentDate,
+        String appointmentType,
+        String providerFirstName,
+        String providerLastName,
         String location) {
+        this(patientLastName, patientFirstName, phone, alternatePhone, startTime, appointmentDate, appointmentType, providerFirstName, providerLastName, location, null, null);
+    }
+
 
     public PatientAppointmentExportRow {
         phone = PhoneColumn.shown(phone);

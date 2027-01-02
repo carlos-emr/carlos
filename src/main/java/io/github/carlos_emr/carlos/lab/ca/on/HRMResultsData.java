@@ -222,7 +222,7 @@ public class HRMResultsData {
                 page,
                 pageSize,
                 signedOffSince,
-                versions.superseded());
+                versions.superseded(), unmatchedProviders(loggedInInfo, securityInfoManager));
 
         pageOccupied = routingRows != null && !routingRows.isEmpty();
         if (routingRows == null || routingRows.isEmpty()) {
@@ -266,9 +266,6 @@ public class HRMResultsData {
         for (Integer docId : uniqueRoutesByDocId.keySet()) {
             List<HRMDocumentToDemographic> links = linksByDocId.getOrDefault(docId, Collections.emptyList());
             // Enforce patient-level access BEFORE document/demographic loading or XML parsing.
-            if (links.isEmpty() && !loggedInInfo.getLoggedInProviderNo().equals(uniqueRoutesByDocId.get(docId).getProviderNo())) {
-                continue;
-            }
             if (accessFilter.test(links)) {
                 authorizedDocIds.add(docId);
             }
@@ -369,12 +366,12 @@ public class HRMResultsData {
                 HRMReportAccess.listFilter(security, loggedInInfo, true);
         return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
                         normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
-                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
+                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded(),
+                        unmatchedProviders(loggedInInfo, security))
                 .stream()
                 .filter(route -> {
                     var links = toDemoDao.findByHrmDocumentId(route.getHrmDocumentId());
-                    return links != null && (!links.isEmpty() || loggedInInfo.getLoggedInProviderNo().equals(route.getProviderNo()))
-                            && accessFilter.test(links);
+                    return links != null && accessFilter.test(links);
                 })
                 .map(HRMDocumentToProvider::getHrmDocumentId)
                 .distinct()
@@ -579,6 +576,16 @@ public class HRMResultsData {
         }
         List<HRMDocument> list = documentDao.findById(docId.intValue());
         return (list == null || list.isEmpty()) ? null : list.get(0);
+    }
+
+    private static List<String> unmatchedProviders(LoggedInInfo login, SecurityInfoManager security) {
+        String actor = login == null ? null : login.getLoggedInProviderNo();
+        if (actor == null || actor.isBlank()) return List.of();
+        // Unclaimed reports have no site or patient to check. Only unrestricted inbox users
+        // can see the common queue. Other unmatched reports must be routed to the actor.
+        var cohort = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.withSecurityManager(security);
+        return cohort.resolveAllowedProviderNos(login).isPresent()
+                ? List.of(actor) : List.of(actor, UNASSIGNED_PROVIDER);
     }
 
     private static String normalizeProviderNo(String providerNo) {

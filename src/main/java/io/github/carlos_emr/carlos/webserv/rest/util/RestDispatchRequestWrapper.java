@@ -74,9 +74,14 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
     private static final int MAX_PARAMETERS = 256;
 
     /** Check both container-parsed POSTs and raw forms before any MVC argument resolver runs. */
-    public void validateForm() {
+    public void validateForm() throws IOException {
         if (!isFormUrlEncoded(getContentType())) return;
         if (getContentLengthLong() > MAX_FORM_BYTES) throw new FormLimitExceeded();
+        // Read before the container can consume the POST for getParameterMap.
+        if (cachedBodyBytes == null) {
+            cachedBodyBytes = super.getInputStream().readNBytes(MAX_FORM_BYTES + 1);
+            if (cachedBodyBytes.length > MAX_FORM_BYTES) throw new FormLimitExceeded();
+        }
         int remaining = MAX_PARAMETERS;
         for (String[] values : getParameterMap().values()) {
             remaining -= values.length;
@@ -317,14 +322,16 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
         if (isFormUrlEncoded(contentType)
                 && (AsciiStrings.equalsIgnoreCase("POST", method)
                 || AsciiStrings.equalsIgnoreCase("PUT", method)
-                || AsciiStrings.equalsIgnoreCase("PATCH", method))) {
+                || AsciiStrings.equalsIgnoreCase("PATCH", method)
+                || AsciiStrings.equalsIgnoreCase("DELETE", method))) {
             try {
-                byte[] bodyBytes = super.getInputStream().readNBytes(MAX_FORM_BYTES + 1);
+                byte[] bodyBytes = cachedBodyBytes == null
+                        ? super.getInputStream().readNBytes(MAX_FORM_BYTES + 1) : cachedBodyBytes;
                 if (bodyBytes.length > MAX_FORM_BYTES) throw new FormLimitExceeded();
                 if (bodyBytes.length > 0) {
                     cachedBodyBytes = bodyBytes;
                     String formText = new String(bodyBytes, StandardCharsets.UTF_8);
-                    decodeQuery(formText)
+                    decodeQuery(formText, MAX_PARAMETERS)
                             .forEach((k, vals) -> acc.computeIfAbsent(k, _ -> new ArrayList<>()).addAll(vals));
                 }
             } catch (IOException | IllegalStateException ignored) {
@@ -363,13 +370,17 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
      * @return MultiValueMap ordered decoded parameter values
      */
     public static org.springframework.util.MultiValueMap<String, String> decodeQuery(String query) {
+        return decodeQuery(query, Integer.MAX_VALUE);
+    }
+
+    private static org.springframework.util.MultiValueMap<String, String> decodeQuery(String query, int limit) {
         org.springframework.util.MultiValueMap<String, String> params =
                 new org.springframework.util.LinkedMultiValueMap<>();
         if (query == null || query.isEmpty()) {
             return params;
         }
         int start = 0;
-        int remaining = MAX_PARAMETERS;
+        int remaining = limit;
         int len = query.length();
         while (start <= len) {
             int amp = query.indexOf('&', start);

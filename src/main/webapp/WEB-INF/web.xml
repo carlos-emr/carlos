@@ -363,20 +363,7 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
-	<filter>
-		<filter-name>struts2-prepare</filter-name>
-		<filter-class>org.apache.struts2.dispatcher.filter.StrutsPrepareFilter</filter-class>
-	</filter>
-	<filter-mapping>
-		<filter-name>struts2-prepare</filter-name>
-		<url-pattern>/*</url-pattern>
-		<dispatcher>REQUEST</dispatcher>
-		<dispatcher>FORWARD</dispatcher>
-		<dispatcher>INCLUDE</dispatcher>
-	</filter-mapping>
-    <!-- LoggedInUserFilter runs in the documented custom-filter gap between
-         Struts prepare and execute so action requests have derived
-         authenticated-session context before action invocation. -->
+    <!-- Initialize the actor and wrap the Rx workspace before Struts captures the session. -->
     <filter-mapping>
         <filter-name>LoggedInUserFilter</filter-name>
         <url-pattern>/*</url-pattern>
@@ -393,6 +380,17 @@
         <dispatcher>REQUEST</dispatcher>
         <dispatcher>FORWARD</dispatcher>
     </filter-mapping>
+	<filter>
+		<filter-name>struts2-prepare</filter-name>
+		<filter-class>org.apache.struts2.dispatcher.filter.StrutsPrepareFilter</filter-class>
+	</filter>
+	<filter-mapping>
+		<filter-name>struts2-prepare</filter-name>
+		<url-pattern>/*</url-pattern>
+		<dispatcher>REQUEST</dispatcher>
+		<dispatcher>FORWARD</dispatcher>
+		<dispatcher>INCLUDE</dispatcher>
+	</filter-mapping>
 
     <!-- Original addresses of the encounter forms that an installed native form takes over (form/engine/web). After
          LoginFilter and LoggedInUserFilter so audit and locale see LoggedInInfo, and before struts2-execute so that

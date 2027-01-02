@@ -42,9 +42,6 @@ final class RhFormRequestGuard {
         }
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(security, login, patient, "_form", "w");
-        if (!security.hasPrivilege(login, "_measurement", "w", patient)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
         return patient;
     }
 

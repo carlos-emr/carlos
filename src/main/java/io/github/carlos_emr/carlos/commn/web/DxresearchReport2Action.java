@@ -28,6 +28,8 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.report.data.ReportRowAccess;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -257,6 +259,14 @@ public class DxresearchReport2Action extends ActionSupport {
     }
 
     @SuppressWarnings("unchecked")
+    private List<DxRegistedPTInfo> visibleRows(List<DxRegistedPTInfo> rows, String report) {
+        var login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        var allowed = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(login, rows.stream().map(DxRegistedPTInfo::getDemographicNo).toList());
+        ReportRowAccess.audit(login, report);
+        return rows.stream().filter(row -> row.getDemographicNo() != null && allowed.contains(row.getDemographicNo())).toList();
+    }
+
     private void publishCohortResults(List patientInfo, String statusValue) {
         List<DxRegistedPTInfo> rows = new ArrayList<>();
         if (patientInfo != null) {
@@ -266,6 +276,7 @@ public class DxresearchReport2Action extends ActionSupport {
                 }
             }
         }
+        if (!rows.isEmpty()) rows = visibleRows(rows, "Diagnosis registry");
         request.setAttribute(LIST_VIEW, rows);
         request.setAttribute("radiovaluestatus", statusValue);
         request.getSession().removeAttribute(LIST_VIEW);
@@ -333,7 +344,7 @@ public class DxresearchReport2Action extends ActionSupport {
         }
         Path file = null;
         try {
-            List<DxRegistedPTInfo> patients = draft.get();
+            List<DxRegistedPTInfo> patients = visibleRows(draft.get(), "Diagnosis registry export");
             file = io.github.carlos_emr.carlos.utility.PathValidationUtils
                     .createSecureTempFile("carlos-dx-export-", ".xlsx").toPath();
             try (OutputStream output = Files.newOutputStream(file)) {

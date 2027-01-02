@@ -59,6 +59,13 @@ public class FrmFormAddRHWorkFlow2Action extends ActionSupport {
 
     public String execute() {
         String demographicNo = RhFormRequestGuard.authorize(request, response, securityInfoManager);
+        if (demographicNo != null) {
+            var actor = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (!securityInfoManager.hasPrivilege(actor, "_measurement", "w", null)
+                    || !securityInfoManager.hasPrivilege(actor, "_measurement", "w", demographicNo)) {
+                throw new SecurityException("missing required sec object (_measurement)");
+            }
+        }
         if (demographicNo == null) return NONE;
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         try {

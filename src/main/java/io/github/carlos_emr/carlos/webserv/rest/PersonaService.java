@@ -27,6 +27,7 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
@@ -127,7 +128,10 @@ public class PersonaService extends AbstractServiceImpl {
         response.setRoles(converter.getAllAsTransferObjects(getLoggedInInfo(), securityInfoManager.getRoles(getLoggedInInfo())));
 
         SecobjprivilegeConverter converter2 = new SecobjprivilegeConverter();
-        response.setPrivileges(converter2.getAllAsTransferObjects(getLoggedInInfo(), securityInfoManager.getSecurityObjects(getLoggedInInfo())));
+        // Clinic-wide rows are needed for internal lockout checks but are not persona assignments.
+        var assigned = securityInfoManager.getSecurityObjects(getLoggedInInfo()).stream()
+                .filter(row -> !OscarRoleObjectPrivilege.EVERYONE.equals(row.getRoleusergroup())).toList();
+        response.setPrivileges(converter2.getAllAsTransferObjects(getLoggedInInfo(), assigned));
 
         return response;
     }

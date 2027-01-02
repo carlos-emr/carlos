@@ -95,7 +95,7 @@ final class SigText {
      */
     static SigText of(String written) {
         if (written == null) return normalized("");
-        return new SigText(written, written.length() > MAX_LENGTH ? written : normalise(written));
+        return new SigText(written, written.length() > 4 * MAX_LENGTH ? written : normalise(written));
     }
 
     /**

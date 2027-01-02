@@ -610,7 +610,7 @@ class TestSessionRestThrottle(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
-    def test_rest_location_bursts_generously_without_a_connection_ceiling(self):
+    def test_rest_location_shares_the_application_connection_ceiling(self):
         _, _, body = route("/carlos/ws/rs/x")
         limits = directives(body, "limit_req")
         self.assertEqual(len(limits), 1)
@@ -618,7 +618,11 @@ class TestSessionRestThrottle(unittest.TestCase):
         self.assertGreaterEqual(burst, 100)
         self.assertIn("nodelay", limits[0])
         self.assertEqual(directives(body, "limit_req_status"), [["429"]])
-        self.assertEqual(directives(body, "limit_conn"), [])
+        for path in ("/carlos/ws/rs/x", "/carlos/"):
+            _, _, location = route(path)
+            self.assertEqual(directives(location, "limit_conn"), [["carlos_application_conn", "96"]])
+            self.assertEqual(directives(location, "limit_conn_status"), [["429"]])
+            self.assertEqual(directives(location, "limit_conn_log_level"), [["warn"]])
         # add_header does not inherit into a block that declares its own
         self.assertIn("/etc/nginx/snippets/carlos-emr-headers.conf", includes(body))
         self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(body))
@@ -1182,9 +1186,10 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
         gzip_args, gzip_body = locations[gzip_idx]
         self.assertEqual(gzip_args[0], "~", "static gzip location must be case-sensitive regex")
 
-        # Every refusal and rate-limited location must appear strictly BEFORE the gzip location.
-        for i, (_, body) in enumerate(locations):
-            if directives(body, "limit_req") or directives(body, "limit_conn"):
+        # Specific rate-limited routes precede the static regex. The general application
+        # prefix has a connection budget too and intentionally follows the regex.
+        for i, (args, body) in enumerate(locations):
+            if args != ["/carlos/"] and (directives(body, "limit_req") or directives(body, "limit_conn")):
                 self.assertLess(i, gzip_idx, "rate-limited locations must precede the static gzip regex")
         # The /carlos prefix locations must follow the static gzip regex.
         carlos_prefix_idx = next(i for i, (args, _) in enumerate(locations) if args == ["/carlos/"])

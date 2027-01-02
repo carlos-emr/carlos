@@ -154,13 +154,16 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
                 }
 
 
-                if (isDoctorPatient && demo.getPatientStatus().equalsIgnoreCase("AC"))
-                    rList.add(new DxRegistedPTInfo(demo.getFirstName(), demo.getLastName(), demo.getSex(),
+                if (isDoctorPatient && demo.getPatientStatus().equalsIgnoreCase("AC")) {
+                    var row = new DxRegistedPTInfo(demo.getFirstName(), demo.getLastName(), demo.getSex(),
                             demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth(),
                             demo.getPhone(), demo.getHin(), dxres.getCodingSystem(), dxres.getDxresearchCode(),
                             startDateFormat.format(dxres.getStartDate()),
                             updateDateFormat.format(dxres.getUpdateDate()),
-                            dxres.getStatus().toString()));
+                            dxres.getStatus().toString());
+                    row.setDemographicNo(demographicNo);
+                    rList.add(row);
+                }
             }
         }
 

@@ -236,6 +236,7 @@ class FrmFormRHPrevention2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info,"_form","w",null)).thenReturn(true);
         when(security.hasPrivilege(info,"_form","w","770001")).thenReturn(true);
+        when(security.hasPrivilege(info,"_measurement","w",null)).thenReturn(true);
         when(security.hasPrivilege(info,"_measurement","w","770001")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(info,770001)).thenReturn(true);
         transactionManager = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);

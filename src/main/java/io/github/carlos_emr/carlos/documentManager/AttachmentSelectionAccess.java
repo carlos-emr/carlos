@@ -39,7 +39,7 @@ public class AttachmentSelectionAccess {
     /** Returns false for an unchanged restricted selection, which must be preserved verbatim. */
     public boolean validate(LoggedInInfo info, DocumentType type, int patient,
                             Collection<String> selected, Collection<String> existing) {
-        if (!security.isAllowedAccessToPatientRecord(info, patient)) {
+        if (!selected.isEmpty() && !security.isAllowedAccessToPatientRecord(info, patient)) {
             throw new SecurityException("Attachment patient access denied");
         }
         String privilege = privilege(type);

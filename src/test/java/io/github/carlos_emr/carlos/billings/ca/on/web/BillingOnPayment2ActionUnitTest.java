@@ -79,6 +79,7 @@ class BillingOnPayment2ActionUnitTest {
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "r", null)).thenReturn(true);
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("GET");

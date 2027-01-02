@@ -108,7 +108,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         String sql = "SELECT concat(d.year_of_birth,'/',d.month_of_birth,'/',d.date_of_birth), d.family_doctor,"
                 + " CAST(a.appointment_date AS CHAR), a.provider_no, CAST(a.start_time AS CHAR), CAST(a.end_time AS CHAR),"
                 + " a.reason, a.name, a.bookingSource, p.last_name, p.first_name, d.sex, d.hin, d.ver, d.provider_no,"
-                + " d.phone, d.roster_status, p2.last_name, p2.first_name, d.chart_no, a.appointment_no, a.updatedatetime"
+                + " d.phone, d.roster_status, p2.last_name, p2.first_name, d.chart_no, a.appointment_no, a.updatedatetime, a.demographic_no, a.location"
                 + " FROM appointment a JOIN provider p ON a.provider_no=p.provider_no"
                 + " LEFT JOIN demographic d ON a.demographic_no=d.demographic_no"
                 + " LEFT JOIN provider p2 ON d.provider_no=p2.provider_no WHERE "
@@ -704,7 +704,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     private Query createPatientAppointmentExportQuery(String providerNo, Date from, Date to) {
         String projection = "SELECT new io.github.carlos_emr.carlos.appointment.dto."
                 + "PatientAppointmentExportRow(d.lastName, d.firstName, d.phone, d.phone2, "
-                + "a.startTime, a.appointmentDate, a.type, p.firstName, p.lastName, a.location) ";
+                + "a.startTime, a.appointmentDate, a.type, p.firstName, p.lastName, a.location, d.demographicNo, a.providerNo) ";
         return createPatientAppointmentsQuery(projection, providerNo, from, to);
     }
 

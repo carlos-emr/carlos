@@ -138,7 +138,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .contains("<img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=6\">")
                 .contains("/otherapp/imageRenderingServlet?source=clinic_logo")
                 .contains("/other/app/imageRenderingServlet?digitalSignatureId=8")
-                .contains("window.keepSigInit=true;")
+                .doesNotContain("window.keepSigInit=true;", "<script")
                 .doesNotContain("onclick")
                 .doesNotContain("javascript:")
                 // A picture in an img element runs no script, so the letter keeps an SVG one too.
@@ -495,6 +495,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 + "</form></body></html>";
 
         EForm eForm = new EForm();
+        blankTemplate(null);
         eForm.setFormHtml(quirksHtml);
         eForm.setDemographicNo("1001");
         eForm.setFid("12");
@@ -539,10 +540,13 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
             assertThat(grant.allowsAsset("secret2.png")).isFalse();
             assertThat(grant.allowsAsset("secret3.png")).isFalse();
 
-            // Clinic script APCache keys granted
-            assertThat(grant.allowsApKey("clinic_key_1")).isTrue();
-            assertThat(grant.allowsApKey("clinic_key_2")).isTrue();
-            assertThat(grant.allowsApKey("clinic_key_3")).isTrue();
+            // A missing template must not turn the submitted HTML into an AP grant.
+            assertThat(grant.allowsApKey("clinic_key_1")).isFalse();
+            blankTemplate(quirksHtml);
+            var authored = compose(quirksHtml, tempDir).grant();
+            assertThat(authored.allowsApKey("clinic_key_1")).isTrue();
+            assertThat(authored.allowsApKey("clinic_key_2")).isTrue();
+            assertThat(authored.allowsApKey("clinic_key_3")).isTrue();
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);
         }
@@ -765,6 +769,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
             throws IOException {
         Files.write(images.resolve("logo (1).png"), new byte[] {1});
 
+        blankTemplate("<form name='RichTextLetter'><textarea name='Letter'></textarea></form>");
         // The editor escapes its HTML before it is stored.
         Composed letter = compose("<!DOCTYPE html><html><body></body></html>", images, value("Letter",
                 "&lt;p&gt;FAKE letter&lt;/p&gt;&lt;img src=&quot;" + address + "logo (1).png&quot;&gt;"));
@@ -853,7 +858,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAllowSignersStampToo_whenAListHoldsStampAddresses(@TempDir Path images) throws IOException {
+    void shouldOnlyAllowSignersStamp_whenAListHoldsStampAddresses(@TempDir Path images) throws IOException {
         // 999998 is the provider of the composed form.
         for (String stamp : List.of("consult_sig_999998.png", "consult_sig_111.png")) {
             Files.write(images.resolve(stamp), new byte[] {1});
@@ -864,20 +869,20 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 + "<script>sig.src = '${oscar_image_path}consult_sig_' + id + '.png';</script></body></html>", images);
 
         assertThat(form.allowedOf("consult_sig_999998.png", "consult_sig_111.png"))
-                .containsExactly("consult_sig_999998.png", "consult_sig_111.png");
+                .containsExactly("consult_sig_999998.png");
         assertThat(form.html()).doesNotContain("carlos-provider-stamp-missing");
     }
 
     @Test
-    void shouldNotReportMissingStamp_whenTheFormChoosesOneFromAList(@TempDir Path images) throws IOException {
+    void shouldReportMissingStamp_whenAListContainsOnlyOtherProviders(@TempDir Path images) throws IOException {
         Files.write(images.resolve("consult_sig_111.png"), new byte[] {1});
 
         Composed form = compose("<!DOCTYPE html><html><body><select>"
                 + "<option value=\"${oscar_image_path}consult_sig_111.png\">FAKE Dr A</option></select>"
                 + "</body></html>", images);
 
-        assertThat(form.grant().allowsAsset("consult_sig_111.png")).isTrue();
-        assertThat(form.html()).doesNotContain("carlos-provider-stamp-missing");
+        assertThat(form.grant().allowsAsset("consult_sig_111.png")).isFalse();
+        assertThat(form.html()).contains("carlos-provider-stamp-missing");
     }
 
     @Test

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -110,8 +111,10 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
         }
         String patient = request.getParameter("demographic_no");
         if (patient != null && !patient.isEmpty() && !"0".equals(patient)) {
-            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
-                    securityInfoManager, loggedInInfo, patient, "_demographic", "r");
+            if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
             requirePatient(request, Integer.parseInt(patient));
         }
         return afterPrivilegeGranted(request, response);
@@ -128,12 +131,17 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    /** Check stored appointment patients as well as patients chosen on the booking form. */
+    /**
+     * Check and audit a patient on a booking form or an existing appointment.
+     * @param request HttpServletRequest authenticated scheduling request
+     * @param patient int stored chart identifier, nonpositive for an unassigned slot that needs no check
+     * @throws SecurityException if the patient cannot be read
+     */
     public static void requirePatient(HttpServletRequest request, int patient) {
         if (patient <= 0) return;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
-                .filterAllowedDemographics(login, java.util.List.of(patient)).contains(patient)) {
+                .filterReadableDemographics(login, java.util.List.of(patient)).contains(patient)) {
             throw new SecurityException("Appointment patient access denied");
         }
         io.github.carlos_emr.carlos.log.LogAction.addLog(login.getLoggedInProviderNo(), "read", "demographic",

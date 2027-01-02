@@ -96,7 +96,8 @@ public final class RestServlet extends HttpServlet {
         try {
             dispatched.validateForm();
         } catch (RestDispatchRequestWrapper.FormLimitExceeded tooLarge) {
-            response.sendError(413, "Form exceeds the request limits");
+            surface.exceptionResolver().resolveRestHttpException(outgoing, new RestHttpException(413, "Form exceeds the request limits"));
+            outgoing.applyResponseFiltersIfNeeded();
             return;
         }
         try {

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,16 +64,23 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
     private FormsDao formsDao;
     private MockedStatic<PreventionReportUtil> history;
+    private MockedStatic<ReportCohortAccessResolver> cohort;
 
     @BeforeEach
     void setUp() {
         formsDao = mock(FormsDao.class);
         registerMock(FormsDao.class, formsDao);
         history = mockStatic(PreventionReportUtil.class);
+        cohort = mockStatic(ReportCohortAccessResolver.class);
+        var unrestricted = mock(ReportCohortAccessResolver.class);
+        cohort.when(ReportCohortAccessResolver::fromSpring).thenReturn(unrestricted);
+        when(unrestricted.filterAllowedDemographics(any(), any()))
+                .thenAnswer(call -> java.util.Set.copyOf(call.<java.util.List<Integer>>getArgument(1)));
     }
 
     @AfterEach
     void closeHistory() {
+        if (cohort != null) cohort.close();
         if (history != null) {
             history.close();
         }
@@ -308,7 +316,7 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
         build.apply(frm, null);
 
-        assertThat(capturedSql()).contains("limit :limitValue").doesNotContain(", d.demographic_no ");
+        assertThat(capturedSql()).contains("limit :limitValue");
         assertThat(capturedParams()).containsEntry("limitValue", 5);
     }
 

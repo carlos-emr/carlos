@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.commn.SuperRootRole;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -1359,7 +1360,8 @@ public class CdsExportAccessService {
 
     private void requireAdministration(LoggedInInfo actor) {
         if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()
-                && privilege(actor, "_site_access_privacy", "r", null)) deny();
+                && privilege(actor, "_site_access_privacy", "r", null)
+                && !SuperRootRole.isHeldByFullAdministrator(security, actor)) deny();
         if (!privilege(actor, "_admin", "w", null)
                 && !privilege(actor, "_cds_export", "w", null)) deny();
     }

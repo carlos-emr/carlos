@@ -121,6 +121,8 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUpServlet() {
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         registerMock(OscarAppointmentDao.class, appointmentDao);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         when(securityInfoManager.hasPrivilege(

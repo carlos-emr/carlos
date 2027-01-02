@@ -134,6 +134,7 @@
     // === DB query: build patient rows list ===
     List<Map<String,String>> patientRows = new ArrayList<>();
     int nItems = 0;
+    int fetched = 0;
 
     if (!p_searchMode.isEmpty()) {
         GregorianCalendar now = new GregorianCalendar();
@@ -164,6 +165,7 @@
             ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
             var choices = SpringUtils.getBean(DemographicDao.class)
                     .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2);
+            fetched = choices.size();
             var readablePatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
                     .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                             choices.stream().map(choice -> Integer.valueOf(choice.id())).toList());
@@ -211,8 +213,8 @@
         }
     }
 
-    boolean isTruncated = (nItems == parsedLimit2 && parsedLimit2 == 500);
-    int nextLimit1 = parsedLimit1 + nItems;
+    boolean isTruncated = (fetched == parsedLimit2 && parsedLimit2 == 500);
+    int nextLimit1 = parsedLimit1 + fetched;
 
     request.setAttribute("patientRows",   patientRows);
     request.setAttribute("nItems",        nItems);

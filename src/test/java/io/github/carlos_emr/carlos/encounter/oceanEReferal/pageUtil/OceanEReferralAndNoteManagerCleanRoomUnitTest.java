@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 
-import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -633,7 +632,6 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
 
             LoggedInInfo actor = mock(LoggedInInfo.class);
             try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
-                ctx.registerBean(ProgramManager2.class, () -> mock(ProgramManager2.class));
                 ctx.registerBean(CaseManagementManager.class, () -> cmMgr);
                 ctx.registerBean(CaseManagementNoteDAO.class, () -> noteDao);
                 ctx.registerBean(IssueDAO.class, () -> issueDao);
@@ -645,6 +643,9 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 assertThat(manager.isCppCode(cmCustom)).isFalse();
                 assertThat(manager.isCppCode(null)).isFalse();
 
+                assertThat(manager.getCppNotes(actor, 1001)).isEmpty();
+                assertThat(manager.getActiveCppNotes(actor, 1001)).isEmpty();
+                note.setLocked(false);
                 List<NoteTo1> allCpp = manager.getCppNotes(actor, 1001);
                 assertThat(allCpp).hasSize(1);
 
@@ -656,7 +657,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 assertThat(dto.getEncounterType()).isEqualTo("face to face encounter with client");
                 assertThat(dto.getHasHistory()).isTrue();
                 assertThat(dto.getIsSigned()).isTrue();
-                assertThat(dto.getLocked()).isTrue();
+                assertThat(dto.getLocked()).isFalse();
                 assertThat(dto.getNote()).isEqualTo("FAKE clinical CPP summary");
                 assertThat(dto.getNoteId()).isEqualTo(501);
                 assertThat(dto.getObservationDate()).isEqualTo(obsDate);
@@ -667,7 +668,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
                 assertThat(dto.getRevision()).isEqualTo("2");
                 assertThat(dto.getRoleName()).isEqualTo("doctor");
                 assertThat(dto.isRxAnnotation()).isFalse();
-                assertThat(dto.getStatus()).isEqualTo("Signed/Locked");
+                assertThat(dto.getStatus()).isEqualTo("Signed");
                 assertThat(dto.getUpdateDate()).isEqualTo(updDate);
                 assertThat(dto.getUuid()).isEqualTo("uuid-501");
                 assertThat(dto.isCpp()).isTrue();

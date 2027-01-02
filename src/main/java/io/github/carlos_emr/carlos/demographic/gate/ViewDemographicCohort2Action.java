@@ -44,6 +44,7 @@ public final class ViewDemographicCohort2Action extends ActionSupport {
         }
 
         if (request.getParameter("setName") != null && !"POST".equals(request.getMethod())) {
+            ServletActionContext.getResponse().setHeader("Allow", "POST");
             ServletActionContext.getResponse().sendError(405, "POST required");
             return NONE;
         }

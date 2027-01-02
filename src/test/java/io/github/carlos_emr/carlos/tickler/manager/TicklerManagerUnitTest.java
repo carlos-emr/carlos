@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.tickler.manager;
 
+import io.github.carlos_emr.carlos.commn.model.CustomFilter;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
@@ -367,7 +370,34 @@ public class TicklerManagerUnitTest extends TicklerUnitTestBase {
         }
 
         @Test
+        void shouldCountOnlyVisibleTicklers_whenPagingAcrossRestrictedPrograms() {
+            var domain = mock(ProgramManager.class);
+            injectDependency(ticklerManager, "programManager", domain);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+            var filter = new CustomFilter();
+            Tickler hidden = createTestTicklerWithId(1);
+            hidden.setProgramId(7);
+            Tickler first = createTestTicklerWithId(2);
+            first.setProgramId(null);
+            Tickler second = createTestTicklerWithId(3);
+            second.setProgramId(0);
+            when(mockTicklerDao.getTicklers(filter, 0, 200)).thenReturn(java.util.Collections.nCopies(200, hidden));
+            when(mockTicklerDao.getTicklers(filter, 200, 200)).thenReturn(List.of(first, second));
+            try (var properties = mockStatic(CarlosProperties.class)) {
+                CarlosProperties configuration = mock(CarlosProperties.class);
+                properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+                when(configuration.isFacilityFilteringEnabled()).thenReturn(true);
+                assertThat(ticklerManager.getTicklers(mockLoggedInInfo, filter, 1, 1)).containsExactly(second);
+            }
+        }
+
+        @Test
         void shouldRespectTheViewersProgramAccess_whenFacilityFilteringIsEnabled() {
+            var domain = mock(ProgramManager.class);
+            var program = mock(Program.class);
+            when(program.getId()).thenReturn(7);
+            when(domain.getProgramDomain(TEST_PROVIDER)).thenReturn(List.of(program));
+            injectDependency(ticklerManager, "programManager", domain);
             ProgramProviderDAO programs = mock(ProgramProviderDAO.class);
             injectDependency(ticklerManager, "programProviderDAO", programs);
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);

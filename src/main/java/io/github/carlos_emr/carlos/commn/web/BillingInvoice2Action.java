@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -193,7 +192,7 @@ public class BillingInvoice2Action extends ActionSupport {
                             invoicePdf.writeTo(fos);
                         }
                         renderedInvoiceNos.add(invoiceNo);
-                    } catch (Exception e) {
+                    } catch (Exception | LinkageError e) {
                         // One invoice that cannot be rendered refuses the whole list: a merged PDF
                         // silently missing a selected bill reads as a complete print (#7154 F6).
                         return failPdfResponse("Billing invoice list PDF render failed", e);
@@ -228,7 +227,7 @@ public class BillingInvoice2Action extends ActionSupport {
                         return NONE;
                     }
                     return failPdfResponse("Billing invoice list PDF merge produced no PDF output for " + renderedInvoiceNos.size() + " invoice(s)", null);
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     return failPdfResponse("Billing invoice list PDF merge failed", e);
                 }
             }

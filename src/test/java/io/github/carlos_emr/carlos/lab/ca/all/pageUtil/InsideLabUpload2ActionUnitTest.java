@@ -323,7 +323,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"PHS", "phs", " Pdfdoc ", "FHIR_COMMUNICATION_REQUEST"})
-    void shouldKeepAutomatedReadersOutOfInteractiveUploads(String typed, @TempDir Path documentDir) throws Exception {
+    void shouldKeepAutomatedReadersOutOfInteractiveUploads_whenOtherIsChosen(String typed, @TempDir Path documentDir) throws Exception {
         request.setParameter("type", "OTHER");
         request.setParameter("otherType", typed);
         assertThat(uploadAndCollectReaders(documentDir)).isEmpty();

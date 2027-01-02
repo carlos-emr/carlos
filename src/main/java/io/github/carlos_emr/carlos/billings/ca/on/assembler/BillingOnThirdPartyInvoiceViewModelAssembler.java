@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -146,6 +148,8 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
             return b.build();
         }
 
+        SpringUtils.getBean(BillingCorrectionAccessService.class)
+                .require(loggedInInfo, bCh1, bCh1.getProviderNo(), bCh1.getClinic());
         b.invoiceLoaded(true);
 
         populateClinicHeader(b, isMultisite, bCh1.getClinic(), propClinic);

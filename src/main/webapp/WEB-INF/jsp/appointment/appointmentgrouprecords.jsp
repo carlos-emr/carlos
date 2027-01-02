@@ -530,7 +530,12 @@
                     ConversionUtils.fromTimeStringNoSeconds(eEndTime));
 
             for (Appointment other : otherAppts) {
-                if (other != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, other.getDemographicNo());
+                if (other == null) continue;
+                try {
+                    io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, other.getDemographicNo());
+                } catch (SecurityException unreadable) {
+                    continue;
+                }
                 bOne = false;
                 bTwo = false;
 

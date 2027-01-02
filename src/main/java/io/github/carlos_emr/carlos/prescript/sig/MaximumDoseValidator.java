@@ -765,7 +765,7 @@ final class MaximumDoseValidator {
         if (!combineSimultaneous) {
             return verdict;
         }
-        if ((long) all.size() * all.size() > 100_000) return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+        int remainingComparisons = 100_000;
         for (int i = 0; i < all.size(); i++) {
             LocatedDose seed = all.get(i);
             if (isBareDoseCountMode(maximum, seed.timed().dose(), bareAsUnits)) {
@@ -779,6 +779,8 @@ final class MaximumDoseValidator {
                 if (isBareDoseCountMode(maximum, cand.timed().dose(), bareAsUnits)) {
                     continue;
                 }
+                remainingComparisons -= group.size();
+                if (remainingComparisons < 0) return SigDoubt.MAXIMUM_NOT_COMPARABLE;
                 if (group.stream().allMatch(existing -> sharesAdministrationMoment(existing, cand))) {
                     group.add(cand);
                     sum = sum.plus(cand.amount());

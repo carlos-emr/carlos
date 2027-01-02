@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -198,6 +199,17 @@ public class BillingOnPayments2Action extends ActionSupport {
         }
     }
 
+    private void requireClaim(BillingONCHeader1 header) {
+        if (header == null) throw new SecurityException("Missing payment claim");
+        SpringUtils.getBean(BillingCorrectionAccessService.class).require(
+                LoggedInInfo.getLoggedInInfoFromSession(request), header, header.getProviderNo(), header.getClinic());
+    }
+
+    private void requirePaymentClaim(BillingONPayment payment) {
+        if (payment == null || payment.getBillingNo() == null) throw new SecurityException("Missing payment claim");
+        requireClaim(billingClaimDAO.find(payment.getBillingNo()));
+    }
+
     private void requireBillingWritePrivilege() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -239,6 +251,7 @@ public class BillingOnPayments2Action extends ActionSupport {
                     "Billing record not found: " + billingNo);
             return NONE;
         }
+        requireClaim(cheader);
         BigDecimal total = cheader.getTotal() == null ? BigDecimal.ZERO : cheader.getTotal();
 
         // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
@@ -658,6 +671,7 @@ public class BillingOnPayments2Action extends ActionSupport {
             return writeRejectionJson("Billing record " + billNo
                     + " no longer exists; payment not saved");
         }
+        requireClaim(cheader1);
         String status = request.getParameter("status");
         boolean statusChanges = status != null && !status.equals(cheader1.getStatus());
 
@@ -752,6 +766,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         BillingPaymentDeletionService.DeletedPayment deleted;
         try {
             paymentId = Integer.parseInt(request.getParameter("id"));
+            requirePaymentClaim(billingONPaymentDao.find(paymentId));
             deleted = billingPaymentDeletionService.deletePayment(paymentId);
         } catch (NumberFormatException nfe) {
             logger.warn("deletePayment: invalid id parameter: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -820,6 +835,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         if (billPayment == null) {
             return "failure";
         }
+        requirePaymentClaim(billPayment);
         List<BillingOnItemPayment> itemPaymentList = billingOnItemPaymentDao.getItemsByPaymentId(paymentId);
         if (itemPaymentList == null) {
             return "failure";
@@ -884,6 +900,7 @@ public class BillingOnPayments2Action extends ActionSupport {
                     LogSafe.sanitize(billPaymentIdRaw));
             return "failure";
         }
+        requirePaymentClaim(billPayment);
         request.setAttribute("billPayment", billPayment);
         setPaymentAmounts(billPayment);
         // Pre-resolve the human-readable payment-type name so the JSP body
@@ -916,6 +933,7 @@ public class BillingOnPayments2Action extends ActionSupport {
             Integer ch1_id = itemPayment.getCh1Id();
             BillingONCHeader1 ch1 = billingClaimDAO.find(ch1_id);
             if (ch1 != null) {
+                requireClaim(ch1);
                 ptName = ch1.getDemographicName();
                 if (ptName == null)
                     ptName = "";

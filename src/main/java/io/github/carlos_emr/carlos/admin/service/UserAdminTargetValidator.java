@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -507,10 +508,14 @@ public class UserAdminTargetValidator {
     /** Pin site privacy independently of role changes inside the staff write transaction. */
     void inheritSitePrivacy(LoggedInInfo actor, String providerNo) {
         if (!isSiteScoped(actor)) return;
+        if (secRoleDao.findByName(providerNo) != null) throw new SecurityException(OUT_OF_SCOPE);
         SecObjPrivilegePrimaryKey id = new SecObjPrivilegePrimaryKey(providerNo, SITE_ACCESS_PRIVACY);
         SecObjPrivilege existing = secObjPrivilegeDao.findForUpdate(id);
         if (existing != null) {
-            if (!StringUtils.contains(existing.getPrivilege(), "r")) throw new SecurityException(OUT_OF_SCOPE);
+            var row = new OscarRoleObjectPrivilege.PrivilegeRow(SITE_ACCESS_PRIVACY, providerNo,
+                    existing.getPrivilege(), existing.getPriority());
+            if (!OscarRoleObjectPrivilege.evaluateRows(List.of(row), SITE_ACCESS_PRIVACY,
+                    providerNo, List.of(), false, "r")) throw new SecurityException(OUT_OF_SCOPE);
             return;
         }
         SecObjPrivilege privacy = new SecObjPrivilege();

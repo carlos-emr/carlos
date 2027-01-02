@@ -593,7 +593,7 @@ public class AddEForm2Action extends ActionSupport {
                 // File once, before any PDF approval hand-off. Invalid directives
                 // roll back the form and all preceding chart entries together.
                 if (fileChart && org.apache.commons.lang3.StringUtils.isNotBlank(curForm.getTemplate())) {
-                    EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm,
+                    EFormUtil.writeInstanceTemplate(loggedInInfo, paramNames, paramValues, curForm,
                             Integer.toString(savedFdid), new EctProgram(se).getProgram(providerNo),
                             Objects.toString(request.getContextPath(), ""));
                 }

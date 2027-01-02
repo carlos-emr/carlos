@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.CarlosProperties;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -68,12 +69,6 @@ public class NoteManager {
 
     @Autowired
     private CaseManagementManager caseManagementManager;
-
-    @Autowired
-    private ProgramManager2 programManager2;
-
-    @Autowired
-    private io.github.carlos_emr.carlos.PMmodule.service.ProgramManager programManager;
 
     @Autowired
     private CaseManagementNoteDAO caseManagementNoteDAO;
@@ -200,19 +195,20 @@ public class NoteManager {
     private List<NoteTo1> visibleCppNotes(LoggedInInfo login, Integer patient, Collection<CaseManagementNote> notes) {
         if (notes == null || notes.isEmpty()) return List.of();
         String provider = login.getLoggedInProviderNo();
-        String program = "0";
-        if (io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
-            if (!caseManagementManager.isClientInProgramDomain(provider, patient.toString())) return List.of();
-            var current = programManager2.getCurrentProgramInDomain(login, provider);
-            if (current != null && current.getProgramId() != null && current.getProgramId() > 0) {
-                program = current.getProgramId().toString();
-            } else {
-                Integer fallback = programManager.getProgramIdByProgramName(io.github.carlos_emr.CarlosProperties.DEFAULT_PROGRAM_NAME);
-                if (fallback != null && fallback > 0) program = fallback.toString();
-            }
-        }
         var unlocked = notes.stream().filter(note -> note != null && !note.isLocked()).toList();
-        return convertNoteCollection(login, caseManagementManager.filterNotes(login, provider, unlocked, program));
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            return convertNoteCollection(login, unlocked);
+        }
+        if (provider == null || !caseManagementManager.isClientInProgramDomain(provider, patient.toString())) {
+            return List.of();
+        }
+        // Each program has its own membership and role rules. Preserve the original clinical order.
+        var byProgram = unlocked.stream().collect(java.util.stream.Collectors.groupingBy(
+                note -> java.util.Objects.toString(note.getProgram_no(), "0")));
+        java.util.Set<CaseManagementNote> visible = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        byProgram.forEach((program, group) ->
+                visible.addAll(caseManagementManager.filterNotes(login, provider, group, program)));
+        return convertNoteCollection(login, unlocked.stream().filter(visible::contains).toList());
     }
 
     private List<NoteTo1> convertNoteCollection(LoggedInInfo loggedInInfo, Collection<CaseManagementNote> notes) {

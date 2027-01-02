@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -93,6 +96,10 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
 
         PatientRecordAccess.require(security, loggedInInfo, String.valueOf(demographicNo), "_billing", "w");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        var header = SpringUtils.getBean(BillingONCHeader1Dao.class).find(headerId);
+        if (header == null) return ERROR;
+        SpringUtils.getBean(BillingCorrectionAccessService.class)
+                .require(loggedInInfo, header, header.getProviderNo(), header.getClinic());
         return switch (corrections.unbillClaimOfPatient(headerId, demographicNo, providerNo)) {
             case DELETED, ALREADY_DELETED -> SUCCESS;
             case REFUSED_BILLED_OR_SETTLED -> {

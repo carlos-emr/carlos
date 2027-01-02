@@ -64,8 +64,9 @@ public class BillingOnPayment2Action extends ActionSupport {
         HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
+        if (loggedInInfo == null) throw new SecurityException("missing session");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
+            throw new SecurityException("missing required sec object (_billing)");
         }
         boolean clinic = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null);

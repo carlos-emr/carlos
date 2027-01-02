@@ -67,6 +67,7 @@ class GenerateReport2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(ReportTemplatesDao.class, reportTemplatesDao);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
 
         activeTemplate = new ReportTemplates();

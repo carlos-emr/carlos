@@ -147,7 +147,14 @@ final class EFormPdfHtmlPipeline {
                     html, eForm, grant != null && grant.allowsMeasurementHistory());
 
             // Stage 8: Render grant population (assets, provider stamps, APCache keys)
-            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, template, renderToken);
+            String grantTemplate = null;
+            if (template != null) {
+                var authoredDocument = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(
+                        EFormAssetReferences.normalizeBareAssetReferences(template));
+                EFormPdfAssetUrlRewriter.rewriteDocument(authoredDocument, effectiveContextPath);
+                grantTemplate = authoredDocument.outerHtml();
+            }
+            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, grantTemplate, renderToken);
 
             // Stage 9: Finalization
             eForm.setFormHtml(html);

@@ -1427,6 +1427,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             return applyNoteFacilityFilter(filteredNotes);
         }
 
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) return List.of();
         // Get Role - if no ProgramProvider record found, show no issues.
         @SuppressWarnings("unchecked")
         List ppList = programProviderDao.getProgramProviderByProviderProgramId(

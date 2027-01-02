@@ -5,7 +5,6 @@
  */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
-import java.nio.charset.StandardCharsets;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -33,8 +32,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.openpdf.text.pdf.PdfReader;
-import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -95,7 +92,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"true", "TrUe", "false"})
-    void shouldGeneratePdf_withValidClinicSelection(String useSatellite) throws Exception {
+    void shouldRefuseIncompleteRecord_evenWithValidClinicSelection(String useSatellite) throws Exception {
         MockHttpServletRequest request = printRequest();
         request.setParameter("useSC", useSatellite);
         request.setParameter("scAddress", "false".equals(useSatellite) ? "INVALID_UNUSED_ADDRESS"
@@ -114,13 +111,8 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
 
             servlet().service(request, response);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
-            assertThat(response.getContentAsByteArray()).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
-            try (PdfReader reader = new PdfReader(response.getContentAsByteArray())) {
-                String text = new PdfTextExtractor(reader).getTextFromPage(1);
-                assertThat(text).contains("false".equals(useSatellite) ? "Test Clinic" : "Satellite Clinic");
-            }
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+            assertThat(response.getContentAsByteArray()).isEmpty();
         }
     }
 
@@ -128,6 +120,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"/form/createcustomedpdf", "/carlosrx/createcustomedpdf"})
     void shouldPreserveMethodRefusal_whenFaxUsesGetWithInvalidSatelliteInput(String uri) throws Exception {
         MockHttpServletRequest request = printRequest();
+        request.setMethod("GET");
         request.setRequestURI(uri);
         request.setParameter("__method", "oscarRxFax");
         request.setParameter("useSC", "true");
@@ -185,6 +178,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
     /** Names prescription 1 of patient 1 in {@code request}, readable by the caller, as the Rx print page does. */
     private void readablePrescription(MockHttpServletRequest request) {
         request.setParameter("scriptId", "1");
+        request.setParameter("demographic_no", "1");
         Prescription prescription = new Prescription();
         prescription.setDemographicId(1);
         when(prescriptions.find(1)).thenReturn(prescription);
@@ -212,7 +206,7 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
     }
 
     private static MockHttpServletRequest printRequest() {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/createcustomedpdf");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createcustomedpdf");
         request.setParameter("clinicName", "Test Clinic");
         request.setParameter("clinicPhone", "4165550000");
         request.setParameter("clinicFax", "4165553434");

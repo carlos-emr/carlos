@@ -88,8 +88,9 @@ public class Utilities {
             long expanded = 0;
 
             while ((line = br.readLine()) != null) {
+                expanded += line.length() + 2L;
+                if (expanded > 64L * 1024 * 1024) throw new java.io.IOException("Lab message batch exceeds import limits");
                 if (line.length() > 3) {
-                    expanded += line.length() + 2L;
                     boolean nextPatient = line.startsWith("PID") && firstPIDflag;
                     if (nextPatient) expanded += mshSeg.length() + 2L;
                     if (expanded > 64L * 1024 * 1024 || (line.startsWith("MSH") && line.length() > 65536)

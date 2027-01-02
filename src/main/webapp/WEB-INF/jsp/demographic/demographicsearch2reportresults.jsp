@@ -201,6 +201,7 @@
 
                 boolean toggleLine = false;
                 int nItems = 0;
+                int fetched = 0;
 
                 demoList = demographicDao.searchDemographicByNameAndNotStatus(keyword, statusList, limit, offset, curProvider_no, true);
                 int dSize = demoList.size();
@@ -211,6 +212,7 @@
                 } else {
 
                     ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
+                    fetched = demoList.size();
                     var allowedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
                             .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
                                     demoList.stream().map(Demographic::getDemographicNo).toList());
@@ -218,7 +220,7 @@
                         if (!allowedPatients.contains(demo.getDemographicNo())) continue;
 
                         toggleLine = !toggleLine;
-                        nItems++; //to calculate if it is the end of records
+                        nItems++;
 
 
                         String bgColor = toggleLine ? "#EEEEFF" : "white";
@@ -307,7 +309,7 @@
             if (nLastPage >= 0) {
         %> <button type="submit" class="btn btn-secondary" id="prevPageButton" name="limit1" value="<%=nLastPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button> <%
         }
-        if (nItems == Integer.parseInt(strLimit)) {
+        if (fetched == Integer.parseInt(strLimit)) {
     %> <button type="submit" class="btn btn-secondary" id="nextPageButton" name="limit1" value="<%=nNextPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button> <%
         }
     %> <%

@@ -967,7 +967,7 @@ public class EFormUtil {
     }
 
     public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
-        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, true);
+        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, false);
     }
 
     /**
@@ -1837,6 +1837,9 @@ public class EFormUtil {
     private static void saveCMNote(LoggedInInfo login, EForm eForm, String fdid, String programNo, String code, String note) {
         if (StringUtils.isBlank(note)) return;
 
+        if (login == null || StringUtils.isBlank(login.getLoggedInProviderNo())) {
+            throw new SecurityException("An authenticated clinician is required to file a chart note");
+        }
         CaseManagementNote cNote = createCMNote(login, eForm.getDemographicNo(), login.getLoggedInProviderNo(), programNo, note);
         if (!StringUtils.isBlank(code)) {
             Set<CaseManagementIssue> scmi = createCMIssue(eForm.getDemographicNo(), code);

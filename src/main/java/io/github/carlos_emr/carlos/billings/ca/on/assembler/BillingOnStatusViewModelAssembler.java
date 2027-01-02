@@ -380,13 +380,32 @@ public class BillingOnStatusViewModelAssembler {
             }
         }
 
-        boolean permitsRejected(String billingNo) {
+        Set<Integer> permittedRejected(List<?> rows) {
+            if (!restricted()) return Set.of();
+            var ids = new java.util.LinkedHashSet<Integer>();
+            for (Object row : rows) {
+                Integer id = claimNumber(((BillingErrorReportDto) row).getBilling_no());
+                if (id != null) ids.add(id);
+            }
+            if (ids.isEmpty()) return Set.of();
+            var allowed = new HashSet<Integer>();
+            var dao = SpringUtils.getBean(BillingONCHeader1Dao.class);
+            var ordered = List.copyOf(ids);
+            for (int from = 0; from < ordered.size(); from += 400) {
+                for (var header : dao.getInvoicesByIds(ordered.subList(from, Math.min(ordered.size(), from + 400)))) {
+                    if (permits(header.getProviderNo(), header.getClinic(), String.valueOf(header.getDemographicNo()))) {
+                        allowed.add(header.getId());
+                    }
+                }
+            }
+            return allowed;
+        }
+
+        private static Integer claimNumber(String value) {
             try {
-                var header = SpringUtils.getBean(BillingONCHeader1Dao.class).find(Integer.valueOf(billingNo));
-                return header != null && permits(header.getProviderNo(), header.getClinic(),
-                        String.valueOf(header.getDemographicNo()));
+                return Integer.valueOf(value);
             } catch (NumberFormatException missingClaim) {
-                return false;
+                return null;
             }
         }
     }
@@ -416,11 +435,15 @@ public class BillingOnStatusViewModelAssembler {
                 lPat = errorRepImpl.getErrorRecords(providerObj, startDate, endDate, filename);
             }
             if (lPat == null) continue;
+            var allowedRejected = scope.permittedRejected(lPat);
             boolean nC = false;
             String invoiceNo = "";
             for (Object raw : lPat) {
                 BillingErrorReportDto bObj = (BillingErrorReportDto) raw;
-                if (scope.restricted() && !scope.permitsRejected(bObj.getBilling_no())) continue;
+                if (scope.restricted()) {
+                    Integer id = ClaimScope.claimNumber(bObj.getBilling_no());
+                    if (id == null || !allowedRejected.contains(id)) continue;
+                }
                 if (!safeEquals(invoiceNo, bObj.getBilling_no())) {
                     invoiceNo = bObj.getBilling_no();
                     nC = !nC;

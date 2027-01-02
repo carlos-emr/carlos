@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.math.BigDecimal;
@@ -177,6 +178,11 @@ public class BillingOnPaymentViewModelAssembler {
         Provider currentProvider = providerDao.getProvider(curProviderNo);
         List<Provider> pList = resolveProviderDropdown(currentProvider, isThisProviderOnly, isTeamBillingOnly);
 
+        var providerScope = ReportCohortAccessResolver.withSecurityManager(security)
+                .resolveAllowedProviderNos(loggedInInfo);
+        if (providerScope.isPresent()) {
+            pList = pList.stream().filter(provider -> providerScope.get().contains(provider.getProviderNo())).toList();
+        }
         List<BillingOnPaymentViewModel.ProviderEntry> providerOptions = new ArrayList<>();
         for (Provider p : pList) {
             providerOptions.add(new BillingOnPaymentViewModel.ProviderEntry(
@@ -206,7 +212,7 @@ public class BillingOnPaymentViewModelAssembler {
             return b.reportRendered(false).build();
         }
 
-        if (providerNo.isBlank() && (isThisProviderOnly || isTeamBillingOnly)) {
+        if (providerNo.isBlank() && (isThisProviderOnly || isTeamBillingOnly || providerScope.isPresent())) {
             throw new SecurityException("Select an authorized provider");
         }
         b.reportRendered(true);
@@ -277,7 +283,9 @@ public class BillingOnPaymentViewModelAssembler {
     // Scope invoices before looking up line items and names or computing totals.
     private List<BillingONCHeader1> visibleInvoices(List<BillingONCHeader1> invoices, String providerNo,
                                                     LoggedInInfo actor) {
+        var sites = ReportCohortAccessResolver.withSecurityManager(security).resolveAllowedSiteNames(actor);
         var scoped = invoices.stream()
+                .filter(header -> sites.isEmpty() || (header.getClinic() != null && sites.get().contains(header.getClinic())))
                 .filter(header -> providerNo.isEmpty() || providerNo.equals(header.getProviderNo()))
                 .toList();
         var allowed = PatientRecordAccess.unlockedPatients(security, actor,

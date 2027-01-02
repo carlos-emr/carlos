@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 
+import io.github.carlos_emr.carlos.report.data.ReportRowAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -149,6 +150,8 @@ public class GenerateOutFiles2Action extends ActionSupport {
             }
             return UNAVAILABLE;
         }
+        ReportRowAccess.resolve(securityInfoManager, loggedInInfo).requireUnrestricted();
+        ReportRowAccess.audit(loggedInInfo, "Download report template result");
         ReportCsvDownloads.Csv csv = kept.get();
         if (csvFormat) {
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());

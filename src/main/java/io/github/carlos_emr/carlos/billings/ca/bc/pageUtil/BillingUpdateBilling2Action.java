@@ -181,7 +181,7 @@ public final class BillingUpdateBilling2Action
             if (StringUtils.isNotBlank(payee)) {
                 // Managed rows: BillingmasterDAO.update commits by itself and could not be rolled back here.
                 SpringUtils.getBean(BillingmasterDAO.class).lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
-                io.github.carlos_emr.carlos.log.LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), "update",
+                io.github.carlos_emr.carlos.log.LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), "update",
                         "billing", number.toString(), request.getRemoteAddr(), patient.toString(), "Changed payee");
             }
             msprec.saveOrUpdateBillRecipient(recipientOf(number));

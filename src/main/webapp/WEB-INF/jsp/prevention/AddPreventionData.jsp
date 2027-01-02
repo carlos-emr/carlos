@@ -160,7 +160,7 @@
         try {
             existingPrevention = PreventionData.getPreventionById(id);
             if (existingPrevention != null && (demographic_no == null
-                    || !demographic_no.equals(existingPrevention.get("demographic_no")))) {
+                    || !demographic_no.equals(existingPrevention.get("demographicNo")))) {
                 response.sendError(403);
                 return;
             }

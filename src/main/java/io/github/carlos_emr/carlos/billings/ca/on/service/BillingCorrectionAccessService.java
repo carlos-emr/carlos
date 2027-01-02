@@ -41,10 +41,14 @@ public class BillingCorrectionAccessService {
                         Set<String> providerAccessList, List<String> mgrSites) {
         /** The site restriction applies in addition to any provider restrictions. */
         public boolean permits(String provider, String clinic) {
+            return permitsProvider(provider)
+                    && (!multisites || mgrSites.contains(clinic == null ? "" : clinic));
+        }
+
+        public boolean permitsProvider(String provider) {
             return providerNo != null && !providerNo.isBlank()
                     && (!(siteAccessPrivacy || teamAccessPrivacy || teamBillingOnly)
-                        || providerAccessList.contains(provider))
-                    && (!multisites || mgrSites.contains(clinic == null ? "" : clinic));
+                        || (provider != null && providerAccessList.contains(provider)));
         }
     }
 
@@ -99,10 +103,21 @@ public class BillingCorrectionAccessService {
                 multisites, providerAccessList, mgrSites);
     }
 
+    /** Check a stored or pending billing row with no clinic field. */
+    public void requireProviderAndPatient(LoggedInInfo actor, String providerNo, Integer patient) {
+        Scope scope = resolve(actor);
+        if (!scope.permitsProvider(providerNo) || patient == null || patient <= 0
+                || !securityInfoManager.hasPrivilege(actor, "_billing", "w", patient.toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
+            throw new SecurityException("Billing record outside permitted scope");
+        }
+    }
+
     /** Reject an inaccessible invoice or a move outside the operator's permissions. */
     public void require(LoggedInInfo actor, BillingONCHeader1 header, String targetProvider, String targetClinic) {
         if (header.getDemographicNo() != null && header.getDemographicNo() > 0
-                && !securityInfoManager.isAllowedAccessToPatientRecord(actor, header.getDemographicNo())) {
+                && (!securityInfoManager.isAllowedAccessToPatientRecord(actor, header.getDemographicNo())
+                || !securityInfoManager.hasPrivilege(actor, "_billing", "w", header.getDemographicNo().toString()))) {
             throw new SecurityException("Patient record access denied");
         }
         Scope scope = resolve(actor);

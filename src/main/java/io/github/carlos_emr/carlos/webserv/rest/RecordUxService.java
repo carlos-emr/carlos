@@ -394,7 +394,8 @@ public class RecordUxService extends AbstractServiceImpl {
             case "meds" -> List.of("rx.read");
             case "assessments", "outgoing" -> List.of("eform.read");
             case "incoming" -> List.of("lab.read", "document.read");
-            case "dssupport" -> List.of("measurement.read");
+            // No independent decision-support scope is available for delegated clients.
+            case "dssupport" -> List.of(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.UNMAPPED_ENDPOINT);
             case "ongoingconcerns" -> List.of("note.read", "diseaseregistry.read");
             default -> List.of("note.read");
         };

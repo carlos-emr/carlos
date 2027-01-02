@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
@@ -93,6 +95,10 @@ class FHIRCommunicationRequestHandlerObservationDateUnitTest extends CarlosUnitT
 
     @BeforeEach
     void setUp() {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        org.mockito.Mockito.when(security.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_edoc"),
+                org.mockito.ArgumentMatchers.eq("w"), anyString())).thenReturn(true);
+        org.mockito.Mockito.when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         routing = mock(ProviderInboxRoutingDao.class);
         registerMock(ProviderInboxRoutingDao.class, routing);
         previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
@@ -153,7 +159,9 @@ class FHIRCommunicationRequestHandlerObservationDateUnitTest extends CarlosUnitT
     }
 
     private static String parse(Path file) {
-        return new FHIRCommunicationRequestHandler().parse(null, "FHIR", file.toString(), 1, "127.0.0.1");
+        var login = mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(login.getLoggedInProviderNo()).thenReturn("999998");
+        return new FHIRCommunicationRequestHandler().parse(login, "FHIR", file.toString(), 1, "127.0.0.1");
     }
 
     @Test

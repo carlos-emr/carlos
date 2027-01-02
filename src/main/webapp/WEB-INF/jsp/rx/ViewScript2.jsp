@@ -601,13 +601,25 @@
                         resetFailedFaxSubmission(previousUnloadHandler);
                     });
                 } else {
-                    const save = pendingNotesSave;
-                    save.then(function () {
-                        if (save !== pendingNotesSave || notesConflict || !previewForm.isConnected) return;
+                    const target = "rxPrint" + Date.now();
+                    const tab = window.open("", target);
+                    if (!tab) return false;
+                    async function printSavedNotes() {
+                        let save;
+                        do {
+                            save = pendingNotesSave;
+                            await save;
+                        } while (save !== pendingNotesSave);
+                        if (notesConflict || !previewForm.isConnected || tab.closed) {
+                            tab.close();
+                            return;
+                        }
                         previewForm.action = action;
-                        previewForm.target = "_blank";
+                        previewForm.target = target;
                         previewForm.submit();
-                    }).catch(function () {
+                    }
+                    printSavedNotes().catch(function () {
+                        tab.close();
                         document.getElementById('additionalNotesSaveError').hidden = false;
                     });
                 }

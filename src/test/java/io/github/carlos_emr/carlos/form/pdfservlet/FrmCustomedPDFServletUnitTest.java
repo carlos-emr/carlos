@@ -321,6 +321,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 DigitalSignatureUtils.find(session, "999998", key).write(otherPng());
                 request.setParameter("imgFile", key);
             }
+            storeLayoutFixture(request);
             boolean printQr = count >= 10;
             var response = new MockHttpServletResponse();
             serviceWithQrCode(request, response, printQr ? qr : null, ignored -> { });
@@ -353,10 +354,13 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         var request = createPreviewRequest();
         request.setPreferredLocales(List.of(java.util.Locale.ENGLISH));
         request.setParameter("rxPageSize", paper);
-        request.setParameter("sigDoctorName", signer);
+        providerDao.getProvider("999998").setFirstName(signer);
+        providerDao.getProvider("999998").setLastName("");
+        request.setParameter("sigDoctorName", "Ignored");
         request.setParameter("rxReprint", "true");
         request.setParameter("origPrintDate", "2026-05-12");
         request.setParameter("numPrints", "2");
+        storeLayoutFixture(request);
         var response = new MockHttpServletResponse();
         serviceWithQrCode(request, response, null, ignored -> { });
 
@@ -397,7 +401,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         var request = createPreviewRequest();
         request.setParameter("rxPageSize", "PageSize.HALFLETTER");
-        request.setParameter("sigDoctorName", "FAKE signing clinician\n".repeat(40));
+        providerDao.getProvider("999998").setFirstName("FAKE signing clinician\n".repeat(40));
         var response = new MockHttpServletResponse();
         serviceWithQrCode(request, response, null, ignored -> { });
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -411,6 +415,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createPreviewRequest();
         request.setParameter("rx", "Ramipril 10 mg\nQty:30 Repeats:3");
         request.setParameter("additNotes", "Deliver to side door");
+        storeLayoutFixture(request);
         var response = new MockHttpServletResponse();
         String comment = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT");
         try {
@@ -492,6 +497,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("rxPageSize", "PageSize.A6");
         request.setParameter("pharmacyInfo", "7");
         request.setParameter("rx", "Synthetic drug\nTake once daily\nWith food\nFor seven days\nQty:7 Repeats:0");
+        storeLayoutFixture(request);
         var response = new MockHttpServletResponse();
         serviceWithQrCode(request, response, null, ignored -> { });
         try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
@@ -510,6 +516,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         var request = createPreviewRequest();
         request.setParameter("rxPageSize", "PageSize.A6");
         request.setParameter("rx", "Synthetic drug\nTake daily\nQty:30 Repeats:3\n\n".repeat(6));
+        storeLayoutFixture(request);
         var response = new MockHttpServletResponse();
         String key = "DEFAULT_FAX_COVERPAGE_COMMENT";
         String previous = CarlosProperties.getInstance().getProperty(key);
@@ -688,6 +695,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         var record = prescriptionDao.find(SCRIPT_ID);
         var lines = new RxPrescriptionData().getPrescriptionsByScriptNo(SCRIPT_ID, DEMOGRAPHIC_NO);
         request.setParameter("previewReview", RxPreviewSnapshot.printReview(record, lines));
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
     }
 
     @ParameterizedTest
@@ -1036,7 +1044,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
         request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
         String original = RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE);
-        if (!"missing".equals(change)) request.setParameter("previewMedication", original);
+        if ("missing".equals(change)) request.removeParameter("previewMedication");
+        else request.setParameter("previewMedication", original);
         if ("changed".equals(change)) {
             stubRecordDrugs(record, drugRow(5, SECOND_DRUG_LINE));
         } else if ("another copy".equals(change)) {
@@ -2270,7 +2279,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             byte[] bytes = renderPrescription(request, providerSession("999998", "Ann", "Prescriber"), fax, tempDir);
             try (PDDocument pdf = Loader.loadPDF(bytes)) {
                 String text = new PDFTextStripper().getText(pdf);
-                assertThat(text).contains(fax ? "Real Patient" : "Test Patient")
+                assertThat(text).contains("Real Patient").doesNotContain("Test Patient")
                         .doesNotContain("9999999999", "4165553434");
                 assertThat(text.contains("1234567890")).isEqualTo(!"false".equals(showHin));
                 assertThat(text.contains("905-555-0009")).isEqualTo("yes".equals(showClinicFax));
@@ -3373,6 +3382,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("numPrints", "2");
         stubStoredSignature();
         MockHttpServletResponse response = new MockHttpServletResponse();
+        storeLayoutFixture(request);
         serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("111111", null, null));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -3576,9 +3586,29 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         return SafeEncode.forHtml(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "RxPreview.msgFax"));
     }
 
+    /** Give layout fixtures a corresponding persisted prescription for the print path. */
+    private void storeLayoutFixture(MockHttpServletRequest request) {
+        var record = prescriptionDao.find(SCRIPT_ID);
+        record.setComments(request.getParameter("additNotes"));
+        if ("true".equals(request.getParameter("rxReprint"))) {
+            startReprint(request, DEMOGRAPHIC_NO);
+            record.setDatePrinted(java.sql.Date.valueOf(request.getParameter("origPrintDate")));
+            record.setDatesReprinted("2026-06-03 10:00:00;999998");
+        } else {
+            record.setDatePrinted(null);
+            record.setDatesReprinted(null);
+        }
+        String[] lines = request.getParameter("rx").split("\n\n");
+        Drug[] drugs = new Drug[lines.length];
+        for (int i = 0; i < lines.length; i++) drugs[i] = drugRow(i + 5, lines[i]);
+        stubRecordDrugs(record, drugs);
+    }
+
     private MockHttpServletRequest createPreviewRequest() {
         MockHttpServletRequest request = createFaxRequest();
         request.removeParameter("__method");
+        stubRecordDemographic();
+        stubPrescriberClinic();
         return request;
     }
 
