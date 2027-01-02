@@ -1,0 +1,22 @@
+DigiCert root certificate redistribution terms
+
+DigiCert, Inc. retains intellectual property rights in its certificates.
+DigiCert permits application software providers to reproduce and distribute
+its root certificates in full on a nonexclusive, royalty-free basis. Use of
+the certificates is subject to DigiCert's Relying Party Agreement.
+
+This record summarizes DigiCert's permission for its own root certificates.
+It grants no rights to modify them or to redistribute another issuer's
+certificates.
+
+DigiCert Trusted Root Authority Certificates, Licensing
+https://knowledge.digicert.com/general-information/digicert-trusted-root-authority-certificates
+
+DigiCert Public Trust CP/CPS v7.11, sections 4.5.2, 6.1.4 and 9.5
+https://www.digicert.com/content/dam/digicert/pdfs/legal/digicert-public-trust-cp-cps-v7-11.pdf
+
+DigiCert Relying Party Agreement
+https://www.digicert.com/wp-content/uploads/2018/09/DigiCert-Relying-Party-Agreement-9.17.2018.pdf
+
+Current policies and agreements
+https://www.digicert.com/legal-repository

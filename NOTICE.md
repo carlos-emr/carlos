@@ -246,9 +246,9 @@ and result tables added to `docs/` since February 2026 are under
 [`docs/REUSE.toml`](docs/REUSE.toml) lists them. An unlisted page with no notice
 of its own keeps its original terms. The [DOM serialization
 guide](docs/dom-serialization.md) carries the same AGPL-3.0-or-later licence
-as the serializer. The clean-room evidence in
-`docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
-same file. This replaces the GPL-2.0-or-later statement in that folder's
+as the serializer. CARLOS-authored clean-room evidence in
+`docs/security/cleanroom/` is under AGPL-3.0-or-later as recorded in
+`docs/REUSE.toml`. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check
 protects it.
 
@@ -261,6 +261,23 @@ Code samples keep the licence of the code they come from. Older documents keep
 their original terms. Material from other organizations, including the Ministry
 of Health publications linked from `docs/billing/README.md`, remains subject to
 the owner's terms.
+
+## Clean-room verification keys and certificates
+
+The CARLOS licence excludes third-party keys and certificates in the
+[ONE ID archive](docs/security/cleanroom/oneid-6440/seals/trust-roots/) and
+[CI trust roots](scripts/ci/cleanroom/trust-roots/).
+
+- CARLOS treats GitHub's archived web commit signing keys as
+  [noncopyrightable key data](LICENSES/LicenseRef-Not-Copyrightable.txt).
+- [The Sigstore Authors](https://github.com/sigstore/root-signing/blob/15b74e33246ce844e6d6cd03bb1dc8c3e4886969/COPYRIGHT.txt)
+  distribute the [Rekor key](https://github.com/sigstore/root-signing/blob/15b74e33246ce844e6d6cd03bb1dc8c3e4886969/targets/rekor.pub)
+  used in both copies of `rekor-pubkey.pem` under [Apache-2.0](LICENSES/Apache-2.0.txt).
+- The CI copy of `tsa-root-ca.pem` contains only DigiCert Trusted Root G4.
+  [DigiCert's terms](LICENSES/LicenseRef-DigiCert-Root-Certificates.txt) permit
+  redistribution of complete DigiCert root certificates.
+- The archived `tsa-root-ca.pem` also contains a [FreeTSA root](https://www.freetsa.org/freetsa_cps.html).
+  Permission to redistribute that certificate remains unconfirmed.
 
 ## Trademark Notice
 

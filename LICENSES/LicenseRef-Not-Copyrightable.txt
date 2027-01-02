@@ -1,0 +1,16 @@
+Noncopyrightable public key data
+
+CARLOS treats the machine-generated OpenPGP public keys and routine identity
+fields in GitHub's web-flow export as lacking original creative expression.
+This classification records CARLOS's assessment. It confers no rights over
+GitHub documentation, software or trademarks.
+
+The export is available at https://github.com/web-flow.gpg
+GitHub documents its use for verifying web commits at
+https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification
+
+Debian applies the same reasoning to the keys in its archive keyring.
+https://metadata.ftp-master.debian.org/changelogs/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_copyright
+
+Fedora documents the LicenseRef-Not-Copyrightable convention at
+https://docs.fedoraproject.org/en-US/legal/license-field/#notcopyrightable
