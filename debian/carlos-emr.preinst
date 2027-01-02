@@ -126,6 +126,7 @@ record_nginx_limit_zones() {
     oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
     smart_http_conf="${CARLOS_NGINX_SMART_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-smart-http.conf}"
     mobile_http_conf="${CARLOS_NGINX_MOBILE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-mobile-http.conf}"
+    application_http_conf="${CARLOS_NGINX_APPLICATION_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-application-http.conf}"
     missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
     state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
     [ -r "$limits_conf" ] || return 0
@@ -144,6 +145,9 @@ record_nginx_limit_zones() {
         fi
         if [ -r "$mobile_http_conf" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$mobile_http_conf"
+        fi
+        if [ -r "$application_http_conf" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$application_http_conf"
         fi
         if [ -r "$missing_zones_conf" ]; then
             sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$missing_zones_conf"

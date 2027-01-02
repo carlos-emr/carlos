@@ -113,6 +113,16 @@ public class BillingCorrectionAccessService {
         }
     }
 
+    /** Checks the stored clinic, provider and chart for read-only invoice views and prints. */
+    public void requireReadable(LoggedInInfo actor, BillingONCHeader1 bill) {
+        if (bill == null || bill.getDemographicNo() == null || bill.getDemographicNo() <= 0
+                || !securityInfoManager.hasPrivilege(actor, "_billing", "r", bill.getDemographicNo().toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, bill.getDemographicNo())
+                || !resolve(actor).permits(bill.getProviderNo(), bill.getClinic())) {
+            throw new SecurityException("Invoice outside billing access");
+        }
+    }
+
     /** Reject an inaccessible invoice or a move outside the operator's permissions. */
     public void require(LoggedInInfo actor, BillingONCHeader1 header, String targetProvider, String targetClinic) {
         if (header.getDemographicNo() != null && header.getDemographicNo() > 0

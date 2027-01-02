@@ -44,6 +44,14 @@ class ViewPatientSearch2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         review = createAndRegisterMock(LabAssignmentReviewService.class);
         when(security.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(true);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRefusePatientSearch_whenOnlyLabReadIsGranted() {
+        when(security.hasPrivilege(actor, "_demographic", "r", null)).thenReturn(false);
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(review);
     }
 
     private String execute() {

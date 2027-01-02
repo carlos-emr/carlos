@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -108,6 +110,7 @@ public class BillingInvoice2Action extends ActionSupport {
 
             try {
                 int invoiceId = Integer.parseInt(sanitizedInvoiceNo);
+                boolean recordComment = authorizePrint(invoiceId);
 
                 // Buffer before touching the servlet response: PdfRecordPrinter logs and swallows
                 // Jasper failures, so direct streaming can turn Struts error JSPs into corrupt PDF downloads.
@@ -126,7 +129,7 @@ public class BillingInvoice2Action extends ActionSupport {
                         response.setContentType("application/pdf"); // octet-stream
                         response.setHeader("Content-Disposition", "attachment; filename=\"BillingInvoice" + sanitizedInvoiceNo + "_" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
                         pdfBuffer.writeTo(response.getOutputStream());
-                        addPrintedBillingComment(invoiceId, request.getLocale());
+                        if (recordComment) addPrintedBillingComment(invoiceId, request.getLocale());
                     } catch (RuntimeException | IOException e) {
                         return failPdfResponse("Billing invoice PDF response write failed for invoiceNo " + invoiceId, e);
                     }
@@ -172,11 +175,12 @@ public class BillingInvoice2Action extends ActionSupport {
 
         ArrayList<Object> fileList = new ArrayList<Object>();
         try {
-            ArrayList<Integer> renderedInvoiceNos = new ArrayList<Integer>();
+            ArrayList<Integer> commentableInvoices = new ArrayList<Integer>();
             if (invoiceNos != null) {
                 for (String invoiceNoStr : invoiceNos) {
                     try {
                         Integer invoiceNo = Integer.parseInt(invoiceNoStr);
+                        boolean recordComment = authorizePrint(invoiceNo);
                         // PdfRecordPrinter logs and swallows Jasper fill/export and logo failures, leaving
                         // no bytes or no PDF. Render to memory and check it, as the single print does, so
                         // such an invoice refuses the list instead of being merged away and still stamped
@@ -191,7 +195,9 @@ public class BillingInvoice2Action extends ActionSupport {
                         try (OutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(file))) {
                             invoicePdf.writeTo(fos);
                         }
-                        renderedInvoiceNos.add(invoiceNo);
+                        if (recordComment) commentableInvoices.add(invoiceNo);
+                    } catch (SecurityException denied) {
+                        throw denied;
                     } catch (Exception | LinkageError e) {
                         // One invoice that cannot be rendered refuses the whole list: a merged PDF
                         // silently missing a selected bill reads as a complete print (#7154 F6).
@@ -209,14 +215,14 @@ public class BillingInvoice2Action extends ActionSupport {
                         // The lenient merge leaves out a copy it cannot read (one that starts "%PDF" but
                         // is damaged); the list would then lack that bill but still stamp it "Printed".
                         return failPdfResponse("Billing invoice list PDF merge left out " + skipped + " of "
-                                + renderedInvoiceNos.size() + " invoice(s)", null);
+                                + fileList.size() + " invoice(s)", null);
                     }
                     if (isPdf(pdfBuffer)) {
                         try {
                             response.setContentType("application/pdf"); // octet-stream
                             response.setHeader("Content-Disposition", "attachment; filename=\"BillingInvoices" + "_" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
                             pdfBuffer.writeTo(response.getOutputStream());
-                            for (Integer invoiceNo : renderedInvoiceNos) {
+                            for (Integer invoiceNo : commentableInvoices) {
                                 addPrintedBillingComment(invoiceNo, request.getLocale());
                             }
                         } catch (RuntimeException | IOException e) {
@@ -226,7 +232,7 @@ public class BillingInvoice2Action extends ActionSupport {
                         // https://github.com/carlos-emr/carlos/issues/2064
                         return NONE;
                     }
-                    return failPdfResponse("Billing invoice list PDF merge produced no PDF output for " + renderedInvoiceNos.size() + " invoice(s)", null);
+                    return failPdfResponse("Billing invoice list PDF merge produced no PDF output for " + fileList.size() + " invoice(s)", null);
                 } catch (Exception | LinkageError e) {
                     return failPdfResponse("Billing invoice list PDF merge failed", e);
                 }
@@ -328,10 +334,16 @@ public class BillingInvoice2Action extends ActionSupport {
         return bResult;
     }
 
+    /** Refuse inaccessible prints and distinguish a read-only print from a comment write. */
+    private boolean authorizePrint(Integer invoiceNo) {
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        var header = SpringUtils.getBean(BillingONCHeader1Dao.class).find(invoiceNo);
+        SpringUtils.getBean(BillingCorrectionAccessService.class).requireReadable(actor, header);
+        return securityInfoManager.hasPrivilege(actor, "_billing", "w", null)
+                && securityInfoManager.hasPrivilege(actor, "_billing", "w", header.getDemographicNo().toString());
+    }
+
     private void addPrintedBillingComment(Integer invoiceNo, Locale locale) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            return;
-        }
         BillingONManager billingManager = SpringUtils.getBean(BillingONManager.class);
         try {
             billingManager.addPrintedBillingComment(invoiceNo, locale);

@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
-import io.github.carlos_emr.carlos.report.data.ReportRowAccess;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;

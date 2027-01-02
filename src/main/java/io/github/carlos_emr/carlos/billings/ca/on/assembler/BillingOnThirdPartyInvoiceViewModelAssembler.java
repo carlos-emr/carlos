@@ -149,7 +149,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         }
 
         SpringUtils.getBean(BillingCorrectionAccessService.class)
-                .require(loggedInInfo, bCh1, bCh1.getProviderNo(), bCh1.getClinic());
+                .requireReadable(loggedInInfo, bCh1);
         b.invoiceLoaded(true);
 
         populateClinicHeader(b, isMultisite, bCh1.getClinic(), propClinic);

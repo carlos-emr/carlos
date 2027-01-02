@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.report.data;
 
-import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;

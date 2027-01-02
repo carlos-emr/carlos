@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
@@ -182,10 +183,24 @@ class BillingUpdateBilling2ActionUnitTest extends CarlosUnitTestBase {
 
         BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
         action.setBillingNo("123");
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(line.getPayeeNo()).isEqualTo("999998");
+        logActionMock.verify(() -> LogAction.addLogStrict("999998", "update", "billing", "123",
+                request.getRemoteAddr(), "101", "Changed payee"));
+    }
+
+    @Test
+    void shouldRejectPayeeChange_whenBillingAdminIsAbsent() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("billingProvider", "999998");
+        BillingmasterDAO dao = mock(BillingmasterDAO.class);
+        registerBillingDaos(dao);
+        BillingUpdateBilling2Action action = new BillingUpdateBilling2Action();
+        action.setBillingNo("123");
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(dao, never()).lockClaimLines(anyInt());
     }
 
     /**

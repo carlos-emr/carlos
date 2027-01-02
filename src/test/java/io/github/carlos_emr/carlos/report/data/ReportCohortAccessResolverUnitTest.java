@@ -522,8 +522,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should batch-filter locked patient rows once and reject column-aliasing or self-join bypasses in RptByExampleData")
-    void shouldFilterLockedPatients_inRptByExampleDataResults() throws Exception {
+    @DisplayName("should refuse Query by Example before execution for an account with patient lockouts")
+    void shouldRefuseQueryByExample_whenPatientLockoutsApply() throws Exception {
         String url = "jdbc:h2:mem:qbe_cohort_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", "");
              var stmt = setup.createStatement()) {
@@ -553,24 +553,18 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
-            RptByExampleData.QueryResult result = data.execute(
-                    "SELECT demographic_no, last_name FROM demographic ORDER BY demographic_no", props, "999998");
-
-            assertThat(result.rowCount()).isEqualTo(1);
-            assertThat(result.html()).contains("AllowedPatient").doesNotContain("LockedPatient");
-            // The page says the result is limited on every run, and gets no count: whether a row
-            // was withheld would tell the user whether the locked patient matched the query.
-            assertThat(result.patientRestricted()).isTrue();
-            assertThat(result.withheldRows()).isZero();
-            // Verified single batch authorization call (no N+1 per-row storm)
-            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.times(1))
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT demographic_no, last_name FROM demographic ORDER BY demographic_no", props, "999998"))
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
+            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.never())
                     .filterAllowedDemographics(eq(loggedInInfo), any());
 
             // Synthetic literal alias bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
                     "SELECT 101 AS demographic_no, last_name FROM demographic", props, "999998"))
                     .isInstanceOf(QueryByExampleScopeRefusedException.class)
-                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
 
             // Multi-demographic self-join bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
@@ -585,11 +579,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                          io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RptByExampleData.class)) {
                 assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
                         .isInstanceOf(QueryByExampleScopeRefusedException.class)
-                        .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                        .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
                 // The refusal is logged once, by reason; the query text never reaches the log.
                 assertThat(log.messages()).filteredOn(message -> message.contains("refused by the user's access"))
                         .singleElement().asString()
-                        .contains("reason=PATIENT_RESTRICTED_SHAPE", "provider=999998")
+                        .contains("reason=ACCOUNT_SCOPE", "provider=999998")
                         .doesNotContain("last_name", "SELECT");
             }
         }

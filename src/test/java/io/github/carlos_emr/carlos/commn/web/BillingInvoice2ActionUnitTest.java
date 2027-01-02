@@ -12,6 +12,9 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -102,6 +105,13 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(BillingONManager.class, billingManager);
+        var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
+        var header = new BillingONCHeader1();
+        header.setDemographicNo(42);
+        when(headers.find(any(Integer.class))).thenReturn(header);
+        createAndRegisterMock(BillingCorrectionAccessService.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "42")).thenReturn(true);
 
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(true);
@@ -130,6 +140,17 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
         }
         if (servletActionContextMock != null) {
             servletActionContextMock.close();
+        }
+    }
+
+    @Test
+    void shouldPrintWithoutAddingComment_whenBillingWriteIsDeniedOnPatient() throws Exception {
+        request.setParameter("invoiceNo", "1");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "42")).thenReturn(false);
+        try (var printers = mockPdfPrinterWriting(PDF_BYTES)) {
+            assertThat(new BillingInvoice2Action().getPrintPDF()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getContentAsByteArray()).startsWith(PDF_BYTES);
+            verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
         }
     }
 
@@ -557,9 +578,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(printers.constructed()).hasSize(2);
             concatPdfMock.verifyNoInteractions();
             verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
-            // The first invoice's copy stays in INVOICE_DIR as before; the failed one leaves no empty copy.
-            assertThat(listInvoiceDir()).singleElement()
-                    .satisfies(copy -> assertThat(copy.getFileName().toString()).startsWith("BillingInvoice1_"));
+            assertThat(listInvoiceDir()).isEmpty();
         }
     }
 
@@ -585,7 +604,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(printers.constructed()).hasSize(2);
             verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
-            assertThat(listInvoiceDir()).hasSize(2);
+            assertThat(listInvoiceDir()).isEmpty();
         }
     }
 

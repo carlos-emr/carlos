@@ -94,7 +94,13 @@ final class EFormPdfHtmlPipeline {
 
             // Stage 1: Rich Text Letter whole-document replacement & hardening
             String authored = EFormLegacyLayout.templateHtml(eForm.getFid());
-            EFormValue letterValue = isLetterTemplate(authored) ? findFirstValueByName(values, LETTER_VAR_NAME) : null;
+            // A filed instance preserves the server-rendered template from the time of filing.
+            // Read its structure before replacing the document or populating any render fields.
+            String filed = String.valueOf(formDataId).equals(eForm.getFdid()) ? eForm.getFormHtml() : null;
+            EFormValue letterValue = findFirstValueByName(values, LETTER_VAR_NAME);
+            if (letterValue != null && !isLetterTemplate(filed != null ? filed : authored)) {
+                letterValue = null;
+            }
             if (letterValue != null) {
                 String letterHtml = EFormRichTextLetterSanitizer.buildLetterDocument(
                         letterValue.getVarValue(), effectiveContextPath);
@@ -137,20 +143,26 @@ final class EFormPdfHtmlPipeline {
             }
 
             // Stage 6: Passive renderer view profile & interactive script stripping
+            EFormRenderTokenService.RenderGrant grant =
+                    EFormRenderTokenService.getInstance().peek(renderToken);
+            if (letterValue != null) document.select("script").remove();
             EFormPdfPassiveViewProfile.apply(document, eForm, formDataId, effectiveContextPath);
+            if (letterValue != null && grant != null) {
+                // Only the runtime just installed by the server may execute on a letter page.
+                document.select("script").attr("nonce", grant.enableLetterPolicy());
+            }
             html = document.outerHtml().replace(SIGNATURE_CODE_MARKER, "");
 
             // Stage 7: Legacy measurement history embedding (never widens AP keys)
-            EFormRenderTokenService.RenderGrant grant =
-                    EFormRenderTokenService.getInstance().peek(renderToken);
             html = LegacyMeasurementHistory.embed(
                     html, eForm, grant != null && grant.allowsMeasurementHistory());
 
             // Stage 8: Render grant population (assets, provider stamps, APCache keys)
             String grantTemplate = null;
-            if (template != null) {
+            if (letterValue == null && (template != null || filed != null)) {
+                String sources = (template == null ? "" : template) + filedScriptDeclarations(filed);
                 var authoredDocument = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(
-                        EFormAssetReferences.normalizeBareAssetReferences(template));
+                        EFormAssetReferences.normalizeBareAssetReferences(sources));
                 EFormPdfAssetUrlRewriter.rewriteDocument(authoredDocument, effectiveContextPath);
                 grantTemplate = authoredDocument.outerHtml();
             }
@@ -203,12 +215,30 @@ final class EFormPdfHtmlPipeline {
         }
     }
 
+    // Both save paths write submitted values into form controls. Retain just the filed
+    // template's script bodies and sources, excluding fields, text and other attributes.
+    static String filedScriptDeclarations(String filed) {
+        if (filed == null) return "";
+        var scripts = new StringBuilder();
+        var snapshot = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(filed);
+        for (var script : snapshot.select("script")) {
+            if (script.closest("textarea, select, option, template") != null) continue;
+            if (script.hasAttr("src")) {
+                scripts.append(new org.jsoup.nodes.Element("script").attr("src", script.attr("src")).outerHtml());
+            } else {
+                scripts.append("<script>").append(script.data()).append("</script>");
+            }
+        }
+        return scripts.toString();
+    }
+
     // The editor declares a Letter carrier in the blank form. A stored value alone
     // cannot replace an unrelated chart document with an entirely different page.
     static boolean isLetterTemplate(String template) {
         if (template == null || !template.contains("Letter")) return false;
         var document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(template);
         return document.selectFirst("textarea[name=Letter], input[type=hidden][name=Letter]") != null
-                && (document.selectFirst("form[name=RichTextLetter]") != null || template.contains("saveRTL("));
+                && (document.selectFirst("form[name=RichTextLetter]") != null || document.select("script").stream()
+                        .anyMatch(script -> script.data().contains("saveRTL(")));
     }
 }

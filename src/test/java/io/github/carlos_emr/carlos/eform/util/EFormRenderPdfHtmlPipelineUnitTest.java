@@ -109,7 +109,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldHardenRichTextLetterAndPreserveDoubleEscapesAndScripts_inStage1() {
+    void shouldHardenRichTextLetterAndPreserveDoubleEscapes_inStage1() {
         String encodedLetter = "&lt;p onclick=&quot;evil()&quot;&gt;Escaped: &amp;amp;lt;tag&amp;amp;gt;&lt;/p&gt;"
                 + "&lt;a href=&quot;  &#10;java\tscript:alert(1)&quot;&gt;bad&lt;/a&gt;"
                 + "&lt;img src=&quot;data:image/svg+xml,&lt;svg/&gt;&quot;/&gt;"
@@ -1178,6 +1178,35 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
             template.setFormHtml(html);
         }
         when(eFormDao.findById(12)).thenReturn(template);
+    }
+
+    @Test
+    void shouldUseFiledScriptsOnly_whenCatalogTemplateChanges() {
+        String saved = "<form><textarea>ap.lookup('text_key')</textarea>"
+                + "<input value=\"ap.lookup('value_key')\"><script>ap.lookup('filed_key')</script></form>";
+        String declarations = EFormPdfHtmlPipeline.filedScriptDeclarations(saved);
+        assertThat(EFormPdfRenderGrantScanner.referencedApCacheKeys(declarations)).containsExactly("filed_key");
+        assertThat(EFormPdfHtmlPipeline.isLetterTemplate(saved)).isFalse();
+    }
+
+    @Test
+    void shouldRenderFiledLetterWithOnlyServerScripts_whenTemplateIsRetired() {
+        blankTemplate(null);
+        EForm form = new EForm() {
+            @Override public String getFdid() { return "891"; }
+        };
+        form.setFid("12");
+        form.setProviderNo("999998");
+        form.setFormHtml("<form name='RichTextLetter'><textarea name='Letter'></textarea></form>");
+        var service = EFormRenderTokenService.getInstance();
+        try (var lease = service.lease(891, "999998")) {
+            var letter = value("Letter", "<p>Filed letter</p><script>shouldNeverRun()</script>");
+            String html = EFormPdfHtmlPipeline.compose(891, form, List.of(letter), "/carlos", lease.token());
+            String nonce = service.peek(lease.token()).letterNonce();
+            assertThat(nonce).isNotBlank();
+            assertThat(html).contains("Filed letter", "nonce=\"" + nonce + "\"")
+                    .doesNotContain("shouldNeverRun", "RichTextLetter");
+        }
     }
 
     /** Composes a stored form as the PDF renderer does, with {@code images} as the eForm image folder. */

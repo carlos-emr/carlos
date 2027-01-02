@@ -330,6 +330,16 @@ final class EFormRenderTokenService {
 
         /** False unless the initiator confirmed measurement read for this render; see the setter. */
         private volatile boolean measurementHistoryAuthorized;
+        private volatile String letterNonce;
+
+        String enableLetterPolicy() {
+            letterNonce = java.util.UUID.randomUUID().toString();
+            return letterNonce;
+        }
+
+        String letterNonce() {
+            return letterNonce;
+        }
 
         boolean allowsMeasurementHistory() {
             return measurementHistoryAuthorized;

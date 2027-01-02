@@ -139,7 +139,6 @@ public class RptByExampleData {
 
     private static final class ExecutionProgress {
         private int rowCount;
-        private boolean patientRestricted;
 
         int rowCount() {
             return rowCount;
@@ -147,14 +146,6 @@ public class RptByExampleData {
 
         void recordRows(int renderedRows) {
             rowCount = renderedRows;
-        }
-
-        boolean patientRestricted() {
-            return patientRestricted;
-        }
-
-        void markPatientRestricted() {
-            patientRestricted = true;
         }
     }
 
@@ -206,7 +197,7 @@ public class RptByExampleData {
      *         reads a table or column the reporting account is not granted
      * @throws QueryByExampleScopeRefusedException if the user's own access does not allow the
      *         query: the account is site- or team-scoped or lacks {@code _demographic} read, or it
-     *         has patient lockouts and the query is not a plain query of the demographic table
+     *         has individual patient lockouts
      * @throws SQLTimeoutException if execution exceeds {@link #QUERY_TIMEOUT_SECONDS}
      * @throws SQLException if the query or JDBC resource handling fails
      * @throws RuntimeException if an unexpected validation, execution, or rendering failure occurs
@@ -222,12 +213,8 @@ public class RptByExampleData {
             LegacyJdbcQuery.TrustedSql trustedSql = queryValidator.validate(sql, properties);
             RptResultStruct.StructuredResult structured = executeWithConnection(trustedSql, properties, progress);
             outcome = OUTCOME_SUCCESS;
-            // A user with patient lockouts gets no count: how many rows were left out would tell
-            // them whether a patient they are locked out of matched their WHERE clause.
-            int withheldRows = progress.patientRestricted() ? 0 : structured.withheldRows();
             return new QueryResult(structured.html(), structured.rowCount(), structured.truncated(),
-                    structured.rowLimitReached(), elapsedMillis(startedAt), withheldRows,
-                    progress.patientRestricted());
+                    structured.rowLimitReached(), elapsedMillis(startedAt), structured.withheldRows(), false);
         } catch (QueryByExampleValidationException e) {
             outcome = OUTCOME_REJECTED;
             throw e;
@@ -302,7 +289,6 @@ public class RptByExampleData {
 
     private RptResultStruct.StructuredResult executeStatement(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
-        boolean enforcePatientLockouts = false;
         ReportCohortAccessResolver resolver = null;
         if (loggedInInfo != null) {
             resolver = cohortAccessResolver != null
@@ -324,13 +310,12 @@ public class RptByExampleData {
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql.forReport(connection))) {
             statement.setMaxRows(MAX_ROWS + 1);
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            return readStatementResult(statement, progress, enforcePatientLockouts, resolver);
+            return readStatementResult(statement, progress, resolver);
         }
     }
 
     private RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
             ExecutionProgress progress,
-            boolean enforcePatientLockouts,
             ReportCohortAccessResolver resolver)
             throws SQLException {
         RptResultStruct.BufferedResult buffered;
@@ -338,10 +323,6 @@ public class RptByExampleData {
         try (ResultSet resultSet = statement.executeQuery()) {
             demographicCol = findPhysicalDemographicColumn(resultSet.getMetaData());
             if (demographicCol < 0) {
-                if (enforcePatientLockouts) {
-                    throw new QueryByExampleScopeRefusedException(
-                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
-                }
                 RptResultStruct.StructuredResult structured =
                         RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
                 progress.recordRows(structured.rowCount());
@@ -368,10 +349,9 @@ public class RptByExampleData {
                 : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
         // A row that names no patient (NULL, blank, 0, negative, not a number: an appointment
         // booked for no patient, an unmatched outer join) is about no one the user could be locked
-        // out of, so it stays in the result. Only a user with patient lockouts fails closed on such
-        // rows; their query is already limited to the demographic table, whose key is never NULL.
+        // out of, so it stays in the result. Accounts with lockouts were refused before execution.
         RptResultStruct.PatientRowFilter filter = new RptResultStruct.PatientRowFilter(
-                demographicCol, allowedIds::contains, !enforcePatientLockouts);
+                demographicCol, allowedIds::contains, true);
         RptResultStruct.StructuredResult structured = RptResultStruct.renderBufferedRows(
                 buffered, MAX_OUTPUT_CHARACTERS, MAX_ROWS, filter);
         progress.recordRows(structured.rowCount());

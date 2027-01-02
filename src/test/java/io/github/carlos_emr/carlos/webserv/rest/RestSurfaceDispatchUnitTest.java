@@ -154,6 +154,28 @@ class RestSurfaceDispatchUnitTest {
     }
 
     @Test
+    void shouldBoundAndReplayForms_whenLengthIsUnknown() throws Exception {
+        start(new MappingJackson2HttpMessageConverter());
+        for (String body : List.of("name=value", "key=" + "a".repeat(65536), "name=value&".repeat(257))) {
+            var request = new MockHttpServletRequest("POST", "/ws/rs/fields") {
+                @Override public long getContentLengthLong() { return -1; }
+                @Override public int getContentLength() { return -1; }
+            };
+            request.setServletPath("/ws/rs");
+            request.setPathInfo("/fields");
+            request.setContentType(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
+            request.setContent(body.getBytes(StandardCharsets.UTF_8));
+            var response = dispatch(request);
+            if (body.equals("name=value")) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(response.getContentAsString()).isEqualTo("present");
+            } else {
+                assertThat(response.getStatus()).isEqualTo(413);
+            }
+        }
+    }
+
+    @Test
     void shouldRespectReaderRefusalsBeforeMappingMalformedJson() throws Exception {
         start(new MappingJackson2HttpMessageConverter(), new JsonBodyLimit(), new JsonErrorMapper());
         MockHttpServletRequest oversized = request("POST", "/data");
