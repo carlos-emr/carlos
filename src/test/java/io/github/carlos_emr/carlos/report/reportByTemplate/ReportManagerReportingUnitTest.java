@@ -28,6 +28,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.Types;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,7 +72,9 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
             """;
 
     private ReportTemplatesDao dao;
+    private RBTGroupDao groups;
     private SecurityInfoManager security;
+    private PlatformTransactionManager transactions;
     private ReportTemplateQueryService queries;
     private ReportTemplateQueryService.Run run;
     private ReportManager manager;
@@ -79,14 +82,14 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void configure() {
         dao = mock(ReportTemplatesDao.class);
+        groups = mock(RBTGroupDao.class);
         security = mock(SecurityInfoManager.class);
-        registerMock(ReportTemplatesDao.class, dao);
-        registerMock(SecurityInfoManager.class, security);
+        transactions = mock(PlatformTransactionManager.class);
         var limits = new ReportResultBudget.Limits(2, 30, 1024 * 1024, 10, 1024 * 1024, 1024);
         queries = mock(ReportTemplateQueryService.class);
         run = mock(ReportTemplateQueryService.Run.class);
         when(queries.open(limits.timeoutSeconds())).thenReturn(run);
-        manager = new ReportManager(queries, () -> limits);
+        manager = new ReportManager(dao, security, () -> groups, () -> transactions, queries, () -> limits);
     }
 
     @Test
@@ -138,10 +141,8 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
     void shouldRollBackTheWholeUpload_whenALaterTemplateCannotBeStored() {
         var author = new LoggedInInfo();
         when(security.hasPrivilege(author, "_admin", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        var transactions = mock(PlatformTransactionManager.class);
         var transaction = new SimpleTransactionStatus();
         when(transactions.getTransaction(any())).thenReturn(transaction);
-        registerMock(PlatformTransactionManager.class, transactions);
         doNothing().doThrow(new DataIntegrityViolationException("Synthetic constraint"))
                 .when(dao).persist(any(ReportTemplates.class));
         String upload = """
@@ -179,7 +180,7 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         ResultSet rows = choiceRows(columns);
         when(run.query(eq(CHOICES_SQL), any(Object[].class), anyInt(), anyLong())).thenReturn(rows);
         var limits = new ReportResultBudget.Limits(2, 30, 1024 * 1024, maxColumns, 1024 * 1024, 1024);
-        var managerWithLimits = new ReportManager(queries, () -> limits);
+        var managerWithLimits = new ReportManager(dao, security, () -> groups, () -> transactions, queries, () -> limits);
 
         var report = managerWithLimits.getReportTemplate("1");
         assertThat(report.getTitle()).startsWith("Error: The <param-query> of parameter 'p'").contains("column");

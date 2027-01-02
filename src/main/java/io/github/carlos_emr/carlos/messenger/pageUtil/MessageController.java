@@ -48,6 +48,7 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
@@ -79,10 +80,12 @@ public class MessageController {
     private final MsgAttachmentAccess attachmentAccess;
     private final MessageViewModelAssembler viewAssembler;
     private final MessageComposeViewModelAssembler composeAssembler;
+    private final FormsDao formsDao;
 
     public MessageController(MessagingManager messages, MessengerDemographicManager patientLinks,
             DemographicManager patients, MsgSessionBeanResolver sessionBeans, MsgAttachmentAccess attachmentAccess,
-            MessageViewModelAssembler viewAssembler, MessageComposeViewModelAssembler composeAssembler) {
+            MessageViewModelAssembler viewAssembler, MessageComposeViewModelAssembler composeAssembler,
+            FormsDao formsDao) {
         this.messages = messages;
         this.patientLinks = patientLinks;
         this.patients = patients;
@@ -90,6 +93,7 @@ public class MessageController {
         this.attachmentAccess = attachmentAccess;
         this.viewAssembler = viewAssembler;
         this.composeAssembler = composeAssembler;
+        this.formsDao = formsDao;
     }
 
     @GetMapping(value = VIEW_ADDRESS, params = "!linkMsgDemo")
@@ -307,7 +311,7 @@ public class MessageController {
             @RequestParam(defaultValue = "date") String orderBy, @RequestParam(defaultValue = "0") int messagePosition,
             LoggedInInfo user) {
         Integer messageId = attachmentAccess.canReadChart(user, demographicNo)
-                ? new MsgDisplayMessagesBean().findInDemographicInbox(orderBy, demographicNo, Math.max(0, messagePosition))
+                ? new MsgDisplayMessagesBean().findInDemographicInbox(formsDao, orderBy, demographicNo, Math.max(0, messagePosition))
                 : null;
         if (messageId == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);

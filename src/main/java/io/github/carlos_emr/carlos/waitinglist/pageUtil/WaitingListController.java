@@ -80,15 +80,15 @@ public class WaitingListController {
     private final WaitingListViewModelAssembler pages;
     private final WaitingListDao entries;
     private final DemographicManager patients;
-    private final SecurityInfoManager rights;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
     public WaitingListController(WaitingListService waitingLists, WaitingListViewModelAssembler pages,
-            WaitingListDao entries, DemographicManager patients, SecurityInfoManager rights) {
+            WaitingListDao entries, DemographicManager patients, ReportCohortAccessResolver cohortAccessResolver) {
         this.waitingLists = waitingLists;
         this.pages = pages;
         this.entries = entries;
         this.patients = patients;
-        this.rights = rights;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /** @param waitingListId without it the page only offers the lists of the user's group */
@@ -213,7 +213,7 @@ public class WaitingListController {
     }
 
     private void requireWritable(LoggedInInfo user, int patient) {
-        if (ReportCohortAccessResolver.withSecurityManager(rights)
+        if (cohortAccessResolver
                 .filterAllowedDemographics(user, List.of(patient), "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

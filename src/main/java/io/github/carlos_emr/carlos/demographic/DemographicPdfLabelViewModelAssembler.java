@@ -177,7 +177,7 @@ public class DemographicPdfLabelViewModelAssembler {
         String enrolmentRaw = MyDateFormat.getMyStandardDate(demo.getRosterDate());
         String enrolmentDate = enrolmentRaw.isEmpty() ? "" : formatDateParts(enrolmentRaw, " ");
 
-        boolean waitingListFound = WaitingList.getInstance().getFound();
+        boolean waitingListFound = new WaitingList(waitingListNameDao).getFound();
         String waitingListName = "";
         String waitingListNote = "";
         if (waitingListFound) {

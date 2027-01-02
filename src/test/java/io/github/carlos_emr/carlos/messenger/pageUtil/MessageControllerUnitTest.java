@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
@@ -75,8 +76,9 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
     private final MsgAttachmentAccess access = mock(MsgAttachmentAccess.class);
     private final MessageViewModelAssembler viewAssembler = mock(MessageViewModelAssembler.class);
     private final MessageComposeViewModelAssembler composeAssembler = mock(MessageComposeViewModelAssembler.class);
+    private final FormsDao formsDao = mock(FormsDao.class);
     private final MessageController controller = new MessageController(
-            messages, patientLinks, patients, sessionBeans, access, viewAssembler, composeAssembler);
+            messages, patientLinks, patients, sessionBeans, access, viewAssembler, composeAssembler, formsDao);
     private final MessageTbl message = new MessageTbl();
     private PageServletFixture pages;
     private MockHttpServletRequest request;
@@ -545,7 +547,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
 
         private MockHttpServletResponse open(Integer found, String... parameters) throws Exception {
             try (MockedConstruction<MsgDisplayMessagesBean> lists = mockConstruction(MsgDisplayMessagesBean.class,
-                    (list, made) -> when(list.findInDemographicInbox(any(), any(), anyInt())).thenReturn(found))) {
+                    (list, made) -> when(list.findInDemographicInbox(any(), any(), any(), anyInt())).thenReturn(found))) {
                 MockHttpServletResponse answer = send("GET", "/messenger/ViewMessageByPosition", parameters);
                 if (!lists.constructed().isEmpty()) {
                     asked = org.mockito.Mockito.mockingDetails(lists.constructed().getFirst()).getInvocations().iterator()
@@ -555,7 +557,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        /** What the list was asked: order, patient and position. */
+        /** What the list was asked: forms DAO, order, patient and position. */
         private Object[] asked;
 
         @ParameterizedTest
@@ -569,7 +571,7 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
             assertThat(open(1000000000, parameters).getRedirectedUrl()).isEqualTo(
                     "/carlos/messenger/ViewMessage?messageID=1000000000&from=encounter&demographic_no=42");
 
-            assertThat(asked).containsExactly(askedOrder, "42", askedPosition);
+            assertThat(asked).containsExactly(formsDao, askedOrder, "42", askedPosition);
         }
 
         @Test

@@ -33,6 +33,9 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -42,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Resolves patient-record lockout and site/team access privacy for reporting cohorts.
@@ -59,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-12-06
  */
+@Service
 public class ReportCohortAccessResolver {
 
     private static final int DEMOGRAPHIC_BATCH_SIZE = 400;
@@ -68,6 +71,22 @@ public class ReportCohortAccessResolver {
     private final Supplier<DemographicDao> demographicDaoSupplier;
     private final Supplier<SiteDao> siteDaoSupplier;
     private final BooleanSupplier multisitesEnabled;
+
+    /**
+     * Creates a cohort access resolver wired by Spring with multisite detection from properties.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient lockout and privacy checks
+     * @param providerDataDao     ProviderDataDao used for team and site provider scope lookup
+     * @param demographicDao      DemographicDao used to resolve patient MRPs when site/team scoped
+     * @param siteDao             SiteDao used to resolve active site names when site-scoped
+     */
+    @Autowired
+    public ReportCohortAccessResolver(SecurityInfoManager securityInfoManager,
+                                      ProviderDataDao providerDataDao,
+                                      DemographicDao demographicDao,
+                                      SiteDao siteDao) {
+        this(securityInfoManager, providerDataDao, demographicDao, siteDao, IsPropertiesOn::isMultisitesEnable);
+    }
 
     /**
      * Creates a cohort access resolver with explicit dependencies.
@@ -96,36 +115,6 @@ public class ReportCohortAccessResolver {
         this.demographicDaoSupplier = demographicDaoSupplier;
         this.siteDaoSupplier = siteDaoSupplier;
         this.multisitesEnabled = multisitesEnabled;
-    }
-
-    /**
-     * Creates a resolver wired from the current Spring application context.
-     * Privacy-scope DAOs are resolved lazily only when team or multisite privacy is active.
-     *
-     * @return ReportCohortAccessResolver backed by Spring-managed beans
-     */
-    public static ReportCohortAccessResolver fromSpring() {
-        return new ReportCohortAccessResolver(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                () -> SpringUtils.getBean(ProviderDataDao.class),
-                () -> SpringUtils.getBean(DemographicDao.class),
-                () -> SpringUtils.getBean(SiteDao.class),
-                IsPropertiesOn::isMultisitesEnable);
-    }
-
-    /**
-     * Creates a resolver using an explicit {@link SecurityInfoManager} with lazy Spring DAOs.
-     *
-     * @param securityInfoManager SecurityInfoManager instance to evaluate privileges against
-     * @return ReportCohortAccessResolver backed by the given security manager
-     */
-    public static ReportCohortAccessResolver withSecurityManager(SecurityInfoManager securityInfoManager) {
-        return new ReportCohortAccessResolver(
-                securityInfoManager,
-                () -> SpringUtils.getBean(ProviderDataDao.class),
-                () -> SpringUtils.getBean(DemographicDao.class),
-                () -> SpringUtils.getBean(SiteDao.class),
-                IsPropertiesOn::isMultisitesEnable);
     }
 
     /**

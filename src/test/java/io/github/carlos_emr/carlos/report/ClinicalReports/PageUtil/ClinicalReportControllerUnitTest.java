@@ -39,7 +39,8 @@ class ClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         pages = PageServletFixture.with(security, ClinicalReportController.class,
-                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class)));
+                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)));
     }
 
     @AfterEach
@@ -105,7 +106,8 @@ class ClinicalReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseReportWithoutPublishingState_whenReadPrivilegeIsMissing() throws Exception {
         try (var refusing = PageServletFixture.with(mock(SecurityInfoManager.class), ClinicalReportController.class,
-                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class)));
+                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)));
              var manager = mockStatic(ClinicalReportManager.class)) {
             var request = reportRequest();
 
@@ -120,7 +122,8 @@ class ClinicalReportControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"open", "evaluate", "remove", "removeAll"})
     void shouldNeedTheRightToReadReports_forEveryAddress(String handler) {
-        DeclaredRights.assertNeeds(new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class)),
+        DeclaredRights.assertNeeds(new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)),
                 handler, "r", "_report");
     }
 

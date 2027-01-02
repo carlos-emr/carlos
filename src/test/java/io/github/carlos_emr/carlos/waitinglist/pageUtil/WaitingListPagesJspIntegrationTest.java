@@ -24,8 +24,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -37,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.service.WaitingListNameService;
@@ -69,6 +72,8 @@ class WaitingListPagesJspIntegrationTest {
     private static final MyGroupDao GROUPS = mock(MyGroupDao.class);
     private static final ProviderDataDao PROVIDERS = mock(ProviderDataDao.class);
     private static final DemographicManager PATIENTS = mock(DemographicManager.class);
+    private static final ReportCohortAccessResolver COHORT_ACCESS = new ReportCohortAccessResolver(
+            RIGHTS, PROVIDERS, mock(DemographicDao.class), mock(SiteDao.class), () -> false);
 
     @TempDir
     static Path directory;
@@ -81,8 +86,8 @@ class WaitingListPagesJspIntegrationTest {
                         "/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp",
                         "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
                 .controller(WaitingListController.class, () -> new WaitingListController(WAITING_LISTS,
-                        new WaitingListViewModelAssembler(RIGHTS, LISTS, ENTRIES, GROUPS, PROVIDERS), ENTRIES, PATIENTS,
-                        RIGHTS))
+                        new WaitingListViewModelAssembler(RIGHTS, LISTS, ENTRIES, GROUPS, PROVIDERS, COHORT_ACCESS),
+                        ENTRIES, PATIENTS, COHORT_ACCESS))
                 .controller(WaitingListNameController.class, () -> new WaitingListNameController(NAMES, LISTS))
                 .grantRole("doctor", "x", RIGHTS)
                 .start();

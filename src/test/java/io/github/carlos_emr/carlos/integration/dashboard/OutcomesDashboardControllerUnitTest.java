@@ -32,14 +32,18 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -75,6 +79,9 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     private final DashboardManager dashboards = mock(DashboardManager.class);
     private final ProviderManager2 providers = mock(ProviderManager2.class);
     private final OutcomesDashboardService outcomes = mock(OutcomesDashboardService.class);
+    private final ProviderDataDao providerDataDao = mock(ProviderDataDao.class);
+    private final ReportCohortAccessResolver cohortAccessResolver = new ReportCohortAccessResolver(
+            security, providerDataDao, mock(DemographicDao.class), mock(SiteDao.class), IsPropertiesOn::isMultisitesEnable);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private final Provider provider = new Provider();
     private IndicatorTemplate metricA;
@@ -93,7 +100,8 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of(metricA, metricB));
         when(providers.getProvider(login, "999998")).thenReturn(provider);
         when(outcomes.isDashboardSharingEnabled("999998")).thenReturn(true);
-        pages = IntegrationPages.around(new OutcomesDashboardController(dashboards, providers, security, outcomes), security)
+        pages = IntegrationPages.around(
+                new OutcomesDashboardController(dashboards, providers, security, outcomes, cohortAccessResolver), security)
                 .as(login);
     }
 
@@ -221,7 +229,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDelegatedPublish_whenTargetProviderOutOfScope() throws Exception {
         when(security.hasPrivilege(login, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(login, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(createAndRegisterMock(ProviderDataDao.class).findByProviderTeam("999998")).thenReturn(List.of());
+        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of());
 
         refresh("100001", "Metric A");
 

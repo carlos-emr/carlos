@@ -47,6 +47,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
@@ -64,6 +66,7 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -96,10 +99,13 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
     private final DxresearchDAO diagnoses = mock(DxresearchDAO.class);
     private final Icd9Dao codes = mock(Icd9Dao.class);
     private final MessagingManager messages = mock(MessagingManager.class);
+    private final ReportCohortAccessResolver cohortAccessResolver = new ReportCohortAccessResolver(
+            security, mock(ProviderDataDao.class), demographics, mock(SiteDao.class), () -> false);
     private final DrilldownPatientsController controller = new DrilldownPatientsController(security, dashboards,
             ticklers, mock(ProviderManager2.class),
             new DrilldownPatientsService(demographics, exclusions, ticklers, messages, mock(ProviderManager.class)),
-            new DxRegistryService(diagnoses, mock(CodeSystemDaoResolver.class), mock(PartialDateDao.class)), codes);
+            new DxRegistryService(diagnoses, mock(CodeSystemDaoResolver.class), mock(PartialDateDao.class)), codes,
+            cohortAccessResolver);
 
     /** One tickler for each of the patients 101 and 102. */
     @Nested

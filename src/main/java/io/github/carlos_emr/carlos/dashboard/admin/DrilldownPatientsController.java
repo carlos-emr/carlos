@@ -87,10 +87,11 @@ public class DrilldownPatientsController {
     private final DrilldownPatientsService patientsService;
     private final DxRegistryService registry;
     private final Icd9Dao icd9Dao;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
     public DrilldownPatientsController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager,
             TicklerManager ticklerManager, ProviderManager2 providerManager, DrilldownPatientsService patientsService,
-            DxRegistryService registry, Icd9Dao icd9Dao) {
+            DxRegistryService registry, Icd9Dao icd9Dao, ReportCohortAccessResolver cohortAccessResolver) {
         this.securityInfoManager = securityInfoManager;
         this.dashboardManager = dashboardManager;
         this.ticklerManager = ticklerManager;
@@ -98,6 +99,7 @@ public class DrilldownPatientsController {
         this.patientsService = patientsService;
         this.registry = registry;
         this.icd9Dao = icd9Dao;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     @PostMapping(path = "/web/dashboard/display/AssignTickler", params = "!method")
@@ -207,7 +209,7 @@ public class DrilldownPatientsController {
         } catch (NumberFormatException _) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        Set<Integer> allowed = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+        Set<Integer> allowed = cohortAccessResolver
                 .filterAllowedDemographics(user, patients, securityObject, SecurityInfoManager.WRITE);
         if (!allowed.containsAll(patients)) {
             throw new SecurityException("missing required sec object (" + securityObject + ")");

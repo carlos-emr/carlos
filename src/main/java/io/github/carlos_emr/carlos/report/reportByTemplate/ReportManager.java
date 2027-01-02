@@ -68,7 +68,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -89,17 +88,6 @@ public class ReportManager {
     private final ReportTemplateQueryService queries;
     private final Supplier<ReportResultBudget.Limits> limits;
 
-    /** For the pages and the reporters, which make their own. */
-    public ReportManager() {
-        this(new ReportTemplateQueryService(), ReportResultBudget.Limits::configured);
-    }
-
-    ReportManager(ReportTemplateQueryService queries, Supplier<ReportResultBudget.Limits> limits) {
-        this(SpringUtils.getBean(ReportTemplatesDao.class), SpringUtils.getBean(SecurityInfoManager.class),
-                () -> SpringUtils.getBean(RBTGroupDao.class),
-                () -> SpringUtils.getBean(PlatformTransactionManager.class), queries, limits);
-    }
-
     @Autowired
     public ReportManager(ReportTemplatesDao dao, RBTGroupDao groups, SecurityInfoManager securityInfoManager,
             PlatformTransactionManager transactions) {
@@ -107,7 +95,7 @@ public class ReportManager {
                 ReportResultBudget.Limits::configured);
     }
 
-    private ReportManager(ReportTemplatesDao dao, SecurityInfoManager securityInfoManager,
+    ReportManager(ReportTemplatesDao dao, SecurityInfoManager securityInfoManager,
             Supplier<RBTGroupDao> groups, Supplier<PlatformTransactionManager> transactions, ReportTemplateQueryService queries,
             Supplier<ReportResultBudget.Limits> limits) {
         this.dao = dao;
@@ -118,10 +106,15 @@ public class ReportManager {
         this.limits = limits;
     }
 
+    private ReportObjectGeneric attach(ReportObjectGeneric report) {
+        report.setReportManager(this);
+        return report;
+    }
+
     public ArrayList<ReportObjectGeneric> getReportTemplatesNoParam() {
         ArrayList<ReportObjectGeneric> reports = new ArrayList<ReportObjectGeneric>();
         for (ReportTemplates r : dao.findActive()) {
-            ReportObjectGeneric curReport = new ReportObjectGeneric(r.getId().toString(), r.getTemplateTitle(), r.getTemplateDescription());
+            ReportObjectGeneric curReport = attach(new ReportObjectGeneric(r.getId().toString(), r.getTemplateTitle(), r.getTemplateDescription()));
             reports.add(curReport);
         }
         return reports;
@@ -131,7 +124,7 @@ public class ReportManager {
     public ReportObject getReportTemplateNoParam(String templateid) {
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
 
-        ReportObjectGeneric curReport = new ReportObjectGeneric();
+        ReportObjectGeneric curReport = attach(new ReportObjectGeneric());
         if (rt == null) {
             return curReport;
         }
@@ -151,7 +144,7 @@ public class ReportManager {
     public ReportObject getReportTemplate(String templateid) {
         ReportTemplates rt = dao.find(ConversionUtils.fromIntString(templateid));
         if (rt == null || rt.getActive() != 1) {
-            return new ReportObjectGeneric(templateid, "Template Not Found");
+            return attach(new ReportObjectGeneric(templateid, "Template Not Found"));
         }
 
         try {
@@ -171,23 +164,23 @@ public class ReportManager {
                     for (XmlElement param : root.getChildren("param")) {
                         String paramid = param.getAttributeValue("id");
                         if (paramid == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param id not found");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param id not found"));
                         }
                         String paramtype = param.getAttributeValue("type");
                         if (paramtype == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param type not found on param '" + paramid + "'"));
                         }
                         String paramdescription = param.getAttributeValue("description");
                         if (paramdescription == null) {
-                            return new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'");
+                            return attach(new ReportObjectGeneric(templateid, "Error: Param description not found on param '" + paramid + "'"));
                         }
                         ArrayList<Choice> choices = new ArrayList<>();
                         String paramquery = param.getChildText("param-query");
                         if (paramquery != null) {
                             String refusal = readParameterChoices(run, budget, configured, choices, paramquery, templateid);
                             if (refusal != null) {
-                                return new ReportObjectGeneric(templateid,
-                                        "Error: The <param-query> of parameter '" + paramid + "'" + refusal);
+                                return attach(new ReportObjectGeneric(templateid,
+                                        "Error: The <param-query> of parameter '" + paramid + "'" + refusal));
                             }
                         }
                         List<Choice> staticChoices = new ArrayList<>();
@@ -205,12 +198,12 @@ public class ReportManager {
                     }
                 }
             }
-            return new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params);
+            return attach(new ReportObjectGeneric(templateid, templatetitle, templatedescription, type, params));
 
         } catch (Exception e) {
             MiscUtils.getLogger().warn("Could not read configuration for report template {} ({})",
                     LogSafe.sanitize(templateid), e.getClass().getSimpleName());
-            return new ReportObjectGeneric(templateid, "Error: The stored template cannot be read");
+            return attach(new ReportObjectGeneric(templateid, "Error: The stored template cannot be read"));
         }
     }
 

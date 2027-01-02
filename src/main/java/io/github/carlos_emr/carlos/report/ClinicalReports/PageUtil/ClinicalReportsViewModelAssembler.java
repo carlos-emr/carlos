@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
@@ -86,6 +87,21 @@ public class ClinicalReportsViewModelAssembler {
 
     private static final int EXTRA_NUMERATOR_COUNT = 11;
     private static final int MAX_INSTR_LENGTH = 25;
+
+    private final MeasurementTypeLoader measurementTypeLoader;
+    private final DemographicSets demographicSets;
+
+    /**
+     * Creates the clinical reports view model assembler.
+     *
+     * @param measurementTypeLoader MeasurementTypeLoader for loading clinic measurement types
+     * @param demographicSets       DemographicSets service for listing patient set names
+     */
+    public ClinicalReportsViewModelAssembler(MeasurementTypeLoader measurementTypeLoader,
+                                               DemographicSets demographicSets) {
+        this.measurementTypeLoader = measurementTypeLoader;
+        this.demographicSets = demographicSets;
+    }
 
     /**
      * Builds the complete view model from the current request attributes and session history.
@@ -150,7 +166,7 @@ public class ClinicalReportsViewModelAssembler {
                     equalNonNull(denominatorId, denominator.getId())));
         }
 
-        EctMeasurementTypesBeanHandler measurementHandler = new EctMeasurementTypesBeanHandler();
+        EctMeasurementTypesBeanHandler measurementHandler = new EctMeasurementTypesBeanHandler(measurementTypeLoader);
         Vector<EctMeasurementTypesBean> measurementTypes = measurementHandler.getMeasurementTypeVector();
         Map<String, String> measurementTitles = new HashMap<>();
         for (EctMeasurementTypesBean measurementType : measurementTypes) {
@@ -195,7 +211,7 @@ public class ClinicalReportsViewModelAssembler {
 
         String defaultPatientSet = defaultStringAttr(request, model, "denominator_patientSet");
         List<CheckboxOption> patientSetOptions = new ArrayList<>();
-        for (String setName : new DemographicSets().getDemographicSets()) {
+        for (String setName : demographicSets.getDemographicSets()) {
             patientSetOptions.add(new CheckboxOption(
                     setName, setName, setName != null && setName.equals(defaultPatientSet)));
         }

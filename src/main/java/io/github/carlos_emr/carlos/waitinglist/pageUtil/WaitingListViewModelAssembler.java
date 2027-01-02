@@ -71,14 +71,16 @@ public class WaitingListViewModelAssembler {
     private final WaitingListDao entries;
     private final MyGroupDao groups;
     private final ProviderDataDao providers;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
     public WaitingListViewModelAssembler(SecurityInfoManager rights, WaitingListNameDao lists, WaitingListDao entries,
-            MyGroupDao groups, ProviderDataDao providers) {
+            MyGroupDao groups, ProviderDataDao providers, ReportCohortAccessResolver cohortAccessResolver) {
         this.rights = rights;
         this.lists = lists;
         this.entries = entries;
         this.groups = groups;
         this.providers = providers;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /**
@@ -97,7 +99,7 @@ public class WaitingListViewModelAssembler {
     private List<Row> rows(LoggedInInfo user, int listId) {
         List<Row> all = entries.findWaitingListsAndDemographics(listId).stream()
                 .map(found -> row((WaitingList) found[0], (Demographic) found[1])).toList();
-        Set<Integer> visible = ReportCohortAccessResolver.withSecurityManager(rights)
+        Set<Integer> visible = cohortAccessResolver
                 .filterAllowedDemographics(user, all.stream().map(Row::patient).toList());
         return all.stream().filter(row -> visible.contains(row.patient())).toList();
     }

@@ -258,7 +258,7 @@ public class DemographicAddViewModelAssembler {
             }
         }
 
-        boolean waitingListAvailable = WaitingList.getInstance().getFound();
+        boolean waitingListAvailable = new WaitingList(waitingListNameDao).getFound();
         List<DemographicFormSupport.SelectOption> waitingLists = new ArrayList<>();
         ProviderPreference pref = session == null ? null
                 : (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);

@@ -66,11 +66,14 @@ public class PatientSetController {
     private final PatientSetService patientSets;
     private final DemographicManager patients;
     private final SecurityInfoManager rights;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
-    public PatientSetController(PatientSetService patientSets, DemographicManager patients, SecurityInfoManager rights) {
+    public PatientSetController(PatientSetService patientSets, DemographicManager patients, SecurityInfoManager rights,
+            ReportCohortAccessResolver cohortAccessResolver) {
         this.patientSets = patientSets;
         this.patients = patients;
         this.rights = rights;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     @PostMapping("/report/CreateDemographicSet")
@@ -122,7 +125,7 @@ public class PatientSetController {
         if (!chosen.stream().allMatch(patient -> rights.hasPrivilege(user, "_report", SecurityInfoManager.WRITE, String.valueOf(patient)))) {
             throw new SecurityException("missing required sec object (_report)");
         }
-        if (!ReportCohortAccessResolver.withSecurityManager(rights).filterAllowedDemographics(user, chosen).containsAll(chosen)) {
+        if (!cohortAccessResolver.filterAllowedDemographics(user, chosen).containsAll(chosen)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }

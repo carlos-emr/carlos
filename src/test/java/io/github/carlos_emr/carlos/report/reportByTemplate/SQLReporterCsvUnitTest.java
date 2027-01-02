@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,11 +47,11 @@ class SQLReporterCsvUnitTest extends CarlosUnitTestBase {
         ReportObjectGeneric report = mock(ReportObjectGeneric.class);
         when(report.isSequence()).thenReturn(sequenced);
         ParameterizedSql query = new ParameterizedSql("select synthetic", List.of());
-        when(report.buildParameterizedSql(any())).thenReturn(query);
-        when(report.buildParameterizedSql(0, request.getParameterMap())).thenReturn(query);
-        when(report.buildParameterizedSql(1, request.getParameterMap())).thenReturn(null);
-
         ReportManager manager = mock(ReportManager.class);
+        when(report.buildParameterizedSql(eq(manager), any())).thenReturn(query);
+        when(report.buildParameterizedSql(manager, 0, request.getParameterMap())).thenReturn(query);
+        when(report.buildParameterizedSql(manager, 1, request.getParameterMap())).thenReturn(null);
+
         when(manager.getReportTemplateNoParam("1")).thenReturn(report);
         ReportTemplateQueryService.Run run = mock(ReportTemplateQueryService.Run.class);
         try (CachedRowSet rows = syntheticRows(headers, values)) {

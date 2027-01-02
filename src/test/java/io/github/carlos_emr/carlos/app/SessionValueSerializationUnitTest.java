@@ -49,8 +49,8 @@ class SessionValueSerializationUnitTest extends CarlosUnitTestBase {
         when(quickLists.findResearchCodeAndCodingSystemDescriptionByCodingSystem("icd9", "FAKE list"))
                 .thenReturn(List.<Object[]>of(new Object[] {"250", "FAKE diabetes"}));
 
-        dxQuickListBeanHandler lists = SerializationUtils.clone(new dxQuickListBeanHandler("999901"));
-        dxQuickListItemsHandler items = SerializationUtils.clone(new dxQuickListItemsHandler("FAKE list"));
+        dxQuickListBeanHandler lists = SerializationUtils.clone(new dxQuickListBeanHandler(quickLists, "999901"));
+        dxQuickListItemsHandler items = SerializationUtils.clone(new dxQuickListItemsHandler(quickLists, "FAKE list"));
 
         assertThat(lists.getLastUsedQuickList()).isEqualTo("FAKE list");
         assertThat((Object[]) lists.getDxQuickListBeanVector().toArray()).extracting("quickListName", "createdBy", "lastUsed")

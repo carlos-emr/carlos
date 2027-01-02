@@ -106,19 +106,16 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnAnEmptyDenominator_whenThePatientSetSelectionIsMissing() {
-        var denominator = new PatientSetDenominator();
+        var sets = mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class);
+        when(sets.getDemographicSet(List.of("Synthetic Set"))).thenReturn(List.of("101"));
+        var denominator = new PatientSetDenominator(sets);
 
-        try (var sets = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.report.data.DemographicSets.class,
-                (data, context) -> when(data.getDemographicSet(List.of("Synthetic Set")))
-                        .thenReturn(List.of("101")))) {
-            assertThat(denominator.getDenominatorList()).isEmpty();
+        assertThat(denominator.getDenominatorList()).isEmpty();
 
-            var selected = new Hashtable<String, String>();
-            selected.put("patientSet", "Synthetic Set");
-            denominator.setReplaceableValues(selected);
-            assertThat(denominator.getDenominatorList()).containsExactly("101");
-        }
+        var selected = new Hashtable<String, String>();
+        selected.put("patientSet", "Synthetic Set");
+        denominator.setReplaceableValues(selected);
+        assertThat(denominator.getDenominatorList()).containsExactly("101");
     }
 
     @Test
@@ -169,7 +166,9 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
 
         try (var pages = PageServletFixture.with(security, ClinicalReportController.class,
-                () -> new ClinicalReportController(mock(io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsViewModelAssembler.class)))) {
+                () -> new ClinicalReportController(
+                        mock(io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/RunClinicalReport");
             request.setParameter("numerator", "n");
             request.setParameter("denominator", "d");

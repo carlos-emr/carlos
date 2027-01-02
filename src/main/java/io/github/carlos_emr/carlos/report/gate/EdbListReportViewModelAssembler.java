@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.FormDao;
 import io.github.carlos_emr.carlos.commn.model.Form;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.gate.EdbListReportViewModel.EdbRow;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -73,20 +72,20 @@ public class EdbListReportViewModelAssembler {
 
     private final ProviderDao providerDao;
     private final FormDao formDao;
-    private final SecurityInfoManager securityInfoManager;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
     /**
      * Creates the assembler.
      *
-     * @param providerDao         ProviderDao active provider lookup
-     * @param formDao             FormDao antenatal form lookup
-     * @param securityInfoManager SecurityInfoManager cohort access enforcement
+     * @param providerDao          ProviderDao active provider lookup
+     * @param formDao              FormDao antenatal form lookup
+     * @param cohortAccessResolver ReportCohortAccessResolver cohort access enforcement
      */
     public EdbListReportViewModelAssembler(ProviderDao providerDao, FormDao formDao,
-                                           SecurityInfoManager securityInfoManager) {
+                                           ReportCohortAccessResolver cohortAccessResolver) {
         this.providerDao = providerDao;
         this.formDao = formDao;
-        this.securityInfoManager = securityInfoManager;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /**
@@ -154,7 +153,7 @@ public class EdbListReportViewModelAssembler {
             candidateDemographics.add(arForm.getDemographicNo());
         }
 
-        Set<Integer> allowedDemographics = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+        Set<Integer> allowedDemographics = cohortAccessResolver
                 .filterAllowedDemographics(loggedInInfo, candidateDemographics);
         List<CandidateRow> filtered = new ArrayList<>();
         for (CandidateRow candidate : candidates) {

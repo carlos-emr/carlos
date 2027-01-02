@@ -226,7 +226,12 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                     (p, deadline) -> DriverManager.getConnection(url, "sa", ""),
                     QueryByExampleSqlValidator::validateTemplateStatement,
                     () -> props,
-                    () -> ReportCohortAccessResolver.withSecurityManager(security));
+                    () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
             handler.setSecurityInfoManager(security);
             handler.setLoggedInInfo(loggedInInfo);
 
@@ -355,7 +360,12 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 (p, deadline) -> { throw new SQLTimeoutException("FAKE-timeout"); },
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
-                () -> ReportCohortAccessResolver.withSecurityManager(security));
+                () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
         handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         handler.setQuery("SELECT demographic_no FROM demographic");
@@ -378,7 +388,12 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 (p, deadline) -> DriverManager.getConnection(url, "sa", ""),
                 QueryByExampleSqlValidator::validateTemplateStatement,
                 () -> props,
-                () -> ReportCohortAccessResolver.withSecurityManager(security));
+                () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
         handler.setSecurityInfoManager(security);
         handler.setLoggedInInfo(loggedInInfo);
         Parameter provider = new Parameter();

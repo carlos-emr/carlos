@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,16 +57,17 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     private final AtomicInteger nextId = new AtomicInteger(17);
     private final LoggedInInfo info = new LoggedInInfo();
     private ReportTemplatesDao dao;
+    private RBTGroupDao groups;
+    private SecurityInfoManager security;
+    private PlatformTransactionManager transactions;
 
     @BeforeEach
     void templates() {
         dao = mock(ReportTemplatesDao.class);
-        var security = mock(SecurityInfoManager.class);
-        registerMock(ReportTemplatesDao.class, dao);
-        registerMock(SecurityInfoManager.class, security);
-        var transactions = mock(PlatformTransactionManager.class);
+        groups = mock(RBTGroupDao.class);
+        security = mock(SecurityInfoManager.class);
+        transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
-        registerMock(PlatformTransactionManager.class, transactions);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(dao.find(anyInt())).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
         when(dao.find(any(Object.class))).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
@@ -78,13 +80,17 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         }).when(dao).persist(any(ReportTemplates.class));
     }
 
+    private ReportManager newManager() {
+        return new ReportManager(dao, groups, security, transactions);
+    }
+
     /** Saves through the same two calls the editor makes and returns the stored text. */
     private String saveAndCapture(String xml) throws Exception {
         return saveAndCapture(xml, document -> { });
     }
 
     private String saveAndCapture(String xml, java.util.function.Consumer<io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument> adjust) throws Exception {
-        var manager = new ReportManager();
+        var manager = newManager();
         var document = manager.readXml(xml);
         adjust.accept(document);
         assertThat(manager.addUpdateTemplate(null, null, document, info)).isEqualTo("Saved Successfully");
@@ -103,7 +109,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
             assertThat(upload(xml)).isEqualTo("Saved Successfully");
             assertThat(rows).hasSize(1);
             assertThat(stored.get().getTemplateTitle()).isEqualTo(title);
-            String reopened = new ReportManager().getTemplateXml(stored.get().getId().toString());
+            String reopened = newManager().getTemplateXml(stored.get().getId().toString());
             assertThat(reopened).isEqualToNormalizingNewlines(xml);
         }
     }
@@ -206,7 +212,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"query", "param-query"})
     void shouldRefuseTheTemplate_whenAStatementStillHoldsElements(String element) throws Exception {
-        var manager = new ReportManager();
+        var manager = newManager();
         var document = manager.readXml("<report title='FAKE elements' description='d'><type>SQL</type>"
                 + "<query>select '{pick}' from demographic</query><param id='pick' type='list' description='Pick'>"
                 + "<param-query>select last_name from demographic</param-query></param></report>");
@@ -262,12 +268,12 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
             assertThat(stored.get().getTemplateTitle()).isEqualTo("say \"hi\"");
             assertThat(stored.get().getTemplateDescription()).isEqualTo("FAKE \"q\", it's");
             assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
-            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            var parameter = (Parameter) newManager().getReportTemplate(id).getParameters().getFirst();
             assertThat(parameter.getParamDescription()).isEqualTo("The \"first\" one");
             var choice = (Choice) parameter.getParamChoices().getFirst();
             assertThat(choice.getChoiceId()).isEqualTo("Plan \"B\"");
             assertThat(choice.getChoiceText()).isEqualTo("Plan \"B\"");
-            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+            assertThat(newManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
                     .isEqualTo("Saved Successfully");
         }
     }
@@ -299,12 +305,12 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
             assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
             assertThat(stored.get().getTemplateTitle()).isEqualTo(meant);
             assertThat(stored.get().getTemplateDescription()).isEqualTo(meant);
-            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            var parameter = (Parameter) newManager().getReportTemplate(id).getParameters().getFirst();
             assertThat(parameter.getParamDescription()).isEqualTo(meant);
             var choice = (Choice) parameter.getParamChoices().getFirst();
             assertThat(choice.getChoiceId()).isEqualTo(meant);
             assertThat(choice.getChoiceText()).isEqualTo(meant);
-            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+            assertThat(newManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
                     .isEqualTo("Saved Successfully");
         }
     }
@@ -319,7 +325,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
 
         assertThat(saveAndCapture(xml)).isEqualTo(xml);
 
-        var parameter = (Parameter) new ReportManager().getReportTemplate(String.valueOf(stored.get().getId()))
+        var parameter = (Parameter) newManager().getReportTemplate(String.valueOf(stored.get().getId()))
                 .getParameters().getFirst();
         assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceId()).isEqualTo("<18");
         assertThat(((Choice) parameter.getParamChoices().get(1)).getChoiceText()).isEqualTo("<All>");
@@ -333,7 +339,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
                 + "<query>select '{pick}' from demographic</query>"
                 + "<param id=\"pick\" type=\"text\" description=\"" + written + "\"/></report>");
 
-        var parameter = (Parameter) new ReportManager().getReportTemplate(String.valueOf(stored.get().getId()))
+        var parameter = (Parameter) newManager().getReportTemplate(String.valueOf(stored.get().getId()))
                 .getParameters().getFirst();
         assertThat(parameter.getParamDescription()).isEqualTo(meant);
     }
@@ -392,12 +398,12 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         for (int save = 0; save < 2; save++) {
             assertThat(stored.get().getTemplateTitle()).isEqualTo("FAKE A & B");
             assertThat(stored.get().getTemplateDescription()).isEqualTo("Age < 18, <b>");
-            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            var parameter = (Parameter) newManager().getReportTemplate(id).getParameters().getFirst();
             assertThat(parameter.getParamDescription()).isEqualTo("A & B");
             assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceId()).isEqualTo("A & B");
             assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceText()).isEqualTo("Age >= 18");
             assertThat(((Choice) parameter.getParamChoices().get(1)).getChoiceText()).isEqualTo("</b>");
-            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+            assertThat(newManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
                     .isEqualTo("Saved Successfully");
         }
     }
@@ -419,9 +425,9 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         String coded = report("select last_name from demographic where demographic_no &lt; 3");
         String mixed = report("select last_name from demographic where demographic_no &lt; 3 and last_name < 'B'");
 
-        assertThat(new ReportManager().addTemplate(null, coded, info)).startsWith("Error").contains("as they are");
+        assertThat(newManager().addTemplate(null, coded, info)).startsWith("Error").contains("as they are");
         assertThat(upload(mixed)).startsWith("Error").contains("as they are");
-        assertThat(new ReportManager().addTemplate(null, report("<![CDATA[select last_name from demographic]]>"), info))
+        assertThat(newManager().addTemplate(null, report("<![CDATA[select last_name from demographic]]>"), info))
                 .startsWith("Error").contains("without CDATA");
         // Refused for its table; the code inside quotes is right as it is.
         assertThat(upload(report("select replace(user_name,'&lt;','<') from security")))
@@ -437,7 +443,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     }
 
     private String upload(String xml) {
-        return new ReportManager().saveUploadedTemplate(null, xml, info);
+        return newManager().saveUploadedTemplate(null, xml, info);
     }
 
     private static String report(String sql) {
@@ -448,7 +454,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     private void assertSavingUnchangedKeeps(String sql, String xml) {
         String id = String.valueOf(stored.get().getId());
         for (int save = 0; save < 2; save++) {
-            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+            assertThat(newManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
                     .isEqualTo("Saved Successfully");
             assertThat(stored.get().getTemplateSql()).isEqualTo(sql);
             assertThat(stored.get().getTemplateXml()).isEqualTo(xml);
@@ -462,7 +468,8 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         when(queries.open(anyInt())).thenReturn(run);
         var sql = ArgumentCaptor.forClass(String.class);
         when(run.query(sql.capture(), any(), anyInt(), anyLong())).thenThrow(new SQLException("FAKE stop"));
-        new ReportManager(queries, () -> new ReportResultBudget.Limits(2, 30, 1024 * 1024, 10, 1024 * 1024, 1024))
+        new ReportManager(dao, security, () -> groups, () -> transactions, queries,
+                () -> new ReportResultBudget.Limits(2, 30, 1024 * 1024, 10, 1024 * 1024, 1024))
                 .getReportTemplate(String.valueOf(stored.get().getId()));
         return sql.getValue();
     }
@@ -475,7 +482,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         template.setTemplateXml("<report><query>");
         when(dao.findActive()).thenReturn(List.of(template));
 
-        var refused = new ReportManager().findRefusedTemplates();
+        var refused = newManager().findRefusedTemplates();
 
         assertThat(refused).hasSize(1);
         assertThat(refused.getFirst().refusal()).isEqualTo("Error: The stored template cannot be read");

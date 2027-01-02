@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.DxRegistryReportViewModelAssembler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
@@ -58,6 +59,7 @@ public class ReportPageController {
     private final ProviderServiceReportExportService providerServiceExportService;
     private final DxRegistryReportViewModelAssembler dxRegistryAssembler;
     private final ReportCalendarPopupViewModelAssembler calendarAssembler;
+    private final QuickListDao quickListDao;
 
     /**
      * Creates the controller with its injected reporting collaborators.
@@ -70,6 +72,7 @@ public class ReportPageController {
      * @param providerServiceExportService ProviderServiceReportExportService CSV streamer for provider services
      * @param dxRegistryAssembler          DxRegistryReportViewModelAssembler assembler for {@code oscarReportDxReg.jsp}
      * @param calendarAssembler            ReportCalendarPopupViewModelAssembler assembler for {@code oscarReportCalendarPopup.jsp}
+     * @param quickListDao                 QuickListDao lookup for quick lists on {@code oscarReportDxReg.jsp}
      */
     public ReportPageController(SecurityInfoManager securityInfoManager,
                                 ProviderDao providerDao,
@@ -78,7 +81,8 @@ public class ReportPageController {
                                 BilledPhcpReportViewModelAssembler billedPhcpAssembler,
                                 ProviderServiceReportExportService providerServiceExportService,
                                 DxRegistryReportViewModelAssembler dxRegistryAssembler,
-                                ReportCalendarPopupViewModelAssembler calendarAssembler) {
+                                ReportCalendarPopupViewModelAssembler calendarAssembler,
+                                QuickListDao quickListDao) {
         this.securityInfoManager = securityInfoManager;
         this.providerDao = providerDao;
         this.reportIndexAssembler = reportIndexAssembler;
@@ -87,6 +91,7 @@ public class ReportPageController {
         this.providerServiceExportService = providerServiceExportService;
         this.dxRegistryAssembler = dxRegistryAssembler;
         this.calendarAssembler = calendarAssembler;
+        this.quickListDao = quickListDao;
     }
 
     @GetMapping("/report/ViewReportindex")
@@ -148,7 +153,7 @@ public class ReportPageController {
         model.addAttribute("codeSearch", storedCodes == null ? List.of() : storedCodes);
         model.addAttribute("radiostatus", Objects.requireNonNullElse(storedStatus,
                 DiseaseRegistryReportService.Status.ALL));
-        model.addAttribute("dxReportQuickLists", new dxQuickListBeanHandler());
+        model.addAttribute("dxReportQuickLists", new dxQuickListBeanHandler(quickListDao));
         model.addAttribute("page", dxRegistryAssembler.assemble(user, request));
         return "oscarReport/oscarReportDxReg";
     }

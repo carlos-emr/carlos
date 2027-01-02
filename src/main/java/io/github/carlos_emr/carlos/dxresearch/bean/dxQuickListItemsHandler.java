@@ -32,10 +32,10 @@ package io.github.carlos_emr.carlos.dxresearch.bean;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
@@ -46,21 +46,20 @@ public class dxQuickListItemsHandler implements Serializable {
 
     Vector dxQuickListItemsVector = new Vector();
 
-    public dxQuickListItemsHandler(String quickListName) {
-        init(quickListName);
+    public dxQuickListItemsHandler(QuickListDao dao, String quickListName) {
+        init(dao, quickListName);
     }
 
-    public boolean init(String quickListName) {
+    public boolean init(QuickListDao dao, String quickListName) {
+        Objects.requireNonNull(dao, "QuickListDao is required");
 
         dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
         String[] codingSystems = codingSys.getCodingSystems();
         String codingSystem;
-        String sql;
 
         for (int idx = 0; idx < codingSystems.length; ++idx) {
             codingSystem = codingSystems[idx];
 
-            QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
             for (Object[] o : dao.findResearchCodeAndCodingSystemDescriptionByCodingSystem(codingSystem, quickListName)) {
                 String dxResearchCode = String.valueOf(o[0]);
                 String description = String.valueOf(o[1]);

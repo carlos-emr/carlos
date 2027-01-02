@@ -45,6 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
@@ -60,16 +61,18 @@ public class DxQuickListController {
     private static final String SHOW_ITEMS = "forward:/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems";
 
     private final DxQuickListService quickLists;
+    private final QuickListDao quickListDao;
 
-    public DxQuickListController(DxQuickListService quickLists) {
+    public DxQuickListController(DxQuickListService quickLists, QuickListDao quickListDao) {
         this.quickLists = quickLists;
+        this.quickListDao = quickListDao;
     }
 
     /** The window that offers the lists to change. */
     @GetMapping("/oscarResearch/oscarDxResearch/dxResearchLoadQuickList")
     @RequiresPrivilege("_dxresearch")
     public String choose(Model model) {
-        model.addAttribute("allQuickLists", new dxQuickListBeanHandler());
+        model.addAttribute("allQuickLists", new dxQuickListBeanHandler(quickListDao));
         return "oscarResearch/oscarDxResearch/dxResearchSelectQuickList";
     }
 
@@ -80,7 +83,7 @@ public class DxQuickListController {
         requireName(quickListName);
         model.addAttribute("quickListName", quickListName);
         model.addAttribute("codingSystem", new dxResearchCodingSystem());
-        model.addAttribute("allQuickListItems", new dxQuickListItemsHandler(quickListName));
+        model.addAttribute("allQuickListItems", new dxQuickListItemsHandler(quickListDao, quickListName));
         return "oscarResearch/oscarDxResearch/dxResearchEditQuickList";
     }
 

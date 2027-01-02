@@ -63,6 +63,13 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(actor), anyString(), anyString(), isNull())).thenReturn(true);
         manager = spy(new DashboardManagerImpl());
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "cohortAccessResolver",
+                new ReportCohortAccessResolver(
+                        security,
+                        mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                        () -> false));
         providerDao = mock(ProviderDao.class);
         when(providerDao.providerExists(SELECTED_PROVIDER)).thenReturn(true);
         when(providerDao.providerExists(LOGIN_PROVIDER)).thenReturn(true);
@@ -191,7 +198,12 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
             m.setAccessible(true);
             m.invoke(handler, connProvider, stmtValidator,
                     (java.util.function.Supplier<Properties>) () -> props,
-                    (java.util.function.Supplier<ReportCohortAccessResolver>) () -> ReportCohortAccessResolver.withSecurityManager(security));
+                    (java.util.function.Supplier<ReportCohortAccessResolver>) () -> new ReportCohortAccessResolver(
+                            security,
+                            mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                            () -> false));
             handler.setSecurityInfoManager(security);
             registerMock(ExportQueryHandler.class, handler);
             @SuppressWarnings("unchecked")

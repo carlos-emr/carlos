@@ -166,7 +166,7 @@ public class SQLReporter implements Reporter {
 
         if (curReport instanceof ReportObjectGeneric) {
             try {
-                query = ((ReportObjectGeneric) curReport).buildParameterizedSql(parameterMap);
+                query = ((ReportObjectGeneric) curReport).buildParameterizedSql(reportManager, parameterMap);
             } catch (IllegalArgumentException invalidParameters) {
                 logParameterMismatch(templateId);
                 query = null;
@@ -231,7 +231,7 @@ public class SQLReporter implements Reporter {
             while (true) {
                 ParameterizedSql query;
                 try {
-                    query = genericReport.buildParameterizedSql(x, parameterMap);
+                    query = genericReport.buildParameterizedSql(reportManager, x, parameterMap);
                 } catch (IllegalArgumentException invalidParameters) {
                     logParameterMismatch(templateId);
                     clearSequenceOutput(request, x);

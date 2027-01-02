@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -127,7 +126,6 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
-    private MockedStatic<WaitingList> waitingLists;
 
     /** A no-op transaction manager that records how each transaction ended. */
     static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
@@ -162,10 +160,6 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         // OtherIdManager resolves its DAO when the class is first loaded.
         registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
         otherIds = mockStatic(OtherIdManager.class);
-        WaitingList noWaitingList = mock(WaitingList.class);
-        when(noWaitingList.getFound()).thenReturn(false);
-        waitingLists = mockStatic(WaitingList.class);
-        waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(true);
@@ -188,7 +182,7 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }

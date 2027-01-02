@@ -41,9 +41,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.EncounterUtil;
@@ -75,14 +79,27 @@ public class ProviderServiceReportExportService {
             "total unique clients encountered");
 
     private final ClinicDAO clinicDao;
+    private final ProgramDao programDao;
+    private final SecRoleDao secRoleDao;
+    private final CaseManagementNoteDAO caseManagementNoteDAO;
 
     /**
      * Creates the export service.
      *
-     * @param clinicDao ClinicDAO used to resolve the agency display name
+     * @param clinicDao             ClinicDAO used to resolve the agency display name
+     * @param programDao            ProgramDao used to load active programs
+     * @param secRoleDao            SecRoleDao used to locate the doctor role
+     * @param caseManagementNoteDAO CaseManagementNoteDAO used to count encounters
      */
-    public ProviderServiceReportExportService(ClinicDAO clinicDao) {
+    public ProviderServiceReportExportService(
+            ClinicDAO clinicDao,
+            ProgramDao programDao,
+            SecRoleDao secRoleDao,
+            @Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO caseManagementNoteDAO) {
         this.clinicDao = clinicDao;
+        this.programDao = programDao;
+        this.secRoleDao = secRoleDao;
+        this.caseManagementNoteDAO = caseManagementNoteDAO;
     }
 
     /**
@@ -115,7 +132,8 @@ public class ProviderServiceReportExportService {
             return;
         }
 
-        ProviderServiceReportUIBean reportBean = new ProviderServiceReportUIBean(startDate, endDate);
+        ProviderServiceReportUIBean reportBean = new ProviderServiceReportUIBean(
+                startDate, endDate, programDao, secRoleDao, caseManagementNoteDAO);
         List<ProviderServiceReportUIBean.DataRow> rows = reportBean.getDataRows();
         if (rows == null) {
             log.error("Provider service report export unavailable: doctor role is not configured");

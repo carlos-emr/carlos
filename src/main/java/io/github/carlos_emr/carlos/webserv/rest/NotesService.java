@@ -1407,7 +1407,9 @@ public class NotesService extends AbstractServiceImpl {
 
         NoteTo1 returnNote = new NoteTo1();
 
-        NoteDisplay nd = new NoteDisplayLocal(loggedInInfo, note);
+        NoteDisplay nd = new NoteDisplayLocal(loggedInInfo, note,
+                caseManagementIssueNotesDao == null || note.getId() == null
+                        ? List.of() : caseManagementIssueNotesDao.getNoteIssues(note.getId().intValue()));
 
         returnNote.setNoteId(nd.getNoteId());
 

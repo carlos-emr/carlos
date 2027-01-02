@@ -20,6 +20,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.springframework.beans.factory.annotation.Autowired;
+
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
@@ -33,6 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PatientMessagePositionIntegrationTest extends CarlosTestBase {
 
     private static final int PATIENT = 994451;
+
+    @Autowired
+    private FormsDao formsDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -67,19 +73,19 @@ class PatientMessagePositionIntegrationTest extends CarlosTestBase {
             "!linked", "sentto", "FAKE order"})
     void shouldHoldTheMessageThatTheListShowsThere_inEachOrder(String order) {
         String patient = String.valueOf(PATIENT);
-        List<String> listed = new MsgDisplayMessagesBean().estDemographicInbox(order, patient).stream()
+        List<String> listed = new MsgDisplayMessagesBean().estDemographicInbox(formsDao, order, patient).stream()
                 .map(MsgDisplayMessage::getMessageId).toList();
 
         assertThat(listed).hasSize(3);
         for (int position = 0; position < 3; position++) {
-            assertThat(new MsgDisplayMessagesBean().findInDemographicInbox(order, patient, position))
+            assertThat(new MsgDisplayMessagesBean().findInDemographicInbox(formsDao, order, patient, position))
                     .hasToString(listed.get(position));
         }
     }
 
     @Test
     void shouldHoldNoMessage_whenTheListEndsBeforeIt() {
-        assertThat(new MsgDisplayMessagesBean().findInDemographicInbox("date", String.valueOf(PATIENT), 3)).isNull();
-        assertThat(new MsgDisplayMessagesBean().findInDemographicInbox("date", "994459", 0)).isNull();
+        assertThat(new MsgDisplayMessagesBean().findInDemographicInbox(formsDao, "date", String.valueOf(PATIENT), 3)).isNull();
+        assertThat(new MsgDisplayMessagesBean().findInDemographicInbox(formsDao, "date", "994459", 0)).isNull();
     }
 }

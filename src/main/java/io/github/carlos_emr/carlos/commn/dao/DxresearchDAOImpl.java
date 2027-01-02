@@ -119,6 +119,7 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     private static final Logger logger = MiscUtils.getLogger();
 
     private DemographicDao demographicDao;
+    private QuickListDao quickListDao;
     private CodeSystemDaoResolver codeSystemDaoResolver;
 
     public DxresearchDAOImpl() {
@@ -128,6 +129,11 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     @Autowired(required = false)
     public void setDemographicDao(DemographicDao demographicDao) {
         this.demographicDao = demographicDao;
+    }
+
+    @Autowired(required = false)
+    public void setQuickListDao(QuickListDao quickListDao) {
+        this.quickListDao = quickListDao;
     }
 
     @Autowired(required = false)
@@ -367,9 +373,12 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
     public List<dxCodeSearchBean> getQuickListItems(String quickListName) {
+        if (quickListDao == null) {
+            throw new IllegalStateException("QuickListDao is required");
+        }
 
         List<dxCodeSearchBean> listItems = new ArrayList<dxCodeSearchBean>();
-        listItems.addAll(new dxQuickListItemsHandler(quickListName).getDxQuickListItemsVector());
+        listItems.addAll(new dxQuickListItemsHandler(quickListDao, quickListName).getDxQuickListItemsVector());
         return listItems;
     }
 

@@ -49,8 +49,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleD
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Numerator;
+import io.github.carlos_emr.carlos.report.ClinicalReports.PatientSetDenominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,14 +79,18 @@ public class ClinicalReportController {
     private static final String PAGE = "report/ClinicalReports";
 
     private final ClinicalReportsViewModelAssembler viewModelAssembler;
+    private final DemographicSets demographicSets;
 
     /**
      * Creates the clinical report controller.
      *
      * @param viewModelAssembler ClinicalReportsViewModelAssembler prepares view state and CSV draft
+     * @param demographicSets    DemographicSets resolves patient sets for {@link PatientSetDenominator}
      */
-    public ClinicalReportController(ClinicalReportsViewModelAssembler viewModelAssembler) {
+    public ClinicalReportController(ClinicalReportsViewModelAssembler viewModelAssembler,
+                                    DemographicSets demographicSets) {
         this.viewModelAssembler = viewModelAssembler;
+        this.demographicSets = demographicSets;
     }
 
     @GetMapping("/RunClinicalReport")
@@ -107,6 +113,9 @@ public class ClinicalReportController {
 
         ClinicalReportForm.Choice group = form.denominator();
         Denominator denominator = reports.getDenominatorById(group.id());
+        if (denominator instanceof PatientSetDenominator patientSetDenominator) {
+            patientSetDenominator.setDemographicSets(demographicSets);
+        }
         if (denominator == null) {
             return unknownReport(request, user, model, group);
         }

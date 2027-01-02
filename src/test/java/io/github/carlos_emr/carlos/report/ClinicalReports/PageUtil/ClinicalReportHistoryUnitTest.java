@@ -56,7 +56,9 @@ class ClinicalReportHistoryUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         pages = PageServletFixture.with(security, ClinicalReportController.class,
-                () -> new ClinicalReportController(org.mockito.Mockito.mock(ClinicalReportsViewModelAssembler.class)));
+                () -> new ClinicalReportController(
+                        org.mockito.Mockito.mock(ClinicalReportsViewModelAssembler.class),
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)));
         request = pages.signedIn("POST", REMOVE);
     }
 

@@ -33,8 +33,9 @@ package io.github.carlos_emr.carlos.report.data;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.stereotype.Service;
+
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author Jay Gallagher
@@ -46,12 +47,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * );
  */
 
+@Service
 public class DemographicSets {
 
-    private DemographicSetsDao demographicSetsDao = SpringUtils.getBean(DemographicSetsDao.class);
+    private final DemographicSetsDao demographicSetsDao;
 
-
-    public DemographicSets() {
+    public DemographicSets(DemographicSetsDao demographicSetsDao) {
+        this.demographicSetsDao = demographicSetsDao;
     }
 
     public List<String> getDemographicSet(List<String> setNames) {
