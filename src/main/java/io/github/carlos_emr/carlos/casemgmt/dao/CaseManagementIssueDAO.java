@@ -73,6 +73,17 @@ public interface CaseManagementIssueDAO extends io.github.carlos_emr.carlos.comm
     public CaseManagementIssue findById(Long id);
 
     /**
+     * Locks the listed patient rows in identifier order for the duration of the note save.
+     * Deleted rows and rows outside the patient are omitted.
+     *
+     * @param demographicNo note patient
+     * @param ids patient issue row IDs
+     * @param diagnoses catalogue IDs of staged selections without patient issue IDs
+     * @return current issues with their diagnoses initialized
+     */
+    List<CaseManagementIssue> lockForNoteSave(int demographicNo, List<Long> ids, List<Long> diagnoses);
+
+    /**
      * Finds at most two patient issues without collapsing duplicate catalogue associations.
      *
      * @param demographicNo patient demographic number

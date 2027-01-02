@@ -379,6 +379,9 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void shouldPersistDiagnosisReplacement_whenCurrentIssueWriteIsAllowed(boolean ajax) {
         var fixture = diagnosisFixture();
+        var clicked = fixture.form.getIssueCheckList().getFirst();
+        clicked.getIssue().setResolved(true);
+        clicked.getIssueDisplay().setResolved("unresolved");
         var replacement = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         replacement.setId(52L);
         replacement.setRole("nurse");
@@ -394,6 +397,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(fixture.manager).saveCaseIssue(issue);
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
+        assertThat(fixture.form.getIssueCheckList().getFirst().getIssueDisplay().getResolved()).isEqualTo("resolved");
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
     }
 

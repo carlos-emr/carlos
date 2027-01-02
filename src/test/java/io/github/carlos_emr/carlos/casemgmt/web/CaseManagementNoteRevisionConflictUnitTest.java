@@ -1263,6 +1263,11 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     void shouldDeferCheckedIssuePersistenceToRevisionTransaction_whenFullFormSaveConflicts(String kind) throws Exception {
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("includeIssue", "on");
+        var permissions = (io.github.carlos_emr.carlos.managers.SecurityInfoManager)
+                org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager");
+        when(permissions.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("101"))).thenReturn(true);
+        when(permissions.hasPrivilege(any(), eq("_casemgmt.issues"), eq("w"), eq("101"))).thenReturn(true);
+        when(manager.canWriteIssue(any(), any(), eq(7))).thenReturn(true);
         Issue issue = new Issue();
         issue.setId(73L);
         issue.setCode("TEST73");
@@ -1279,7 +1284,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         existing.setIssue_id(73L);
         existing.setIssue(issue);
         existing.setProgram_id(8);
-        if ("existing".equals(kind)) when(patientIssues.getIssuebyId("101", "73")).thenReturn(existing);
+        if ("existing".equals(kind)) {
+            when(manager.lockNoteIssues(any(), eq(List.of()), eq(List.of(73L)))).thenReturn(List.of(existing));
+        }
         int count = "duplicate".equals(kind) ? 2 : 1;
         for (int i = 0; i < count; i++) {
             CheckBoxBean checkbox = new CheckBoxBean();
@@ -1298,10 +1305,10 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             assertThat(selected.getIssue()).isSameAs(issue);
             assertThat(selected.getIssue_id()).isEqualTo(73L);
             assertThat(selected.getDemographic_no()).isEqualTo(101);
-            assertThat(selected.isAcute()).isTrue();
-            assertThat(selected.isCertain()).isTrue();
-            assertThat(selected.isMajor()).isTrue();
-            assertThat(selected.isResolved()).isTrue();
+            assertThat(selected.isAcute()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isCertain()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isMajor()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isResolved()).isEqualTo(!"existing".equals(kind));
             if ("existing".equals(kind)) {
                 assertThat(selected).isNotSameAs(existing);
                 assertThat(selected.getId()).isEqualTo(existing.getId());

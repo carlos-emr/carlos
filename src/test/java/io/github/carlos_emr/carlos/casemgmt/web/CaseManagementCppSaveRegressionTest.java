@@ -100,7 +100,7 @@ class CaseManagementCppSaveRegressionTest {
                 .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
                 .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
         String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
-        int initializer = linked.indexOf("function initializeNoteIssues() {");
+        int initializer = linked.indexOf("function initializeNoteIssues(submittedText) {");
         assertThat(initializer).isPositive();
         assertThat(linked.substring(initializer)).contains("marker.remove();", "var noteTxt = data.noteText;",
                 "completeChangeToView(noteTxt, newId);");
@@ -287,7 +287,7 @@ class CaseManagementCppSaveRegressionTest {
         String action = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java"));
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
-        assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
+        assertThat(action).contains("request.setAttribute(\"noteTxt\", note.getNote());");
         assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")

@@ -96,6 +96,24 @@ function chart(noteId = '501') {
   };
 }
 
+for (const typedMeanwhile of [false, true]) {
+  test('a retained chart editor uses the committed issue summary and preserves later typing: ' + typedMeanwhile, () => {
+    const page = chart();
+    const submitted = 'FAKE text\nFAKE bronchitis';
+    const saved = 'FAKE text\nFAKE croup';
+    page.editor.value = submitted + (typedMeanwhile ? ' plus later typing' : '');
+    const marker = { dataset: { originalId: '501', savedId: '600', preserve: 'true',
+      noteText: saved, index: '600' }, remove() {} };
+    page.context.document.querySelector = selector => selector === '[data-issue-fields]' ? marker : null;
+
+    page.context.initializeNoteIssues(submitted);
+
+    assert.equal(page.context.origCaseNote, saved);
+    assert.equal(page.editor.value, typedMeanwhile ? submitted + ' plus later typing' : saved);
+    assert.equal(page.form.noteId.value, '600');
+  });
+}
+
 test('deleting an issue keeps the open editor and moves it to the revision the server stored', () => {
   const page = chart();
   page.remove('43');
