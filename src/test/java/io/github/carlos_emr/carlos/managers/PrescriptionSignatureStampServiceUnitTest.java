@@ -245,8 +245,10 @@ class PrescriptionSignatureStampServiceUnitTest {
         int persistedPatient = 7777;
         bean.setDemographicNo(DEMOGRAPHIC_NO); // stale/other patient on the bean
         when(prescriptionDao.find(Integer.parseInt(SCRIPT_ID))).thenReturn(unsignedPrescriptionFor(persistedPatient));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient)).thenReturn(true);
 
         assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isEqualTo(SIGNATURE_ID);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient);
         verify(digitalSignatureManager).saveStampSignature(loggedInInfo, PROVIDER_NO, persistedPatient, ModuleType.PRESCRIPTION);
     }
 
