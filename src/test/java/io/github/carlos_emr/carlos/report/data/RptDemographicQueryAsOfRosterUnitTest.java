@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,16 +64,23 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
     private FormsDao formsDao;
     private MockedStatic<PreventionReportUtil> history;
+    private MockedStatic<ReportCohortAccessResolver> cohort;
 
     @BeforeEach
     void setUp() {
         formsDao = mock(FormsDao.class);
         registerMock(FormsDao.class, formsDao);
         history = mockStatic(PreventionReportUtil.class);
+        cohort = mockStatic(ReportCohortAccessResolver.class);
+        var unrestricted = mock(ReportCohortAccessResolver.class);
+        cohort.when(ReportCohortAccessResolver::fromSpring).thenReturn(unrestricted);
+        when(unrestricted.filterAllowedDemographics(any(), any()))
+                .thenAnswer(call -> java.util.Set.copyOf(call.<java.util.List<Integer>>getArgument(1)));
     }
 
     @AfterEach
     void closeHistory() {
+        if (cohort != null) cohort.close();
         if (history != null) {
             history.close();
         }
@@ -297,9 +305,22 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
         assertThat(new ArrayList<Object>((List<?>) result.get(0))).containsExactly("11");
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldBindAStablePatientOrderingForRandomSamples() {
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
+        RptDemographicReport2Form frm = form();
+        frm.setOrderBy("Random");
+        frm.setResultNum("5");
+        new RptDemographicQuery2Builder().buildQuery(mock(LoggedInInfo.class), frm, null);
+
+        assertThat(capturedSql()).contains("crc32(concat(:sampleSeed, '-', d.demographic_no))")
+                .contains("limit :pageSize offset :pageOffset").doesNotContain("rand()");
+        assertThat(capturedParams()).containsKey("sampleSeed");
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("builders")
-    @DisplayName("should keep the SQL limit and the selected columns alone without an as-of date")
+    @DisplayName("should bound database reads when the report has a result limit")
     void shouldKeepSqlLimit_whenNoAsOfDate(
             String name, BiFunction<RptDemographicReport2Form, String, List<?>> build) {
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
@@ -308,8 +329,13 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
         build.apply(frm, null);
 
-        assertThat(capturedSql()).contains("limit :limitValue").doesNotContain(", d.demographic_no ");
-        assertThat(capturedParams()).containsEntry("limitValue", 5);
+        if ("RptDemographicQuery2Builder".equals(name)) {
+            assertThat(capturedSql()).contains("limit :pageSize offset :pageOffset");
+            assertThat(capturedParams()).containsEntry("pageSize", 500).containsEntry("pageOffset", 0);
+        } else {
+            assertThat(capturedSql()).contains("limit :limitValue");
+            assertThat(capturedParams()).containsEntry("limitValue", 5);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

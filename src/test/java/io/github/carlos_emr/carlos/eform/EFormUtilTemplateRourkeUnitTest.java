@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -95,7 +97,12 @@ class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
         providers = createAndRegisterMock(ProviderDao.class);
         programs = createAndRegisterMock(ProgramManager2.class);
 
+        var active = new Secuserrole();
+        active.setRoleName("doctor");
+        active.setActiveyn(1);
+        when(createAndRegisterMock(SecurityInfoManager.class).getRoles(login)).thenReturn(java.util.List.of(active));
         SecRole doctor = mock(SecRole.class);
+        when(doctor.getName()).thenReturn("doctor");
         when(doctor.getId()).thenReturn(1);
         when(createAndRegisterMock(SecRoleDao.class).findByName("doctor")).thenReturn(doctor);
 

@@ -1612,14 +1612,15 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
     }
 
-    @Test
-    @DisplayName("denies a create that attaches records before any write when patient record access is denied")
-    void shouldDenyCreateWithAttachments_whenPatientRecordAccessDenied() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @DisplayName("denies creating a consultation on a locked chart with or without attachments")
+    void shouldDenyCreate_whenPatientRecordAccessDenied(boolean attach) {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1))).thenReturn(false);
         action.setSubmission("Submit");
         action.setService("1");
         action.setSpecialist("7");
-        action.setDocNo(new String[] {"10"});
+        if (attach) action.setDocNo(new String[] {"10"});
 
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)

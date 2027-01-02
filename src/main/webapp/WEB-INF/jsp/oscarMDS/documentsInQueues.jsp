@@ -2079,26 +2079,40 @@
                         var patientName = json.demoName;//get name from id
                         addPatientId(patientId);
                         addPatientIdName(patientId, patientName);
-                        var e = '<dt><img id="plus' + patientId + '" alt="plus" src="<%= request.getContextPath() %>/images/plus.png" onclick="showhideSubCat(\'plus\',\'' + patientId + '\');"/><img id="minus' + patientId + '" alt="minus" style="display:none;" src="<%= request.getContextPath() %>/images/minus.png" onclick="showhideSubCat(\'minus\',\'' + patientId + '\');"/>' +
-                            '<a id="patient' + patientId + 'all" href="javascript:void(0);"  onclick="resetCurrentFirstDocLab();showThisPatientDocs(\'' + patientId + '\');un_bold(this);" title="' + patientName + '">' + patientName + ' (<span id="patientNumDocs' + patientId + '">1</span>)</a>' +
-                            '<dl id="labdoc' + patientId + 'showSublist" style="display:none" >';
-                        var type = checkType(doclabid);
-                        var s;
-                        //oscarLog('type='+type);
-                        //oscarLog('eee='+e);
-                        if (type == 'DOC') {
-                            s = createNewDocEle(patientId);
-                        } else if (type == 'HL7') {
-                            s = createNewHL7Ele(patientId);
-                        } else {
-                            return '';
+                        const type = checkType(doclabid);
+                        if (type !== 'DOC' && type !== 'HL7') return '';
+                        const row = document.createElement('dt');
+                        for (const icon of ['plus', 'minus']) {
+                            const image = document.createElement('img');
+                            image.id = icon + patientId;
+                            image.alt = icon;
+                            image.src = '<%= request.getContextPath() %>/images/' + icon + '.png';
+                            if (icon === 'minus') image.style.display = 'none';
+                            image.onclick = () => showhideSubCat(icon, patientId);
+                            row.appendChild(image);
                         }
-                        e += s;
-                        e += '</dl></dt>';
-                        //oscarLog('jjjjje='+e);
-                        //oscarLog('before return e');
-                        document.getElementById('patientsdoclabs').insertAdjacentHTML('beforeend', e);
-                        return e;
+                        const link = document.createElement('a');
+                        link.id = 'patient' + patientId + 'all';
+                        link.href = '#';
+                        link.onclick = function () {
+                            resetCurrentFirstDocLab();
+                            showThisPatientDocs(patientId);
+                            un_bold(this);
+                            return false;
+                        };
+                        link.title = patientName;
+                        link.textContent = patientName + ' (';
+                        const count = document.createElement('span');
+                        count.id = 'patientNumDocs' + patientId;
+                        count.textContent = '1';
+                        link.append(count, ')');
+                        const list = document.createElement('dl');
+                        list.id = 'labdoc' + patientId + 'showSublist';
+                        list.style.display = 'none';
+                        list.innerHTML = type === 'DOC' ? createNewDocEle(patientId) : createNewHL7Ele(patientId);
+                        row.append(link, list);
+                        document.getElementById('patientsdoclabs').appendChild(row);
+                        return row;
                     }
                 }
             });

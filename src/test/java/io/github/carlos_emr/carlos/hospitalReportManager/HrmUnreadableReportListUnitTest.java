@@ -109,7 +109,7 @@ class HrmUnreadableReportListUnitTest {
             Collection<Integer> ids = call.getArgument(0);
             return ids.stream().map(id -> documents.find(id.intValue())).toList();
         });
-        when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any()))
+        when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any(), any()))
                 .thenReturn(inbox);
     }
 

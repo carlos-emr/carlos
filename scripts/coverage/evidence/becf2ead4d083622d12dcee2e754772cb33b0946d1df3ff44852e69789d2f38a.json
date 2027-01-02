@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "37729dd6ab104ff11a2249c90b94565277fcfd4a",
+  "comparisonSha256": "5845036fcce11d4584551fdd90b800ba2c842fa346e1362eb2a6a6114de39cb9",
+  "baselineCommit": "129a27c38361f344827961ef8b6e3c81036943c6",
+  "baselineSourceTree": "37729dd6ab104ff11a2249c90b94565277fcfd4a",
+  "baselineReportSha256": "1d02a0ead938631827efa79992dab11499ac86ba89a89c51fa314d1306a02ad2",
+  "baselineLane": "Focused #8035 Java 25 tests for the method guard, reports, appointments, billing and Drools after #8055",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 217,
+      "lines": 94.93087557603687,
+      "instructions": 98.69352204681546,
+      "branches": 82.43243243243244,
+      "sourceBlob": "761889da007916a36766263702e718e0b790b432"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java": {
+      "executableLines": 112,
+      "lines": 79.46428571428571,
+      "instructions": 78.34549878345499,
+      "branches": 67.3076923076923,
+      "sourceBlob": "a288846df51dc2c3ab9e3b6ddc51fb80e6eda9b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java": {
+      "executableLines": 157,
+      "lines": 92.99363057324841,
+      "instructions": 93.14359637774903,
+      "branches": 76.78571428571429,
+      "sourceBlob": "b5b04827d85dc5da2be39c211a683c72157bf5a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java": {
+      "executableLines": 170,
+      "lines": 91.17647058823529,
+      "instructions": 91.28065395095368,
+      "branches": 74.03846153846153,
+      "sourceBlob": "5dec72d5be206de33d8499ce7b1a1d804759aa2e"
+    }
+  }
+}

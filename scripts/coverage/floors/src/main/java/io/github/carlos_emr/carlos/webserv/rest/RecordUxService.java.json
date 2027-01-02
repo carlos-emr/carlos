@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 255,
+    "executableLines": 279,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "725f7c05a444ad7ecf7a1dd080de64e87b72f193"
+    "sourceBlob": "d36678aac912f78721bfb40af6e0a9c6d535ddb8"
   },
-  "evidenceSha256": "512152538a6a3419c9df5aa7435bb717fb78cc1baca6cf9c56bccfb13314169d"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

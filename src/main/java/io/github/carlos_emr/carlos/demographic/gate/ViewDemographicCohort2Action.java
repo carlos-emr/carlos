@@ -43,6 +43,13 @@ public final class ViewDemographicCohort2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        if (request.getParameter("setName") != null && !"POST".equals(request.getMethod())) {
+            ServletActionContext.getResponse().setHeader("Allow", "POST");
+            ServletActionContext.getResponse().sendError(405, "POST required");
+            return NONE;
+        }
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                securityInfoManager, loggedInInfo, request.getParameter("demographic_no"), "_demographic", "w");
         return SUCCESS;
     }
 }

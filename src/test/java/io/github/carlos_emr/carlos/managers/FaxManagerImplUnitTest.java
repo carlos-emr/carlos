@@ -286,6 +286,13 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
     }
 
+    @Test
+    void shouldRefuseAnotherSendersFaxWithoutQueueAdministration() {
+        stubResendSource().setOscarUser("111111");
+        assertThatThrownBy(() -> manager.resendFax(loggedInInfo, "123", null))
+                .isInstanceOf(SecurityException.class);
+    }
+
     private FaxJob stubResendSource() {
         return stubResendSource(FaxConfig.ProviderType.SRFAX, "+442079460100");
     }
@@ -294,6 +301,8 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
         faxConfigDao.getActiveConfigByNumber("1234567890").setProviderType(provider);
         FaxJob source = new FaxJob();
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        source.setOscarUser("999998");
         source.setId(123);
         source.setDirection(FaxJob.Direction.OUT);
         source.setStatus(FaxJob.STATUS.ERROR);

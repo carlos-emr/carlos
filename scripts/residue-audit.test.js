@@ -292,7 +292,7 @@ test('shouldNotReportTheTablesThatGrowOnEveryRun_butSayHowMuchTheyGrew', () => {
 });
 
 test('shouldGiveEveryAllowedTableAReason_andAllowOnlyTheAuditTrails', () => {
-  assert.deepEqual(ROW_GROWTH_ALLOWED.map((entry) => entry.table), ['log', 'hash_audit']);
+  assert.deepEqual(ROW_GROWTH_ALLOWED.map((entry) => entry.table), ['log', 'hash_audit', 'oneid_security_audit']);
   for (const entry of ROW_GROWTH_ALLOWED) {
     assert.match(entry.table, /^[A-Za-z_][A-Za-z0-9_]*$/);
     assert.ok(typeof entry.reason === 'string' && entry.reason.length > 30, `${entry.table} has no reason`);

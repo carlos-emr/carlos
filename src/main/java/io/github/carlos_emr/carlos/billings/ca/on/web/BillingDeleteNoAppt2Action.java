@@ -22,6 +22,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,8 +76,9 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
             return NONE;
         }
 
-        return unbillNamedClaim(request, request.getParameter("billing_no"),
-                loggedInInfo, securityInfoManager, correctionPrep);
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(
+                tx -> unbillNamedClaim(request, request.getParameter("billing_no"),
+                        loggedInInfo, securityInfoManager, correctionPrep));
     }
 
     /** Both history and replacement name a claim for the patient on the form. */
@@ -93,6 +99,10 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
 
         PatientRecordAccess.require(security, loggedInInfo, String.valueOf(demographicNo), "_billing", "w");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        var header = SpringUtils.getBean(BillingONCHeader1Dao.class).findForUpdate(headerId);
+        if (header == null) return ERROR;
+        SpringUtils.getBean(BillingCorrectionAccessService.class)
+                .require(loggedInInfo, header, header.getProviderNo(), header.getClinic());
         return switch (corrections.unbillClaimOfPatient(headerId, demographicNo, providerNo)) {
             case DELETED, ALREADY_DELETED -> SUCCESS;
             case REFUSED_BILLED_OR_SETTLED -> {

@@ -77,10 +77,14 @@ public class DemographicMergeService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                securityInfoManager, getLoggedInInfo(), String.valueOf(parentId), "_demographic", "r");
         DemographicMergedConverter converter = new DemographicMergedConverter();
         List<DemographicMerged> children = demographicManager.getMergedDemographics(getLoggedInInfo(), parentId);
         OscarSearchResponse<DemographicMergedTo1> response = new OscarSearchResponse<DemographicMergedTo1>();
         for (DemographicMerged dm : children) {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, getLoggedInInfo(), String.valueOf(dm.getDemographicNo()), "_demographic", "r");
             response.getContent().add(converter.getAsTransferObject(getLoggedInInfo(), dm));
         }
         return response;

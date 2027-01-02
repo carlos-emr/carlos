@@ -74,6 +74,11 @@ public class CppPreferences2Action extends ActionSupport {
     }
 
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         @SuppressWarnings("unchecked")
         HashMap<String, String[]> parameters = new HashMap<String, String[]>(request.getParameterMap());

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -98,6 +100,8 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        createAndRegisterMock(BillingONCHeader1Dao.class);
+        createAndRegisterMock(BillingCorrectionAccessService.class);
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("POST");

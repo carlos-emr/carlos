@@ -133,6 +133,7 @@ class PrescriptionSignatureStampServiceUnitTest {
 
         // By default the caller may write the persisted prescription's own patient.
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), anyString())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
         service = new PrescriptionSignatureStampService(digitalSignatureManager, prescriptionManager, prescriptionDao,
                 securityInfoManager);
@@ -244,8 +245,10 @@ class PrescriptionSignatureStampServiceUnitTest {
         int persistedPatient = 7777;
         bean.setDemographicNo(DEMOGRAPHIC_NO); // stale/other patient on the bean
         when(prescriptionDao.find(Integer.parseInt(SCRIPT_ID))).thenReturn(unsignedPrescriptionFor(persistedPatient));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient)).thenReturn(true);
 
         assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isEqualTo(SIGNATURE_ID);
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient);
         verify(digitalSignatureManager).saveStampSignature(loggedInInfo, PROVIDER_NO, persistedPatient, ModuleType.PRESCRIPTION);
     }
 
@@ -295,6 +298,13 @@ class PrescriptionSignatureStampServiceUnitTest {
     }
 
     @Test
+    void shouldNotApplyStamp_whenPatientChartIsLocked() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
+        org.mockito.Mockito.verifyNoInteractions(digitalSignatureManager);
+    }
+
+    @Test
     @DisplayName("should not stamp when the caller lacks _rx write on the script's own patient")
     void shouldSkipStamp_whenCallerLacksWriteOnPersistedPatient() {
         // The calling actions check only a GLOBAL _rx write right, so this is the only place the
@@ -331,10 +341,12 @@ class PrescriptionSignatureStampServiceUnitTest {
         bean.setDemographicNo(DEMOGRAPHIC_NO);
         when(prescriptionDao.find(Integer.parseInt(SCRIPT_ID)))
                 .thenReturn(unsignedPrescriptionFor(persistedPatient, PROVIDER_NO));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient)).thenReturn(true);
 
         service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", "w", String.valueOf(persistedPatient));
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient);
     }
 
     @Test

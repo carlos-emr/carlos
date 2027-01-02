@@ -695,8 +695,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             }
             demographicNo = String.valueOf(demographicId);
             requireConsultWritePrivilege(loggedInInfo, demographicNo);
-            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
-                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
+            // A new consultation creates chart content even when it has no attachments.
+            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicId)) {
+                throw new SecurityException("missing required sec object (_con)");
+            }
 
             // Before the validation: a repeat's drawn signature has already been stored with the first
             // save, so the signature check would ask for a new one and lead to a second consultation.

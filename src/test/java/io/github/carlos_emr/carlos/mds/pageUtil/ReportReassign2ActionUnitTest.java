@@ -641,6 +641,7 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
         @DisplayName("is routed with the rest of the selection for a user with HRM write access")
         void shouldRouteWholeSelection_whenUserMayChangeTheHospitalReport() throws Exception {
             when(security.hasPrivilege(info, "_hrm", "w", null)).thenReturn(true);
+            when(security.hasPrivilege(info, "_hrm", "w", String.valueOf(PATIENT))).thenReturn(true);
             filedToPatient();
             mayReadPatient(true);
 

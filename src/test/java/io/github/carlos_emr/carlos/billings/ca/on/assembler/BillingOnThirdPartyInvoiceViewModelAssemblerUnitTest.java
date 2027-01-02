@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Date;
@@ -66,7 +68,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("BillingOnThirdPartyInvoiceViewModelAssembler")
 @Tag("unit")
 @Tag("billing")
-class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
+class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
     private final CarlosProperties properties = CarlosProperties.getInstance();
     private String previousMultisites;
@@ -76,6 +78,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
 
     @BeforeEach
     void setUp() {
+        var access = createAndRegisterMock(BillingCorrectionAccessService.class);
         previousMultisites = properties.getProperty("multisites");
         previousInvoiceDueDate = properties.getProperty("invoice_due_date");
         previousUseDemoClinicInfoOnInvoice = properties.getProperty("useDemoClinicInfoOnInvoice");

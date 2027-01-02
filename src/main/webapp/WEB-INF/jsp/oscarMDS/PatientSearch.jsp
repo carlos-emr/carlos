@@ -134,6 +134,7 @@
     // === DB query: build patient rows list ===
     List<Map<String,String>> patientRows = new ArrayList<>();
     int nItems = 0;
+    int fetched = 0;
 
     if (!p_searchMode.isEmpty()) {
         GregorianCalendar now = new GregorianCalendar();
@@ -162,8 +163,14 @@
 
         try {
             ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
-            for (DemographicDao.LabPatientChoice patient : SpringUtils.getBean(DemographicDao.class)
-                    .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2)) {
+            java.util.List<DemographicDao.LabPatientChoice> choices = SpringUtils.getBean(DemographicDao.class)
+                    .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2);
+            fetched = choices.size();
+            java.util.Set<Integer> readablePatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                    .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                            choices.stream().map(choice -> Integer.valueOf(choice.id())).toList());
+            for (DemographicDao.LabPatientChoice patient : choices) {
+                    if (!readablePatients.contains(Integer.valueOf(patient.id()))) continue;
                     nItems++;
                     int age = 0;
                     String monthStr = patient.month();
@@ -206,8 +213,8 @@
         }
     }
 
-    boolean isTruncated = (nItems == parsedLimit2 && parsedLimit2 == 500);
-    int nextLimit1 = parsedLimit1 + nItems;
+    boolean isTruncated = (fetched == parsedLimit2 && parsedLimit2 == 500);
+    int nextLimit1 = parsedLimit1 + fetched;
 
     request.setAttribute("patientRows",   patientRows);
     request.setAttribute("nItems",        nItems);

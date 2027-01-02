@@ -141,6 +141,9 @@ class DrugConverterUnitTest {
         converter = new TestableDrugConverter();
         converter.setDrugLookUpManager(new MockDrugLookUpManager());
         info = new LoggedInInfo();
+        var actor = new Provider();
+        actor.setProviderNo("999998");
+        info.setLoggedInProvider(actor);
     }
 
     @ParameterizedTest
@@ -382,7 +385,7 @@ class DrugConverterUnitTest {
 
             assertThat(d.getRowVersion()).isEqualTo(7L);
             assertThat(d.getDemographicId()).isEqualTo(1);
-            assertThat(d.getProviderNo()).isEqualTo("1");
+            assertThat(d.getProviderNo()).isEqualTo("999998");
             assertThat(d.getGenericName()).isEqualTo("bangbar");
             assertThat(d.getBrandName()).isEqualTo("foobar");
             assertThat(d.getRegionalIdentifier()).isEqualTo("12345");

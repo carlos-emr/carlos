@@ -142,6 +142,11 @@ public class MsgReDisplayMessages2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_msg)");
         }
 
+        if ("3".equals(request.getParameter("boxType"))
+                && !MsgAttachmentAccess.canReadChart(loggedInInfo, request.getParameter("demographic_no"))) {
+            throw new SecurityException("Chart message access denied");
+        }
+
         // Retrieve session bean for provider context
         MsgSessionBean bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
 

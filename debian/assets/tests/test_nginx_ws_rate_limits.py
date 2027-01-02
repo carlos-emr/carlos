@@ -27,8 +27,9 @@ SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart
 MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 CAMERA_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-camera-http.conf"
+APPLICATION_HTTP = LIMITS.parent / "carlos-emr-application-http.conf"
 # Every http-level file the package installs in /etc/nginx/conf.d.
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP, APPLICATION_HTTP)
 # Those that a published release has shipped.
 PUBLISHED_HTTP_FILES = (LIMITS, SITE_HTTP)
 HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"

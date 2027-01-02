@@ -508,10 +508,6 @@
                     };
                     pendingFaxCancellation = cancelDeferred;
                     var stopFaxResultWait = function () {};
-                    // Only the fax waits. A print renders additNotes from the request, which
-                    // addNotes() already updated synchronously, so there is nothing to wait for --
-                    // and deferring a target="_blank" submit out of the click's user-gesture context
-                    // would hand it to the popup blocker.
                     pendingNotesSave.then(function () {
                         if (cancelled) return;
                         if (!notesAreConfirmed()) throw new Error('The displayed notes have not been saved');

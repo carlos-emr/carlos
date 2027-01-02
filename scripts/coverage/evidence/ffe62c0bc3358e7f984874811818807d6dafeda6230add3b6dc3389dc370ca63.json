@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1c5784607aad54b12bb8ecfec639ddb4ef1d45f8",
+  "comparisonSha256": "04edcb67a8a23e0914b7da3ab09573a58689e587ca70a1c37ecc922db70fca4c",
+  "baselineCommit": "4e7edf5b199b2dfa94a2ab562fe22c74016ee357",
+  "baselineSourceTree": "1c5784607aad54b12bb8ecfec639ddb4ef1d45f8",
+  "baselineReportSha256": "465c3b2489319196f74e75bc1ece5c6bbad641f763fb80f2fcfff874f899b4a9",
+  "baselineLane": "Focused #8035 Java 25 tests for eForm PDF error handling, random report pagination and job scheduling",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "executableLines": 472,
+      "lines": 89.83050847457628,
+      "instructions": 90.39963252181902,
+      "branches": 83.26996197718631,
+      "sourceBlob": "e9d07cdeffc106dcff820a0bfe2bbd4e0ad84384"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java": {
+      "executableLines": 284,
+      "lines": 60.563380281690144,
+      "instructions": 59.15863277826468,
+      "branches": 56.707317073170735,
+      "sourceBlob": "79ec9f2d2e7418c5cb6eb17a3bc21ef7a3db327d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/OscarJobService.java": {
+      "executableLines": 202,
+      "lines": 76.23762376237623,
+      "instructions": 77.65237020316027,
+      "branches": 82.75862068965517,
+      "sourceBlob": "862cacf0f390d9b6bfd0d776c7de153fdec54116"
+    }
+  }
+}

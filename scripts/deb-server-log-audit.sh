@@ -231,7 +231,9 @@ awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" -v verified="$work/
     if (frame == "" && match(line, /^[ \t]+at io\.github\.carlos_emr\.[a-zA-Z0-9_.$]+(\(|:-?[0-9]+$)/)) {
       f = substr(line, RSTART, RLENGTH); sub(/^[ \t]+at /, "", f); sub(/(\(|:-?[0-9]+)$/, "", f)
       n = split(f, parts, ".")
-      if (parts[n] != "doFilter") {
+      # The monitoring wrapper delegates through a lambda. Continue to the
+      # actual servlet just as for a direct doFilter frame.
+      if (parts[n] != "doFilter" && !(parts[n - 1] == "CarlosMonitoringFilter" && parts[n] ~ /^lambda\$doFilter\$[0-9]+$/)) {
         frame = parts[n - 1] "." parts[n]
         sig = sig " @" frame
       }

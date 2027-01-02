@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import java.security.SecureRandom;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,7 @@ import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class RptDemographicQuery2Builder {
+    private static final SecureRandom SAMPLE_RANDOM = new SecureRandom();
 
     int theWhereFlag;
     int theFirstFlag;
@@ -164,10 +166,8 @@ public class RptDemographicQuery2Builder {
             getprovider |= "provider_name".equals(key);
         }
 
-        if (historicalRoster) {
-            // Hidden last column for the roster-history check; never copied into a result row.
-            stringBuffer.append(", d.demographic_no ");
-        }
+        // Hidden key for chart access and the optional roster-history check.
+        stringBuffer.append(", d.demographic_no ");
         stringBuffer.append(" from demographic d ");
         if (getprovider) {
             stringBuffer.append(historicalRoster ? " left join provider p" : " inner join provider p");
@@ -387,7 +387,14 @@ public class RptDemographicQuery2Builder {
 
         if (orderBy != null && orderBy.length() != 0) {
             if (!orderBy.equals("0")) {
-                stringBuffer.append(" order by " + demoCols.getColumnName(orderBy) + " ");
+                String column = demoCols.getColumnName(orderBy);
+                if ("rand()".equalsIgnoreCase(column)) {
+                    // Each page must see the same permutation even when the query plan changes.
+                    params.put("sampleSeed", SAMPLE_RANDOM.nextLong());
+                    stringBuffer.append(" order by crc32(concat(:sampleSeed, '-', d.demographic_no)) ");
+                } else {
+                    stringBuffer.append(" order by ").append(column).append(' ');
+                }
             }
         }
 
@@ -396,15 +403,8 @@ public class RptDemographicQuery2Builder {
             if (!limit.equals("0")) {
                 try {
                     int limitInt = Integer.parseInt(limit);
-                    if (historicalRoster) {
-                        // A SQL LIMIT would let rows the history check then drops use up the limit.
-                        if (limitInt > 0) {
-                            keptRowLimit = limitInt;
-                        }
-                    } else {
-                        params.put("limitValue", limitInt);
-                        stringBuffer.append(" limit :limitValue ");
-                    }
+                    // Count only authorized patients meeting the roster criteria.
+                    if (limitInt > 0) keptRowLimit = limitInt;
                 } catch (Exception u) {
                     MiscUtils.getLogger().debug("limit was not numeric >" + limit + "<");
                 }
@@ -417,60 +417,77 @@ public class RptDemographicQuery2Builder {
             MiscUtils.getLogger().info(stringBuffer.toString());
 
             FormsDao dao = SpringUtils.getBean(FormsDao.class);
-            for (Object[] o : dao.runParameterizedNativeQuery(stringBuffer.toString(), params)) {
-                if (o == null) {
-                    continue;
-                }
-
-                String demoNo = null;
-                ArrayList<String> tempArr = new ArrayList<String>();
-                for (int i = 0; i < select.length; i++) {
-                    String fieldName = select[i];
-                    String fieldValue = o[i] == null ? null : String.valueOf(o[i]);
-
-                    tempArr.add(DemographicReportColumns.display(fieldName, fieldValue));
-
-                    if ("demographic_no".equals(fieldName)) {
-                        demoNo = fieldValue;
-                        MiscUtils.getLogger().debug("Demographic :" + demoNo + " is in the list");
-                    }
-                }
-
-                // need to check if they were rostered at this point to this providers  (asofRosterDate is only set if this is being called from prevention reports)
-                if (historicalRoster) {
-                    Object rosterDemographicNo = o[select.length];
-                    demoNo = rosterDemographicNo == null ? null : String.valueOf(rosterDemographicNo);
-                    if (demoNo == null) {
-                        // A row whose roster history cannot be checked is not reported for the date.
-                        continue;
-                    }
-                    try {
-                        if (!PreventionReportUtil.wasRosteredToAnyProvider(loggedInInfo, Integer.parseInt(demoNo),
-                                DateUtils.parseDate(asofRosterDate, null), rosterProviders)) {
-                            // Patient and provider numbers stay out of the log: this runs for every candidate row.
-                            MiscUtils.getLogger().debug("Report row left out: not rostered to the selected provider on the as-of date");
-                            continue;
-                        } else {
-                            MiscUtils.getLogger().debug("Report row kept: rostered to the selected provider on the as-of date");
-                        }
-                    } catch (NumberFormatException | ParseException e) {
-                        // An unreadable patient number or as-of date means the history cannot be
-                        // checked; such a row is not reported for the date, so it cannot use up
-                        // the row limit either. The exception text can carry the patient number.
-                        MiscUtils.getLogger().error("Roster history check failed ({}); report row left out",
-                                e.getClass().getSimpleName());
-                        continue;
-                    }
-                }
-
-                searchedArray.add(tempArr);
-                if (keptRowLimit != null && searchedArray.size() >= keptRowLimit) {
-                    break;
-                }
-
+            final int pageSize = 500;
+            if (keptRowLimit != null) {
+                stringBuffer.append(orderBy != null && !orderBy.isEmpty() && !"0".equals(orderBy)
+                        ? ", d.demographic_no" : " order by d.demographic_no");
+                stringBuffer.append(" limit :pageSize offset :pageOffset");
+                params.put("pageSize", pageSize);
             }
+            for (int offset = 0; ; offset = Math.addExact(offset, pageSize)) {
+                if (keptRowLimit != null) params.put("pageOffset", offset);
+                var rows = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
+                var allowed = ReportCohortAccessResolver.fromSpring().filterAllowedDemographics(loggedInInfo,
+                        rows.stream().filter(row -> row != null && row.length > select.length)
+                                .map(row -> Integer.valueOf(String.valueOf(row[select.length]))).toList());
+                for (Object[] o : rows) {
+                    if (o == null || o.length <= select.length || !allowed.contains(Integer.valueOf(String.valueOf(o[select.length])))) {
+                        continue;
+                    }
+
+                    String demoNo = null;
+                    ArrayList<String> tempArr = new ArrayList<String>();
+                    for (int i = 0; i < select.length; i++) {
+                        String fieldName = select[i];
+                        String fieldValue = o[i] == null ? null : String.valueOf(o[i]);
+
+                        tempArr.add(DemographicReportColumns.display(fieldName, fieldValue));
+
+                        if ("demographic_no".equals(fieldName)) {
+                            demoNo = fieldValue;
+                            MiscUtils.getLogger().debug("Demographic :" + demoNo + " is in the list");
+                        }
+                    }
+
+                    // need to check if they were rostered at this point to this providers  (asofRosterDate is only set if this is being called from prevention reports)
+                    if (historicalRoster) {
+                        Object rosterDemographicNo = o[select.length];
+                        demoNo = rosterDemographicNo == null ? null : String.valueOf(rosterDemographicNo);
+                        if (demoNo == null) {
+                            // A row whose roster history cannot be checked is not reported for the date.
+                            continue;
+                        }
+                        try {
+                            if (!PreventionReportUtil.wasRosteredToAnyProvider(loggedInInfo, Integer.parseInt(demoNo),
+                                    DateUtils.parseDate(asofRosterDate, null), rosterProviders)) {
+                                // Patient and provider numbers stay out of the log: this runs for every candidate row.
+                                MiscUtils.getLogger().debug("Report row left out: not rostered to the selected provider on the as-of date");
+                                continue;
+                            } else {
+                                MiscUtils.getLogger().debug("Report row kept: rostered to the selected provider on the as-of date");
+                            }
+                        } catch (NumberFormatException | ParseException e) {
+                            // An unreadable patient number or as-of date means the history cannot be
+                            // checked; such a row is not reported for the date, so it cannot use up
+                            // the row limit either. The exception text can carry the patient number.
+                            MiscUtils.getLogger().error("Roster history check failed ({}); report row left out",
+                                    e.getClass().getSimpleName());
+                            continue;
+                        }
+                    }
+
+                    searchedArray.add(tempArr);
+                    if (keptRowLimit != null && searchedArray.size() >= keptRowLimit) {
+                        return searchedArray;
+                    }
+
+                }
+                if (keptRowLimit == null || rows.size() < pageSize) break;
+            }
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            throw new IllegalStateException("Unable to complete demographic report", e);
         }
 
         return searchedArray;

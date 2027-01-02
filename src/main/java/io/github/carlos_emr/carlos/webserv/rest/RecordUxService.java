@@ -388,6 +388,18 @@ public class RecordUxService extends AbstractServiceImpl {
             case "reminders", "sochx" -> List.of("_casemgmt.notes");
             default -> throw new RestBadRequestException("Unknown summary");
         };
+        var scopes = switch (summaryCode) {
+            case "allergies" -> List.of("allergy.read");
+            case "preventions" -> List.of("prevention.read");
+            case "meds" -> List.of("rx.read");
+            case "assessments", "outgoing" -> List.of("eform.read");
+            case "incoming" -> List.of("lab.read", "document.read");
+            // No independent decision-support scope is available for delegated clients.
+            case "dssupport" -> List.of(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.UNMAPPED_ENDPOINT);
+            case "ongoingconcerns" -> List.of("note.read", "diseaseregistry.read");
+            default -> List.of("note.read");
+        };
+        requireRecordScopes(RestRequestContext.current(), scopes);
         for (String module : required) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, module, "r", demographicNo.toString())) {
                 throw new SecurityException("missing required sec object (" + module + ")");
@@ -541,6 +553,12 @@ public class RecordUxService extends AbstractServiceImpl {
         final boolean printPreventions = getBoolean(jsonobject, "preventions");
         final boolean printAllergies = getBoolean(jsonobject, "allergies");
         final boolean useDates = printDateRangeNotes;
+        List<String> scopes = new java.util.ArrayList<>(List.of("demographic.read", "note.read"));
+        if (printRx) scopes.add("rx.read");
+        if (printLabs) scopes.add("lab.read");
+        if (printPreventions) scopes.add("prevention.read");
+        if (printAllergies) scopes.add("allergy.read");
+        requireRecordScopes(requestf, scopes);
 
         final ArrayNode keyArray = (ArrayNode) jsonobject.get("selectedList");
         final String[] noteIds = new String[keyArray.size()];
@@ -695,4 +713,16 @@ public class RecordUxService extends AbstractServiceImpl {
         return response;
     }
 
+
+    /** Only scoped OAuth requests carry the list supplied by the interceptor. */
+    private static void requireRecordScopes(HttpServletRequest request, List<String> scopes) {
+        if (request == null || !(request.getAttribute(
+                io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.RECORD_READ_SCOPES) instanceof List<?> grants)) return;
+        List<String> granted = grants.stream().map(String.class::cast).toList();
+        for (String scope : scopes) {
+            if (!io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.isSatisfiedBy(scope, granted)) {
+                throw new RestForbiddenException("insufficient_scope");
+            }
+        }
+    }
 }

@@ -179,6 +179,10 @@ public class HRMResultsData {
             Integer page,
             Integer pageSize,
             Date signedOffSince) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            return Collections.emptyList();
+        }
         String normalizedProvider = normalizeProviderNo(providerNo);
         int viewedFilter = 2;
         int signedOffFilter = normalizeSignedOffFilter(status);
@@ -203,7 +207,6 @@ public class HRMResultsData {
         HRMDocumentToProviderDao toProviderDao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
         HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
         HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
         HrmVersionService.InboxVersions versions =
                 inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, status);
@@ -219,7 +222,7 @@ public class HRMResultsData {
                 page,
                 pageSize,
                 signedOffSince,
-                versions.superseded());
+                versions.superseded(), unmatchedProviders(loggedInInfo, securityInfoManager));
 
         pageOccupied = routingRows != null && !routingRows.isEmpty();
         if (routingRows == null || routingRows.isEmpty()) {
@@ -231,7 +234,7 @@ public class HRMResultsData {
 
         // Obtain read-only access filter ONCE before iterating provider routes.
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, false);
+                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
         // Deduplicate routing rows by hrmDocumentId BEFORE loading links or parsing XML.
         Map<Integer, HRMDocumentToProvider> uniqueRoutesByDocId = new LinkedHashMap<>();
@@ -357,15 +360,21 @@ public class HRMResultsData {
      */
     public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo) {
         HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!security.hasPrivilegeReadOnly(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) return 0;
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
+                HRMReportAccess.listFilter(security, loggedInInfo, true);
         return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
                         normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
-                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
+                        inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded(),
+                        unmatchedProviders(loggedInInfo, security))
                 .stream()
+                .filter(route -> {
+                    var links = toDemoDao.findByHrmDocumentId(route.getHrmDocumentId());
+                    return links != null && accessFilter.test(links);
+                })
                 .map(HRMDocumentToProvider::getHrmDocumentId)
                 .distinct()
-                .filter(report -> accessFilter.test(toDemoDao.findByHrmDocumentId(report)))
                 .count();
     }
 
@@ -567,6 +576,16 @@ public class HRMResultsData {
         }
         List<HRMDocument> list = documentDao.findById(docId.intValue());
         return (list == null || list.isEmpty()) ? null : list.get(0);
+    }
+
+    private static List<String> unmatchedProviders(LoggedInInfo login, SecurityInfoManager security) {
+        String actor = login == null ? null : login.getLoggedInProviderNo();
+        if (actor == null || actor.isBlank()) return List.of();
+        // Unclaimed reports have no site or patient to check. Only unrestricted inbox users
+        // can see the common queue. Other unmatched reports must be routed to the actor.
+        var cohort = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.withSecurityManager(security);
+        return cohort.resolveAllowedProviderNos(login).isPresent()
+                ? List.of(actor) : List.of(actor, UNASSIGNED_PROVIDER);
     }
 
     private static String normalizeProviderNo(String providerNo) {

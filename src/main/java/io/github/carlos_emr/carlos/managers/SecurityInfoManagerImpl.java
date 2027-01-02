@@ -108,6 +108,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             roleNames.add(providerGroup);
         }
 
+        // Include clinic-wide restrictions when enumerating candidates for patient filtering.
+        roleNames.add(OscarRoleObjectPrivilege.EVERYONE);
         return secobjprivilegeDao.getByRoles(roleNames);
     }
 

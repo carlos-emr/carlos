@@ -179,7 +179,13 @@ public final class HRMReportAccess {
         if (user == null || !security.hasPrivilege(user, HRM, SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
-        requireReport(security, linkDao, user, hrmDocumentId);
+        // Read the routing once so the read and write checks use exactly the same patients.
+        for (Integer patient : patients(linkDao.findByHrmDocumentId(hrmDocumentId))) {
+            if (!mayReadPatient(security, user, patient)
+                    || !security.hasPrivilege(user, HRM, SecurityInfoManager.WRITE, patient.toString())) {
+                throw denied();
+            }
+        }
     }
 
     /**
@@ -279,7 +285,7 @@ public final class HRMReportAccess {
      */
     public static java.util.function.IntPredicate inboxPatientFilter(SecurityInfoManager security, LoggedInInfo user) {
         Map<Integer, Boolean> decided = new HashMap<>();
-        return patient -> decided.computeIfAbsent(patient, id -> decide(security, user, id, false, false));
+        return patient -> decided.computeIfAbsent(patient, id -> decide(security, user, id, false, true));
     }
 
     /** The patients a report is filed to; a link without a patient number names none. */

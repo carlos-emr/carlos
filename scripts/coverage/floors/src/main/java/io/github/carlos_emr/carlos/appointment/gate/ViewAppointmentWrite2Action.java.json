@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/gate/ViewAppointmentWrite2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 24,
+    "executableLines": 49,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "03a15b40faaf0e2c596f1ed3939160cc96653370"
+    "sourceBlob": "5fd9afc9f650f9e23e05a4f33cf72de01af374ae"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

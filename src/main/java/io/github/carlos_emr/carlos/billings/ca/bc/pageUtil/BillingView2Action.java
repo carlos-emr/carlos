@@ -111,6 +111,16 @@ public final class BillingView2Action
             }
         }
 
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                securityInfoManager, loggedInInfo, bean.getPatientNo(), "_billing", "r");
+        for (String number : billingN) {
+            if (number.equals(billingNoParam)) continue;
+            BillingViewBean other = new BillingViewBean();
+            other.loadBilling(number);
+            if (!bean.getPatientNo().equals(other.getPatientNo())) {
+                throw new SecurityException("A receipt must belong to one patient");
+            }
+        }
         for (int i = 0; i < billingN.length; i++) {
             log.debug("billn " + i + " " + billingN[i]);
             ArrayList<BillingItem> tempBillItem = bmanager.getBillView(billingN[i]);

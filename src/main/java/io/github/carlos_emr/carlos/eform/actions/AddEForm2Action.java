@@ -571,6 +571,11 @@ public class AddEForm2Action extends ActionSupport {
                     || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demographicNo))) {
                 return answerPlainText(HttpServletResponse.SC_FORBIDDEN, getText("eform.measurementDenied"));
             }
+            boolean fileChart = !fax && !isEmailEForm && (!isDownloadEForm || submitAndPdf);
+            if (fileChart && org.apache.commons.lang3.StringUtils.isNotBlank(curForm.getTemplate())) {
+                SpringUtils.getBean(io.github.carlos_emr.carlos.eform.EFormInstanceService.class)
+                        .requireBrowserChartAccess(loggedInInfo, curForm.getTemplate(), demographicNo);
+            }
             fdid = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
                 claim.storageStarted();
@@ -585,6 +590,13 @@ public class AddEForm2Action extends ActionSupport {
                 EFormUtil.addEFormValues(paramNames, paramValues, savedFdid, formId, patientId);
                 attachToEForm(loggedInInfo, attachedEForms, attachedDocuments, attachedLabs, attachedHRMDocuments,
                         attachedForms, savedFdid, patientId, providerNo);
+                // File once, before any PDF approval hand-off. Invalid directives
+                // roll back the form and all preceding chart entries together.
+                if (fileChart && org.apache.commons.lang3.StringUtils.isNotBlank(curForm.getTemplate())) {
+                    EFormUtil.writeInstanceTemplate(loggedInInfo, paramNames, paramValues, curForm,
+                            Integer.toString(savedFdid), new EctProgram(se).getProgram(providerNo),
+                            Objects.toString(request.getContextPath(), ""));
+                }
                 return Integer.toString(savedFdid);
             });
         } catch (EFormMeasurement.InvalidReading e) {
@@ -637,38 +649,6 @@ public class AddEForm2Action extends ActionSupport {
         if (promisesTickler(curForm) && (!printPreviewOnly || claim.copySource() != null)) {
             setPromisedTickler(loggedInInfo, curForm, claim.copySource(), patientId, Integer.parseInt(fdid),
                     printPreviewOnly);
-        }
-
-        // Runs BEFORE the saveAsEdoc block below, and that ordering is the whole point.
-        //
-        // This is the eForm's template write: the CPP and encounter notes (EncounterNote,
-        // SocHistory, FamHistory, MedHistory, OngoingConcerns, RiskFactors, Reminders, OMeds)
-        // plus any template-declared document, prevention, message, tickler or consult request.
-        // It used to sit in the final `else` of the workflow chain below, which the eDoc branch's
-        // approval return jumped straight over — so an eForm saved as an eDoc, refused by the
-        // completeness gate and then approved by the clinician, created the eDoc, reported
-        // success, auto-closed, and left the chart notes permanently unwritten. Nothing re-runs
-        // them: writeEformTemplate assigns a fresh UUID and persists unconditionally, so it is
-        // not idempotent and a later retry would duplicate rather than reconcile.
-        //
-        // The condition reproduces that `else` — fax, download and email each return before
-        // reaching it, and each has its own reason not to write the template. Hoisting this
-        // WITHOUT the condition would run it on those paths too and duplicate every note, which
-        // is a worse defect than the one being fixed here.
-        //
-        // The printControl.js buttons are the exception. Until the alias above, "PDF" and
-        // "Submit & PDF" reached this block as a plain save (their print flag never arrived),
-        // so a generated eForm's chart notes, ticklers, preventions and consults were created.
-        // "Submit & PDF" is still a submission and keeps that behaviour; only the "PDF" preview
-        // (skipSave=true) skips it, matching what its label promises.
-        if (!fax && !isEmailEForm && (!isDownloadEForm || submitAndPdf)) {
-            followOnStep = FollowOnStep.CHART_ENTRIES;
-            //write template message to echart
-            String program_no = new EctProgram(se).getProgram(providerNo);
-            String path = Objects.toString(request.getContextPath(), "");
-
-            EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
-            followOnStep = FollowOnStep.FOLLOW_ON;
         }
 
         if (saveAsEdoc) {

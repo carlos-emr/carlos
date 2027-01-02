@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import java.util.Set;
 
@@ -52,7 +56,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("BatchBillingViewModelAssembler")
 @Tag("unit")
 @Tag("billing")
-class BatchBillingViewModelAssemblerUnitTest {
+class BatchBillingViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
     private static final String FIRST = "A007A;250;41;999998";
     private static final String SECOND = "A007A;250;42;999998";
@@ -65,8 +69,17 @@ class BatchBillingViewModelAssemblerUnitTest {
 
     @BeforeEach
     void setUp() {
+        var access = createAndRegisterMock(BillingCorrectionAccessService.class);
+        var scope = org.mockito.Mockito.mock(BillingCorrectionAccessService.Scope.class);
+        when(access.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(scope);
+        when(scope.permitsProvider(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(scope.permits(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         request = new MockHttpServletRequest("POST", "/billing/CA/ON/BatchBill");
         request.getSession(true).setAttribute("user", "999998");
+        var login = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         when(batchBillingDao.findByProvider("999998", "A007A"))
                 .thenReturn(List.of(row(41), row(42), row(43)));
     }

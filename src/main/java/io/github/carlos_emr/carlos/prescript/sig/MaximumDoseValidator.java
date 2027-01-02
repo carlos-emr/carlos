@@ -603,6 +603,7 @@ final class MaximumDoseValidator {
             wLen = totalDays;
         }
         Set<ExactAmount> starts = fractionalWindowStarts(query.spans(), wLen, totalDays.minus(wLen));
+        if (starts == null) return SigDoubt.MAXIMUM_NOT_COMPARABLE;
         SigDoubt verdict = null;
         for (ExactAmount wFrom : starts) {
             CourseAccumulation acc = sumFractionalWindow(query, totalDays, wFrom, wFrom.plus(wLen));
@@ -676,6 +677,11 @@ final class MaximumDoseValidator {
         starts.add(ExactAmount.ZERO);
         starts.add(maxStart);
         int maxInt = maxStart.floorUnits();
+        // Bound both generated starts and the later sweep over every dose at each start.
+        long doses = spans.stream().mapToLong(span -> span.step().doses().size()).sum();
+        long startsBound = maxInt + 3L + spans.size() * 2L
+                + (maxInt + 1L) * spans.stream().filter(span -> span.start().wholeValue() < 0).count();
+        if (startsBound > 4096 || startsBound * doses > 100_000) return null;
         for (int w = 0; w <= maxInt; w++) {
             starts.add(ExactAmount.of(w));
         }
@@ -759,6 +765,7 @@ final class MaximumDoseValidator {
         if (!combineSimultaneous) {
             return verdict;
         }
+        int remainingComparisons = 100_000;
         for (int i = 0; i < all.size(); i++) {
             LocatedDose seed = all.get(i);
             if (isBareDoseCountMode(maximum, seed.timed().dose(), bareAsUnits)) {
@@ -772,6 +779,8 @@ final class MaximumDoseValidator {
                 if (isBareDoseCountMode(maximum, cand.timed().dose(), bareAsUnits)) {
                     continue;
                 }
+                remainingComparisons -= group.size();
+                if (remainingComparisons < 0) return SigDoubt.MAXIMUM_NOT_COMPARABLE;
                 if (group.stream().allMatch(existing -> sharesAdministrationMoment(existing, cand))) {
                     group.add(cand);
                     sum = sum.plus(cand.amount());

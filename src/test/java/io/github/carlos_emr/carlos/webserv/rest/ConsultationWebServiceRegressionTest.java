@@ -150,6 +150,7 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
                         attachmentSecurity, attachmentDocuments, attachmentEforms, attachmentHrms, attachmentForms));
         ReflectionTestUtils.setField(service, "consultationRequestDao", requestDao);
         ReflectionTestUtils.setField(service, "consultationResponseDao", responseDao);
+        lenient().when(attachmentSecurity.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
         org.mockito.Mockito.lenient().when(attachmentSecurity.hasPrivilege(eq(loggedInInfo), any(), eq("r"), eq("123"))).thenReturn(true);
         org.mockito.Mockito.lenient().when(requestDao.lockForAttachmentSync(456)).thenReturn(storedRequest());
         org.mockito.Mockito.lenient().when(responseDao.lockForAttachmentSync(456)).thenReturn(storedResponse());
@@ -838,6 +839,13 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
     void shouldRejectForeignAttachments_beforeAnyRequestOrResponseAttachmentWrite(String type) {
         // The real shared policy sees no patient ownership in any of its DAO results.
         assertRejectedSelection(type, IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectRequestAndResponseSelections_whenPatientAccessIsDenied() {
+        when(attachmentSecurity.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        assertRejectedSelection("D", SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(attachmentDocuments, attachmentEforms, attachmentHrms, routing);
     }
 
     private void assertRejectedSelection(String type, Class<? extends Throwable> failure) {

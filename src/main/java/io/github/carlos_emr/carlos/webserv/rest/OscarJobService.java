@@ -28,6 +28,10 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import org.springframework.scheduling.support.CronExpression;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 
@@ -145,8 +149,12 @@ public class OscarJobService extends AbstractServiceImpl {
             OscarJobTo1 to = jobSummary(result);
 
             if (result.isEnabled() && result.getOscarJobType() != null && result.getCronExpression() != null) {
-                CronTrigger trigger = new CronTrigger(result.getCronExpression());
-                to.setNextPlannedExecutionDate(trigger.nextExecutionTime(new SimpleTriggerContext()));
+                try {
+                    CronTrigger trigger = new CronTrigger(result.getCronExpression());
+                    to.setNextPlannedExecutionDate(trigger.nextExecutionTime(new SimpleTriggerContext()));
+                } catch (IllegalArgumentException _) {
+                    logger.warn("Invalid schedule for job {}", result.getId());
+                }
             }
             response.getJobs().add(to);
         }
@@ -327,7 +335,15 @@ public class OscarJobService extends AbstractServiceImpl {
 
     private OscarJobResponse updateStoredCron(Integer jobId, String[] parts) {
         OscarJob job = requireStoredJob(jobId);
-        job.setCronExpression(String.join(" ", parts));
+        String expression = String.join(" ", parts);
+        try {
+            if (CronExpression.parse(expression).next(LocalDateTime.now(ZoneId.systemDefault())) == null) {
+                throw new RestBadRequestException();
+            }
+        } catch (IllegalArgumentException _) {
+            throw new RestBadRequestException();
+        }
+        job.setCronExpression(expression);
         oscarJobManager.updateJob(getLoggedInInfo(), job);
         return applyStoredSchedule(jobId);
     }

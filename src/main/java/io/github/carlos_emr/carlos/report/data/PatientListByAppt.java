@@ -173,21 +173,24 @@ public class PatientListByAppt extends HttpServlet {
         }
 
         int[] rowCount = {0};
+        int[] scanned = {0};
         long[] byteCount = {0L};
         String outcome = "error";
         String errorType = null;
         Path spoolFile = null;
 
         try {
+            var scope = ReportRowAccess.resolve(getSecurityInfoManager(), loggedInInfo);
             spoolFile = createExportSpoolFile();
             OscarAppointmentDao dao = getAppointmentDao();
             try (BufferedWriter writer = Files.newBufferedWriter(
                     spoolFile, StandardCharsets.UTF_8)) {
                 dao.streamPatientAppointments(providerNo, from, to, row -> {
-                    if (rowCount[0] >= MAX_EXPORT_ROWS) {
+                    if (++scanned[0] > MAX_EXPORT_ROWS) {
                         throw new ExportLimitExceededException(
                                 "Export exceeds maximum of " + MAX_EXPORT_ROWS + " rows", "RowLimitExceeded");
                     }
+                    if (!scope.allowsAppointment(row.demographicNo(), row.providerNo(), row.location(), row.responsibleProviderNo())) return;
                     String formatted = formatCsvRow(row);
                     int lineBytes = formatted.getBytes(StandardCharsets.UTF_8).length;
                     if (byteCount[0] + lineBytes > MAX_SPOOL_BYTES) {

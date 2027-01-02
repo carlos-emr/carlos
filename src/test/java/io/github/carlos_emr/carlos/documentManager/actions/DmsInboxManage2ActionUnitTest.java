@@ -354,10 +354,17 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             // The hospital-report rows of the list leave out a patient the user may not open. The
             // sidebar's counts must be given the same rule, and before they are counted.
             org.mockito.InOrder order = inOrder(counts);
-            order.verify(counts).setHrmPatientReadable(notNull());
+            org.mockito.ArgumentCaptor<java.util.function.IntPredicate> filter =
+                    org.mockito.ArgumentCaptor.forClass(java.util.function.IntPredicate.class);
+            order.verify(counts).setHrmPatientReadable(filter.capture());
             // The list leaves out superseded versions as well, so the counts are told which those are.
             order.verify(counts).setHrmVersions(notNull());
             order.verify(counts).populateCountsAndPatients();
+            when(securityInfoManager.isAllowedAccessToPatientRecord(user, 7)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(user, "_demographic", "r", "7")).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeReadOnly(user, "_hrm", "r", "7")).thenReturn(false);
+            assertThat(filter.getValue().test(7)).isFalse();
+            verify(securityInfoManager).hasPrivilegeReadOnly(user, "_hrm", "r", "7");
         }
     }
 
@@ -602,6 +609,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "991820");
         LoggedInInfo user = new LoggedInInfo();
         user.setLoggedInProvider(new Provider("991820"));
+        when(securityInfoManager.hasPrivilegeReadOnly(user, "_hrm", "r", null)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         request.setParameter("view", "hrms");
         registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
@@ -619,7 +627,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(HRMDocumentToProviderDao.class, routes);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
         when(patientLinks.findByHrmDocumentIds(java.util.Set.of(77))).thenReturn(List.of(patient));
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any(), any()))
                 .thenReturn(List.of(route));
 
         assertThat(contentPage()).satisfies(page -> {
@@ -644,6 +652,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "991820");
         LoggedInInfo user = new LoggedInInfo();
         user.setLoggedInProvider(new Provider("991820"));
+        when(securityInfoManager.hasPrivilegeReadOnly(user, "_hrm", "r", null)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         request.setParameter("view", "hrms");
         request.setParameter("searchProviderNo", searched);
@@ -661,7 +670,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         route.setHrmDocumentId(77);
         route.setProviderNo("991821");
         var routes = mock(HRMDocumentToProviderDao.class);
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any(), any()))
                 .thenAnswer(call -> List.of("%", route.getProviderNo()).contains(call.<String>getArgument(0))
                         ? List.of(route) : List.of());
         registerMock(HRMDocumentToProviderDao.class, routes);

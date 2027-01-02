@@ -643,6 +643,18 @@ public class EFormInstanceService {
         return saved;
     }
 
+    /**
+     * Authorizes all chart entries declared by the browser eForm before filing.
+     *
+     * @param caller LoggedInInfo authenticated user saving the form
+     * @param template String clinic template that declares the filing directives
+     * @param patient String target demographic number
+     * @throws SecurityException if a required chart write privilege is missing
+     */
+    public void requireBrowserChartAccess(LoggedInInfo caller, String template, String patient) {
+        requireChartAccess(caller, template, patient, null);
+    }
+
     private void requireChartAccess(LoggedInInfo caller, String template, String patient,
                                     Set<String> grantedChartWriteScopes) {
         if (StringUtils.isBlank(template)) return;

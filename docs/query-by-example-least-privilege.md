@@ -202,12 +202,9 @@ patient access is applied on top of them by `RptByExampleData` with `ReportCohor
 - An account without `_demographic` read, or one that site or team privacy limits to some patients,
   may not use Query by Example: a free-form query cannot be kept inside those limits. The query is
   not run, the page says why, and the run is audited as `denied`.
-- An account locked out of some patients' records (a `_demographic$N` or `_eChart$N` lockout) may
-  run only a plain query of the `demographic` table that shows its `demographic_no` column under
-  that name (no joins, grouping or `LIMIT`). Anything else is refused the same way. Rows about the
-  locked patients are left out, and every result for such an account carries the same notice
-  that it may be incomplete, whether or not a row was left out, with no count: a count would tell
-  the user whether a locked patient matched the `WHERE` clause.
+- Accounts with individual patient lockouts (including `_demographic$N` and `_eChart$N`)
+  cannot run Query by Example. SQL predicates and row limits take effect before the application
+  can filter results. The application refuses the query before execution and audits the denial.
 - For any other account, when the result shows a patient number column (`demographic_no`,
   `demographicno`, `demo_no`, `patient_no` or `patient_id`, read from a table), rows about patients
   the account may not open, such as a chart merged into another, are left out and the page says

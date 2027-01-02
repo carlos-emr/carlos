@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 384,
+    "executableLines": 425,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "decaf3d6ca48b140782eb32a32519d72aa64081d"
+    "sourceBlob": "a797f76b26b219cd243052cb8e1e423021e6a5fe"
   },
-  "evidenceSha256": "a44db331271741d30f1d192a0ed85e3ffe19c68ee02d4192e097f57830d853f9"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

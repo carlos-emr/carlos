@@ -44,8 +44,7 @@ import org.jsoup.parser.Parser;
  * Stage 1 Rich Text Letter document builder and sanitizer for the eForm PDF composition pipeline.
  *
  * <p>Decodes stored {@code saveRTL()} entities, hardens the body fragment against inline event
- * handlers, active containers, and unsafe URL schemes while preserving {@code <script>} elements
- * needed by signature initialization and clinic fixups, anchors local signature servlet references,
+ * handlers, scripts, active containers and unsafe URL schemes, anchors local signature servlet references,
  * and wraps the fragment in a printable HTML document with validated {@code @page} margin rules. An
  * {@code object} gives way to the content it holds; visible content that had to be removed is counted
  * in {@code #carlos-letter-content-removed}, so that the PDF is not delivered without approval.</p>
@@ -67,7 +66,7 @@ final class EFormRichTextLetterSanitizer {
             "action", "data", "formaction", "href", "poster", "src", "xlink:href");
 
     private static final Set<String> REMOVED_ELEMENTS = Set.of(
-            "base", "embed", "object", "animate", "set");
+            "base", "embed", "object", "animate", "set", "script");
 
     /** Elements whose address brings visible content; losing it leaves a gap in the letter. */
     private static final Set<String> CONTENT_ELEMENTS = Set.of(

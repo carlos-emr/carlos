@@ -239,7 +239,7 @@ public class CacheConfig {
                 buildCache(CONSULTATION_SERVICE_NAMES, 10, Duration.ofMinutes(30)),
                 buildCache(SITES, 200, authorizationTtl),
                 buildCache(PROVIDER_SITES, 500, authorizationTtl),
-                buildCache(PROGRAMS, 500, Duration.ofMinutes(15)),
+                buildCache(PROGRAMS, 500, authorizationTtl),
                 buildCache(PROGRAM_PROVIDERS, 1000, authorizationTtl),
                 buildCache(SEC_USER_ROLES, 1000, authorizationTtl),
                 buildCache(SEC_OBJ_PRIVILEGES, 2000, authorizationTtl),
@@ -281,22 +281,22 @@ public class CacheConfig {
         return () -> factories.ifAvailable(factory -> {
             CacheManager manager = cacheManager();
             var registry = factory.unwrap(SessionFactoryImplementor.class).getEventListenerRegistry();
-            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
-            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(manager, event.getSession(), event.getEntity()));
-            registry.appendListeners(EventType.DELETE, new ReferenceDeletionListener(manager));
-            registry.appendListeners(EventType.POST_COLLECTION_UPDATE, event -> invalidateMembership(manager, event));
-            registry.appendListeners(EventType.POST_COLLECTION_REMOVE, event -> invalidateMembership(manager, event));
-            registry.appendListeners(EventType.POST_COLLECTION_RECREATE, event -> invalidateMembership(manager, event));
+            registry.appendListeners(EventType.POST_INSERT, event -> invalidateReference(factory, manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.POST_UPDATE, event -> invalidateReference(factory, manager, event.getSession(), event.getEntity()));
+            registry.appendListeners(EventType.DELETE, new ReferenceDeletionListener(factory, manager));
+            registry.appendListeners(EventType.POST_COLLECTION_UPDATE, event -> invalidateMembership(factory, manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_REMOVE, event -> invalidateMembership(factory, manager, event));
+            registry.appendListeners(EventType.POST_COLLECTION_RECREATE, event -> invalidateMembership(factory, manager, event));
         });
     }
 
     // A custom POST_DELETE listener forces Hibernate to load even unrelated proxies before
     // removal. Observe both direct and cascaded deletes after Hibernate's default handler
     // instead. Only inspect the type, and still defer eviction until a successful commit.
-    private record ReferenceDeletionListener(CacheManager manager) implements DeleteEventListener {
+    private record ReferenceDeletionListener(EntityManagerFactory factory, CacheManager manager) implements DeleteEventListener {
         @Override
         public void onDelete(DeleteEvent event) {
-            invalidateReference(manager, event.getSession(), event.getObject());
+            invalidateReference(factory, manager, event.getSession(), event.getObject());
         }
 
         @Override
@@ -305,45 +305,45 @@ public class CacheConfig {
         }
     }
 
-    private static void invalidateReference(CacheManager manager, SharedSessionContractImplementor writer, Object entity) {
+    private static void invalidateReference(EntityManagerFactory factory, CacheManager manager, SharedSessionContractImplementor writer, Object entity) {
         if (entity instanceof Provider || entity instanceof ProviderData || entity instanceof SecProvider) {
-            invalidateOnCommit(manager, writer, PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
+            invalidateOnCommit(factory, manager, writer, PROVIDER_NAMES, ACTIVE_PROVIDERS, ACTIVE_PROVIDER_SUMMARIES,
                     PROVIDERS, SEC_USER_ROLES, SITES, PROVIDER_SITES, PROGRAM_PROVIDERS);
         } else if (entity instanceof Site || entity instanceof ProviderSite) {
-            invalidateOnCommit(manager, writer, SITES, PROVIDER_SITES);
+            invalidateOnCommit(factory, manager, writer, SITES, PROVIDER_SITES);
         } else if (entity instanceof MyGroup) {
-            invalidateOnCommit(manager, writer, MY_GROUPS, SITES);
+            invalidateOnCommit(factory, manager, writer, MY_GROUPS, SITES);
         } else if (entity instanceof Program || entity instanceof Admission) {
             // Program.numOfMembers is a formula over current admissions.
-            invalidateOnCommit(manager, writer, PROGRAMS, PROGRAM_PROVIDERS);
+            invalidateOnCommit(factory, manager, writer, PROGRAMS, PROGRAM_PROVIDERS);
         } else if (entity instanceof ProgramProvider || entity instanceof ProgramTeam) {
-            invalidateOnCommit(manager, writer, PROGRAM_PROVIDERS);
+            invalidateOnCommit(factory, manager, writer, PROGRAM_PROVIDERS);
         } else if (entity instanceof SecRole || entity instanceof Secrole) {
-            invalidateOnCommit(manager, writer, SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
+            invalidateOnCommit(factory, manager, writer, SEC_ROLES, SEC_USER_ROLES, PROGRAM_PROVIDERS);
         } else if (entity instanceof BillingPaymentType) {
-            invalidateOnCommit(manager, writer, BILLING_PAYMENT_TYPES);
+            invalidateOnCommit(factory, manager, writer, BILLING_PAYMENT_TYPES);
         } else if (entity instanceof ClinicLocation) {
-            invalidateOnCommit(manager, writer, CLINIC_LOCATIONS);
+            invalidateOnCommit(factory, manager, writer, CLINIC_LOCATIONS);
         } else if (entity instanceof ConsultationServices) {
-            invalidateOnCommit(manager, writer, CONSULTATION_SERVICE_NAMES);
+            invalidateOnCommit(factory, manager, writer, CONSULTATION_SERVICE_NAMES);
         }
     }
 
     // Hibernate can write a join table without updating the unversioned owner row.
-    private static void invalidateMembership(CacheManager manager, AbstractCollectionEvent event) {
+    private static void invalidateMembership(EntityManagerFactory factory, CacheManager manager, AbstractCollectionEvent event) {
         Object owner = event.getAffectedOwnerOrNull();
         if (owner instanceof Site) {
-            invalidateOnCommit(manager, event.getSession(), SITES, PROVIDER_SITES);
+            invalidateOnCommit(factory, manager, event.getSession(), SITES, PROVIDER_SITES);
         } else if (owner instanceof ProgramProvider) {
-            invalidateOnCommit(manager, event.getSession(), PROGRAM_PROVIDERS);
+            invalidateOnCommit(factory, manager, event.getSession(), PROGRAM_PROVIDERS);
         }
     }
 
-    private static void invalidateOnCommit(CacheManager manager, SharedSessionContractImplementor writer, String... cacheNames) {
+    private static void invalidateOnCommit(EntityManagerFactory factory, CacheManager manager, SharedSessionContractImplementor writer, String... cacheNames) {
         // A legacy batch can own a separate EntityManager inside a Spring transaction.
         // Only coalesce clears with the outer transaction if it owns this write.
         if (TransactionSynchronizationManager.isSynchronizationActive()
-                && TransactionSynchronizationManager.getResource(writer.getFactory()) instanceof EntityManagerHolder holder
+                && TransactionSynchronizationManager.getResource(factory) instanceof EntityManagerHolder holder
                 && holder.getEntityManager().unwrap(org.hibernate.Session.class) == writer) {
             DaoCacheSupport.clearCaches(manager, cacheNames);
             return;

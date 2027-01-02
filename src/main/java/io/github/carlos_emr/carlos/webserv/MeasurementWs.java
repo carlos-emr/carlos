@@ -109,8 +109,15 @@ public class MeasurementWs extends AbstractWs {
                 measurementTransfer == null ? null : measurementTransfer.getDemographicId());
         Measurement measurement = new Measurement();
         measurementTransfer.copyTo(measurement);
+        LoggedInInfo actor = getLoggedInInfo();
+        String provider = actor.getLoggedInProviderNo();
+        if (provider == null || provider.isBlank()
+                || (measurement.getProviderNo() != null && !provider.equals(measurement.getProviderNo()))) {
+            throw SoapServiceFaults.server("Invalid measurement providerNo");
+        }
+        measurement.setProviderNo(provider);
         try {
-            measurementManager.addMeasurement(getLoggedInInfo(), measurement);
+            measurementManager.addMeasurement(actor, measurement);
         } catch (IllegalArgumentException invalid) {
             // The legacy manager has no distinct exception type for input validation.
             // Keep only its fixed provider and observation date refusals on the wire.

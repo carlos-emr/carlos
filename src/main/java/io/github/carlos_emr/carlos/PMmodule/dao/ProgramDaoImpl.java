@@ -98,7 +98,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.PROGRAMS);
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.PROGRAMS);
     }
 
     private static List<Program> copyList(List<Program> source) {

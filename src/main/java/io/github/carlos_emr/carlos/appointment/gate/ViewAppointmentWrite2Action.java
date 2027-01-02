@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
+import java.util.List;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -108,6 +112,14 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        String patient = request.getParameter("demographic_no");
+        if (patient != null && !patient.isEmpty() && !"0".equals(patient)) {
+            if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            requirePatient(request, Integer.parseInt(patient));
+        }
         return afterPrivilegeGranted(request, response);
     }
 
@@ -120,5 +132,44 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
     protected String afterPrivilegeGranted(HttpServletRequest request,
                                            HttpServletResponse response) throws Exception {
         return SUCCESS;
+    }
+
+    /**
+     * Check and audit a patient on a booking form or an existing appointment.
+     * @param request HttpServletRequest authenticated scheduling request
+     * @param patient int stored chart identifier, nonpositive for an unassigned slot that needs no check
+     * @throws SecurityException if the patient cannot be read
+     */
+    public static void requirePatient(HttpServletRequest request, int patient) {
+        if (patient <= 0) return;
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!ReportCohortAccessResolver.fromSpring()
+                .filterAllowedDemographics(login, List.of(patient)).contains(patient)) {
+            throw new SecurityException("Appointment patient access denied");
+        }
+        auditPatient(request, login, patient);
+    }
+
+    /** Authorize the stored booking before displaying even an unassigned appointment. */
+    public static void requireAppointment(HttpServletRequest request, Appointment appointment) {
+        if (readableAppointments(request, List.of(appointment)).isEmpty()) {
+            throw new SecurityException("Appointment access denied");
+        }
+    }
+
+    /** Evaluate overlapping appointments as one cohort before a group edit displays their details. */
+    public static List<Appointment> readableAppointments(HttpServletRequest request, List<Appointment> appointments) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        List<Appointment> allowed = ReportCohortAccessResolver.fromSpring().filterAppointments(login, appointments,
+                Appointment::getDemographicNo, Appointment::getProviderNo, Appointment::getLocation);
+        for (Appointment appointment : allowed) {
+            if (appointment.getDemographicNo() > 0) auditPatient(request, login, appointment.getDemographicNo());
+        }
+        return allowed;
+    }
+
+    private static void auditPatient(HttpServletRequest request, LoggedInInfo login, int patient) {
+        io.github.carlos_emr.carlos.log.LogAction.addLog(login.getLoggedInProviderNo(), "read", "demographic",
+                String.valueOf(patient), request.getRemoteAddr(), String.valueOf(patient), "Appointment");
     }
 }

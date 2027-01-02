@@ -292,6 +292,21 @@ class UserAdminTargetValidatorUnitTest {
     @DisplayName("Multisite site-scoped administrator")
     class SiteScopedAdmin {
 
+        @Test
+        void shouldCheckEffectiveSitePrivacyAfterSavingRoles() {
+            SecObjPrivilege inherited = privilege("200", "_site_access_privacy", "r");
+            inherited.setPriority(1);
+            SecObjPrivilege override = privilege("nurse", "_site_access_privacy", "o");
+            override.setPriority(2);
+            when(secObjPrivilegeDao.findByObjectNames(List.of("_site_access_privacy")))
+                    .thenReturn(List.of(inherited, override));
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(new SecUserRole("nurse", "200")));
+            assertThatThrownBy(() -> validator.requireEffectiveSitePrivacy("200"))
+                    .isInstanceOf(SecurityException.class);
+            when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of());
+            validator.requireEffectiveSitePrivacy("200");
+        }
+
         @BeforeEach
         void enableMultisiteSiteScope() {
             CarlosProperties.getInstance().setProperty("multisites", "on");
@@ -393,10 +408,10 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAdministerProvider(actor, "210")).isFalse();
             assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
 
-            // A site-scoped full administrator holds _admin w, so protected sub-object grants do not limit it.
+            // Site-scoped administrators may only delegate protected grants they hold.
             when(secObjPrivilegeDao.findByObjectName("_admin.%"))
                     .thenReturn(List.of(privilege("nurse", "_admin.reporting", "r")));
-            assertThat(validator.mayAssignRole(actor, "nurse")).isTrue();
+            assertThat(validator.mayAssignRole(actor, "nurse")).isFalse();
 
             // Batch filtering hoists actor lookups and matches per-target decisions
             when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));

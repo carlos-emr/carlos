@@ -109,6 +109,8 @@ public class FormXmlImportService {
      * @return number of validated entries, including unchanged replays
      */
     public int importArchive(ZipFile archive) throws IOException, XmlImportException {
+        if (archive.size() > 1000) throw new XmlImportException("Too many form XML entries");
+        int remaining = 64 * 1024 * 1024;
         var identities = new HashSet<JDBCUtil.FormImportTarget>();
         var importable = new HashSet<String>();
         var entries = archive.entries();
@@ -116,7 +118,9 @@ public class FormXmlImportService {
             var entry = entries.nextElement();
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
-                var request = JDBCUtil.readImportRequest(input, entry.getName());
+                byte[] xml = readEntry(input, remaining);
+                remaining -= xml.length;
+                var request = JDBCUtil.readImportRequest(new java.io.ByteArrayInputStream(xml), entry.getName());
                 var target = request.target();
                 var time = requireUnambiguousTime(target.timeStamp(), ZoneId.systemDefault());
                 var identity = new JDBCUtil.FormImportTarget(target.formName(),
@@ -126,14 +130,25 @@ public class FormXmlImportService {
                 existing(request);
             }
         }
+        remaining = 64 * 1024 * 1024;
         entries = archive.entries();
         while (entries.hasMoreElements()) {
             var entry = entries.nextElement();
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
-                append(JDBCUtil.readImportRequest(input, entry.getName()));
+                byte[] xml = readEntry(input, remaining);
+                remaining -= xml.length;
+                append(JDBCUtil.readImportRequest(new java.io.ByteArrayInputStream(xml), entry.getName()));
             }
         }
         return identities.size();
+    }
+
+    // Count actual expanded bytes on both passes, independently of ZIP metadata.
+    private static byte[] readEntry(InputStream input, int remaining) throws IOException, XmlImportException {
+        int limit = Math.min(remaining, 8 * 1024 * 1024);
+        byte[] xml = input.readNBytes(limit + 1);
+        if (xml.length > limit) throw new XmlImportException("Form XML exceeds the import size limit");
+        return xml;
     }
 }

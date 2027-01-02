@@ -41,6 +41,7 @@ class AttachmentSelectionAccessUnitTest {
 
     @BeforeEach
     void setUp() {
+        when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         access = new AttachmentSelectionAccess(security, documents, eforms, hrms, forms);
         when(security.hasPrivilege(eq(info), anyString(), eq(SecurityInfoManager.READ), eq("42"))).thenReturn(true);
     }

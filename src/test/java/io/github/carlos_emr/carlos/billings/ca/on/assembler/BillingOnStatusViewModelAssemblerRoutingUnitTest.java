@@ -88,6 +88,8 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
         siteDao = mock(SiteDao.class);
         raLookupService = mock(BillingRaLookupService.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
 
         when(lookupService.getCurProviderStr()).thenReturn(Collections.emptyList());
         when(lookupService.getCurTeamProviderStr(any())).thenReturn(Collections.emptyList());

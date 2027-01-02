@@ -85,6 +85,12 @@ class MessengerDemographicManagerImplUnitTest {
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
         when(security.hasPrivilege(login, "_msg", SecurityInfoManager.WRITE, patient)).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", SecurityInfoManager.READ, String.valueOf(patient)))
+                .thenReturn(true);
+        assertThatThrownBy(() -> manager.attachDemographicToMessage(login, 42, patient))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(links);
+        when(security.isAllowedAccessToPatientRecord(login, patient)).thenReturn(true);
         MsgDemoMap existing = new MsgDemoMap();
         existing.setId(300L);
         existing.setMessageID(42);

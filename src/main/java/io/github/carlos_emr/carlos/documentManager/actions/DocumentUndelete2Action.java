@@ -102,6 +102,12 @@ public class DocumentUndelete2Action extends ActionSupport {
                         || !providerNo.equals(doc.getCreatorId())) {
                     throw new SecurityException("only admins or the document creator may undelete");
                 }
+                io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                        .requireStoredDocumentWriteAccess(sim, loggedInInfo, undelDocumentNo);
+            } else {
+                // An administrator can restore another creator's documents, within their own chart scope.
+                io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                        .requireRefileSourceAccess(sim, loggedInInfo, Integer.parseInt(undelDocumentNo));
             }
             undeleteDocument(undelDocumentNo);
         }
@@ -141,7 +147,11 @@ public class DocumentUndelete2Action extends ActionSupport {
         for (int i = 0; i < s.length(); i++) {
             if (!Character.isDigit(s.charAt(i))) return false;
         }
-        return true;
+        try {
+            return Integer.parseInt(s) > 0;
+        } catch (NumberFormatException outOfRange) {
+            return false;
+        }
     }
 
     public String getUndelDocumentNo() { return undelDocumentNo; }

@@ -518,7 +518,8 @@ public class OAuthInterceptor implements RestRequestFilter {
             return;
         }
         List<String> granted = grantedScopes(accessToken);
-        if (!OAuthScopes.isSatisfiedBy(requiredScope, granted)) {
+        if (!OAuthScopes.isSatisfiedBy(requiredScope, granted)
+                || !OAuthScopes.coversResponse(method, path, matrixParameters, granted)) {
             if (granted.isEmpty()) {
                 warnScopelessTokenOnce(consumerKey);
             }
@@ -526,6 +527,9 @@ public class OAuthInterceptor implements RestRequestFilter {
         }
         if ("demographic.read".equals(requiredScope)) {
             checkDemographicIncludes(req, new OAuthScopes.DemographicAccess(false, granted));
+        }
+        if ("recordux.read".equals(requiredScope)) {
+            req.setAttribute(OAuthScopes.RECORD_READ_SCOPES, List.copyOf(granted));
         }
         if ("consultation.write".equals(requiredScope)) {
             req.setAttribute(OAuthScopes.DOCUMENT_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("document.write", granted));

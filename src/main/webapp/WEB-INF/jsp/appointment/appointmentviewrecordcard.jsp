@@ -106,6 +106,7 @@
                     ScreenInput.badRequest(response, out, "Select an existing appointment.");
                     return;
                 }
+                io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requireAppointment(request, appt);
                 ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
                 //get clinic info for address

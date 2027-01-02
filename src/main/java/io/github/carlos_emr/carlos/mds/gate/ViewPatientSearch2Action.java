@@ -49,6 +49,9 @@ public final class ViewPatientSearch2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+            throw new SecurityException("Patient search access denied");
+        }
         String labNo = request.getParameter("labNo");
         if (labNo != null && !labNo.isEmpty()) {
             try {

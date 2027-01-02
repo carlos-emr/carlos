@@ -106,6 +106,7 @@ class ViewDocumentReportRead2ActionTest extends CarlosUnitTestBase {
     void shouldAllowDemographicReport_whenPatientAccessAllowed() throws Exception {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("123");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_edoc", "r", "123")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
 
         String result = action.execute();
@@ -174,9 +175,21 @@ class ViewDocumentReportRead2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldForbidDemographicReport_whenPatientDocumentPrivilegeDenied() throws Exception {
+        when(mockRequest.getParameter("function")).thenReturn("demographic");
+        when(mockRequest.getParameter("functionid")).thenReturn("123");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_edoc", "r", "123")).thenReturn(false);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(mockResponse).sendError(HttpServletResponse.SC_FORBIDDEN, "unauthorized access to patient record");
+        verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
+    }
+
+    @Test
     void shouldForbidDemographicReport_whenPatientAccessDenied() throws Exception {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("123");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_edoc", "r", "123")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
 
         String result = action.execute();
@@ -226,6 +239,7 @@ class ViewDocumentReportRead2ActionTest extends CarlosUnitTestBase {
     void shouldEnforcePatientAccess_whenDemographicFunctionMixedCase() throws Exception {
         when(mockRequest.getParameter("function")).thenReturn("Demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("123");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_edoc", "r", "123")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
 
         String result = action.execute();
@@ -239,6 +253,7 @@ class ViewDocumentReportRead2ActionTest extends CarlosUnitTestBase {
     void shouldForwardNormalizedFunction_whenDemographicReportAllowed() throws Exception {
         when(mockRequest.getParameter("function")).thenReturn("demographic");
         when(mockRequest.getParameter("functionid")).thenReturn("123");
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_edoc", "r", "123")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
 
         String result = action.execute();

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -198,6 +199,34 @@ public class ReportCohortAccessResolver {
     }
 
     /**
+     * Resolves the active site names the caller is restricted to when multisite
+     * {@code _site_access_privacy} applies.
+     *
+     * @param loggedInInfo LoggedInInfo the current login context
+     * @return Optional containing allowed active site names when site-restricted, or empty otherwise
+     */
+    public Optional<Set<String>> resolveAllowedSiteNames(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+            return Optional.of(Set.of());
+        }
+        if (!multisitesEnabled.getAsBoolean()
+                || !securityInfoManager.hasPrivilegeReadOnly(
+                        loggedInInfo, "_site_access_privacy", SecurityInfoManager.READ, null)) {
+            return Optional.empty();
+        }
+        List<Site> activeSites = siteDaoSupplier.get().getActiveSitesByProviderNo(loggedInInfo.getLoggedInProviderNo());
+        Set<String> names = new LinkedHashSet<>();
+        if (activeSites != null) {
+            for (Site site : activeSites) {
+                if (site != null && site.getName() != null && !site.getName().isBlank()) {
+                    names.add(site.getName());
+                }
+            }
+        }
+        return Optional.of(Collections.unmodifiableSet(names));
+    }
+
+    /**
      * Checks whether a target provider falls inside the caller's team/site privacy scope.
      *
      * @param loggedInInfo     LoggedInInfo the current login context
@@ -238,6 +267,31 @@ public class ReportCohortAccessResolver {
                                                   Collection<Integer> demographicNos,
                                                   String securityObject,
                                                   String privilege) {
+        return filterDemographics(loggedInInfo, demographicNos, securityObject, privilege, true);
+    }
+
+    /**
+     * Filters candidate patients to those the caller may read ({@code _demographic} read, no
+     * patient lockout) without the most-responsible-provider scope, for rows that something other
+     * than the patient already limits to the caller's providers and sites.
+     *
+     * <p>Appointment reports check the booking provider and location before calling this
+     * method. For site-restricted callers, bookings without a location go through
+     * {@code filterAllowedDemographics} so that the patient's MRP determines site access.</p>
+     *
+     * @param loggedInInfo   LoggedInInfo the current login context
+     * @param demographicNos Collection of candidate demographic IDs
+     * @return Set of readable demographic IDs preserving encounter order
+     */
+    public Set<Integer> filterReadableDemographics(LoggedInInfo loggedInInfo, Collection<Integer> demographicNos) {
+        return filterDemographics(loggedInInfo, demographicNos, "_demographic", SecurityInfoManager.READ, false);
+    }
+
+    private Set<Integer> filterDemographics(LoggedInInfo loggedInInfo,
+                                            Collection<Integer> demographicNos,
+                                            String securityObject,
+                                            String privilege,
+                                            boolean applyProviderScope) {
         if (loggedInInfo == null || demographicNos == null || demographicNos.isEmpty()) {
             return Set.of();
         }
@@ -264,7 +318,9 @@ public class ReportCohortAccessResolver {
         if (snapshot == null) {
             return Set.of();
         }
-        Optional<Set<String>> allowedProviders = resolveAllowedProviderNos(loggedInInfo);
+        Optional<Set<String>> allowedProviders = applyProviderScope
+                ? resolveAllowedProviderNos(loggedInInfo)
+                : Optional.empty();
         Map<Integer, String> mrpByDemographic = allowedProviders.isPresent()
                 ? loadMrpByDemographic(distinctIds)
                 : Map.of();
@@ -311,5 +367,36 @@ public class ReportCohortAccessResolver {
             }
         }
         return mrps;
+    }
+
+    /** Check the booking provider and site, falling back to the patient's MRP only for siteless rows.
+     * Keep the two patient sets separate, since a chart may have appointments of both kinds. */
+    public <T> List<T> filterAppointments(LoggedInInfo login, List<T> rows, Function<T, Integer> patient,
+            Function<T, String> provider, Function<T, String> location) {
+        if (login == null || rows == null || rows.isEmpty()) return List.of();
+        var providers = resolveAllowedProviderNos(login);
+        var sites = resolveAllowedSiteNames(login);
+        List<T> candidates = new ArrayList<>();
+        Set<Integer> located = new LinkedHashSet<>();
+        Set<Integer> siteless = new LinkedHashSet<>();
+        for (T row : rows) {
+            if (row == null) continue;
+            String bookingProvider = provider.apply(row);
+            if (providers.isPresent() && (bookingProvider == null || !providers.get().contains(bookingProvider))) continue;
+            String site = location.apply(row);
+            boolean fallback = sites.isPresent() && (site == null || site.isBlank());
+            if (sites.isPresent() && !fallback && !sites.get().contains(site)) continue;
+            candidates.add(row);
+            Integer id = patient.apply(row);
+            if (id != null && id > 0) (fallback ? siteless : located).add(id);
+        }
+        Set<Integer> readable = located.isEmpty() ? Set.of() : filterReadableDemographics(login, located);
+        Set<Integer> inScope = siteless.isEmpty() ? Set.of() : filterAllowedDemographics(login, siteless);
+        return candidates.stream().filter(row -> {
+            Integer id = patient.apply(row);
+            if (id == null || id <= 0) return true;
+            String site = location.apply(row);
+            return sites.isPresent() && (site == null || site.isBlank()) ? inScope.contains(id) : readable.contains(id);
+        }).toList();
     }
 }

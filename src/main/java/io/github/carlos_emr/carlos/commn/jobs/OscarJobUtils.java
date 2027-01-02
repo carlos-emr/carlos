@@ -206,7 +206,13 @@ public class OscarJobUtils {
             return null;
         }
 
-        CronTrigger trigger = new CronTrigger(job.getCronExpression());
+        CronTrigger trigger;
+        try {
+            trigger = new CronTrigger(job.getCronExpression());
+        } catch (IllegalArgumentException invalid) {
+            MiscUtils.getLogger().warn("Skipping job {} with an invalid schedule", job.getId());
+            return null;
+        }
 
         String jobClassName = job.getOscarJobType().getClassName().trim();
         if (!jobClassName.startsWith(ALLOWED_JOB_PACKAGE_PREFIX)) {

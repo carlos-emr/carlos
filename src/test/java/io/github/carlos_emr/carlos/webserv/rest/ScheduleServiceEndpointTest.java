@@ -221,10 +221,21 @@ class ScheduleServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldRefuseContactList_withoutDemographicRead() {
+        RestTestResponse response = request().path("/schedule/fetchDays/2026-08-12/2026-08-13/999001").get();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verify(mockScheduleManager, never()).listAppointmentsByPeriodProvider(any(), any(), any(), any());
+    }
+
+    @Test
     void shouldFilterNativePeriodRows_beforeReadingAnyClinicalColumns() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "42")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 44)).thenReturn(true);
+        Object[] noContactAccess = {3, "999001", null, null, 44};
         Object[] denied={2,"999001",null,null,43};
         Object[] allowed={1,"999001",java.sql.Date.valueOf("2026-08-12"),java.sql.Time.valueOf("09:00:00"),42,"FAKE-allowed","clinic","","t","Allowed","Synthetic","5550100","","","","","",""};
-        when(mockScheduleManager.listAppointmentsByPeriodProvider(any(),any(),any(),eq("999001"))).thenReturn(List.of(denied,allowed));
+        when(mockScheduleManager.listAppointmentsByPeriodProvider(any(),any(),any(),eq("999001"))).thenReturn(List.of(denied,noContactAccess,allowed));
         RestTestResponse response=request().path("/schedule/fetchDays/2026-08-12/2026-08-13/999001").get();
         assertThat(response.getStatus()).isEqualTo(200);
         var json=responseJson(response);assertThat(json.findValuesAsText("demographicNo")).containsExactly("42");

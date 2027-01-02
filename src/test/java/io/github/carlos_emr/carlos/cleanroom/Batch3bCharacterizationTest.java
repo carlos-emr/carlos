@@ -308,6 +308,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
@@ -318,7 +319,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             newerRoute.setHrmDocumentId(100);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any(), any()))
                     .thenReturn(List.of(olderRoute, newerRoute));
 
             HRMDocumentToDemographic oldLink = new HRMDocumentToDemographic();
@@ -400,6 +401,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
@@ -412,7 +414,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             allowedRoute2.setHrmDocumentId(20);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any(), any()))
                     .thenReturn(List.of(lockedRoute, allowedRoute1, allowedRoute2));
 
             HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
@@ -573,6 +575,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
@@ -580,7 +583,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             HRMDocumentToProvider route = new HRMDocumentToProvider();
             route.setHrmDocumentId(31);
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any(), any())).thenReturn(List.of(route));
+                    anyBoolean(), any(), any(), any(), any(), any())).thenReturn(List.of(route));
             when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(Collections.emptyList());
 
             HRMDocument doc31 = new HRMDocument() {

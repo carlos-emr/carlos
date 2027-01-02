@@ -182,6 +182,8 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         }
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilegeReadOnly(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(patient))).thenReturn(true);
 
         List<Integer> listed = new ArrayList<>();
@@ -441,6 +443,8 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         return security;
     }

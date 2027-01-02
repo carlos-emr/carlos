@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -72,7 +76,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("BillingDeleteWithBillNo2Action")
 @Tag("unit")
 @Tag("billing")
-class BillingDeleteWithBillNo2ActionUnitTest {
+class BillingDeleteWithBillNo2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
@@ -88,6 +92,9 @@ class BillingDeleteWithBillNo2ActionUnitTest {
 
     @BeforeEach
     void setUp() {
+        createAndRegisterMock(BillingCorrectionAccessService.class);
+        var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new BillingONCHeader1());
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();

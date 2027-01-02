@@ -671,7 +671,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(entityManager.createQuery("select count(h) from HashAudit h where h.type='enc' and h.id2=:id", Long.class)
                     .setParameter("id", saved.getId().toString()).getSingleResult()).isZero();
         });
-        assertThat(manager.filterNotes(null, "999998", List.of(saved), "7")).containsExactly(saved);
+        assertThat(manager.filterNotes(login, "999998", List.of(saved), "7")).containsExactly(saved);
         assertThat(form.getIssueCheckList().getFirst().getChecked()).isEqualTo("on");
         assertThat(form.getIssueCheckList().getFirst().getIssue().getId()).isEqualTo(caseIssueId);
         verify(target, never()).getSignature(any(), any(), any(), any(), anyInt());

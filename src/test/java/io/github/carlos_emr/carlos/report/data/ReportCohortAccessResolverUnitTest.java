@@ -245,8 +245,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should batch-filter locked patient rows once and reject column-aliasing or self-join bypasses in RptByExampleData")
-    void shouldFilterLockedPatients_inRptByExampleDataResults() throws Exception {
+    @DisplayName("should refuse Query by Example before execution for an account with patient lockouts")
+    void shouldRefuseQueryByExample_whenPatientLockoutsApply() throws Exception {
         String url = "jdbc:h2:mem:qbe_cohort_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
         try (Connection setup = DriverManager.getConnection(url, "sa", "");
              var stmt = setup.createStatement()) {
@@ -270,30 +270,34 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
 
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            List<Connection> connections = new java.util.ArrayList<>();
+            RptByExampleData data = new RptByExampleData(props -> {
+                Connection connection = org.mockito.Mockito.spy(DriverManager.getConnection(url, "sa", ""));
+                connections.add(connection);
+                return connection;
+            });
             data.setLoggedInInfo(loggedInInfo);
             data.setCohortAccessResolver(resolver);
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
-            RptByExampleData.QueryResult result = data.execute(
-                    "SELECT demographic_no, last_name FROM demographic ORDER BY demographic_no", props, "999998");
-
-            assertThat(result.rowCount()).isEqualTo(1);
-            assertThat(result.html()).contains("AllowedPatient").doesNotContain("LockedPatient");
-            // The page says the result is limited on every run, and gets no count: whether a row
-            // was withheld would tell the user whether the locked patient matched the query.
-            assertThat(result.patientRestricted()).isTrue();
-            assertThat(result.withheldRows()).isZero();
-            // Verified single batch authorization call (no N+1 per-row storm)
-            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.times(1))
+            assertThatThrownBy(() -> data.execute(
+                    "SELECT demographic_no, last_name FROM demographic ORDER BY demographic_no", props, "999998"))
+                    .isInstanceOf(QueryByExampleScopeRefusedException.class)
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
+            org.mockito.Mockito.verify(resolver, org.mockito.Mockito.never())
                     .filterAllowedDemographics(eq(loggedInInfo), any());
+
+            assertThat(connections).hasSize(1);
+            verify(connections.get(0), never()).prepareStatement(
+                    org.mockito.ArgumentMatchers.anyString(), eq(java.sql.ResultSet.TYPE_FORWARD_ONLY),
+                    eq(java.sql.ResultSet.CONCUR_READ_ONLY));
 
             // Synthetic literal alias bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
                     "SELECT 101 AS demographic_no, last_name FROM demographic", props, "999998"))
                     .isInstanceOf(QueryByExampleScopeRefusedException.class)
-                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                    .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
 
             // Multi-demographic self-join bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(
@@ -308,11 +312,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                          io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RptByExampleData.class)) {
                 assertThatThrownBy(() -> data.execute("SELECT last_name FROM demographic", props, "999998"))
                         .isInstanceOf(QueryByExampleScopeRefusedException.class)
-                        .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
+                        .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
                 // The refusal is logged once, by reason; the query text never reaches the log.
                 assertThat(log.messages()).filteredOn(message -> message.contains("refused by the user's access"))
                         .singleElement().asString()
-                        .contains("reason=PATIENT_RESTRICTED_SHAPE", "provider=999998")
+                        .contains("reason=ACCOUNT_SCOPE", "provider=999998")
                         .doesNotContain("last_name", "SELECT");
             }
         }
@@ -395,6 +399,40 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             when(snapshot.isAllowedAccessToPatientRecord(id)).thenReturn(true);
             when(snapshot.hasPrivilege("_demographic", "r", String.valueOf(id))).thenReturn(true);
         }
+    }
+
+    @Test
+    void shouldCheckBookingSiteAndProviderAndFallbackToMrpOnlyWithoutALocation() {
+        record Booking(int patient, String provider, String location) {}
+        var located = new Booking(601, "999998", "North Clinic");
+        var elsewhere = new Booking(601, "999998", "South Clinic");
+        var otherProvider = new Booking(602, "888888", "North Clinic");
+        var siteless = new Booking(602, "999998", "");
+        var sitelessElsewhere = new Booking(601, "999998", null);
+        scopeCallerToNorthClinic();
+        allowEveryPatient(List.of(601, 602));
+        when(demographicDao.getDemographics(any())).thenReturn(List.of(
+                patient(601, "888888"), patient(602, "999998")));
+        var resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+        assertThat(resolver.filterAppointments(loggedInInfo,
+                List.of(located, elsewhere, otherProvider, siteless, sitelessElsewhere),
+                Booking::patient, Booking::provider, Booking::location)).containsExactly(located, siteless);
+
+        var export = new ReportRowAccess(java.util.Optional.of(java.util.Set.of("999998")),
+                java.util.Optional.of(java.util.Set.of("North Clinic")), java.util.Set.of());
+        assertThat(export.allowsAppointment(601, "999998", "", "888888")).isFalse();
+        assertThat(export.allowsAppointment(601, "999998", "North Clinic", "888888")).isTrue();
+        assertThat(export.allowsAppointment(602, "999998", null, "999998")).isTrue();
+    }
+
+    /** The caller (999998) works at North Clinic only, under multisite site privacy. */
+    private void scopeCallerToNorthClinic() {
+        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        Site north = new Site();
+        north.setName("North Clinic");
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(north));
+        when(siteDao.getProviderNoBySiteLocation("North Clinic")).thenReturn(List.of("999998"));
     }
 
     private static Demographic patient(int demographicNo, String mrp) {

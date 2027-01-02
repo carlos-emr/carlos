@@ -222,9 +222,20 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseDeactivation_whenAnotherProviderOwnsReport() {
+            PreventionReport report = mock(PreventionReport.class);
+            when(report.getProviderNo()).thenReturn("202");
+            when(mockPreventionReportDao.find(Integer.valueOf(12))).thenReturn(report);
+            assertThat(service.getPreventionReport(12).getStatusCode().value()).isEqualTo(403);
+            verify(report, never()).setActive(false);
+            verify(mockPreventionReportDao, never()).merge(any());
+        }
+
+        @Test
         @DisplayName("should return 200 and merge inactive report when deactivateReport succeeds")
         void shouldDeactivateReport_whenReportExists() {
             PreventionReport pr = mock(PreventionReport.class);
+            when(pr.getProviderNo()).thenReturn("101");
             when(mockPreventionReportDao.find(Integer.valueOf(12))).thenReturn(pr);
 
             ResponseEntity<?> response = service.getPreventionReport(12);

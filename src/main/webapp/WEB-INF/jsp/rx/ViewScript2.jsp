@@ -425,6 +425,7 @@
              * can still see in the preview, is silently absent from the outgoing fax.
              */
             var pendingNotesSave = Promise.resolve();
+            var printSequence = 0;
             var pendingFaxCancellation = null;
 
             function cancelPendingFax() {
@@ -499,10 +500,6 @@
                     };
                     pendingFaxCancellation = cancelDeferred;
                     var stopFaxResultWait = function () {};
-                    // Only the fax waits. A print renders additNotes from the request, which
-                    // addNotes() already updated synchronously, so there is nothing to wait for --
-                    // and deferring a target="_blank" submit out of the click's user-gesture context
-                    // would hand it to the popup blocker.
                     pendingNotesSave.then(function () {
                         if (cancelled) return;
                         // Once transport starts, dismissal cannot establish that a fax
@@ -605,9 +602,27 @@
                         resetFailedFaxSubmission(previousUnloadHandler);
                     });
                 } else {
-                    previewForm.action = action;
-                    previewForm.target = "_blank";
-                    previewForm.submit();
+                    const target = "rxPrint" + Date.now() + "_" + (++printSequence);
+                    const tab = window.open("", target);
+                    if (!tab) return false;
+                    async function printSavedNotes() {
+                        let save;
+                        do {
+                            save = pendingNotesSave;
+                            await save;
+                        } while (save !== pendingNotesSave);
+                        if (notesConflict || !previewForm.isConnected || tab.closed) {
+                            tab.close();
+                            return;
+                        }
+                        previewForm.action = action;
+                        previewForm.target = target;
+                        previewForm.submit();
+                    }
+                    printSavedNotes().catch(function () {
+                        tab.close();
+                        document.getElementById('additionalNotesSaveError').hidden = false;
+                    });
                 }
 
                 return true;

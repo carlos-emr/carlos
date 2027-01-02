@@ -917,12 +917,12 @@ class MedicationDetailsUnitTest {
             assertThat(dto.hasSubmittedTakeMax()).isTrue();
             assertThat(dto.getTakeMax()).isZero();
             dto.setAdditionalInstructions("Keep the original dose");
-            var replacement = converter.getAsDomainObject(null, dto);
+            var replacement = converter.getAsDomainObject(prescriber(), dto);
             replacement.prepareForReplacement(source);
             assertThat(replacement.getTakeMin()).isEqualTo(2f);
             assertThat(replacement.nullDefaultColumnsMask() & 2).isEqualTo(2);
             dto.setMedicationDetails(MedicationDetails.read(null, null, null, null));
-            var detailed = converter.getAsDomainObject(null, dto);
+            var detailed = converter.getAsDomainObject(prescriber(), dto);
             detailed.prepareForReplacement(source);
             assertThat(detailed.getTakeMax()).isZero();
             assertThat(detailed.nullDefaultColumnsMask() & 2).isZero();
@@ -1016,6 +1016,14 @@ class MedicationDetailsUnitTest {
         assertThatThrownBy(() -> details.validateQuantity(null)).isInstanceOf(MedicationDetails.FieldCapacityException.class);
     }
 
+    private static LoggedInInfo prescriber() {
+        var user = new LoggedInInfo();
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        user.setLoggedInProvider(provider);
+        return user;
+    }
+
     @ParameterizedTest
     @CsvSource({"'<strengthUnit/>',true", "'<strengthUnit>   </strengthUnit>',true",
             "'<strengthUnit>mg</strengthUnit>',false"})
@@ -1027,9 +1035,9 @@ class MedicationDetailsUnitTest {
                 new javax.xml.transform.stream.StreamSource(new java.io.StringReader(xml)), DrugTo1.class).getValue();
         var converter = new io.github.carlos_emr.carlos.webserv.rest.conversion.DrugConverterImpl();
         if (accepted) {
-            assertThat(converter.getAsDomainObject(null, request).getDosage()).isEqualTo("5");
+            assertThat(converter.getAsDomainObject(prescriber(), request).getDosage()).isEqualTo("5");
         } else {
-            assertThatThrownBy(() -> converter.getAsDomainObject(null, request)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), request)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -1054,18 +1062,18 @@ class MedicationDetailsUnitTest {
         var omitted = new MedicationDetails();
         omitted.setDosageText(dosage);
         wire.setMedicationDetails(omitted);
-        var edit = converter.getAsDomainObject(null, wire);
+        var edit = converter.getAsDomainObject(prescriber(), wire);
         edit.prepareForReplacement(original);
         assertThat(edit.getMedicationComponents()).isEqualTo(original.getMedicationComponents());
 
         wire.setStrength(amount + 1);
-        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+        assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), wire).prepareForReplacement(original))
                 .isInstanceOf(IllegalArgumentException.class);
         wire.setStrength(amount);
         wire.setGenericName("Replacement product");
-        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+        assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), wire).prepareForReplacement(original))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).validateRestStrengthEcho())
+        assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), wire).validateRestStrengthEcho())
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -1088,7 +1096,7 @@ class MedicationDetailsUnitTest {
         details.setDosageText("5 mg");
         wire.setMedicationDetails(details);
 
-        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire))
+        assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), wire))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
         var omitted = new MedicationDetails();
         omitted.setQuantityText("60");
@@ -1096,7 +1104,7 @@ class MedicationDetailsUnitTest {
         omitted.setDosageText("5 mg");
         wire.setMedicationDetails(omitted);
 
-        assertThatThrownBy(() -> converter.getAsDomainObject(null, wire).prepareForReplacement(original))
+        assertThatThrownBy(() -> converter.getAsDomainObject(prescriber(), wire).prepareForReplacement(original))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Ingredient and product strengths disagree");
         assertThat(original.getQuantity()).isEqualTo("30");
         assertThat(original.isArchived()).isFalse();

@@ -208,6 +208,9 @@ class ReceivePayment2ActionUnitTest extends CarlosUnitTestBase {
         master.setBillingNo(invoice);
         master.setBillingstatus(lineStatus);
         Billing bill = new Billing();
+        bill.setDemographicNo(42);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), eq("42"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         bill.setBillingtype(type);
         bill.setStatus(invoiceStatus);
         when(mockBillingDao.findByBillingMasterNo(line)).thenReturn(List.<Object[]>of(new Object[]{master, bill}));

@@ -1403,12 +1403,17 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "/provider/rxInteractionWarningLevel", "/DemographicExtService", "/messenger/ReDisplayMessages"
+                "/provider/rxInteractionWarningLevel", "/DemographicExtService", "/messenger/ReDisplayMessages",
+                "/carlosrx/clearPending", "/carlosrx/useFavorite", "/carlosrx/updateFavorite",
+                "/carlosrx/updateFavorite2", "/carlosrx/hideCpp", "/carlosrx/reorderDrug",
+                "/carlosrx/chooseDrug", "/carlosrx/WriteToEncounter"
         })
         void shouldBlockGetAndHead_forUnconditionalWrites(String route) throws Exception {
             assertThat(doFilter("GET", route).getStatus()).isEqualTo(405);
             assertThat(doFilter("HEAD", route).getStatus()).isEqualTo(405);
             verify(chain, never()).doFilter(any(), any());
+            assertThat(doFilter("POST", route).getStatus()).isEqualTo(200);
+            verify(chain).doFilter(any(), any());
         }
 
         @ParameterizedTest

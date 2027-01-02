@@ -137,10 +137,7 @@ class BillingOnCorrectionViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_team_access_privacy"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_team_billing_only"), eq("r"), isNull())).thenReturn(true);
 
-        // The user (999998) is attached to site 42. The access list should
-        // include every provider at site 42 — not just the user themselves.
-        // Co-located provider 888888 is what the previous self-only loop
-        // silently dropped.
+        // Only 888888 belongs to both the team and site 42.
         ProviderSite userMembership = new ProviderSite();
         ProviderSitePK userPk = new ProviderSitePK();
         userPk.setProviderNo("999998");
@@ -157,7 +154,9 @@ class BillingOnCorrectionViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
         Provider teamProvider = new Provider();
         teamProvider.setProviderNo("777777");
-        when(providerDao.getBillableProvidersOnTeam(userProvider)).thenReturn(List.of(teamProvider));
+        Provider shared = new Provider();
+        shared.setProviderNo("888888");
+        when(providerDao.getBillableProvidersOnTeam(userProvider)).thenReturn(List.of(teamProvider, shared));
 
         BillingOnCorrectionViewModel m;
         try (var settings = Mockito.mockStatic(IsPropertiesOn.class)) {
@@ -172,7 +171,7 @@ class BillingOnCorrectionViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(m.isTeamAccessPrivacy()).isTrue();
         assertThat(m.isTeamBillingOnly()).isTrue();
         assertThat(m.getProviderAccessList())
-                .containsExactlyInAnyOrder("999998", "888888", "777777");
+                .containsExactly("888888");
     }
 
     @Test

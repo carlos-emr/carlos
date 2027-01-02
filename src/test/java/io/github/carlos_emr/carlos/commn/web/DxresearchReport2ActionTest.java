@@ -88,6 +88,11 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(CodingSystemManager.class, codingSystemManager);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(mockSecurityInfoManager.readOnlySnapshot(org.mockito.ArgumentMatchers.eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(org.mockito.ArgumentMatchers.eq("_demographic"),
+                org.mockito.ArgumentMatchers.eq("r"), anyString())).thenReturn(true);
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
@@ -200,9 +205,9 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", "doc1");
             String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                    getMockSession(), TEST_PROVIDER, List.of(visiblePatient(new DxRegistedPTInfo(
                             "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A")))).orElseThrow();
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             // patientExcelReport returns NONE after writing directly to the output stream
@@ -217,6 +222,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             assertThat(getMockResponse().getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(getMockResponse().getContentAsByteArray())
                     .startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
+            assertThat(workbookXml()).contains("TEST-HIN");
         }
     }
 
@@ -249,6 +255,8 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
                 "CohortBeta", "Synthetic", "M", "1985-05-05", "555-0101", "9000000002",
                 "icd9", "401", "2026-02-01", "2026-08-06", "A");
 
+        cohortA.setDemographicNo(41);
+        cohortB.setDemographicNo(42);
         // Tab 1 runs Cohort A
         addRequestParameter("method", "patientRegistedAll");
         addRequestParameter("provider_no", TEST_PROVIDER);
@@ -277,6 +285,15 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, tokenA);
         assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(200);
+        assertThat(workbookXml()).contains("CohortAlpha").doesNotContain("CohortBeta");
+    }
+
+    private static DxRegistedPTInfo visiblePatient(DxRegistedPTInfo patient) {
+        patient.setDemographicNo(41);
+        return patient;
+    }
+
+    private String workbookXml() throws java.io.IOException {
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(getMockResponse().getContentAsByteArray()))) {
             StringBuilder xml = new StringBuilder();
             java.util.zip.ZipEntry entry;
@@ -285,7 +302,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
                     xml.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
                 }
             }
-            assertThat(xml.toString()).contains("CohortAlpha").doesNotContain("CohortBeta");
+            return xml.toString();
         }
     }
 
@@ -294,6 +311,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         DxRegistedPTInfo patient = new DxRegistedPTInfo(
                 "CohortErr", "Synthetic", "F", "1990-01-01", "555-0100", "9000000003",
                 "icd9", "250", "2026-01-01", "2026-08-06", "A");
+        patient.setDemographicNo(41);
         String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
                 .putDxRegistry(getMockSession(), TEST_PROVIDER, List.of(patient)).orElseThrow();
         addRequestParameter("method", "patientExcelReport");
@@ -474,8 +492,10 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             List<List<String>> asked = new ArrayList<>();
             Answer<List<DxRegistedPTInfo>> cohort = call -> {
                 asked.add(call.getArgument(1));
-                return List.of(new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
-                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A"));
+                var patient = new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
+                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A");
+                patient.setDemographicNo(41);
+                return List.of(patient);
             };
             when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenAnswer(cohort);
             when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenAnswer(cohort);
@@ -499,12 +519,13 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", "_grp_IT Support");
             String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                    getMockSession(), TEST_PROVIDER, List.of(visiblePatient(new DxRegistedPTInfo(
                             "FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100", "FAKE-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A")))).orElseThrow();
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(workbookXml()).contains("FAKE-First");
 
             assertThat(getMockResponse().getStatus()).isEqualTo(200);
             assertThat(getMockResponse().getContentAsByteArray())
@@ -746,12 +767,13 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", TEST_PROVIDER);
             String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
+                    getMockSession(), TEST_PROVIDER, List.of(visiblePatient(new DxRegistedPTInfo(
                             "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
+                            "icd9", "250", "2026-01-01", "2026-08-06", "A")))).orElseThrow();
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(workbookXml()).contains("TEST-HIN");
 
             assertThat(mockRequest.getAttribute(DxresearchReport2Action.REPORT_QUICK_LISTS)).isNull();
             verifyNoInteractions(quickListDao);

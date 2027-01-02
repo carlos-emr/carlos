@@ -41,10 +41,14 @@ public class BillingCorrectionAccessService {
                         Set<String> providerAccessList, List<String> mgrSites) {
         /** The site restriction applies in addition to any provider restrictions. */
         public boolean permits(String provider, String clinic) {
+            return permitsProvider(provider)
+                    && (!multisites || mgrSites.contains(clinic == null ? "" : clinic));
+        }
+
+        public boolean permitsProvider(String provider) {
             return providerNo != null && !providerNo.isBlank()
                     && (!(siteAccessPrivacy || teamAccessPrivacy || teamBillingOnly)
-                        || providerAccessList.contains(provider))
-                    && (!multisites || mgrSites.contains(clinic == null ? "" : clinic));
+                        || (provider != null && providerAccessList.contains(provider)));
         }
     }
 
@@ -76,14 +80,15 @@ public class BillingCorrectionAccessService {
                 }
             }
         }
-        if (teamAccessPrivacy && userProvider != null) {
-            for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) {
-                providerAccessList.add(p.getProviderNo());
+        if (teamAccessPrivacy || teamBillingOnly) {
+            Set<String> team = new HashSet<>();
+            if (teamAccessPrivacy && userProvider != null) {
+                for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) team.add(p.getProviderNo());
+            } else if (!teamAccessPrivacy) {
+                for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) team.add(p.getProviderNo());
             }
-        } else if (teamBillingOnly && !siteAccessPrivacy) {
-            for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) {
-                providerAccessList.add(p.getProviderNo());
-            }
+            if (siteAccessPrivacy) providerAccessList.retainAll(team);
+            else providerAccessList.addAll(team);
         }
 
         boolean multisites = IsPropertiesOn.isMultisitesEnable();
@@ -98,8 +103,46 @@ public class BillingCorrectionAccessService {
                 multisites, providerAccessList, mgrSites);
     }
 
+    /** Check a stored or pending billing row with no clinic field. */
+    public void requireProviderAndPatient(LoggedInInfo actor, String providerNo, Integer patient) {
+        requireProviderAndPatient(actor, resolve(actor), providerNo, patient);
+    }
+
+    /** Reuses the actor's permission snapshot when validating a batch of stored rows. */
+    public void requireProviderAndPatient(LoggedInInfo actor, Scope scope, String providerNo, Integer patient) {
+        if (!scope.permitsProvider(providerNo)
+                || (scope.multisites() && !sharesSite(scope, providerNo)) || patient == null || patient <= 0
+                || !securityInfoManager.hasPrivilege(actor, "_billing", "w", patient.toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
+            throw new SecurityException("Billing record outside permitted scope");
+        }
+    }
+
+    private boolean sharesSite(Scope scope, String providerNo) {
+        return providerNo != null && siteDao.getActiveSitesByProviderNo(providerNo).stream()
+                .anyMatch(site -> scope.mgrSites().contains(site.getName()));
+    }
+
+    /** Checks the stored clinic, provider and chart for read-only invoice views and prints. */
+    public void requireReadable(LoggedInInfo actor, BillingONCHeader1 bill) {
+        if (bill == null || !securityInfoManager.hasPrivilege(actor, "_billing", "r", null)
+                || !resolve(actor).permits(bill.getProviderNo(), bill.getClinic())) {
+            throw new SecurityException("Invoice outside billing access");
+        }
+        Integer patient = bill.getDemographicNo();
+        if (patient != null && patient > 0 && (!securityInfoManager.hasPrivilege(actor, "_billing", "r", patient.toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient))) {
+            throw new SecurityException("Invoice outside billing access");
+        }
+    }
+
     /** Reject an inaccessible invoice or a move outside the operator's permissions. */
     public void require(LoggedInInfo actor, BillingONCHeader1 header, String targetProvider, String targetClinic) {
+        if (header.getDemographicNo() != null && header.getDemographicNo() > 0
+                && (!securityInfoManager.isAllowedAccessToPatientRecord(actor, header.getDemographicNo())
+                || !securityInfoManager.hasPrivilege(actor, "_billing", "w", header.getDemographicNo().toString()))) {
+            throw new SecurityException("Patient record access denied");
+        }
         Scope scope = resolve(actor);
         if (!scope.permits(header.getProviderNo(), header.getClinic())
                 || !scope.permits(targetProvider, targetClinic)) {

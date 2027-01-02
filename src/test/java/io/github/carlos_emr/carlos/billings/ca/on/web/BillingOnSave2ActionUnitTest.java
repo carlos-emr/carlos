@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import java.util.ArrayList;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
@@ -651,6 +654,9 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billStatus_old", "O");
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
                 any(), anyString(), any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
+        var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(9)).thenReturn(new BillingONCHeader1());
+        createAndRegisterMock(BillingCorrectionAccessService.class);
         when(mockCorrectionRecordService.unbillClaimOfPatient(9, 42, "999998")).thenReturn(
                 BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND, BillingCorrectionRecordService.UnbillOutcome.DELETED);
         var props = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);

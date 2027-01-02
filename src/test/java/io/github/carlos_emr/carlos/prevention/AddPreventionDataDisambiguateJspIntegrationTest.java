@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prevention;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -208,6 +209,9 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         PartialDateDao dates = mock(PartialDateDao.class);
         when(dates.getDatePartial(any(String.class), any(Integer.class), any(Integer.class), any(Integer.class)))
                 .thenAnswer(call -> call.getArgument(0));
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_prevention"), eq("r"), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any(Integer.class))).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .jsp(ADD)
@@ -226,7 +230,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                 .bean(PreventionsLotNrsDao.class, mock(PreventionsLotNrsDao.class))
                 .bean(ConsentDao.class, consents)
                 .bean(PlatformTransactionManager.class, mock(PlatformTransactionManager.class))
-                .grantRole("doctor", "x")
+                .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(CVCMappingDao.class, mappings)
@@ -685,6 +689,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         historical.setCreatorProviderNo("999998");
         historical.setPreventionDate(new Date());
         when(dao.find((Object) Integer.valueOf(19))).thenReturn(historical);
+        when(dao.find(19)).thenReturn(historical);
         try {
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
             Document direct = openForm("prevention", "Generic influenza", "123");
@@ -715,6 +720,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         imported.setCreatorProviderNo("999998");
         imported.setPreventionDate(new Date());
         when(dao.find((Object) Integer.valueOf(19))).thenReturn(imported);
+        when(dao.find(19)).thenReturn(imported);
         when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("cdsName", "FAKE \"Spikevax\" <XBB>")));
         try {
             ReflectionTestUtils.setField(PreventionData.class, "preventionDao", dao);
@@ -785,6 +791,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
         saved.setCreatorProviderNo("999998");
         saved.setPreventionDate(java.sql.Timestamp.valueOf(day + " 00:00:00"));
         when(dao.find((Object) Integer.valueOf(19))).thenReturn(saved);
+        when(dao.find(19)).thenReturn(saved);
         when(dates.getFormat(PartialDate.PREVENTION, 19, PartialDate.PREVENTION_PREVENTIONDATE)).thenReturn(format);
         if (comment != null) {
             when(extensions.findByPreventionId(19)).thenReturn(List.of(extension("comments", comment)));

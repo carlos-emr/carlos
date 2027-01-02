@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewPatientSearch2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 19,
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a12606688c15236c00d59f2929329a3dab5ea265"
+    "sourceBlob": "436700065758f99d25484febdfc2a870972d38dc"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

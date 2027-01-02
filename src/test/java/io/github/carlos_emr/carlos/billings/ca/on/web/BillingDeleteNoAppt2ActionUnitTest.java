@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -76,11 +80,16 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private BillingCorrectionRecordService mockCorrectionRecordService;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
+    private BillingCorrectionAccessService access;
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
 
     @BeforeEach
     void setUp() {
+        access = createAndRegisterMock(BillingCorrectionAccessService.class);
+        createAndRegisterMock(PlatformTransactionManager.class);
+        var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new BillingONCHeader1());
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("POST");
@@ -136,6 +145,15 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(mockCorrectionRecordService);
+    }
+
+    @Test
+    void shouldRefuseUnbill_whenLockedHeaderIsOutOfScope() {
+        mockRequest.setParameter("billing_no", "42");
+        org.mockito.Mockito.doThrow(new SecurityException("Inaccessible claim")).when(access)
+                .require(eq(mockLoggedInInfo), any(BillingONCHeader1.class), any(), any());
+        assertThatThrownBy(newAction()::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockCorrectionRecordService);
     }
 

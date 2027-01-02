@@ -285,17 +285,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         boolean isFax = "oscarRxFax".equals(req.getParameter(PARAM_METHOD));
         boolean responseOutputStreamOpened = false;
 
-        // The fax path is a mutation with an outbound side effect: it writes the PDF under
-        // DOCUMENT_DIR, persists a FaxJob and hands a signed prescription to the fax provider at a
-        // caller-chosen number. This servlet answers every HTTP method through service(), and
-        // CSRFGuard protects POST only (ProtectedMethods=POST,PUT,DELETE,PATCH), so a GET carrying
-        // __method=oscarRxFax would be a token-free, cross-site-triggerable fax of a real patient's
-        // prescription to an attacker's number. Refuse anything but POST before any of that runs.
-        // The page's own Fax button submits a POST form, so nothing legitimate is turned away.
-        // Method tokens are case-sensitive (RFC 9110) and every browser sends "POST"; no case fold.
-        if (isFax && !"POST".equals(req.getMethod())) {
+        // Both routes can produce a signed document. Keep them behind CSRFGuard.
+        if (!"POST".equals(req.getMethod())) {
             res.setHeader("Allow", "POST");
-            res.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Faxing a prescription requires POST");
+            res.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Prescription PDFs require POST");
             return;
         }
 
@@ -320,6 +313,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             if (isFax) {
                 submitFax(req, res, loggedInInfo, render.prescription, baosPDF);
             } else {
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRINT, LogConst.CON_PRESCRIPTION,
+                        String.valueOf(render.prescription.getId()), req.getRemoteAddr(),
+                        String.valueOf(render.prescription.getDemographicId()), "Prescription PDF");
                 res.setHeader("Cache-Control", "no-store");
                 res.setDateHeader("Expires", 0);
                 res.setContentType("application/pdf");
@@ -386,29 +382,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 return null;
             }
 
-            // Half Letter renders a fresh PDF, unlike browser printing of the displayed page.
-            // Never put a later signature on the earlier preview, even if it was unsigned.
-            if (!isFax && "/carlosrx/createcustomedpdf".equals(req.getServletPath())) {
-                // An order can be voided without invalidating the stored signature. Recheck
-                // the whole script before placing the signature or QR on a Half Letter PDF.
-                var lines = new RxPrescriptionData().getPrescriptionsByScriptNo(
-                        prescription.getId(), prescription.getDemographicId());
-                if (lines.isEmpty() || lines.stream().anyMatch(RxPrescriptionData.Prescription::isVoidedOrSuperseded)) {
-                    res.setStatus(HttpServletResponse.SC_CONFLICT);
-                    res.setContentType("text/plain;charset=UTF-8");
-                    res.getWriter().println(LocaleUtils.getMessage(req.getLocale(),
-                            lines.isEmpty() ? "SearchDrug.js.previewUnavailable" : "carlosrx.print.voidedOrder"));
-                    return null;
-                }
-                Integer signatureId = prescription.getDigitalSignatureId();
-                String expected = signatureId == null ? "" : signatureId.toString();
-                if (!expected.equals(req.getParameter("previewSignatureId"))
-                        || !RxPreviewSnapshot.printReview(prescription, lines).equals(req.getParameter("previewReview"))) {
-                    res.setStatus(HttpServletResponse.SC_CONFLICT);
-                    res.setContentType("text/plain;charset=UTF-8");
-                    res.getWriter().println("Prescription changed. Reopen it before printing.");
-                    return null;
-                }
+            // Compare the original preview before replacing its fields with the record.
+            // The binder also checks the version of the actual lines it renders.
+            if (!isFax && "/carlosrx/createcustomedpdf".equals(req.getServletPath())
+                    && (!java.util.Objects.toString(prescription.getDigitalSignatureId(), "")
+                            .equals(req.getParameter("previewSignatureId"))
+                    || !normalizedNotes(prescription.getComments()).equals(normalizedNotes(req.getParameter("additNotes"))))) {
+                throw new StaleFaxPreview();
             }
 
             // Resolve the prescriber's signature before touching the document: a fax is an outbound
@@ -420,10 +400,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 return null;
             }
 
-            // A fax is rendered from the prescription RECORD, never from the request body: the stored
-            // signature drawn on it belongs to that record, so the drug lines above it and the signing
-            // name must be the record's too (see bindFaxContentToRecord).
-            HttpServletRequest pdfRequest = req;
             if (isFax) {
                 // CARLOS Rx confirms the signature and notes shown by the parent window, including edits
                 // acknowledged after the preview loaded. A different window may have changed
@@ -434,15 +410,25 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                         || !String.valueOf(prescription.getDigitalSignatureId()).equals(req.getParameter("previewSignatureId")))) {
                     throw new StaleFaxPreview();
                 }
-                pdfRequest = bindFaxContentToRecord(req, prescription);
-                if (pdfRequest == null) {
+            }
+            HttpServletRequest pdfRequest = bindFaxContentToRecord(req, prescription);
+            if (pdfRequest == null) {
+                if (isFax) {
                     res.setContentType("text/html");
                     res.getWriter().println("<div id='fax-failure'><h3>Error: the prescription record is incomplete and cannot be faxed.</h3></div>");
-                    return null;
+                } else {
+                    res.sendError(HttpServletResponse.SC_CONFLICT, "Incomplete prescription record");
                 }
+                return null;
             }
             return new PreparedRender(prescription, pdfRequest, signatureImage);
         } catch (StaleFaxPreview stale) {
+            if (!isFax) {
+                res.setStatus(HttpServletResponse.SC_CONFLICT);
+                res.setContentType("text/plain;charset=UTF-8");
+                res.getWriter().println("Prescription changed. Reopen it before printing.");
+                return null;
+            }
             res.setStatus(HttpServletResponse.SC_CONFLICT);
             res.setContentType("text/html;charset=UTF-8");
             res.getWriter().println("<div id='fax-failure' data-stale-preview='true'>"
@@ -466,7 +452,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // that does not exist. Withholding the signature alone left a print rendering the rest of the
         // page and the prescription's QR code. The print answers as for a missing prescription; the
         // fax keeps its single "not signed" reply, which never told the two apart.
-        if (!mayReadPrescriptionPatient(prescription, loggedInInfo)) {
+        if (!mayReadPrescriptionPatient(prescription, loggedInInfo)
+                || !String.valueOf(prescription.getDemographicId()).equals(req.getParameter("demographic_no"))) {
             if (isFax) {
                 res.setContentType("text/html");
                 res.getWriter().println(FAX_NOT_SIGNED_REPLY);
@@ -661,17 +648,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         try {
             boolean printQr = PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(
                     loggedInInfo.getLoggedInProviderNo());
-            // The browser posts the displayed notes with form line endings. A second window
-            // may have saved a different version since this preview was opened.
-            // A stale signed copy is unsafe even when no QR was requested.
-            if (!isFax && "/carlosrx/createcustomedpdf".equals(render.request.getServletPath())
-                    && !normalizedNotes(render.prescription.getComments())
-                            .equals(normalizedNotes(render.request.getParameter("additNotes")))) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.setContentType("text/plain;charset=UTF-8");
-                response.getWriter().println("Prescription notes changed. Review the saved notes before printing.");
-                return null;
-            }
             return generatePDFDocumentBytes(render, loggedInInfo, printQr);
         } catch (IOException | RuntimeException failure) {
             // org.openpdf.text.DocumentException in OpenPDF 3 is a RuntimeException,
@@ -1289,6 +1265,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             recordLines.add(line);
         }
         if (recordLines.isEmpty()) {
+            if ("/carlosrx/createcustomedpdf".equals(req.getServletPath())) throw new StaleFaxPreview();
             logger.warn("Refusing to fax prescription: its record has no drug lines");
             return null;
         }
@@ -1905,16 +1882,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             logger.debug("Denied prescription signature render: caller lacks _rx {} for its patient", requiredRight);
             return false;
         }
-        // The caller-supplied demographic_no is validation input only; the fax branch stamps the
-        // loaded prescription's patient onto FaxJob for its audit linkage. For a FAX the parameter
-        // MUST still be present, positive, and equal to that patient so the submitted form cannot
-        // cross records. For a print/preview the value is not persisted, so only a positive mismatch
-        // is rejected (an absent one is harmless).
-        int requestDemographic = parsePositiveInt(req.getParameter("demographic_no"));
-        boolean badDemographic = isFax
-                ? (requestDemographic <= 0 || demographicId.intValue() != requestDemographic)
-                : (requestDemographic > 0 && demographicId.intValue() != requestDemographic);
-        if (badDemographic) {
+        if (!demographicId.toString().equals(req.getParameter("demographic_no"))) {
             logger.debug("Denied prescription signature render: demographic_no missing or does not match its patient");
             return false;
         }

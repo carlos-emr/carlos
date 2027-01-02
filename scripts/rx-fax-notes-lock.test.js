@@ -80,6 +80,7 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
     clearTimeout: (id) => { clearedTimeouts.push(id); },
     faxScriptNo: '12345',
     savedAdditionalNotesHash: digest('original notes'),
+    printSequence: 0,
     notesConflict: false,
     faxSubmissionPending: false,
     faxSubmissionUncertain: false,
@@ -359,21 +360,28 @@ test('half-letter printing preserves a delayed fax target and locked notes', asy
     submit();
   };
 
+  let reserved;
+  form.isConnected = true;
+  context.window.open = (url, target) => {
+    reserved = target;
+    return {closed: false};
+  };
   context.printHalfLetter('print', '12345');
-  assert.equal(submissions.length, 1);
-  assert.equal(submissions[0].target, '_blank');
-  const print = new URL(submissions[0].action, 'https://fixture.invalid');
+  assert.match(reserved, /^rxPrint\d+_\d+$/);
+  assert.equal(submissions.length, 0);
+  assert.equal(context.faxSubmissionPending, true);
+  assert.equal(notes.readOnly, true);
+  finishNotes();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(submissions.length, 2);
+  const print = new URL(submissions.find(s => s.target === reserved).action, 'https://fixture.invalid');
   assert.equal(print.searchParams.get('__method'), 'print');
   assert.equal(print.searchParams.get('scriptId'), '12345');
   assert.equal(print.searchParams.get('rxPageSize'), 'PageSize.HALFLETTER');
   assert.equal(context.faxSubmissionPending, true);
   assert.equal(notes.readOnly, true);
 
-  finishNotes();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(submissions.length, 2);
-  assert.equal(submissions[1].target, '');
-  const fax = new URL(submissions[1].action, 'https://fixture.invalid');
+  const fax = new URL(submissions.find(s => s.target === '').action, 'https://fixture.invalid');
   assert.equal(fax.searchParams.get('__method'), 'oscarRxFax');
   assert.equal(fax.searchParams.get('scriptId'), '12345');
   assert.equal(context.faxSubmissionPending, true);

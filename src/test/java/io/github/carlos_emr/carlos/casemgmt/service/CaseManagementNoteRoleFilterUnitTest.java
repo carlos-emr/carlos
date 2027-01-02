@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
@@ -68,6 +69,7 @@ import static org.mockito.Mockito.when;
 class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
     private CaseManagementManagerImpl manager;
     private ProgramProvider membership;
+    private final LoggedInInfo viewer = mock(LoggedInInfo.class);
     private RoleProgramAccessDAO defaults;
     private Map<String, ProgramAccess> permissions;
     private MockedStatic<RoleCache> roles;
@@ -89,6 +91,7 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         when(settings.isProgramsEnabled()).thenReturn(true);
 
         manager = new CaseManagementManagerImpl();
+        when(viewer.getLoggedInProviderNo()).thenReturn("999998");
         var providers = mock(ProgramProviderDAO.class);
         manager.setProgramProviderDao(providers);
         defaults = mock(RoleProgramAccessDAO.class);
@@ -113,29 +116,37 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
     @NullAndEmptySource
     @ValueSource(strings = {"not-a-role", "9223372036854775808", "999"})
     void shouldDenyLegacyNoteWithoutThrowing_whenReporterRoleCannotBeResolved(String reporterRole) {
-        assertThat(manager.filterNotes(null, "999998", List.of(note(reporterRole)), "100")).isEmpty();
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note(reporterRole)), "100")).isEmpty();
         verifyNoInteractions(defaults);
     }
 
     @Test
     void shouldDenyNoteWithoutThrowing_whenTheCachedRoleHasNoName() {
         roles.when(() -> RoleCache.getRole(8L)).thenReturn(role(8L, null));
-        assertThat(manager.filterNotes(null, "999998", List.of(note("8")), "100")).isEmpty();
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note("8")), "100")).isEmpty();
         verifyNoInteractions(defaults);
     }
 
     @Test
     void shouldDenyNotesWithoutThrowing_whenTheProgramMembershipHasNoRole() {
         membership.setRole(null);
-        assertThat(manager.filterNotes(null, "999998", List.of(note("7")), "100")).isEmpty();
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note("7")), "100")).isEmpty();
         verifyNoInteractions(defaults);
         access.verifyNoInteractions();
     }
 
     @Test
+    void shouldNotUseASuppliedProviderNumber_whenTheSessionIsMissingOrHasAnotherProvider() {
+        var notes = List.of(note("7"));
+        assertThat(manager.filterNotes(null, "999998", notes, "100")).isEmpty();
+        when(viewer.getLoggedInProviderNo()).thenReturn("777777");
+        assertThat(manager.filterNotes(viewer, "999998", notes, "100")).isEmpty();
+    }
+
+    @Test
     void shouldRetainSameRoleAccess_whenTheReporterRoleIsValid() {
         var note = note("7");
-        assertThat(manager.filterNotes(null, "999998", List.of(note), "100")).containsExactly(note);
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note), "100")).containsExactly(note);
     }
 
     @Test
@@ -144,19 +155,19 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         var permission = new ProgramAccess();
         permission.setAllRoles(true);
         permissions.put("read nurse notes", permission);
-        assertThat(manager.filterNotes(null, "999998", List.of(note), "100")).containsExactly(note);
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note), "100")).containsExactly(note);
     }
 
     @Test
     void shouldRetainDefaultCrossRoleAccess_whenTheDefaultGrantExists() {
         var note = note("8");
         when(defaults.hasAccess("read nurse notes", 7L)).thenReturn(true);
-        assertThat(manager.filterNotes(null, "999998", List.of(note), "100")).containsExactly(note);
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note), "100")).containsExactly(note);
     }
 
     @Test
     void shouldDenyCrossRoleAccess_whenNeitherTheProgramNorDefaultGrantsIt() {
-        assertThat(manager.filterNotes(null, "999998", List.of(note("8")), "100")).isEmpty();
+        assertThat(manager.filterNotes(viewer, "999998", List.of(note("8")), "100")).isEmpty();
     }
 
     @Test
@@ -164,9 +175,9 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         var notes = List.of(note("8"), note("8"), note("8"));
         when(defaults.hasAccess("read nurse notes", 7L)).thenReturn(false, true);
 
-        assertThat(manager.filterNotes(null, "999998", notes, "100")).isEmpty();
+        assertThat(manager.filterNotes(viewer, "999998", notes, "100")).isEmpty();
         verify(defaults).hasAccess("read nurse notes", 7L);
-        assertThat(manager.filterNotes(null, "999998", notes, "100")).containsExactlyElementsOf(notes);
+        assertThat(manager.filterNotes(viewer, "999998", notes, "100")).containsExactlyElementsOf(notes);
         verify(defaults, times(2)).hasAccess("read nurse notes", 7L);
     }
 

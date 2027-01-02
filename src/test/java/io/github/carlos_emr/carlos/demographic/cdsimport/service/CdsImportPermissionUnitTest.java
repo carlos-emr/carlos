@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -79,6 +80,20 @@ class CdsImportPermissionUnitTest {
         assertThatThrownBy(() -> fixture.access().requireOperatorSession(fixture.actor()))
                 .isInstanceOf(SecurityException.class);
         verify(fixture.accounts(), times(2)).find(9);
+    }
+
+    @Test
+    void shouldRefuseSiteRestrictedOperator_whenStartingClinicImport() {
+        var fixture = fixture();
+        when(fixture.security().hasPrivilegeReadOnly(any(), eq("_cds_import"), eq("w"), isNull())).thenReturn(true);
+        try (var properties = mockStatic(IsPropertiesOn.class)) {
+            properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            fixture.access().requireOperatorSession(fixture.actor());
+            when(fixture.security().hasPrivilegeReadOnly(any(), eq("_site_access_privacy"), eq("r"), isNull()))
+                    .thenReturn(true);
+            assertThatThrownBy(() -> fixture.access().requireOperatorSession(fixture.actor()))
+                    .isInstanceOf(SecurityException.class);
+        }
     }
 
     private static Fixture fixture() {

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
@@ -70,6 +71,28 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
     private Object cachedRequestPath;
     private Map<String, String[]> fallbackParams;
     private byte[] cachedBodyBytes;
+    private static final int MAX_FORM_BYTES = 64 * 1024;
+    private static final int MAX_PARAMETERS = 256;
+
+    /** Check both container-parsed POSTs and raw forms before any MVC argument resolver runs. */
+    public void validateForm() throws IOException {
+        if (!isFormUrlEncoded(getContentType())) return;
+        if (getContentLengthLong() > MAX_FORM_BYTES) throw new FormLimitExceeded();
+        // Read before the container can consume the POST for getParameterMap.
+        if (cachedBodyBytes == null) {
+            cachedBodyBytes = super.getInputStream().readNBytes(MAX_FORM_BYTES + 1);
+            if (cachedBodyBytes.length > MAX_FORM_BYTES) throw new FormLimitExceeded();
+        }
+        int remaining = MAX_PARAMETERS;
+        for (String[] values : getParameterMap().values()) {
+            remaining -= values.length;
+            if (remaining < 0) throw new FormLimitExceeded();
+        }
+    }
+
+    public static final class FormLimitExceeded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
 
     private RestDispatchRequestWrapper(HttpServletRequest request,
                                        boolean stripContentType,
@@ -252,11 +275,7 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
 
     @Override
     public String[] getParameterValues(String name) {
-        String[] values = super.getParameterValues(name);
-        if (values != null) {
-            return values;
-        }
-        return fallbackParameters().get(name);
+        return getParameterMap().get(name);
     }
 
     @Override
@@ -270,7 +289,13 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
             return fallback;
         }
         Map<String, String[]> merged = new LinkedHashMap<>(base);
-        fallback.forEach((k, v) -> merged.putIfAbsent(k, v));
+        // After the bounded body read the container only supplies the query parameters.
+        // Preserve servlet ordering for names present in both sources.
+        fallback.forEach((key, values) -> merged.merge(key, values, (query, form) -> {
+            String[] both = java.util.Arrays.copyOf(query, query.length + form.length);
+            System.arraycopy(form, 0, both, query.length, form.length);
+            return both;
+        }));
         return Collections.unmodifiableMap(merged);
     }
 
@@ -285,6 +310,8 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
      * (for example {@code MockHttpServletRequest} populated via {@code setQueryString} or {@code setContent}).
      */
     private Map<String, String[]> fallbackParameters() {
+        // The OAuth guard replays the bytes for downstream readers after binding the form once.
+        if (OAuthRequestGuardInInterceptor.hasBoundFormParameters(this)) return Map.of();
         if (fallbackParams != null) {
             return fallbackParams;
         }
@@ -300,13 +327,16 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
         if (isFormUrlEncoded(contentType)
                 && (AsciiStrings.equalsIgnoreCase("POST", method)
                 || AsciiStrings.equalsIgnoreCase("PUT", method)
-                || AsciiStrings.equalsIgnoreCase("PATCH", method))) {
+                || AsciiStrings.equalsIgnoreCase("PATCH", method)
+                || AsciiStrings.equalsIgnoreCase("DELETE", method))) {
             try {
-                byte[] bodyBytes = super.getInputStream().readAllBytes();
+                byte[] bodyBytes = cachedBodyBytes == null
+                        ? super.getInputStream().readNBytes(MAX_FORM_BYTES + 1) : cachedBodyBytes;
+                if (bodyBytes.length > MAX_FORM_BYTES) throw new FormLimitExceeded();
                 if (bodyBytes.length > 0) {
                     cachedBodyBytes = bodyBytes;
                     String formText = new String(bodyBytes, StandardCharsets.UTF_8);
-                    decodeQuery(formText)
+                    decodeQuery(formText, MAX_PARAMETERS)
                             .forEach((k, vals) -> acc.computeIfAbsent(k, _ -> new ArrayList<>()).addAll(vals));
                 }
             } catch (IOException | IllegalStateException ignored) {
@@ -345,18 +375,24 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
      * @return MultiValueMap ordered decoded parameter values
      */
     public static org.springframework.util.MultiValueMap<String, String> decodeQuery(String query) {
+        return decodeQuery(query, Integer.MAX_VALUE);
+    }
+
+    private static org.springframework.util.MultiValueMap<String, String> decodeQuery(String query, int limit) {
         org.springframework.util.MultiValueMap<String, String> params =
                 new org.springframework.util.LinkedMultiValueMap<>();
         if (query == null || query.isEmpty()) {
             return params;
         }
         int start = 0;
+        int remaining = limit;
         int len = query.length();
         while (start <= len) {
             int amp = query.indexOf('&', start);
             int end = amp < 0 ? len : amp;
             if (end > start) {
-                int eq = query.indexOf('=', start);
+                if (--remaining < 0) throw new FormLimitExceeded();
+                int eq = query.indexOf('=', start, end);
                 if (eq >= 0 && eq < end) {
                     String key = decodeComponent(query.substring(start, eq));
                     String val = decodeComponent(query.substring(eq + 1, end));

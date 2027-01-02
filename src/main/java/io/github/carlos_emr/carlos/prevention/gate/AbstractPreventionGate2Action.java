@@ -111,6 +111,8 @@ public abstract class AbstractPreventionGate2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_prevention)");
         }
 
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.requireCanonicalOrGeneral(
+                securityInfoManager, loggedInInfo, request.getParameter("demographic_no"), "_prevention", privilegeType());
         if (requireConditionalPost()) {
             String formAction = request.getParameter("formAction");
             if (formAction != null && !formAction.isEmpty()

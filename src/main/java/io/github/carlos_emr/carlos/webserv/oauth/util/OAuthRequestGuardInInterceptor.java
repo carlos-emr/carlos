@@ -352,6 +352,13 @@ public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
         @Override public ServletInputStream getInputStream() { return stream; }
     }
 
+    /** The form and query are already merged, even through another servlet wrapper. */
+    public static boolean hasBoundFormParameters(HttpServletRequest request) {
+        return request instanceof BoundedFormParametersRequestWrapper
+                || (request instanceof jakarta.servlet.ServletRequestWrapper wrapper
+                    && wrapper.isWrapperFor(BoundedFormParametersRequestWrapper.class));
+    }
+
     private static final class BoundedFormParametersRequestWrapper extends ReplayRequest {
         private final Map<String, String[]> parameters;
 

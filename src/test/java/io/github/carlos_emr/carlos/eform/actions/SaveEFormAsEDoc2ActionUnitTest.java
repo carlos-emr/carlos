@@ -93,6 +93,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
                 .thenReturn(loggedInInfo);
 
         lenient().when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
         EFormData eFormData = new EFormData();
         eFormData.setDemographicId(123);
         lenient().when(eFormDataDao.find(42)).thenReturn(eFormData);
@@ -187,6 +188,16 @@ class SaveEFormAsEDoc2ActionUnitTest {
         verify(renderApprovalService).consume(request, loggedInInfo, 42, "123",
                 EFormRenderApprovalService.Operation.EDOC, "spent-or-invalid-ticket");
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
+    }
+
+    @Test
+    void shouldPreserveApprovalWhenThePatientIsLocked() {
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("renderApproval", "ticket");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
     }
 
     @Test

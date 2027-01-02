@@ -236,6 +236,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("PatientListByAppt aborts export with HTTP 413 when row count exceeds MAX_EXPORT_ROWS")
     void shouldAbortExportWithPayloadTooLarge_whenRowLimitExceeded() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
         doAnswer(invocation -> {
@@ -284,6 +285,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("PatientListByAppt aborts with HTTP 413 when MAX_SPOOL_BYTES (10 MiB) exceeded and deletes temp spool file")
     void shouldAbortWithPayloadTooLargeAndDeleteSpool_whenMaxSpoolBytesExceeded() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(true);
         assertThat(PatientListByAppt.MAX_SPOOL_BYTES).isEqualTo(10L * 1024 * 1024);
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);

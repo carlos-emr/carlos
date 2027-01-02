@@ -647,10 +647,19 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
      * @throws RuntimeException if the user lacks the required "_eform" write privilege
      */
     public void attachToEForm(LoggedInInfo loggedInInfo, DocumentType documentType, String[] attachments, String providerNo, Integer fdid, Integer demographicNo) {
+        if (demographicNo == null) throw new SecurityException("Missing attachment patient");
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.WRITE, demographicNo)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        if (demographicNo <= 0) {
+            EFormData owner = fdid == null ? null : eformDataManager.findByFdid(loggedInInfo, fdid);
+            if (owner == null || !owner.isPatientIndependent() || !demographicNo.equals(owner.getDemographicId())) {
+                throw new SecurityException("Invalid independent eForm");
+            }
+        } else if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("Attachment patient access denied");
+        }
         DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
         documentAttach.attachToEForm(attachments, documentType, providerNo, fdid);
     }

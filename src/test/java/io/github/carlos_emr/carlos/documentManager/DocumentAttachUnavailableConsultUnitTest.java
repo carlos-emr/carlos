@@ -75,6 +75,7 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         manager = createAndRegisterMock(ConsultationManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
+        when(security.isAllowedAccessToPatientRecord(info, 1)).thenReturn(true);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
         forms = createAndRegisterMock(EFormDataDao.class);
         documents = mock(DocumentDao.class);

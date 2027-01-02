@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
@@ -206,7 +211,12 @@ public final class BatchBillingViewModelAssembler {
         Set<String> selected = refusal == null ? Set.of() : Set.copyOf(refusal.selected());
         List<BatchBillingViewModel.Row> rows = new ArrayList<>();
         if (batchBillings != null) {
+            var login = LoggedInInfo.getLoggedInInfoFromSession(request);
+            var scope = SpringUtils.getBean(BillingCorrectionAccessService.class).resolve(login);
+            var denied = PatientReadAccess.deniedPatients(SpringUtils.getBean(SecurityInfoManager.class), login, "_billing", "w");
             for (BatchBilling bb : batchBillings) {
+                if (!scope.permitsProvider(bb.getBillingProviderNo()) || bb.getDemographicNo() <= 0
+                        || denied.contains(bb.getDemographicNo())) continue;
                 Provider provider = providerDao.getProvider(bb.getBillingProviderNo());
                 String providerName = provider == null ? "" : provider.getFullName();
                 Demographic demographic = demographicDao.getDemographic(String.valueOf(bb.getDemographicNo()));

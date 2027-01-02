@@ -23,6 +23,8 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.report.data.ReportRowAccess;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -160,6 +162,12 @@ public class RptDownloadCSVServlet extends HttpServlet {
                     "error.refusal.reportAccess", "missing required sec object (_report)");
             return;
         }
+        if (request.getParameter("demoReport") == null) {
+            SecurityInfoManager security = securityInfoManager == null
+                    ? SpringUtils.getBean(SecurityInfoManager.class) : securityInfoManager;
+            ReportRowAccess.resolve(security, loggedInInfo).requireUnrestricted();
+        }
+        ReportRowAccess.audit(loggedInInfo, "Report CSV");
         GeneratedCsv report;
         try {
             report = request.getParameter("demoReport") != null ? demoReport(request) : formReport(request);
@@ -256,7 +264,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
     }
 
     private GeneratedCsv demoReport(HttpServletRequest request) throws Exception {
-        return new DemographicCsvReport(request).generate();
+        SecurityInfoManager security = securityInfoManager == null
+                ? SpringUtils.getBean(SecurityInfoManager.class) : securityInfoManager;
+        return new DemographicCsvReport(request).generate(security);
     }
 
     /** Selected columns and bound predicates for one report data source. */
@@ -314,7 +324,7 @@ public class RptDownloadCSVServlet extends HttpServlet {
             antenatalColumns.captions.setProperty("b_primiparous", "Primiparous");
         }
 
-        private GeneratedCsv generate() throws Exception {
+        private GeneratedCsv generate(SecurityInfoManager security) throws Exception {
             readSelections();
             // The predicates are the stored filters of the report named by id; the request only
             // ticks them and supplies their bound placeholder values (#5831).
@@ -329,6 +339,10 @@ public class RptDownloadCSVServlet extends HttpServlet {
                 queryAllTables();
                 return null;
             });
+            var login = LoggedInInfo.getLoggedInInfoFromSession(request);
+            var allowed = ReportCohortAccessResolver.withSecurityManager(security).filterAllowedDemographics(login,
+                    fieldValues.stream().map(row -> Integer.valueOf(row.getProperty(DEMOGRAPHIC_NUMBER))).toList());
+            fieldValues.removeIf(row -> !allowed.contains(Integer.valueOf(row.getProperty(DEMOGRAPHIC_NUMBER))));
             return new GeneratedCsv("clientDatabaseReport", renderCsv());
         }
 
@@ -410,9 +424,11 @@ public class RptDownloadCSVServlet extends HttpServlet {
         private void queryDemographics() throws java.sql.SQLException {
             if (demographicColumns.selected && !antenatalColumns.selected && !extensionColumns.selected
                     && demographicColumns.filtered && !antenatalColumns.filtered && !extensionColumns.filtered) {
-                String sql = "select " + demographicColumns.selection + FROM_DEMOGRAPHIC + demographicColumns.filter + ORDER_BY;
+                String sql = "select demographic_no," + demographicColumns.selection + FROM_DEMOGRAPHIC + demographicColumns.filter + ORDER_BY;
+                fieldNames.add(DEMOGRAPHIC_NUMBER);
                 addDemographicFields();
                 fieldValues = new RptReportCreator().query(sql, fieldNames, demographicColumns.parameters.toArray());
+                fieldNames.remove(0);
             }
         }
 
@@ -463,7 +479,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
         private void queryAntenatal() throws java.sql.SQLException {
             if ((demographicColumns.selected && antenatalColumns.selected && !extensionColumns.selected && !extensionColumns.filtered)
                     || (!extensionColumns.selected && antenatalColumns.filtered && !extensionColumns.filtered)) {
+                fieldNames.add(DEMOGRAPHIC_NUMBER);
                 queryAntenatalRows(null);
+                fieldNames.remove(0);
             }
         }
 

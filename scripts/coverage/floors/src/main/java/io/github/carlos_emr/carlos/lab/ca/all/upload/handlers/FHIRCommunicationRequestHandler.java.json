@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/FHIRCommunicationRequestHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 68,
-    "lines": 80.88,
+    "executableLines": 74,
+    "lines": 82.43243243243244,
     "instructions": 82.93,
     "branches": 100.0,
-    "sourceBlob": "b5a41ba1db0d78a315e8bde421c8c9daee9466d1"
+    "sourceBlob": "07604a405ad3a5a7639f048f471b88ddb94d86c6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

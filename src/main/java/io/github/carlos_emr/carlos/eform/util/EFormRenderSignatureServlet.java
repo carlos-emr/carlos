@@ -131,6 +131,9 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
                 return;
             }
             if (metadata.getModuleType() != ModuleType.E_FORM
+                    || metadata.getProviderNo() == null
+                    || !(metadata.getProviderNo().equals(eFormData.getProviderNo())
+                            || metadata.getProviderNo().equals(eFormData.getStampSigner()))
                     || eFormData.getDemographicId() == null
                     || !eFormData.getDemographicId().equals(metadata.getDemographicId())) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
@@ -195,6 +198,7 @@ public final class EFormRenderSignatureServlet extends HttpServlet {
             if (value == null || value.getVarValue() == null) {
                 continue;
             }
+            if (!LETTER_VAR_NAME.equals(value.getVarName()) && !"signatureValue".equals(value.getVarName())) continue;
             String candidate = LETTER_VAR_NAME.equals(value.getVarName())
                     ? EFormRenderLoopbackSupport.decodeRichTextLetterEntities(value.getVarValue())
                     : value.getVarValue();

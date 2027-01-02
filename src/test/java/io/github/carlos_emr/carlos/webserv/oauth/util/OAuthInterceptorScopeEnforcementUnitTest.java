@@ -349,6 +349,13 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         "PUT,/services/measurements/123,measurement.write,true",
         "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,schedule.read,true",
         "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,demographic.read,false",
+        "GET,/services/schedule/fetchDays/2026-08-01/2026-08-02/101,schedule.read,false",
+        "GET,/services/schedule/fetchDays/2026-08-01/2026-08-02/101,schedule.read demographic.read,true",
+        "POST,/services/rx/42/print/9.json,rx.read,false",
+        "POST,/services/rx/42/print/9,rx.read demographic.read,true",
+        "POST,/services/reporting/preventionReport/runReport/7,report.read demographic.read,false",
+        "POST,/services/reporting/preventionReport/runReport/7,report.read prevention.read,false",
+        "POST,/services/reporting/preventionReport/runReport/7,report.read prevention.read demographic.read,true",
         "POST,/services/measurements/123,measurement.read,true",
         "POST,/services/measurements/123,measurement.write,true",
         "POST,/services/measurements/123.json,measurement.read,true",
@@ -360,8 +367,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         "POST,/services/measurements/123/new,measurement.write,true",
         "POST,/services/measurements/123/new,demographic.write,false"
     })
-    @DisplayName("should enforce separate scopes for measurement reads, writes and schedule availability")
-    void shouldEnforceMeasurementScopes_whenMeasurementEndpointRequested(String method, String pathInfo, String scope,
+    @DisplayName("should enforce every scope required by the operation and its response")
+    void shouldEnforceDomainScopes_whenEndpointRequested(String method, String pathInfo, String scope,
             boolean allowed) {
         enableEnforcement();
         OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting(scope));

@@ -162,7 +162,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
     @CsvSource({
             "panelId,", "panelIssueCode,", "panelTitle,", "panelHc,",
             "panelId,bad;id", "panelIssueCode,' '", "panelTitle,bad title",
-            "panelHc,#996633", "providerNo,bad-id"
+            "panelHc,#996633"
     })
     void shouldRejectBatchBeforeDataReads_whenAFieldIsMissingOrInvalid(String name, String value) throws Exception {
         request.setParameter("demographicNo", "101");

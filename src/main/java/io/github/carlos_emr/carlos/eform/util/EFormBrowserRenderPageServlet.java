@@ -144,7 +144,7 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
                         renderGrant, html, effectiveContextPath, request.getServletContext());
             }
 
-            applySecurityHeaders(request, response, browserRender, effectiveContextPath);
+            applySecurityHeaders(request, response, renderGrant, effectiveContextPath);
             HtmlResponse.of(HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, html)
                     .writeTo(response);
         } catch (IOException e) {
@@ -217,21 +217,25 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
     private static void applySecurityHeaders(
             HttpServletRequest request,
             HttpServletResponse response,
-            boolean browserRender,
+            EFormRenderTokenService.RenderGrant renderGrant,
             String effectiveContextPath) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Pragma", "no-cache");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        if (browserRender) {
+        if (renderGrant != null) {
             String connectSource = buildLoopbackConnectSource(request, effectiveContextPath);
             // An eForm may show a page of the eForm image folder in a frame. Only the servlet that serves those files
             // is named: it checks that this form refers to the file and sandboxes the page. 'self' would let a form
             // frame every other address of the server.
             String frameSource = buildLoopbackSource(
                     request, effectiveContextPath + EFormPdfAssetUrlRewriter.IMAGE_SERVLET_PATH);
-            response.setHeader("Content-Security-Policy",
-                    BROWSER_RENDER_CSP_PREFIX + connectSource + "; frame-src " + frameSource);
+            String policy = BROWSER_RENDER_CSP_PREFIX;
+            if (renderGrant.letterNonce() != null) {
+                policy = policy.replace("script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+                        "script-src 'nonce-" + renderGrant.letterNonce() + "'");
+            }
+            response.setHeader("Content-Security-Policy", policy + connectSource + "; frame-src " + frameSource);
         } else {
             response.setHeader("Content-Security-Policy", SESSION_CSP);
         }

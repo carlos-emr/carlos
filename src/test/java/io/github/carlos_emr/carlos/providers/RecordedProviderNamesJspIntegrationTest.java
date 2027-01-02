@@ -109,6 +109,10 @@ class RecordedProviderNamesJspIntegrationTest {
                         "1980", "01", "01", patient.getProviderNo())).toList());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(any(), any())).thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(any())).thenReturn(true);
+        when(snapshot.hasPrivilege(anyString(), anyString(), anyString())).thenReturn(true);
 
         List<AppointmentDaySheetRow> rows = List.of(row(NEW), row(GONE));
         AppointmentDaySheetService daySheet = mock(AppointmentDaySheetService.class);

@@ -34,7 +34,7 @@
         if (reason == null || reason.trim().length() == 0)
             return "";
         else
-            return "<span style='background-color:" + ApptUtil.getColorFromLocation(sites, reason) + "'>" + ApptUtil.getShortNameFromLocation(sites, reason) + "</span>";
+            return "<span style='background-color:" + io.github.carlos_emr.carlos.commn.SiteChoice.cssColor(ApptUtil.getColorFromLocation(sites, reason), "transparent") + "'>" + SafeEncode.forHtml(ApptUtil.getShortNameFromLocation(sites, reason)) + "</span>";
     }
 %>
 <%
@@ -63,6 +63,7 @@
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable" scope="session"/>
@@ -369,13 +370,11 @@
                             <td bgcolor='<%=bgcolor
 .toString()%>'><a href="#"
                                                                      onclick="popupPage(260,720,'${pageContext.request.contextPath}/schedule/DatePopup?provider_no=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&year=<%=year%>&month=<%=month%>&day=<%=dateGrid[i][j]%>&bFirstDisp=1')">
-                                <font color="red"><%= dateGrid[i][j] %>
-                                </font> <font size="-3"
-                                              color="blue"><%=strHolidayName.toString()%>
-                            </font> <br>
-                                <font size="-2">&nbsp;<%=strHour.toString()%> <br>
-                                    &nbsp;<%=bMultisites ? getSiteHTML(strReason.toString(), sites) : strReason.toString()%>
-                                </font></a></td>
+                                <span style="color: red"><%= dateGrid[i][j] %></span>
+                                <span style="font-size: x-small; color: blue"><%=SafeEncode.forHtml(strHolidayName.toString())%></span> <br>
+                                <span style="font-size: x-small">&nbsp;<%=SafeEncode.forHtml(strHour.toString())%> <br>
+                                    &nbsp;<%=bMultisites ? getSiteHTML(strReason.toString(), sites) : SafeEncode.forHtml(strReason.toString())%>
+                                </span></a></td>
                             <%
                                         }
                                     }

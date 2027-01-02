@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -256,6 +258,13 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
     }
 
+    private LoggedInInfo clinician() {
+        createAndRegisterMock(SecurityInfoManager.class);
+        var actor = org.mockito.Mockito.mock(LoggedInInfo.class);
+        org.mockito.Mockito.when(actor.getLoggedInProviderNo()).thenReturn("111");
+        return actor;
+    }
+
     /** A clinic may rename the stock "doctor" role. The note is still written, with no author role. */
     @Test
     void shouldFileTheEncounterNote_whenDoctorRoleIsRenamed() {
@@ -276,7 +285,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         eForm.setFormHtml("<html><body><form><input name=\"notes\"></form>"
                 + "<!-- <template><EncounterNote>Summary: $t{notes}</EncounterNote></template> --></body></html>");
 
-        EFormUtil.writeEformTemplate(null, new ArrayList<>(List.of("notes")), new ArrayList<>(List.of("FAKE text")),
+        EFormUtil.writeEformTemplate(clinician(), new ArrayList<>(List.of("notes")), new ArrayList<>(List.of("FAKE text")),
                 eForm, "5", "10016", "/carlos");
 
         var note = org.mockito.ArgumentCaptor.forClass(
@@ -312,7 +321,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                 + "<!-- <template><EncounterNote>Summary: $t{notes}</EncounterNote></template> --></body></html>");
 
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            EFormUtil.writeEformTemplate(null, new ArrayList<>(List.of("notes")), new ArrayList<>(List.of(payload)),
+            EFormUtil.writeEformTemplate(clinician(), new ArrayList<>(List.of("notes")), new ArrayList<>(List.of(payload)),
                     eForm, "5", "10016", "/carlos");
 
             documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());

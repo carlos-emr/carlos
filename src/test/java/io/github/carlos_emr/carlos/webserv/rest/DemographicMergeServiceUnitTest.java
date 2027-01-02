@@ -109,6 +109,7 @@ class DemographicMergeServiceUnitTest extends CarlosUnitTestBase {
     @Tag("read")
     void shouldReturnMergedIds_whenCallerHasReadPrivilege() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         when(mockDemographicManager.getMergedDemographics(any(), eq(5)))
             .thenReturn(Collections.<DemographicMerged>emptyList());
 

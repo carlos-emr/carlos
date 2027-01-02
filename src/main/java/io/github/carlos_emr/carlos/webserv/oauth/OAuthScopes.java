@@ -76,6 +76,7 @@ public final class OAuthScopes {
     public static final String UNMAPPED_ENDPOINT = "unmapped endpoint";
 
     /** Whether a scoped consultation request may also store a patient document. */
+    public static final String RECORD_READ_SCOPES = OAuthScopes.class.getName() + ".recordReadScopes";
     public static final String DOCUMENT_WRITE_GRANTED = OAuthScopes.class.getName() + ".documentWrite";
 
     /** Request-local decision for a scoped eForm revision that also updates a consultation. */
@@ -343,13 +344,32 @@ public final class OAuthScopes {
      * @return {@code true} if the request must be refused outright
      */
     public static boolean isAlwaysBlocked(String httpMethod, String servicePath, boolean pathHasMatrixParameters) {
+        return matchesAny(ALWAYS_BLOCKED, httpMethod, servicePath, pathHasMatrixParameters);
+    }
+
+    private static final List<EndpointRule> PATIENT_DETAILS = List.of(
+            new EndpointRule("schedule", seg("fetchdays", "*", "*", "*"), false, ANY_METHOD),
+            new EndpointRule("rx", seg("*", "print", "*"), false, ANY_METHOD));
+    private static final List<EndpointRule> PREVENTION_RESULTS = List.of(
+            new EndpointRule("reporting", seg("preventionreport", "runreport", "*"), false, ANY_METHOD));
+
+    /** Check the patient and clinical domains included in an otherwise authorized response. */
+    public static boolean coversResponse(String method, String path, boolean matrix, List<String> granted) {
+        if (matchesAny(PREVENTION_RESULTS, method, path, matrix)) {
+            return isSatisfiedBy("prevention.read", granted) && isSatisfiedBy("demographic.read", granted);
+        }
+        return !matchesAny(PATIENT_DETAILS, method, path, matrix) || isSatisfiedBy("demographic.read", granted);
+    }
+
+    private static boolean matchesAny(List<EndpointRule> rules, String httpMethod, String servicePath,
+                                      boolean pathHasMatrixParameters) {
         List<String> original = serviceSegments(servicePath);
         if (original == null || original.isEmpty()) {
             return false;
         }
         List<String> stripped = lowerCase(stripExtensionMapping(original));
         List<String> unstripped = lowerCase(original);
-        for (EndpointRule rule : ALWAYS_BLOCKED) {
+        for (EndpointRule rule : rules) {
             if (rule.matches(httpMethod, stripped) || (pathHasMatrixParameters && rule.matches(httpMethod, unstripped))) {
                 return true;
             }

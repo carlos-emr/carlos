@@ -340,7 +340,7 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         assertThat(securityInfoManager.getReadableDemographicIds(mockLoggedInInfo, List.of(42))).isEmpty();
         assertThat(OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, mockLoggedInInfo)).isEmpty();
         securityInfoManager.getSecurityObjects(mockLoggedInInfo);
-        verify(mockSecobjprivilegeDao).getByRoles(List.of());
+        verify(mockSecobjprivilegeDao).getByRoles(List.of("_all"));
 
         when(mockSecuserroleDao.findActiveByProviderNo("Doctor")).thenReturn(List.of(createRole("Doctor", "doctor")));
         assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "w", null)).isTrue();
@@ -413,7 +413,7 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             verify(mockSecobjprivilegeDao).getByRoles(captor.capture());
 
             List<String> roleNames = captor.getValue();
-            assertThat(roleNames).contains(ROLE_DOCTOR, TEST_PROVIDER_NO);
+            assertThat(roleNames).contains(ROLE_DOCTOR, TEST_PROVIDER_NO, "_all");
         }
 
         @Test

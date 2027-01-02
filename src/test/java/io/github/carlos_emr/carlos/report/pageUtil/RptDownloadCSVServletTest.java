@@ -117,6 +117,15 @@ class RptDownloadCSVServletTest {
         storedFilterMock = mockConstruction(RptReportFilter.class, (filters, context) ->
                 when(filters.getNameList(anyString(), anyInt())).thenAnswer(call -> new Vector<>(storedFilters)));
         security = mock(SecurityInfoManager.class);
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        user.setLoggedInProvider(provider);
+        when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(org.mockito.ArgumentMatchers.eq(user), any())).thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(org.mockito.ArgumentMatchers.eq("_demographic"),
+                org.mockito.ArgumentMatchers.eq("r"), anyString())).thenReturn(true);
         when(security.hasPrivilege(eq(user), eq("_report"), eq("r"), isNull())).thenReturn(true);
     }
 
@@ -246,7 +255,7 @@ class RptDownloadCSVServletTest {
 
         List<SqlCall> sqlCalls = invokeDemoReport(request);
 
-        SqlCall query = findCallContaining(sqlCalls, "select demographic.last_name from demographic where");
+        SqlCall query = findCallContaining(sqlCalls, "select demographic_no,demographic.last_name from demographic where");
 
         assertSqlShape(query);
         assertThat(query.params()).containsExactly("Smith");
@@ -296,6 +305,7 @@ class RptDownloadCSVServletTest {
                     return List.of(41, 42);
                 });
         var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("multisites", "")).thenReturn("");
         when(properties.getProperty("demographicExt")).thenReturn("prefer language");
         when(properties.getProperty("demographicExt", "")).thenReturn("prefer language");
         var response = new org.springframework.mock.web.MockHttpServletResponse();
@@ -335,6 +345,7 @@ class RptDownloadCSVServletTest {
                                 ? List.of(extensionRow("41", "prefer_language", "French"), extensionRow("42", "prefer_language", secondValue))
                                 : List.of(first, second)));
         var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("multisites", "")).thenReturn("");
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         try (var settings = mockStatic(CarlosProperties.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
@@ -356,6 +367,7 @@ class RptDownloadCSVServletTest {
         MockHttpServletRequest request = branchRequest(CsvScenario.EXTENSION);
         request.setParameter("custom_key", "on");
         var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("multisites", "")).thenReturn("");
         when(properties.getProperty("demographicExt")).thenReturn("custom key");
         List<SqlCall> extensionCalls = new ArrayList<>();
         var demographic = new ConfiguredReportQuery.Row(Map.of("demographic_no", "41", "last_name", "FAKE",
@@ -399,6 +411,7 @@ class RptDownloadCSVServletTest {
                                 ? List.of(extensionRow("41", "2custom", "FAKE first value"), extensionRow("412", "custom", "FAKE second value"))
                                 : List.of(first, second)));
         var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("multisites", "")).thenReturn("");
         when(properties.getProperty("demographicExt")).thenReturn("2custom|custom");
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         try (var settings = mockStatic(CarlosProperties.class)) {
@@ -456,7 +469,9 @@ class RptDownloadCSVServletTest {
                 });
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         try (var settings = mockStatic(CarlosProperties.class)) {
-            settings.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
+            var properties = mock(CarlosProperties.class);
+            when(properties.getProperty("multisites", "")).thenReturn("");
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
             servlet().service(request, response);
         }
         assertThat(response.getStatus()).isEqualTo(200);
@@ -494,7 +509,9 @@ class RptDownloadCSVServletTest {
                 });
         var response = new org.springframework.mock.web.MockHttpServletResponse();
         try (var settings = mockStatic(CarlosProperties.class)) {
-            settings.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
+            var properties = mock(CarlosProperties.class);
+            when(properties.getProperty("multisites", "")).thenReturn("");
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
             servlet().service(request, response);
         }
         assertThat(response.getStatus()).isEqualTo(200);
@@ -646,7 +663,7 @@ class RptDownloadCSVServletTest {
     @Test
     void shouldRejectUtf8ByteOversize_whenCharacterCountFits() throws Exception {
         String value = "€".repeat(RptDownloadCSVServlet.MAX_CSV_EXPORT_BYTES / 2);
-        var row = new ConfiguredReportQuery.Row(java.util.Map.of("last_name", value), List.of(value));
+        var row = new ConfiguredReportQuery.Row(java.util.Map.of("demographic_no", "41", "last_name", value), List.of(value));
         configuredQueryMock.when(() -> ConfiguredReportQuery.read(
                         org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
                 .thenReturn(new ConfiguredReportQuery.Result(List.of("last_name"), List.of(row)));
@@ -674,7 +691,7 @@ class RptDownloadCSVServletTest {
     void shouldDownloadLargerCsv_whenDownloadLimitIsRaised() throws Exception {
         // About 7.5 MiB of UTF-8: refused under the default 5 MiB, downloaded once an operator raises the limit.
         String value = "\u20ac".repeat(RptDownloadCSVServlet.MAX_CSV_EXPORT_BYTES / 2);
-        var row = new ConfiguredReportQuery.Row(java.util.Map.of("last_name", value), List.of(value));
+        var row = new ConfiguredReportQuery.Row(java.util.Map.of("demographic_no", "41", "last_name", value), List.of(value));
         configuredQueryMock.when(() -> ConfiguredReportQuery.read(
                         org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
                 .thenReturn(new ConfiguredReportQuery.Result(List.of("last_name"), List.of(row)));
@@ -879,7 +896,7 @@ class RptDownloadCSVServletTest {
     void shouldAllowDownload_whenUserHasAdminReportingOnly() throws Exception {
         when(security.hasPrivilege(eq(user), eq("_report"), eq("r"), isNull())).thenReturn(false);
         when(security.hasPrivilege(eq(user), eq("_admin.reporting"), eq("r"), isNull())).thenReturn(true);
-        var row = new ConfiguredReportQuery.Row(Map.of("last_name", "FAKE"), List.of("FAKE"));
+        var row = new ConfiguredReportQuery.Row(Map.of("demographic_no", "41", "last_name", "FAKE"), List.of("FAKE"));
         configuredQueryMock.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class)))
                 .thenReturn(new ConfiguredReportQuery.Result(List.of("last_name"), List.of(row)));
         var request = baseRequest();

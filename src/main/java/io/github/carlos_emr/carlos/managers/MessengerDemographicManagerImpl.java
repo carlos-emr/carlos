@@ -166,6 +166,8 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
             throw new SecurityException("missing required sec object (_msg)");
         }
 
+        io.github.carlos_emr.carlos.demographic.PatientReadAccess.requirePatient(
+                securityInfoManager, loggedInInfo, demographicNo, "_demographic", SecurityInfoManager.READ);
         for (MsgDemoMap linked : msgDemoMapDao.findByMessageId(messageId)) {
             if (Integer.valueOf(demographicNo).equals(linked.getDemographic_no())) {
                 return linked.getId();

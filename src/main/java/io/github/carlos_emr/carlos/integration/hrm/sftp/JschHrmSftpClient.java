@@ -124,7 +124,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
                         baseRepo, spec.getHostKeyFingerprint().trim()));
             }
 
-            newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
+            // Connect to the address we checked, keeping the configured host for known_hosts.
+            String host = spec.getHost().trim();
+            java.net.InetAddress address;
+            try {
+                address = java.net.InetAddress.getByName(host);
+            } catch (java.net.UnknownHostException unknown) {
+                throw new HrmSftpException(Category.CONNECTION_FAILED, "Unable to resolve HRM host", unknown);
+            }
+            if (!allowedAddress(address, io.github.carlos_emr.CarlosProperties.getInstance()
+                    .isPropertyActive("hrm.sftp.allowPrivateAddresses"))) {
+                throw new HrmSftpException(Category.CONNECTION_FAILED, "HRM address is outside the configured network scope");
+            }
+            newSession = jsch.getSession(spec.getUsername().trim(), address.getHostAddress(), spec.getPort());
+            newSession.setHostKeyAlias(spec.getPort() == 22 ? host : "[" + host + "]:" + spec.getPort());
             Properties config = new Properties();
             config.put("StrictHostKeyChecking", "yes");
             config.put("PreferredAuthentications", "publickey");
@@ -469,5 +482,25 @@ public class JschHrmSftpClient implements HrmSftpClient {
         public HostKey[] getHostKey(String host, String type) {
             return delegate == null ? new HostKey[0] : delegate.getHostKey(host, type);
         }
+    }
+
+    static boolean allowedAddress(java.net.InetAddress address, boolean allowPrivate) {
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isMulticastAddress()) return false;
+        byte[] bytes = address.getAddress();
+        if (address instanceof java.net.Inet4Address) {
+            int first = Byte.toUnsignedInt(bytes[0]);
+            int second = Byte.toUnsignedInt(bytes[1]);
+            int third = Byte.toUnsignedInt(bytes[2]);
+            if (first == 0 || first >= 224 || (first == 100 && second >= 64 && second <= 127)
+                    || (first == 192 && second == 0 && (third == 0 || third == 2))
+                    || (first == 198 && (second == 18 || second == 19 || (second == 51 && third == 100)))
+                    || (first == 203 && second == 0 && third == 113)) return false;
+        } else if (address instanceof java.net.Inet6Address ipv6 && (ipv6.isIPv4CompatibleAddress()
+                || (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == (byte) 0xb8))) {
+            return false;
+        }
+        boolean uniqueLocal = address instanceof java.net.Inet6Address && (address.getAddress()[0] & 0xfe) == 0xfc;
+        return allowPrivate || !(uniqueLocal || address.isSiteLocalAddress());
     }
 }

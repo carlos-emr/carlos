@@ -74,7 +74,8 @@ async function workflow(s) {
 
   await s.step('a quantity typed with a decimal amount and a unit is saved whole', async () => {
     const key = await stageCustomDrug(rx, `${marker} liquid`);
-    await rx.locator(`#instructions_${key}`).fill('0.0000000001 tab po od');
+    // The parser rejects tablet directions for a liquid before calculating the dose.
+    await rx.locator(`#instructions_${key}`).fill('0.0000000001 mL po od');
     const [parsed] = await Promise.all([
       rx.waitForResponse(response => isPost(response, '/rx/UpdateScript')),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
@@ -139,14 +140,35 @@ async function workflow(s) {
       .filter(id => !before.includes(id));
     h.assert(added.length === 1, `Picking one product staged ${added.length} cards`);
     const key = added[0].split('_')[1];
-    await rx.waitForLoadState('networkidle');
+    // Each calculation starts a price lookup. An edit while that lookup is running
+    // cancels it, even when the page has already reached its networkidle load state.
+    const waitForProduct = () => rx.waitForFunction(id => {
+      const card = document.getElementById('set_' + id);
+      const price = document.getElementById('cost_' + id);
+      return card && !card._rxCalculationPending && !price?._priceRequest;
+    }, key);
+    await waitForProduct();
     await rx.locator(`#instructions_${key}`).fill('Take as directed');
     const [parsed] = await Promise.all([
       rx.waitForResponse(response => isPost(response, '/rx/UpdateScript')),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
     ]);
     h.assert(parsed.status() === 200, 'The card instructions were not parsed');
-    await rx.waitForLoadState('networkidle');
+    await waitForProduct();
+    // "Take as directed" supplies no quantity. Enter one and let the card acknowledge
+    // the edit before saving the product whose strength this step checks.
+    const quantity = rx.locator(`#quantity_${key}`);
+    await quantity.fill('10');
+    const [updated] = await Promise.all([
+      rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
+        && new URLSearchParams(response.request().postData()).get('action') === 'updateQty'),
+      quantity.blur(),
+    ]);
+    h.assert(updated.status() === 200, `The product quantity was refused (HTTP ${updated.status()})`);
+    await waitForProduct();
+    // Saving pauses for a second after the parser clears a suggested quantity.
+    await rx.waitForFunction(() => [...document.querySelectorAll('#drugForm [id^="set_"]')]
+      .every(card => !card._rxClearedQuantityAt || Date.now() - card._rxClearedQuantityAt >= 1000));
     const savedBefore = sql.value(`SELECT COALESCE(MAX(drugid),0) FROM drugs WHERE demographic_no=${patient}`);
     await saveOnly(rx);
     const row = sql.rows(`SELECT GN,dosage FROM drugs WHERE demographic_no=${patient} AND drugid>${savedBefore}`)[0];

@@ -36,11 +36,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -49,9 +45,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 
@@ -61,8 +54,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MEDITECHHandler implements MessageHandler {
 
-    private static Logger logger = MiscUtils.getLogger();
-    private final String XML = "<(\\S+?)(.*?)>(.*?)</\\1>";
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final int MAX_BATCH_BYTES = 20 * 1024 * 1024;
+    private static final int MAX_REPORTS = 1_000;
+    private static final int MAX_ENVELOPE_DEPTH = 64;
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
@@ -107,18 +102,14 @@ public class MEDITECHHandler implements MessageHandler {
 
     private List<String> textOrXml(InputStream is) throws ParserConfigurationException, SAXException, IOException {
 
-        Pattern pattern;
-        Matcher matcher;
 
         String hl7Body = getString(is).trim();
         List<String> hl7BodyList = null;
 
         if (hl7Body != null && hl7Body.length() > 0) {
 
-            pattern = Pattern.compile(XML, Pattern.CASE_INSENSITIVE | Pattern.DOTALL | Pattern.MULTILINE);
-            matcher = pattern.matcher(hl7Body);
-
-            if (matcher.matches()) {
+            // Inspect the opening character and leave XML syntax to the secure parser.
+            if (hl7Body.stripLeading().startsWith("<")) {
                 hl7BodyList = parseXml(hl7Body);
             } else {
                 hl7BodyList = parseText(hl7Body);
@@ -131,31 +122,55 @@ public class MEDITECHHandler implements MessageHandler {
 
     private List<String> parseXml(String hl7Body) throws ParserConfigurationException, SAXException, IOException {
 
-        Node messageSpec = null;
-        NodeList messages = null;
+        ReportCollector collector = new ReportCollector();
+        XmlUtils.createSecureSAXParserFactory().newSAXParser().parse(
+                new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)), collector);
+        if (collector.reports.isEmpty()) throw new SAXException("Missing MEDITECH report");
+        return collector.reports;
+    }
 
-        List<String> hl7BodyList = null;
-        DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
+    /** Collect message elements or, for legacy envelopes, their unnamed top-level payloads.
+     * The caller routes only after the entire bounded batch has been accepted. */
+    private static final class ReportCollector extends org.xml.sax.helpers.DefaultHandler {
+        private final List<String> reports = new ArrayList<>();
+        private final StringBuilder text = new StringBuilder();
+        private int depth;
+        private int payloadDepth;
+        private boolean named;
 
-        DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-        Document doc = docBuilder.parse(hl7Body);
-
-        if (doc != null) {
-            messageSpec = doc.getFirstChild();
-        }
-
-        if (messageSpec != null) {
-            messages = messageSpec.getChildNodes();
-
-            for (int i = 0; i < messages.getLength(); i++) {
-                if (hl7BodyList == null) {
-                    hl7BodyList = new ArrayList<String>();
+        @Override
+        public void startElement(String uri, String local, String name, org.xml.sax.Attributes attributes)
+                throws SAXException {
+            if (++depth > MAX_ENVELOPE_DEPTH) throw new SAXException("MEDITECH envelope too deep");
+            if ("message".equals(name) || "message".equals(local)) {
+                if (named && payloadDepth != 0) throw new SAXException("Nested MEDITECH message");
+                if (!named) {
+                    reports.clear();
+                    named = true;
                 }
-                hl7BodyList.add(messages.item(i).getFirstChild().getTextContent());
+            } else if (named || depth != 2) {
+                return;
             }
+            if (reports.size() >= MAX_REPORTS) throw new SAXException("Too many MEDITECH reports");
+            payloadDepth = depth;
+            text.setLength(0);
         }
 
-        return hl7BodyList;
+        @Override
+        public void characters(char[] characters, int start, int length) throws SAXException {
+            if (payloadDepth == 0) return;
+            if (length > MAX_BATCH_BYTES - text.length()) throw new SAXException("MEDITECH report too large");
+            text.append(characters, start, length);
+        }
+
+        @Override
+        public void endElement(String uri, String local, String name) throws SAXException {
+            if (depth-- != payloadDepth) return;
+            String report = text.toString().strip();
+            if (report.isEmpty()) throw new SAXException("Empty MEDITECH report");
+            reports.add(report);
+            payloadDepth = 0;
+        }
     }
 
     private List<String> parseText(String hl7Body) {
@@ -168,7 +183,9 @@ public class MEDITECHHandler implements MessageHandler {
 
     private String getString(InputStream is) throws IOException {
         try (is) {
-            return LabFileText.decode(is.readAllBytes());
+            byte[] bytes = is.readNBytes(MAX_BATCH_BYTES + 1);
+            if (bytes.length > MAX_BATCH_BYTES) throw new IOException("MEDITECH batch too large");
+            return LabFileText.decode(bytes);
         }
     }
     

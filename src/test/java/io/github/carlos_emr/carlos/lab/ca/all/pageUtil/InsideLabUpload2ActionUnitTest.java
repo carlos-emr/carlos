@@ -322,7 +322,15 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"PHS,PHS", "phs,PHS", "' Pdfdoc ',PDFDOC", "iha,IHA",
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PHS", "phs", " Pdfdoc ", "FHIR_COMMUNICATION_REQUEST"})
+    void shouldKeepAutomatedReadersOutOfInteractiveUploads_whenOtherIsChosen(String typed, @TempDir Path documentDir) throws Exception {
+        request.setParameter("type", "OTHER");
+        request.setParameter("otherType", typed);
+        assertThat(uploadAndCollectReaders(documentDir)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"iha,IHA",
             // Listed types may be typed too, also those the general reader reads.
             "spire,Spire", "excellerison,ExcellerisON", "Excelleris,EXCELLERIS"})
     void shouldReadTheFileAsTheTypedType_whenOtherIsChosen(String typed, String expected, @TempDir Path documentDir)

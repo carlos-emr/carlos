@@ -147,11 +147,14 @@
     <h3><fmt:message key="demographic.demographiccohort.addtopatientset"/></h3>
     <ul>
         <c:forEach var="set" items="${arrDemoSets}">
-            <li><a href="<%= request.getContextPath() %>/demographic/ViewDemographicCohort?demographic_no=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>&setName=<carlos:encode value='<%= (String) pageContext.getAttribute("set") %>' context="uriComponent"/>">${carlos:forHtml(set)}</a></li>
+            <li><form method="post" action="<%= request.getContextPath() %>/demographic/ViewDemographicCohort">
+                <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
+                <button type="submit" name="setName" value="${carlos:forHtmlAttribute(set)}">${carlos:forHtml(set)}</button>
+            </form></li>
         </c:forEach>
     </ul>
     <br>
-    <form method="get" action="<%= request.getContextPath() %>/demographic/ViewDemographicCohort">
+    <form method="post" action="<%= request.getContextPath() %>/demographic/ViewDemographicCohort">
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
         <h3><fmt:message key="demographic.demographiccohort.newpatientset"/></h3>
         <input type="text" name="setName">&nbsp;<input type="submit"

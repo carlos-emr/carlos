@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -133,6 +136,8 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
         List<Billing> billings = billingDao.findByAppointmentNo(apptNo);
         String billNo = "";
         for (Billing b : billings) {
+            SpringUtils.getBean(BillingCorrectionAccessService.class).requireProviderAndPatient(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), b.getProviderNo(), b.getDemographicNo());
             if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
                 request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
                 return CANNOT_DELETE;
@@ -146,6 +151,11 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
             // Refuses, and changes nothing, when any claim on the appointment is billed or
             // settled: a claim already sent to the Ministry must not be deleted and its
             // appointment reopened for billing again.
+            var access = SpringUtils.getBean(BillingCorrectionAccessService.class);
+            var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+            for (var header : SpringUtils.getBean(BillingONCHeader1Dao.class).findForUpdateByAppointmentNo(apptNo)) {
+                access.require(actor, header, header.getProviderNo(), header.getClinic());
+            }
             switch (correctionPrep.unbillAppointmentClaims(apptNo, curUserNo)) {
                 case DELETED:
                     rowsAffected = 1;

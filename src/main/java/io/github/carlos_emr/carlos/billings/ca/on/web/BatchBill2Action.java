@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -206,8 +208,15 @@ public class BatchBill2Action extends ActionSupport {
             }
 
             java.util.List<BatchBillingSubmissionService.Row> rows = new java.util.ArrayList<>();
+            var access = SpringUtils.getBean(BillingCorrectionAccessService.class);
+            var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+            var scope = access.resolve(actor);
             for (String raw : billingInfo) {
                 BatchBillRow row = parseBatchBillRow(raw);
+                access.requireProviderAndPatient(actor, scope, row.providerNo(), row.demographicNo());
+                if (!scope.permits(row.providerNo(), clinic_view)) {
+                    throw new SecurityException("Batch clinic outside billing scope");
+                }
                 rows.add(new BatchBillingSubmissionService.Row(
                         row.serviceCode(), row.dxCode(), row.demographicNo(), row.providerNo()));
             }
@@ -312,6 +321,10 @@ public class BatchBill2Action extends ActionSupport {
                     new java.util.ArrayList<>();
             for (int idx = 0; idx < billingInfo.length; ++idx) {
                 BatchBillRow row = parseBatchBillRow(billingInfo[idx]);
+                for (BatchBilling stored : batchBillingDAO.find(row.demographicNo(), row.serviceCode())) {
+                    SpringUtils.getBean(BillingCorrectionAccessService.class).requireProviderAndPatient(
+                            LoggedInInfo.getLoggedInInfoFromSession(request), stored.getBillingProviderNo(), stored.getDemographicNo());
+                }
                 rows.add(new BatchBillingRemovalService.Row(
                         row.demographicNo(), row.serviceCode()));
             }
@@ -395,7 +408,13 @@ public class BatchBill2Action extends ActionSupport {
             dxcode = dxcode.substring(0, pipePos);
         }
 
+        var access = SpringUtils.getBean(BillingCorrectionAccessService.class);
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        access.requireProviderAndPatient(actor, billingProviderNo, demographicNo);
         List<BatchBilling> batchBillingList = batchBillingDAO.find(demographicNo, service_code);
+        for (BatchBilling existing : batchBillingList) {
+            access.requireProviderAndPatient(actor, existing.getBillingProviderNo(), existing.getDemographicNo());
+        }
         BatchBilling batchBilling;
 
         if (batchBillingList.isEmpty()) {

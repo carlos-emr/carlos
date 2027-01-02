@@ -39,6 +39,9 @@ public class AttachmentSelectionAccess {
     /** Returns false for an unchanged restricted selection, which must be preserved verbatim. */
     public boolean validate(LoggedInInfo info, DocumentType type, int patient,
                             Collection<String> selected, Collection<String> existing) {
+        if (!selected.isEmpty() && !security.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("Attachment patient access denied");
+        }
         String privilege = privilege(type);
         if (!security.hasPrivilege(info, privilege, SecurityInfoManager.READ, String.valueOf(patient))) {
             if (new HashSet<>(selected).equals(new HashSet<>(existing))) return false;
@@ -53,7 +56,9 @@ public class AttachmentSelectionAccess {
             int id = Integer.parseInt(value);
             boolean owned = switch (type) {
                 case DOC -> documents.findCtlDocsAndDocsByDocNo(id).stream()
-                        .anyMatch(row -> isLiveDemographicLink(row, patient));
+                        .anyMatch(row -> isLiveDemographicLink(row, patient)
+                                && io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink
+                                        .isWithinReadersPrograms(info, (Document) row[0]));
                 case EFORM -> {
                     // The write-side validation runs inside DocumentAttach's transaction.
                     // Serialize additions with PUT so it either moves this link or the stale
@@ -129,6 +134,9 @@ public class AttachmentSelectionAccess {
 
     /** Uploads have no stored ID yet, so require read permission before creating a file. */
     public void requireRead(LoggedInInfo info, DocumentType type, int patient) {
+        if (!security.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("Attachment patient access denied");
+        }
         String privilege = privilege(type);
         if (!security.hasPrivilege(info, privilege, SecurityInfoManager.READ, String.valueOf(patient))) {
             throw new SecurityException("missing required sec object (" + privilege + ")");

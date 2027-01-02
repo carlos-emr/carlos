@@ -153,7 +153,8 @@ public class PrescriptionSignatureStampService {
         // directive block yields no stamp rather than an error page.
         boolean mayWritePatient;
         try {
-            mayWritePatient = securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", String.valueOf(patientId));
+            mayWritePatient = securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patientId)
+                    && securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", String.valueOf(patientId));
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Error checking _rx write for script " + LogSafe.sanitize(scriptId), e);
             return null;

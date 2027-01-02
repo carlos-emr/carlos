@@ -91,11 +91,7 @@ public class DrugConverterImpl extends AbstractConverter<Drug, DrugTo1> implemen
             d.setGenericName(MedicationDetails.requireFits(t.getGenericName(), 255));
             d.setCustomName(MedicationDetails.requireFits(t.getCustomName(), 120));
             d.setDemographicId(t.getDemographicNo());
-            if (t.getProviderNo() == null) {
-                d.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
-            } else {
-                d.setProviderNo(MedicationDetails.requireFits(t.getProviderNo(), 6));
-            }
+            d.setProviderNo(MedicationDetails.requireFits(loggedInInfo.getLoggedInProviderNo(), 6));
             d.setAtc(MedicationDetails.requireFits(t.getAtc(), 20));
             d.setRegionalIdentifier(MedicationDetails.requireFits(t.getRegionalIdentifier(), 100));
             d.setDosage(MedicationDetails.requireMediumText(new DrugStrength(t.getStrength(), t.getStrengthUnit()).dosageText()));

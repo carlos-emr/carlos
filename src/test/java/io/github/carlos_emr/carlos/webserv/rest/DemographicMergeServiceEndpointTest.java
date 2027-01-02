@@ -79,7 +79,8 @@ class DemographicMergeServiceEndpointTest extends CarlosRestTestBase {
         var security = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "demographicManager", mockDemographicManager);
         return service;
@@ -93,6 +94,7 @@ class DemographicMergeServiceEndpointTest extends CarlosRestTestBase {
         @DisplayName("should return 200 with merged demographics")
         void shouldReturn200_whenMergedDemographicsExist() {
             DemographicMerged merged = new DemographicMerged();
+            merged.setDemographicNo(17);
             when(mockDemographicManager.getMergedDemographics(any(LoggedInInfo.class), eq(100)))
                 .thenReturn(List.of(merged));
 
@@ -103,7 +105,7 @@ class DemographicMergeServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/total").intValue()).isEqualTo(0);
             assertThat(wireJson.at("/Item").isArray()).isTrue();
             assertThat(wireJson.at("/Item")).hasSize(1);
-            assertThat(wireJson.at("/Item/0/demographicNo").intValue()).isEqualTo(0);
+            assertThat(wireJson.at("/Item/0/demographicNo").intValue()).isEqualTo(17);
         }
 
         @Test

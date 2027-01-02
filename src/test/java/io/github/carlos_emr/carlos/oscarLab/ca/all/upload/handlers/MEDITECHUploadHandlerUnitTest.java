@@ -72,6 +72,25 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MEDITECHHandler;
 @DisplayName("MEDITECH upload handler unit tests")
 class MEDITECHUploadHandlerUnitTest {
 
+    @Test
+    void shouldReadNamedMessagesInOrderAndSupportLegacyChildren() throws Exception {
+        MEDITECHHandler handler = new MEDITECHHandler();
+        for (String batch : java.util.List.of(
+                "<batch> <messages><message>first</message> <message><![CDATA[second]]></message></messages></batch>",
+                "<batch> <item>first</item> <item>second</item></batch>")) {
+            assertThat(handler.parse(new ByteArrayInputStream(batch.getBytes(StandardCharsets.UTF_8))))
+                    .containsExactly("first", "second");
+        }
+    }
+
+    @Test
+    void shouldRefuseAnOversizedBatchBeforeReturningAnyReports() {
+        String batch = "<batch>" + "<message>one</message>".repeat(1001) + "</batch>";
+        assertThatThrownBy(() -> new MEDITECHHandler().parse(
+                new ByteArrayInputStream(batch.getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(org.xml.sax.SAXException.class);
+    }
+
     static Stream<Named<String>> hl7MessageProvider() {
         return LabArchive.MEDITECH.arguments();
     }

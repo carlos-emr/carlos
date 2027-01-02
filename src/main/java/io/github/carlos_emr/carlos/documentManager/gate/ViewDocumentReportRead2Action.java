@@ -101,7 +101,7 @@ public final class ViewDocumentReportRead2Action extends ViewDocumentRead2Action
             return false;
         }
 
-        if ("demographic".equals(fn) && !sim.isAllowedAccessToPatientRecord(loggedInInfo, functionId)) {
+        if ("demographic".equals(fn) && !io.github.carlos_emr.carlos.documentManager.DocumentListAccess.mayReadPatient(loggedInInfo, sim, functionId.toString())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "unauthorized access to patient record");
             return false;
         }

@@ -148,12 +148,19 @@ function throwawayLoginFixture({ sql, marker, provider, testUser, reserveSchedul
       // and the security row must still be the throwaway's before anything keyed by
       // the provider number is deleted. A missing row proves nothing about who owns
       // the number now, so it is not treated as "nothing to protect".
+      // A successful reset creates an account generation on ONE ID installs.
+      // Only delete it while the exact synthetic login still owns that number.
+      // Its append-only lifecycle audit must survive the account.
+      const hasEpoch = /^[1-9]\d*$/.test(state.securityNo) && sql.value(
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='oneid_security_epoch'"
+      ) === '1';
       // Every row this fixture can leave under the number or the username.
       const remaining = () => sql.value(`SELECT ${[
         `(SELECT COUNT(*) FROM log WHERE ${ownedLogPredicate()})`,
         `(SELECT COUNT(*) FROM SecurityArchive WHERE user_name=${user} OR provider_no=${providerNo})`,
         ...PROVIDER_LINKED_TABLES.map(table => `(SELECT COUNT(*) FROM ${table} WHERE provider_no=${providerNo})`),
         ...[...PROVIDER_PREFERENCE_TABLES, ...PAGE_LOCK_TABLES].map(table => `(SELECT COUNT(*) FROM ${table} WHERE providerNo=${providerNo})`),
+        ...(hasEpoch ? [`(SELECT COUNT(*) FROM oneid_security_epoch WHERE security_no=${state.securityNo})`] : []),
         `(SELECT COUNT(*) FROM security WHERE user_name=${user} OR provider_no=${providerNo})`,
         `(SELECT COUNT(*) FROM provider WHERE provider_no=${providerNo})`,
       ].join('+')}`);
@@ -171,6 +178,8 @@ function throwawayLoginFixture({ sql, marker, provider, testUser, reserveSchedul
         `DELETE FROM SecurityArchive WHERE user_name=${user} OR provider_no=${providerNo}`,
         ...PROVIDER_LINKED_TABLES.map(table => `DELETE FROM ${table} WHERE provider_no=${providerNo}`),
         ...[...PROVIDER_PREFERENCE_TABLES, ...PAGE_LOCK_TABLES].map(table => `DELETE FROM ${table} WHERE providerNo=${providerNo}`),
+        ...(hasEpoch ? [`DELETE epoch FROM oneid_security_epoch epoch JOIN security s ON s.security_no=epoch.security_no
+          WHERE s.security_no=${state.securityNo} AND s.user_name=${user} AND s.provider_no=${providerNo}`] : []),
         `DELETE FROM security WHERE user_name=${user} AND provider_no=${providerNo}`,
         `DELETE FROM provider WHERE provider_no=${providerNo} AND last_name=${sqlString(marker)}`,
       ];

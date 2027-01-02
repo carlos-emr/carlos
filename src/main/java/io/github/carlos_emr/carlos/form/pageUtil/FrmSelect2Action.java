@@ -85,8 +85,10 @@ public class FrmSelect2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
-            throw new SecurityException("missing required sec object (_form)");
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_form", "w", null)
+                || !securityInfoManager.hasPrivilege(actor, "_admin,_admin.eform", "w", null)) {
+            throw new SecurityException("Missing administrative form permissions");
         }
 
         String fwd = this.getForward();

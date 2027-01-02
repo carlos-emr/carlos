@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/gate/ViewDocumentBrowserRead2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3144130e75b5570988a3adc33e401fb35bc7c0e2"
+    "sourceBlob": "d9c0daacfad5dbe9e930ea8bad8039e5480b4ba3"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

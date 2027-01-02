@@ -478,6 +478,11 @@ public class ReportingService extends AbstractServiceImpl {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("{\"Error\":\"Prevention report not found\"}");
         }
+        String actor = getLoggedInInfo().getLoggedInProviderNo();
+        if (StringUtils.isBlank(actor) || !actor.equals(pr.getProviderNo())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("{\"Error\":\"Access Denied\"}");
+        }
         pr.setActive(false);
         preventionReportDao.merge(pr);
 

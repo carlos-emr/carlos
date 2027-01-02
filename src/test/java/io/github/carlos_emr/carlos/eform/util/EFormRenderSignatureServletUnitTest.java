@@ -220,6 +220,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
     private static EFormData formDataWithDemographic(int demographicId) {
         EFormData data = new EFormData();
         data.setDemographicId(demographicId);
+        data.setProviderNo("999998");
         return data;
     }
 
@@ -227,6 +228,7 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
         DigitalSignature sig = new DigitalSignature();
         sig.setModuleType(moduleType);
         sig.setDemographicId(demographicId);
+        sig.setProviderNo("999998");
         return sig;
     }
 

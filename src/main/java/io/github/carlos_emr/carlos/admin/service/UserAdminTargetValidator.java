@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -119,7 +122,8 @@ public class UserAdminTargetValidator {
      * {@code _admin} / {@code _all} ({@link #isProtectedSecurityObject} confirms each match).
      */
     private static final List<String> PROTECTED_SUB_OBJECT_PATTERNS =
-            List.of(ADMIN_SECURITY_OBJECT + ".%", SITE_ACCESS_PRIVACY + "%", TEAM_ACCESS_PRIVACY + "%");
+            List.of(ADMIN_SECURITY_OBJECT + ".%", SITE_ACCESS_PRIVACY + "%", TEAM_ACCESS_PRIVACY + "%",
+                    "_hrm.administrator%", "_cds_import%", "_cds_export%", "_demographicExport%");
 
     private final SecurityInfoManager securityInfoManager;
     private final SiteDao siteDao;
@@ -498,7 +502,52 @@ public class UserAdminTargetValidator {
             }
             formerRole = current.getRoleName();
         }
-        return save.apply(formerRole);
+        boolean scoped = inheritSitePrivacy(actor, providerNo);
+        String result = save.apply(formerRole);
+        if (scoped) requireEffectiveSitePrivacy(providerNo);
+        return result;
+    }
+
+    /** Pin site privacy independently of role changes inside the staff write transaction. */
+    boolean inheritSitePrivacy(LoggedInInfo actor, String providerNo) {
+        if (!isSiteScoped(actor)) return false;
+        String principal = asciiLower(providerNo.trim());
+        for (SecRole role : secRoleDao.findAllOrderByRole()) {
+            if (role != null && role.getName() != null && principal.equals(asciiLower(role.getName().trim()))) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+        }
+        SecObjPrivilegePrimaryKey id = new SecObjPrivilegePrimaryKey(providerNo, SITE_ACCESS_PRIVACY);
+        SecObjPrivilege existing = secObjPrivilegeDao.findForUpdate(id);
+        if (existing != null) {
+            var row = new OscarRoleObjectPrivilege.PrivilegeRow(SITE_ACCESS_PRIVACY, providerNo,
+                    existing.getPrivilege(), existing.getPriority());
+            if (!OscarRoleObjectPrivilege.evaluateRows(List.of(row), SITE_ACCESS_PRIVACY,
+                    providerNo, List.of(), false, "r")) throw new SecurityException(OUT_OF_SCOPE);
+            return true;
+        }
+        SecObjPrivilege privacy = new SecObjPrivilege();
+        privacy.setId(id);
+        privacy.setPrivilege("r");
+        privacy.setPriority(1);
+        privacy.setProviderNo(actor.getLoggedInProviderNo());
+        secObjPrivilegeDao.persist(privacy);
+        return true;
+    }
+
+    /** Evaluate the saved roles before commit. A higher priority role may override the direct grant. */
+    void requireEffectiveSitePrivacy(String providerNo) {
+        try (var ignored = DaoCacheSupport.bypassAuthorizationCaches()) {
+            List<String> roles = secUserRoleDao.getUserRoles(providerNo).stream()
+                    .map(SecUserRole::getRoleName).toList();
+            var rows = secObjPrivilegeDao.findByObjectNames(List.of(SITE_ACCESS_PRIVACY)).stream()
+                    .map(row -> new OscarRoleObjectPrivilege.PrivilegeRow(row.getId().getObjectName(),
+                            row.getId().getRoleUserGroup(), row.getPrivilege(), row.getPriority()))
+                    .toList();
+            if (!OscarRoleObjectPrivilege.evaluateRows(rows, SITE_ACCESS_PRIVACY, providerNo, roles, false, "r")) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+        }
     }
 
     /**
@@ -544,7 +593,7 @@ public class UserAdminTargetValidator {
         Set<String> privilegedGroupsLower = fullAdminGrantingGroups();
         // A site-scoped full administrator already holds _admin w, which every _admin.* page accepts,
         // so only a delegated administrator is held to the protected sub-object ceiling.
-        Set<String> beyondDelegatedCeiling = fullAdmin ? Collections.emptySet() : rolesBeyondDelegatedCeiling(actor);
+        Set<String> beyondDelegatedCeiling = fullAdmin && !siteScoped ? Collections.emptySet() : rolesBeyondDelegatedCeiling(actor);
         List<String> ceilingFiltered = new ArrayList<>(filtered.size());
         for (String roleName : filtered) {
             String trimmed = StringUtils.trimToNull(roleName);
@@ -632,7 +681,8 @@ public class UserAdminTargetValidator {
                 || base.startsWith(ADMIN_SECURITY_OBJECT + ".")
                 || ALL_SECURITY_OBJECT.equals(base)
                 || SITE_ACCESS_PRIVACY.equals(base)
-                || TEAM_ACCESS_PRIVACY.equals(base);
+                || TEAM_ACCESS_PRIVACY.equals(base)
+                || Set.of("_hrm.administrator", "_cds_import", "_cds_export", "_demographicexport").contains(base);
     }
 
     /**

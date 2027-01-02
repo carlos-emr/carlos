@@ -147,6 +147,15 @@ public class SaveEFormAsEDoc2Action extends ActionSupport {
                     request, APPROVAL_EXPIRED_MESSAGE_KEY, APPROVAL_EXPIRED_MESSAGE_FALLBACK));
             return "error";
         }
+        // Approval covers the rendered content, not continuing permission to file it.
+        if (eformData.getDemographicId() <= 0 && eformData.isPatientIndependent()) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
+                throw new SecurityException("Missing document write privilege");
+            }
+        } else {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, loggedInInfo, storedDemographicNo, "_edoc", SecurityInfoManager.WRITE);
+        }
         EFormRenderApproval approval = renderApprovalService.consume(
                 request, loggedInInfo, fdidValue, storedDemographicNo,
                 EFormRenderApprovalService.Operation.EDOC, approvalToken);

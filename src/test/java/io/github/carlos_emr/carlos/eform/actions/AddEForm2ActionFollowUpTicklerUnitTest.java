@@ -407,8 +407,8 @@ class AddEForm2ActionFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should still set the tickler and pass on its warning when a later step fails")
     void shouldKeepTheWarning_whenALaterStepFails() throws Exception {
         when(ticklers.ensureTickler(any(), any())).thenReturn(Outcome.NO_PROVIDER);
-        eFormUtil.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
-                .thenThrow(new IllegalStateException("FAKE chart failure"));
+        request.setParameter("saveAsEdoc", "true");
+        doThrow(new IllegalStateException("FAKE archive failure")).when(documents).saveEFormAsEDoc(any(), any());
 
         assertThat(action().execute()).isEqualTo("none");
 

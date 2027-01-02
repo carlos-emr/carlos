@@ -1119,6 +1119,11 @@ public class ConsultationWebService extends AbstractServiceImpl {
         for (ConsultationAttachmentTo1 attachment : attachments) {
             if (attachment == null) throw new IllegalArgumentException("Attachment is required");
             if (attachment.getDocument() != null && attachment.getDocument().getId() == null) {
+                var http = RestRequestContext.current();
+                if (http != null && Boolean.FALSE.equals(http.getAttribute(
+                        io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.DOCUMENT_WRITE_GRANTED))) {
+                    throw new RestForbiddenException("insufficient_scope");
+                }
                 if (!allowUploads || !"D".equals(attachment.getDocumentType())) {
                     throw new IllegalArgumentException("Only request documents support uploads");
                 }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d56b8275ef7854ece01b1f31a8cf921e4449de21",
+  "comparisonSha256": "3228cef81d7e68c71992a558851cabfdd6df96036113bf8d397ef5145abcad5d",
+  "baselineCommit": "e671bd6ea88099ef6b8b7c3882870a638285d9ef",
+  "baselineSourceTree": "d56b8275ef7854ece01b1f31a8cf921e4449de21",
+  "baselineReportSha256": "e7f384c76078f58dae87365f96cac31985926279e37932469097c73acef896c1",
+  "baselineLane": "Focused #8035 Java 25 tests for the prescription parser and lookup endpoint",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigText.java": {
+      "executableLines": 153,
+      "lines": 93.4640522875817,
+      "instructions": 94.83101391650099,
+      "branches": 81.33333333333333,
+      "sourceBlob": "2d9625c7f5e10b2dcc224eca3057c091ada93ab2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxLookupService.java": {
+      "executableLines": 59,
+      "lines": 91.52542372881356,
+      "instructions": 92.5,
+      "branches": 80.0,
+      "sourceBlob": "3e6836aab5a39b3b59f18e20fe52b8a1a008fe7b"
+    }
+  }
+}

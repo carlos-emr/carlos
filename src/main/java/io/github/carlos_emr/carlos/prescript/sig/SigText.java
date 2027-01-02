@@ -87,6 +87,10 @@ final class SigText {
     /** The longest normal form, in characters, that is read. */
     static final int MAX_LENGTH = 8_000;
 
+    // Existing records may contain pasted runs of 64,000 CRLF pairs. Bound the input
+    // before constructing offsets, then enforce the normal-form limit before lexing.
+    private static final int MAX_STORED_LENGTH = 128 * 1024;
+
     /**
      * Brings written directions into the normal form.
      *
@@ -94,7 +98,8 @@ final class SigText {
      * @return SigText the normal form
      */
     static SigText of(String written) {
-        return written == null ? normalized("") : new SigText(written, normalise(written));
+        if (written == null) return normalized("");
+        return new SigText(written, written.length() > MAX_STORED_LENGTH ? written : normalise(written));
     }
 
     /**

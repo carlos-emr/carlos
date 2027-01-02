@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -198,6 +199,22 @@ public class BillingOnPayments2Action extends ActionSupport {
         }
     }
 
+    private void requireClaim(BillingONCHeader1 header) {
+        if (header == null) throw new SecurityException("Missing payment claim");
+        SpringUtils.getBean(BillingCorrectionAccessService.class).require(
+                LoggedInInfo.getLoggedInInfoFromSession(request), header, header.getProviderNo(), header.getClinic());
+    }
+
+    private void requirePaymentClaim(BillingONPayment payment) {
+        if (payment == null) throw new SecurityException("Missing payment");
+        Integer billingNo = payment.getBillingNo();
+        if (billingNo == null && payment.getBillingONCheader1() != null) {
+            billingNo = payment.getBillingONCheader1().getId();
+        }
+        if (billingNo == null) throw new SecurityException("Missing payment claim");
+        requireClaim(billingClaimDAO.find(billingNo));
+    }
+
     private void requireBillingWritePrivilege() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -239,6 +256,7 @@ public class BillingOnPayments2Action extends ActionSupport {
                     "Billing record not found: " + billingNo);
             return NONE;
         }
+        requireClaim(cheader);
         BigDecimal total = cheader.getTotal() == null ? BigDecimal.ZERO : cheader.getTotal();
 
         // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
@@ -570,6 +588,16 @@ public class BillingOnPayments2Action extends ActionSupport {
      * starts and what was saved.
      */
     private String recordPayment(FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
+        // Pre-flight existence check. The transactional service would throw
+        // BillingValidationException on a concurrent delete, but catching
+        // it here returns "failure" so callers stay on the payment page
+        // instead of routing to the generic error mapping.
+        BillingONCHeader1 cheader1 = billingClaimDAO.find(billNo);
+        if (cheader1 == null) {
+            return writeRejectionJson("Billing record " + billNo
+                    + " no longer exists; payment not saved");
+        }
+        requireClaim(cheader1);
         String curProviderNo = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String paymentTypeId = request.getParameter("paymentType");
         int paymentTypeIdInt;
@@ -649,15 +677,6 @@ public class BillingOnPayments2Action extends ActionSupport {
             }
         }
 
-        // Pre-flight existence check. The transactional service would throw
-        // BillingValidationException on a concurrent delete, but catching
-        // it here returns "failure" so callers stay on the payment page
-        // instead of routing to the generic error mapping.
-        BillingONCHeader1 cheader1 = billingClaimDAO.find(billNo);
-        if (cheader1 == null) {
-            return writeRejectionJson("Billing record " + billNo
-                    + " no longer exists; payment not saved");
-        }
         String status = request.getParameter("status");
         boolean statusChanges = status != null && !status.equals(cheader1.getStatus());
 
@@ -752,6 +771,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         BillingPaymentDeletionService.DeletedPayment deleted;
         try {
             paymentId = Integer.parseInt(request.getParameter("id"));
+            requirePaymentClaim(billingONPaymentDao.find(paymentId));
             deleted = billingPaymentDeletionService.deletePayment(paymentId);
         } catch (NumberFormatException nfe) {
             logger.warn("deletePayment: invalid id parameter: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -771,6 +791,8 @@ public class BillingOnPayments2Action extends ActionSupport {
             logger.warn("deletePayment: paymentId not found: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), notFound);
             return listPayments();
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception ex) {
             logger.error("Failed to delete payment: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), ex);
@@ -820,6 +842,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         if (billPayment == null) {
             return "failure";
         }
+        requirePaymentClaim(billPayment);
         List<BillingOnItemPayment> itemPaymentList = billingOnItemPaymentDao.getItemsByPaymentId(paymentId);
         if (itemPaymentList == null) {
             return "failure";
@@ -884,6 +907,7 @@ public class BillingOnPayments2Action extends ActionSupport {
                     LogSafe.sanitize(billPaymentIdRaw));
             return "failure";
         }
+        requirePaymentClaim(billPayment);
         request.setAttribute("billPayment", billPayment);
         setPaymentAmounts(billPayment);
         // Pre-resolve the human-readable payment-type name so the JSP body
@@ -916,6 +940,7 @@ public class BillingOnPayments2Action extends ActionSupport {
             Integer ch1_id = itemPayment.getCh1Id();
             BillingONCHeader1 ch1 = billingClaimDAO.find(ch1_id);
             if (ch1 != null) {
+                requireClaim(ch1);
                 ptName = ch1.getDemographicName();
                 if (ptName == null)
                     ptName = "";

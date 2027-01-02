@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ResourceBaseUrl2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
+    "executableLines": 30,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "85453f2ad09e8b776333ab30a7337cd9208a20e2"
+    "sourceBlob": "ae5aea4813a9ea0d681395e5b3f61f1ef3be3e36"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
 }

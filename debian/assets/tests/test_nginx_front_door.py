@@ -47,11 +47,12 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+APPLICATION_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-application-http.conf"
 MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 CAMERA_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-camera-http.conf"
 PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
+HTTP_FILES = (LIMITS, APPLICATION_HTTP, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
 
 
 def http_text():
@@ -610,7 +611,7 @@ class TestSessionRestThrottle(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(answer(path), proxied("carlos_wsrest"))
 
-    def test_rest_location_bursts_generously_without_a_connection_ceiling(self):
+    def test_rest_location_shares_the_application_connection_ceiling(self):
         _, _, body = route("/carlos/ws/rs/x")
         limits = directives(body, "limit_req")
         self.assertEqual(len(limits), 1)
@@ -618,7 +619,11 @@ class TestSessionRestThrottle(unittest.TestCase):
         self.assertGreaterEqual(burst, 100)
         self.assertIn("nodelay", limits[0])
         self.assertEqual(directives(body, "limit_req_status"), [["429"]])
-        self.assertEqual(directives(body, "limit_conn"), [])
+        for path in ("/carlos/ws/rs/x", "/carlos/"):
+            _, _, location = route(path)
+            self.assertEqual(directives(location, "limit_conn"), [["carlos_application_conn", "96"]])
+            self.assertEqual(directives(location, "limit_conn_status"), [["429"]])
+            self.assertEqual(directives(location, "limit_conn_log_level"), [["warn"]])
         # add_header does not inherit into a block that declares its own
         self.assertIn("/etc/nginx/snippets/carlos-emr-headers.conf", includes(body))
         self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(body))
@@ -945,6 +950,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
             smart_http_path = Path(tmp) / "carlos-emr-smart-http.conf"
+            application_http_path = Path(tmp) / APPLICATION_HTTP.name
             mobile_http_path = Path(tmp) / "carlos-emr-mobile-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
@@ -956,6 +962,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
                 "CARLOS_NGINX_SMART_HTTP_CONF": str(smart_http_path),
                 "CARLOS_NGINX_MOBILE_HTTP_CONF": str(mobile_http_path),
+                "CARLOS_NGINX_APPLICATION_HTTP_CONF": str(application_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
@@ -1060,6 +1067,21 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                     capture_output=True, text=True, env=env, check=False,
                 )
                 self.assertEqual(probe6.returncode, expected)
+
+            # Case 7: and so are those in carlos-emr-application-http.conf.
+            for text, expected in ((APPLICATION_HTTP.read_text(encoding="utf-8"), 0),
+                                   (APPLICATION_HTTP.read_text(encoding="utf-8"), 1),
+                                   (APPLICATION_HTTP.read_text(encoding="utf-8").replace(
+                                       "$carlos_rate_limit_key", "$binary_remote_addr"), 0)):
+                pre7 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2027.09.0"],
+                                      capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre7.returncode, 0, pre7.stderr)
+                application_http_path.write_text(text, encoding="utf-8")
+                probe7 = subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                )
+                self.assertEqual(probe7.returncode, expected)
 
 
 class TestChartSpaceCamera(unittest.TestCase):
@@ -1182,9 +1204,10 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
         gzip_args, gzip_body = locations[gzip_idx]
         self.assertEqual(gzip_args[0], "~", "static gzip location must be case-sensitive regex")
 
-        # Every refusal and rate-limited location must appear strictly BEFORE the gzip location.
-        for i, (_, body) in enumerate(locations):
-            if directives(body, "limit_req") or directives(body, "limit_conn"):
+        # Specific rate-limited routes precede the static regex. The general application
+        # prefix has a connection budget too and intentionally follows the regex.
+        for i, (args, body) in enumerate(locations):
+            if args != ["/carlos/"] and (directives(body, "limit_req") or directives(body, "limit_conn")):
                 self.assertLess(i, gzip_idx, "rate-limited locations must precede the static gzip regex")
         # The /carlos prefix locations must follow the static gzip regex.
         carlos_prefix_idx = next(i for i, (args, _) in enumerate(locations) if args == ["/carlos/"])

@@ -63,6 +63,9 @@
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.service.DaySheetSelection" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.report.data.ReportRowAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <jsp:useBean id="myGroupBean" class="java.util.Properties" scope="page"/>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
@@ -100,8 +103,16 @@
         if (isSiteAccessPrivacy)
             pdList = providerDataDao.findByProviderSite(curProvider_no);
 
-        if (isTeamAccessPrivacy)
-            pdList = providerDataDao.findByProviderTeam(curProvider_no);
+        if (isTeamAccessPrivacy) {
+            List<ProviderData> team = providerDataDao.findByProviderTeam(curProvider_no);
+            if (isSiteAccessPrivacy) {
+                Set<String> teamIds = new java.util.HashSet<>();
+                for (ProviderData member : team) teamIds.add(member.getId());
+                pdList = pdList.stream().filter(provider -> teamIds.contains(provider.getId())).toList();
+            } else {
+                pdList = team;
+            }
+        }
 
         for (ProviderData providerData : pdList) {
             providerMap.put(providerData.getId(), "true");
@@ -137,6 +148,12 @@
         boolean newOnly = !"all".equals(request.getParameter("dsmode"));
         String selectedProvider = provider_no.equals("*") || provider_no.startsWith("_grp_") ? null : provider_no;
         daySheetRows = appointmentDao.findDaySheet(sdate, edate, sTime, eTime, selectedProvider, newOnly, orderby);
+        LoggedInInfo sheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+        daySheetRows = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver
+                .withSecurityManager(SpringUtils.getBean(SecurityInfoManager.class))
+                .filterAppointments(sheetLogin, daySheetRows, AppointmentDaySheetRow::demographicNo,
+                        AppointmentDaySheetRow::providerNo, AppointmentDaySheetRow::location);
+        ReportRowAccess.audit(sheetLogin, "Appointment day sheet");
         // GET/HEAD and sort links are read-only. CSRFGuard validates this route's POST before dispatch.
         boolean acknowledge = newOnly && "POST".equals(request.getMethod())
                 && "true".equals(request.getParameter("acknowledge"));

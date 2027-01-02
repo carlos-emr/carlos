@@ -166,7 +166,10 @@ class DocumentReviewServiceUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_edoc", "w", (String) null)).thenReturn(true);
         persistence.when(() -> EDocUtil.addDocumentSQL(any())).thenReturn("84");
         var created = new Document(84); when(documents.findForPageMutation(84)).thenReturn(created);
-        assertThat(service.create(actor, edit("created content"), true)).isEqualTo("84");
+        EDoc submitted = edit("created content");
+        submitted.setCreatorId("8");
+        assertThat(service.create(actor, submitted, true)).isEqualTo("84");
+        assertThat(submitted.getCreatorId()).isEqualTo("7");
         assertThat(created.getReviewer()).isEqualTo("7");
         assertThat(created.getReviewdatetime()).isCloseTo(new Date(), 2000);
         logActionMock.verify(() -> LogAction.addLogStrict(eq(actor), eq("reviewed"), anyString(), eq("84"), isNull(), eq("")));

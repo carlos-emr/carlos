@@ -201,9 +201,10 @@
 
                 boolean toggleLine = false;
                 int nItems = 0;
+                int fetched = 0;
 
                 demoList = demographicDao.searchDemographicByNameAndNotStatus(keyword, statusList, limit, offset, curProvider_no, true);
-                int dSize = demoList.size();
+
 
 
                 if (demoList == null) {
@@ -211,10 +212,15 @@
                 } else {
 
                     ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
+                    fetched = demoList.size();
+                    java.util.Set<Integer> allowedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                            .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                                    demoList.stream().map(Demographic::getDemographicNo).toList());
                     for (Demographic demo : demoList) {
+                        if (!allowedPatients.contains(demo.getDemographicNo())) continue;
 
                         toggleLine = !toggleLine;
-                        nItems++; //to calculate if it is the end of records
+                        nItems++;
 
 
                         String bgColor = toggleLine ? "#EEEEFF" : "white";
@@ -281,9 +287,14 @@
     %>
 
     <%
-        if (nItems == 0 && nLastPage <= 0) {
+        if (nItems == 0) {
     %>
     <fmt:message key="demographic.search.noResultsWereFound"/>
+    <%
+        }
+        // A page hidden by chart restrictions does not mean a new record is needed.
+        if (demoList != null && fetched == 0 && offset == 0) {
+    %>
     <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 <c:forTokens var="searchField" items="search_mode,keyword" delims=",">
@@ -303,7 +314,7 @@
             if (nLastPage >= 0) {
         %> <button type="submit" class="btn btn-secondary" id="prevPageButton" name="limit1" value="<%=nLastPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/></button> <%
         }
-        if (nItems == Integer.parseInt(strLimit)) {
+        if (fetched == Integer.parseInt(strLimit)) {
     %> <button type="submit" class="btn btn-secondary" id="nextPageButton" name="limit1" value="<%=nNextPage%>"><fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/></button> <%
         }
     %> <%
