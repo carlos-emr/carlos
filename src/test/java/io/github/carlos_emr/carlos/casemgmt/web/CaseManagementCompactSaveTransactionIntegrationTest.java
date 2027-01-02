@@ -1058,6 +1058,19 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     @Test
+    void shouldClearTheUnlinkedSelection_whenANewIssueIsDeniedOnFullSave() throws Exception {
+        CheckBoxBean box = prepareFullIssueSave(true, true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(false);
+
+        assertThat(action.save()).isEqualTo("view");
+
+        assertThat(form.getIssueCheckList()).containsExactly(box);
+        assertThat(box.getChecked()).isEqualTo("off");
+        assertThat(form.getCaseNote().getIssues()).isEmpty();
+        assertThat(form.getCaseNote().getNote()).isEqualTo(submittedText);
+    }
+
+    @Test
     void shouldRejectAnUnauthorizedNewIssue_whenCompactSaveIsCalledDirectly() {
         CaseManagementIssue staged = prepareFullIssueSave(true, true).getIssue();
         original.setIssues(Set.of(staged));
@@ -1131,6 +1144,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
             if (edited) assertThat(saved.getNote()).isEqualTo(posted);
             else assertThat(saved.getNote()).startsWith(submittedText).contains("acute").doesNotContain("chronic");
+            assertThat(request.getAttribute("noteTxt")).isEqualTo(saved.getNote());
             assertThat(saved.getHistory()).startsWith(saved.getNote());
             assertThat(caseManagementNoteDAO.getNote(originalId).getNote()).isEqualTo(previous);
         });
@@ -1463,6 +1477,26 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getIssueCheckList()).isSameAs(originalIssues).containsExactly(checkbox);
         assertThat(original.getNote()).isEqualTo(marker + " original");
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldKeepPendingEditsToTheRemainingIssue_whenDeletingAnotherIssue() throws Exception {
+        CheckBoxBean removed = prepareIssueDeletion();
+        CheckBoxBean retained = prepareFullIssueSave(true, true);
+        CaseManagementIssue issue = retained.getIssue();
+        tx().executeWithoutResult(status -> entityManager.persist(issue));
+        // The editor can update the session issue as well as the dropdown before deletion.
+        issue.setResolved(true);
+        form.setIssueCheckList(new ArrayList<>(List.of(removed, retained)));
+        request.setParameter("renderedIssueIdentity", "", renderedIdentity(removed), renderedIdentity(retained));
+        request.setParameter("issueCheckList[1].checked", "on");
+
+        assertThat(action.issueDelete()).isEqualTo("view");
+
+        tx().executeWithoutResult(status -> {
+            assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId)).isNull();
+            assertThat(entityManager.find(CaseManagementIssue.class, issue.getId()).isResolved()).isTrue();
+        });
     }
 
     @Test

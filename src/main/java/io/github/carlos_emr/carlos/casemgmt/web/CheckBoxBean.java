@@ -56,6 +56,17 @@ public class CheckBoxBean implements Serializable {
         renderedFlags = issue == null ? null : new Flags(issue);
     }
 
+    /** Stage pending edits without treating them as the flags originally rendered. */
+    CheckBoxBean copyForRevision(CaseManagementIssue staged) {
+        CheckBoxBean copy = new CheckBoxBean();
+        copy.issue = staged;
+        copy.renderedFlags = renderedFlags;
+        copy.issueDisplay = issueDisplay;
+        copy.checked = checked;
+        copy.isUsed = isUsed;
+        return copy;
+    }
+
     /** Apply only edits made since this checkbox was populated, leaving concurrent edits intact. */
     void applyFlagEdits(CaseManagementIssue target, jakarta.servlet.http.HttpServletRequest request, int index) {
         if (renderedFlags == null) return;

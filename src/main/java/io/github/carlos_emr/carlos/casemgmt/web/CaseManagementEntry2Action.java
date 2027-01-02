@@ -2342,6 +2342,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (checkedlist != null) {
             prepared.forEach((box, issue) -> publishIssue(box, issue, issueGrants));
             checkedlist.removeIf(box -> persisted(box.getIssue()) && !prepared.containsKey(box));
+            for (CheckBoxBean box : checkedlist) {
+                if (!prepared.containsKey(box)) box.setChecked("off");
+            }
             sessionFrm.setIssueCheckList(checkedlist);
         }
         caseManagementMgr.getEditors(note);
@@ -2885,7 +2888,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         request.setAttribute("newNote", "false");
         request.setAttribute("ajaxsave", note.getId());
         request.setAttribute("origNoteId", noteId);
-        request.setAttribute("noteTxt", noteTxt);
+        request.setAttribute("noteTxt", note.getNote());
         LogAction.addLog(providerNo, newNote ? LogConst.ADD : LogConst.UPDATE, LogConst.CON_CME_NOTE,
                 String.valueOf(note.getId()), request.getRemoteAddr(), demo, NoteAuditData.describe(note));
         return ISSUE_LIST_AJAX_RESULT;
@@ -3969,12 +3972,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             }
             List<CheckBoxBean> stagedIssues = new ArrayList<>();
             for (CheckBoxBean original : oldList) {
-                CheckBoxBean checkbox = new CheckBoxBean();
-                checkbox.setIssue(copyIssueForRevision(original.getIssue()));
-                checkbox.setIssueDisplay(original.getIssueDisplay());
-                checkbox.setChecked(original.getChecked());
-                checkbox.setUsed(original.isUsed());
-                stagedIssues.add(checkbox);
+                stagedIssues.add(original.copyForRevision(copyIssueForRevision(original.getIssue())));
             }
             staged.setIssueCheckList(stagedIssues);
             // Preserve the original indexes while reading native checkbox parameters.
