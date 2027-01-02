@@ -53,6 +53,10 @@ final class NoteRules {
     private static final Set<String> SITE_EXCLUSIONS = Set.of("skip", "omit", "exclude", "excluding", "except",
             "avoid", "éviter", "évitez", "eviter", "evitez");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "unless", "when", "should", "while");
+    private static final Set<String> OMISSION_QUALIFIERS = PhraseRuleTable.union(
+            PhraseRuleTable.union(CONDITION_WORDS, SigVocabulary.WEEKDAYS.keySet()), SigVocabulary.DAY_PARTS.keySet(),
+            "on", "for", "every", "except", "until", "today", "tomorrow", "tonight", "after", "before", "during",
+            "at", "once", "in", "this", "each");
 
     static final Spec PURPOSE_SPEC = PhraseRuleTable.specWords("NoteRules.purpose", NoteRules::purpose, PURPOSE_WORDS);
     static final Spec REST_BETWEEN_DOSES_SPEC = PhraseRuleTable.specWords("NoteRules.restBetweenDoses",
@@ -183,6 +187,37 @@ final class NoteRules {
         return i + 1;
     }
 
+    /** Read “On Monday, omit left eye” before Monday can become a second schedule for the dose. */
+    static int qualifiedSiteOmissionEnd(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (scan.isInName() || i != tokens.clauseStart(i) && !tokens.is(i - 1, ",")
+                || !qualifiesOmission(tokens, i) || tokens.is(i, "once") && scan.schedules.schedule(i) != null) {
+            return NOT_MINE;
+        }
+        // Only the local clause can qualify an omission. Never jump over a dose or a maximum.
+        int verb = i + 1;
+        while (verb < tokens.sentenceEnd(i) && !tokens.in(verb, SITE_EXCLUSIONS)) {
+            if (tokens.is(verb, ",", "then", "max", "maximum")) {
+                break;
+            }
+            if (tokens.isNumber(verb) && scan.doses.dose(verb) != null) {
+                return NOT_MINE;
+            }
+            verb++;
+        }
+        verb = tokens.skip(verb, ",");
+        if (!tokens.in(verb, SITE_EXCLUSIONS)) {
+            return NOT_MINE;
+        }
+        PhraseMatch<Site> site = scan.sites.site(verb + 1);
+        return site != null && site.phrase().isDropOrSpraySite() ? site.next() : NOT_MINE;
+    }
+
+    private static boolean qualifiesOmission(SigTokens tokens, int i) {
+        return tokens.in(i, OMISSION_QUALIFIERS)
+                || tokens.is(i, "the", "le") && tokens.in(i + 1, SigVocabulary.DAY_PARTS.keySet());
+    }
+
     /** {@code not in the left eye}, {@code omit left eye}, {@code sauf l’œil gauche}. */
     static int excludedSite(SigPhraseScan scan, int i) {
         PhraseMatch<Site> site;
@@ -211,9 +246,7 @@ final class NoteRules {
         boolean prefix = scan.conditions.isDenied(i)
                 || scan.tokens.is(clause, "once") && scan.schedules.schedule(clause) == null
                 || scan.conditions.isConditionalClause(i) && scan.conditions.opensWithCondition(i);
-        if (!prefix && !scan.tokens.in(next, CONDITION_WORDS) && !scan.tokens.in(next, SigVocabulary.WEEKDAYS.keySet())
-                && !scan.tokens.is(next, "on", "for", "every", "except", "until", "today", "tomorrow", "tonight",
-                        "after", "before", "during", "at", "once")) {
+        if (!prefix && !qualifiesOmission(scan.tokens, next)) {
             return false;
         }
         int start = prefix ? clause : i;

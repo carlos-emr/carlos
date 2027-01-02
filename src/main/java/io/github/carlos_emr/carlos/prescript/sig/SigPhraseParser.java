@@ -364,9 +364,10 @@ final class SigPhraseParser {
         boolean rescueLimit = false;
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
+            int omission = NoteRules.qualifiedSiteOmissionEnd(scan, i);
             // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
             // even in the leading product text, where a trailing-only check would miss it.
-            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case")) {
+            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case") && omission <= i) {
                 int symptom = tokens.skip(i + 2, "of");
                 int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
                 if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
@@ -383,7 +384,14 @@ final class SigPhraseParser {
             started = scan.hasStarted() ? Math.min(started, i) : started;
             int known = scan.phraseCount();
             boolean inNote = scan.mode() == Mode.NOTE;
-            int next = readAt(scan, i, passed, indexed);
+            int next = omission;
+            if (omission > i) {
+                scan.doubt(SigDoubt.UNRESOLVED_OMISSION, i, omission);
+                scan.openNegatedNote();
+                passed.doubted(i);
+            } else {
+                next = readAt(scan, i, passed, indexed);
+            }
             borders.check(i, next, inNote, known);
             i = next;
         }

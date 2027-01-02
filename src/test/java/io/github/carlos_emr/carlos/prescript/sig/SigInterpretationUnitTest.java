@@ -403,7 +403,8 @@ class SigInterpretationUnitTest {
         for (String exclusion : List.of("Skip the left eye on day 2", "Skip the left eye if painful",
                 "If painful, omit the left eye", "Do not skip the left eye", "Omit the left eye on Monday",
                 "Omit left eye Monday", "Skip the left eye at night", "Éviter l’œil gauche si douleur",
-                "If irritated, exclude left eye", "Omit left eye once pain improves", "Once pain improves, omit left eye")) {
+                "If irritated, exclude left eye", "Omit left eye once pain improves", "Once pain improves, omit left eye",
+                "Once pain improves, please omit left eye")) {
             ParsedSig answer = SigParser.parse(course + exclusion + ". Max 2 drops in each eye per day", drops);
             assertThat(answer.unreadText()).as(exclusion).isEqualTo(exclusion);
             assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
@@ -421,11 +422,50 @@ class SigInterpretationUnitTest {
     }
 
     @Test
+    void shouldQuoteTheLocalOmission_whenTimingOrAConditionComesFirst() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 2 days";
+        for (String omission : List.of("if irritated, exclude left eye", "On Monday, omit left eye",
+                "Skip the left eye in the morning", "In the morning, skip left eye", "On day 2, omit left eye",
+                "If irritated exclude left eye", "At night, skip left eye", "Monday, exclude left eye",
+                "Le matin, éviter l’œil gauche", "En cas de douleur, éviter l’œil gauche")) {
+            for (String separator : List.of(", ", ". ")) {
+                String text = course + separator + omission;
+                ParsedSig answer = SigParser.parse(text, drops);
+                assertThat(answer.unreadText()).as(text).isEqualTo(omission);
+                assertThat(answer.action()).as(text).isEqualTo(ParsedSig.Action.REVIEW);
+                assertThat(answer.saveBlocker()).isNull();
+                assertThat(answer.suggestedQuantityText()).isEmpty();
+                assertThat(answer.route()).isEqualTo("OU");
+                assertThat(answer.duration()).isEqualTo("2");
+                assertThat(answer.frequencyCode()).isEmpty();
+            }
+        }
+        ParsedSig independent = SigParser.parse(course + ", if irritated, exclude left eye. Max 1 drop per day", drops);
+        assertThat(independent.saveBlocker()).isEqualTo(SigClarification.COURSE);
+        for (String omission : List.of("On Monday, omit left eye", "In the morning, skip left eye",
+                "If irritated, exclude left eye")) {
+            ParsedSig leading = SigParser.parse(omission + ". " + course, drops);
+            assertThat(leading.action()).as(omission).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(leading.unreadText()).isEqualTo(omission);
+            assertThat(leading.suggestedQuantityText()).isEmpty();
+        }
+        ParsedSig separate = SigParser.parse("On Monday, 1 drop per eye BID x 2 days, exclude left eye", drops);
+        assertThat(separate.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+    }
+
+    @Test
     void shouldKeepExclusionsLocal_whenTheOrganOrWordsDiffer() {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String course = "1 drop per eye BID x 1 day. Max 2 drops in each eye per day";
         for (String other : List.of("Exclude left ear", "Skip the left knee", "Avoid left ear")) {
             assertThat(SigParser.parse(course + ". " + other, drops).suggestedQuantityText()).as(other).isEqualTo("4");
+        }
+        for (String advice : List.of("If irritated, avoid rubbing the eyes", "When outdoors, avoid sunlight",
+                "If irritated, avoid left knee", "In case of emergency, call your doctor")) {
+            ParsedSig answer = SigParser.parse(course + ". " + advice, drops);
+            assertThat(answer.suggestedQuantityText()).as(advice).isEqualTo("4");
+            assertThat(answer.route()).isEqualTo("OU");
         }
         String right = "1 drop in right eye BID x 1 day. E\u0301viter l’œil gauche. ";
         ParsedSig complete = SigParser.parse(right + "Maximum 2 gouttes dans chaque œil par jour", drops);
