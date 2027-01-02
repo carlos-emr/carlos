@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2Action;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.when;
 @ContextConfiguration(inheritLocations=false, locations="classpath:test-bc-live-export-context.xml")
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("billingmasterDAO") BillingmasterDAO masters;
     @Autowired TeleplanExportCoordinator coordinator;
     @Autowired TeleplanBatchPublisher publisher;
     @Autowired DataSource dataSource;
@@ -99,6 +101,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             else for (var row : sequences) jdbc.update("UPDATE property SET value=? WHERE id=?", row.get("value"), row.get("id"));
             jdbc.update("DELETE FROM billactivity WHERE creator='BC60'");
             jdbc.update("DELETE FROM wcb WHERE demographic_no=985560");
+            jdbc.update("DELETE FROM demographic WHERE demographic_no=985560 AND last_name='FAKE-8007'");
             jdbc.update("DELETE FROM billingservice WHERE description='FAKE-Wcb-6097'");
             jdbc.update("DELETE FROM billing_history WHERE billingmaster_no=?", MASTER);
             jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no IN (?,?)",MASTER,MASTER+10);
@@ -592,10 +595,54 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"19950", "19951"})
     void shouldPublishTheCorrectedWorkSafeClaim_afterTheFormAndUnitsCommit(String fee) throws Exception {
         makeWcbSource();
+        assertThat(correctWcb(openWcb(), fee, "FAKE diagnosis", "1")).isEqualTo(302);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "
+                + "AND w_icd9='724'", Integer.class, wcbId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT w_feeitem FROM wcb WHERE id=?", String.class, wcbId)).isEqualTo(fee);
+        assertThat(jdbc.queryForObject("SELECT billing_code FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER))
+                .isEqualTo(fee);
+        assertThat(build(true).getHtmlFile()).contains("20261102", "724", fee);
+        assertThat(generate(CLINIC_WIDE)).isOne();
+        var claim = Files.readAllLines(directory.resolve(FIRST)).get(1);
+        assertThat(claim.substring(41, 44)).isEqualTo("002");
+        assertThat(claim.substring(51, 56)).isEqualTo(fee);
+        assertThat(claim.substring(56, 63)).isEqualTo("0001234");
+        assertThat(claim.substring(64, 72)).isEqualTo("20261102");
+        assertThat(claim.substring(76, 81)).isEqualTo("724  ");
+    }
+
+    @Test
+    void shouldPreserveTheFirstCorrection_whenASecondClerkSavesAnOlderReport() throws Exception {
+        makeWcbSource();
+        String opened = openWcb();
+        assertThat(correctWcb(opened, "19950", "FAKE diagnosis A", "1")).isEqualTo(302);
+        String history = "SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?";
+        int entries = jdbc.queryForObject(history, Integer.class, MASTER);
+
+        assertThat(correctWcb(opened, "19950", "FAKE stale", "2")).isEqualTo(409);
+
+        assertThat(jdbc.queryForObject("SELECT w_diagnosis FROM wcb WHERE id=?", String.class, wcbId))
+                .isEqualTo("FAKE diagnosis A");
+        assertThat(jdbc.queryForObject("SELECT w_duration + 0 FROM wcb WHERE id=?", Integer.class, wcbId)).isOne();
+        assertThat(jdbc.queryForObject(history, Integer.class, MASTER)).isEqualTo(entries);
+        assertThat(correctWcb(displayedVersion(), "19950", "FAKE diagnosis A", "2")).isEqualTo(302);
+    }
+
+    private String openWcb() {
+        jdbc.update("INSERT INTO demographic (demographic_no, first_name, last_name) VALUES (985560,'Worker','FAKE-8007')");
+        return displayedVersion();
+    }
+
+    private String displayedVersion() {
+        return BillingmasterDAO.WcbCorrection.fromDisplay(masters.select_user_bill_report_wcb(MASTER).getFirst()).version();
+    }
+
+    private int correctWcb(String version, String fee, String diagnosis, String duration) throws Exception {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingTeleplanCorrectionWCB");
         request.setParameter("id", String.valueOf(MASTER));
         request.setParameter("billingNo", String.valueOf(BILL));
         request.setParameter("correctionFormId", String.valueOf(wcbId));
+        request.setParameter("correctionVersion", version);
         request.setParameter("w_feeitem", fee);
         request.setParameter("submit", "Submit");
         var response = new MockHttpServletResponse();
@@ -621,29 +668,17 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setProviderNo("91234");
             action.setBillingUnit("2");
             action.setW_feeitem(fee);
-            action.setW_duration("1");
+            action.setW_diagnosis(diagnosis);
+            action.setW_rphysician("Y");
+            action.setW_duration(duration);
             action.setW_doi("2026-10-31");
             action.setW_servicedate("2026-11-02");
             action.setW_icd9("724");
             action.execute();
-            assertThat(response.getStatus()).isEqualTo(302);
+            return response.getStatus();
         } finally {
             if (previous == null) ActionContext.clear(); else previous.bind();
         }
-
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "
-                + "AND w_icd9='724'", Integer.class, wcbId)).isOne();
-        assertThat(jdbc.queryForObject("SELECT w_feeitem FROM wcb WHERE id=?", String.class, wcbId)).isEqualTo(fee);
-        assertThat(jdbc.queryForObject("SELECT billing_code FROM billingmaster WHERE billingmaster_no=?", String.class, MASTER))
-                .isEqualTo(fee);
-        assertThat(build(true).getHtmlFile()).contains("20261102", "724", fee);
-        assertThat(generate(CLINIC_WIDE)).isOne();
-        var claim = Files.readAllLines(directory.resolve(FIRST)).get(1);
-        assertThat(claim.substring(41, 44)).isEqualTo("002");
-        assertThat(claim.substring(51, 56)).isEqualTo(fee);
-        assertThat(claim.substring(56, 63)).isEqualTo("0001234");
-        assertThat(claim.substring(64, 72)).isEqualTo("20261102");
-        assertThat(claim.substring(76, 81)).isEqualTo("724  ");
     }
 
     @Test

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 
@@ -545,15 +546,58 @@ public class BillingmasterDAO {
         return ids.isEmpty() ? null : ids.getFirst().intValue();
     }
 
+    // Share the native projection so the version sees the same SQL nulls, dates and numeric
+    // codes on both reads. Widen TINYINT(1) duration so the driver preserves codes 1, 2 and 9.
+    private static final String CORRECTION_KEYS = "b.demographic_no, b.billingmaster_no";
+    private static final String CORRECTION_LINE = """
+            b.practitioner_no, b.billing_code, b.bill_amount, b.billing_unit, b.service_date, b.billing_no
+            """;
+    private static final String CORRECTION_REPORT = """
+            w.w_servicelocation, w.w_icd9 AS w_icd9_1, w.w_reporttype, w.w_mname, w.w_gender, w.w_doi,
+            w.w_area, w.w_phone, w.w_empname, w.w_emparea, w.w_empphone, w.w_wcbno, w.w_opaddress,
+            w.w_opcity, w.w_rphysician, w.w_duration + 0 AS w_duration, w.w_ftreatment, w.w_problem,
+            w.w_servicedate, w.w_diagnosis, w.w_icd9 AS w_icd9_2, w.w_bp, w.w_side, w.w_noi, w.w_work,
+            w.w_workdate, w.w_clinicinfo, w.w_capability, w.w_capreason, w.w_estimate, w.w_rehab,
+            w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem,
+            b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno, w.id AS correction_form_id,
+            b.dx_code1, b.service_location, b.payee_no, w.status, w.bill_amount AS report_amount
+            """;
+
+    /** Includes the backing claim codes and report state overwritten when the displayed values are saved. */
+    public record WcbCorrection(int formId, String version) {
+        // correction_form_id is column 61 of the display row, minus ten chart values and one sequence.
+        private static final int FORM_ID = 61 - 10 - 1;
+
+        /** Exclude chart details (2–11) and remittance sequence (18), which the correction does not save. */
+        public static WcbCorrection fromDisplay(Object[] row) {
+            List<Object> display = Arrays.asList(row);
+            List<Object> fields = new ArrayList<>(display.subList(0, 2));
+            fields.addAll(display.subList(12, 18));
+            fields.addAll(display.subList(19, display.size()));
+            return fromFields(fields);
+        }
+
+        private static WcbCorrection fromFields(List<Object> fields) {
+            return new WcbCorrection(((Number) fields.get(FORM_ID)).intValue(),
+                    LegacyBillingCorrectionVersion.bcWcbCorrection(fields));
+        }
+    }
+
+    /** Read the current version while locking only the claim and linked report in the save transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WcbCorrection lockWcbCorrection(int masterNo) {
+        List<Object[]> rows = entityManager.createNativeQuery("SELECT " + CORRECTION_KEYS + ", "
+                        + CORRECTION_LINE + ", " + CORRECTION_REPORT
+                        + " FROM billingmaster b, wcb w WHERE " + CORRECTION_FORM + " FOR UPDATE")
+                .setParameter(1, masterNo).getResultList();
+        return rows.isEmpty() ? null : WcbCorrection.fromFields(Arrays.asList(rows.getFirst()));
+    }
+
     public List<Object[]> select_user_bill_report_wcb(Integer billingMasterNo) {
-        // w_duration is a numeric code (1, 2, 9) stored as TINYINT(1), not a Boolean.
-        // Widen the SQL expression so the driver retains its numeric value.
-        Query q = entityManager.createNativeQuery(" SELECT b.demographic_no, b.billingmaster_no, d.first_name, d.last_name, d.address, d.city, d.province, d.postal," +
-                " d.hin, d.month_of_birth, d.date_of_birth, d.year_of_birth, b.practitioner_no, b.billing_code, b.bill_amount, b.billing_unit, b.service_date," +
-                " b.billing_no, t.t_dataseq,  w.w_servicelocation, w.w_icd9 AS w_icd9_1, w.w_reporttype, w.w_mname, w.w_gender, w.w_doi, w.w_area, w.w_phone, w.w_empname, " +
-                "w.w_emparea, w.w_empphone, w.w_wcbno, w.w_opaddress, w.w_opcity, w.w_rphysician, w.w_duration + 0 AS w_duration, w.w_ftreatment, w.w_problem, w.w_servicedate," +
-                "w.w_diagnosis, w.w_icd9 AS w_icd9_2, w.w_bp, w.w_side, w.w_noi, w.w_work, w.w_workdate, w.w_clinicinfo, w.w_capability, w.w_capreason, w.w_estimate, w.w_rehab," +
-                "w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem, b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno, w.id AS correction_form_id " +
+        Query q = entityManager.createNativeQuery("SELECT " + CORRECTION_KEYS +
+                ", d.first_name, d.last_name, d.address, d.city, d.province, d.postal," +
+                " d.hin, d.month_of_birth, d.date_of_birth, d.year_of_birth, " + CORRECTION_LINE +
+                ", t.t_dataseq, " + CORRECTION_REPORT +
                 " FROM billingmaster b LEFT JOIN teleplanC12 t ON TRIM(LEADING '0' FROM t.t_officefolioclaimno)=CONCAT('', b.billingmaster_no)" +
                 " AND TRIM(t.t_payeeno)=TRIM(b.payee_no) AND TRIM(t.t_practitioner_no)=TRIM(b.practitioner_no), demographic d, wcb w " +
                 "WHERE b.demographic_no=d.demographic_no AND " + CORRECTION_FORM);
