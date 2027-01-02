@@ -23,7 +23,7 @@
  
  * <p>
  * Modifications by CARLOS Contributors, 2026: converted to plain Spring MVC @Controller with
- * separate POST endpoints for save, save-and-close, save-and-print, and autosave, delegating
+ * separate POST endpoints for save and save-and-close, delegating
  * transactional persistence to LegacyFormRecordService.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -38,9 +38,6 @@ package io.github.carlos_emr.carlos.form;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.sql.SQLException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Enumeration;
 import java.util.Properties;
 
@@ -68,9 +65,8 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 
 /**
- * Handles legacy encounter form mutations through four explicit POST endpoints:
- * {@code /form/SaveForm}, {@code /form/SaveFormAndClose}, {@code /form/SaveFormAndPrint}, and
- * {@code /form/AutosaveForm}.
+ * Handles legacy encounter form mutations through two explicit POST endpoints:
+ * {@code /form/SaveForm} and {@code /form/SaveFormAndClose}.
  *
  * <p>All writes delegate to {@link LegacyFormRecordService#saveRecord(FrmRecord, LoggedInInfo, Properties)}
  * so persistence executes inside a single Spring-managed transaction. Dead {@code update=true} and
@@ -90,7 +86,6 @@ public final class FrmController {
     private static final String FORM_SAVED_PATH = "/form/FormSaved";
     private static final String CLOSE_VIEW = "encounter/close";
     private static final String FAILURE_VIEW = "error/errorpage";
-    private static final String CREATE_PDF_FORWARD = "forward:/form/createpdf";
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final Logger log = MiscUtils.getLogger();
@@ -203,110 +198,11 @@ public final class FrmController {
         return CLOSE_VIEW;
     }
 
-    /**
-     * Saves a legacy form record when required (for example lowercase {@code printall},
-     * {@code print}, {@code printLabReq}, or no {@code submit} value) and forwards to
-     * {@code /form/createpdf} preserving request attributes and parameters. Read-only
-     * {@code printAll}, {@code printAllJasperReport}, and {@code graph} submissions forward
-     * without saving and require only {@code _form} read access.
-     *
-     * @param request HttpServletRequest the submitted form POST request
-     * @param response HttpServletResponse the active servlet response
-     * @return String forward to {@code /form/createpdf}, error view, or {@code null} when a refusal response was written
-     */
-    @PostMapping("/form/SaveFormAndPrint")
-    @RequiresPrivilege("_form")
-    public String saveFormAndPrint(HttpServletRequest request, HttpServletResponse response) {
-        String submitType = request.getParameter("submit");
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (isReadOnlySubmit(submitType)) {
-            String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
-            FormLookup lookup = resolveFormRecord(formClassName, request, response);
-            if (lookup.earlyOutcome() instanceof Failure) {
-                return FAILURE_VIEW;
-            }
-            if (lookup.earlyOutcome() instanceof Responded) {
-                return null;
-            }
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
-                    request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, SecurityInfoManager.READ);
-            var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
-            if (coverageWarning.isPresent()) {
-                refuseAnswers(response, coverageWarning.get());
-                return null;
-            }
-            return CREATE_PDF_FORWARD;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, FORM_PRIVILEGE, SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
-        SaveOutcome outcome = saveSubmittedForm(request, response, "print");
-        if (outcome instanceof Failure) {
-            return FAILURE_VIEW;
-        }
-        if (outcome instanceof Responded) {
-            return null;
-        }
-        return CREATE_PDF_FORWARD;
-    }
-
-    /**
-     * Saves a legacy form draft through {@link LegacyFormRecordService} without merging earlier
-     * pages and writes the autosave JSON response ({@code success}, {@code newFormId},
-     * {@code newNewUrl}, {@code formAutosaveDate}).
-     *
-     * @param request HttpServletRequest the autosave POST request
-     * @param response HttpServletResponse the active servlet response
-     * @return String error view on unexpected failure, or {@code null} when JSON or refusal response was written
-     */
-    @PostMapping("/form/AutosaveForm")
-    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
-    public String autosaveForm(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
-        FormLookup lookup = resolveFormRecord(formClassName, request, response);
-        if (lookup.earlyOutcome() instanceof Failure) {
-            return FAILURE_VIEW;
-        }
-        if (lookup.earlyOutcome() instanceof Responded) {
-            return null;
-        }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
-                request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, SecurityInfoManager.WRITE);
-        var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
-        if (coverageWarning.isPresent()) {
-            refuseAnswers(response, coverageWarning.get());
-            return null;
-        }
-        ParsedFormId parsedFormId = parseFormId(request, response);
-        if (parsedFormId.rejected()) {
-            return null;
-        }
-        try {
-            int demographicNo = Integer.parseInt(request.getParameter(PATIENT_PARAMETER).trim());
-            quickSaveForm(lookup.record(), loggedInInfo, request, response, formClassName, demographicNo);
-            return null;
-        } catch (StaleFormRevisionException stale) {
-            if (!isExplained(request, response, formClassName)) {
-                LegacyFormRefusal.reject(request, response, stale);
-            }
-            return null;
-        } catch (FormStorageUnavailableException unavailable) {
-            LegacyFormRefusal.reject(request, response, unavailable);
-            return null;
-        } catch (Exception ex) {
-            log.error("Exception for form {} Autosave failed: {}",
-                    LogSafe.sanitize(formClassName), LogSafe.exceptionTrace(ex)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            request.setAttribute(SAVE_SUCCESS, Boolean.FALSE);
-            return FAILURE_VIEW;
-        }
-    }
-
     @SuppressWarnings("rawtypes")
     private SaveOutcome saveSubmittedForm(HttpServletRequest request, HttpServletResponse response, String operation) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
-        FormLookup lookup = resolveFormRecord(formClassName, request, response);
+        FormLookup lookup = resolveFormRecord(formClassName, loggedInInfo, request, response);
         if (lookup.earlyOutcome() != null) {
             return lookup.earlyOutcome();
         }
@@ -314,11 +210,6 @@ public final class FrmController {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, SecurityInfoManager.WRITE);
-        var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
-        if (coverageWarning.isPresent()) {
-            refuseAnswers(response, coverageWarning.get());
-            return new Responded();
-        }
         ParsedFormId parsedFormId = parseFormId(request, response);
         if (parsedFormId.rejected()) {
             return new Responded();
@@ -359,19 +250,11 @@ public final class FrmController {
                         props.remove(name);
                     }
                 }
-                // Many checkboxes omit a page prefix; clear absent boxes reported by the page.
-                ShownTicks.clearAbsent(props, request);
             }
 
             for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                 name = (String) varEnum.nextElement();
                 props.setProperty(name, request.getParameter(name));
-            }
-
-            var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
-            if (mergedCoverageWarning.isPresent()) {
-                refuseAnswers(response, mergedCoverageWarning.get());
-                return new Responded();
             }
 
             props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -403,20 +286,31 @@ public final class FrmController {
         }
     }
 
-    private FormLookup resolveFormRecord(String formClassName, HttpServletRequest request,
-                                         HttpServletResponse response) {
+    private FormLookup resolveFormRecord(String formClassName, LoggedInInfo loggedInInfo,
+                                         HttpServletRequest request, HttpServletResponse response) {
         FrmRecord rec;
         try {
             rec = new FrmRecordFactory().factory(formClassName);
         } catch (RuntimeException ex) {
-            // factory() only absorbs reflective checked exceptions; constructor failures become failure view.
+            // factory() returns null for disallowed names; constructor failures become failure view.
             log.error("Could not instantiate form {}: {}",
                     LogSafe.sanitize(formClassName), LogSafe.exceptionTrace(ex)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             request.setAttribute(SAVE_SUCCESS, Boolean.FALSE);
             return new FormLookup(null, new Failure());
         }
-        // factory() returns null for classes outside ALLOWED_FORM_CLASSES; return 400 before parsing IDs.
+        // Retired form classes receive an audited explanation instead of a bare 400 error.
         if (rec == null) {
+            if (FrmRecordFactory.isRetired(formClassName)) {
+                PatientRecordAccess.requireCanonicalOrGeneral(securityInfoManager, loggedInInfo,
+                        request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, SecurityInfoManager.WRITE);
+                try {
+                    removedForms.explainRetiredSave(request, response, formClassName);
+                } catch (ServletException | IOException unsent) {
+                    log.error("Could not explain why a retired form was not saved: {}",
+                            LogSafe.exceptionTrace(unsent));
+                }
+                return new FormLookup(null, new Responded());
+            }
             log.warn("Unsupported form class {}", LogSafe.sanitize(formClassName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             try {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "unsupported form");
@@ -469,34 +363,6 @@ public final class FrmController {
         response.sendRedirect(redirectUrl);
     }
 
-    private void quickSaveForm(FrmRecord record, LoggedInInfo actor, HttpServletRequest request,
-                               HttpServletResponse response, String formClassName,
-                               int demographicNo) throws SQLException {
-        Properties props = new Properties();
-        for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
-            String name = varEnum.nextElement();
-            props.setProperty(name, request.getParameter(name));
-        }
-        props.setProperty("provider_no", actor.getLoggedInProviderNo());
-        int newFormId = legacyFormRecordService.saveRecord(record, actor, props);
-        LogAction.addLog(actor.getLoggedInProviderNo(),
-                LogConst.ADD, formClassName, String.valueOf(newFormId),
-                request.getRemoteAddr(), String.valueOf(demographicNo));
-
-        String newUrl = "?formname=" + props.getProperty(FORM_CLASS_PARAMETER)
-                + "&demographic_no=" + props.getProperty(PATIENT_PARAMETER)
-                + (StringUtils.isNotEmpty(props.getProperty("appointmentNo"))
-                        ? "&appointmentNo=" + props.getProperty("appointmentNo") : "")
-                + "&formId=" + newFormId;
-
-        ObjectNode jsonObject = OBJECT_MAPPER.createObjectNode();
-        jsonObject.put("success", true);
-        jsonObject.put("newFormId", newFormId);
-        jsonObject.put("newNewUrl", newUrl);
-        jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
-        JSONUtil.jsonResponse(response, jsonObject);
-    }
-
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
     private boolean isExplained(HttpServletRequest request, HttpServletResponse response, String formClassName) {
         try {
@@ -507,21 +373,5 @@ public final class FrmController {
         } catch (RuntimeException unavailable) {
             return false;
         }
-    }
-
-    private void refuseAnswers(HttpServletResponse response, String warning) {
-        response.setStatus(422);
-        try {
-            response.sendError(422, warning);
-        } catch (IOException e) {
-            log.error("Could not send 422 for form answers that cannot be saved: {}", LogSafe.exceptionTrace(e));
-        }
-    }
-
-    /**
-     * Whether {@code submit} is a legacy print or growth graph request that must never save a form.
-     */
-    private static boolean isReadOnlySubmit(String submit) {
-        return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
     }
 }

@@ -23,19 +23,11 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
-import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,15 +42,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Pins the outcomes used by legacy print and save-and-print buttons (issue #3735).
@@ -71,7 +54,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("Form Print Pdf forward chain")
 @Tag("unit")
 @Tag("form")
-class FormPrintForwardUnitTest extends CarlosUnitTestBase {
+class FormPrintForwardUnitTest {
 
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path FORM_JSP_DIR = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form");
@@ -168,51 +151,16 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should redirect save to FormSaved and forward print to createpdf")
+    @DisplayName("should redirect save to FormSaved and not declare SaveFormAndPrint")
     void shouldReturnActionName_forEveryForwardButSave() throws IOException {
         String source = read(FRM2ACTION_JAVA);
         assertThat(source)
                 .as("FrmController is a plain Spring MVC @Controller")
                 .contains("@Controller")
-                .doesNotContain("@PageController", "extends PageSupport")
+                .doesNotContain("@PageController", "extends PageSupport", "SaveFormAndPrint", "CREATE_PDF_FORWARD")
                 .contains("formSavedRedirectUrl(")
                 .contains("actionUrl.startsWith(SAVE_ACTION_PREFIX)")
-                .contains("CREATE_PDF_FORWARD = \"forward:/form/createpdf\"")
                 .doesNotContain("actionForward = rec.createActionURL(");
-    }
-
-    @ParameterizedTest(name = "{0} is refused after {1} save(s)")
-    @CsvSource({"printall, 1", "printLabReq, 1", "print, 1", "'', 1", "printAll, 0", "printAllJasperReport, 0", "graph, 0"})
-    @DisplayName("should send every legacy print command to the same refusal, including the HTML lab requisition")
-    void shouldRefuseEveryLegacyPrintCommand_afterTheSaveItAsksFor(String submit, int saves) throws Exception {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), any(), any())).thenReturn(true);
-        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
-        FrmRecordHelp help = new FrmRecordHelp();
-        FrmRecord formRecord = mock(FrmRecord.class);
-        when(formRecord.saveFormRecord(any(), any())).thenReturn(99);
-        when(formRecord.findActionValue(any())).thenAnswer(call -> help.findActionValue(call.getArgument(0)));
-        when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
-                call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
-
-        try (var pages = PageServletFixture.with(security, FrmController.class, () -> newController(FrmController.class));
-             var _ = mockConstruction(FrmRecordFactory.class,
-                     (factory, _) -> when(factory.factory("FAKE")).thenReturn(formRecord))) {
-            MockHttpServletRequest request = pages.signedIn("POST", "/form/SaveFormAndPrint");
-            if (!submit.isEmpty()) {
-                request.addParameter("submit", submit);
-            }
-            request.addParameter("form_class", "FAKE");
-            request.addParameter("demographic_no", "123");
-            request.addParameter("formId", "7");
-
-            MockHttpServletResponse response = pages.send(request);
-
-            assertThat(response.getForwardedUrl()).isEqualTo("/form/createpdf");
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentAsByteArray()).isEmpty();
-        }
-        verify(formRecord, times(saves)).saveFormRecord(any(), any());
         assertThat(resolveProjectPath(FORM_JSP_DIR).resolve("formlabreqprint.jsp")).doesNotExist();
     }
 

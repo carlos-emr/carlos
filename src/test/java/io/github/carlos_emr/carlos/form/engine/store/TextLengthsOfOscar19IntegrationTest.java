@@ -43,11 +43,10 @@ import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.form.ClinicalForm;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
-import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.ClinicalForms;
 import io.github.carlos_emr.carlos.form.model.clinical.FormBCClientChartChecklist;
-import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
-import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordHelp;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
@@ -363,10 +362,7 @@ class TextLengthsOfOscar19IntegrationTest {
     /** The original page posts the same texts to the class that has always saved the form. */
     @Test
     void shouldReadBackLongestTexts_throughTheOriginalForm() throws Exception {
-        var records = Map.<String, Supplier<FrmRecord>>of("formBCNewBorn", FrmBCNewBornRecord::new, "formBCNewBorn2008", FrmBCNewBorn2008Record::new,
-                "formBCClientChartChecklist", () -> new FrmRecordFactory().factory("BCClientChartChecklist"));
-        for (var record : records.entrySet()) {
-            String table = record.getKey();
+        for (String table : List.of("formBCNewBorn", "formBCNewBorn2008", "formBCClientChartChecklist")) {
             if (columns(table, "COLUMN_TYPE").isEmpty()) continue;
             var texts = columns(table, "DATA_TYPE").entrySet().stream().filter(column -> column.getValue().equals("mediumtext")).map(Map.Entry::getKey).toList();
             assertThat(texts.size()).as(table).isGreaterThanOrEqualTo(count(table));
@@ -380,10 +376,12 @@ class TextLengthsOfOscar19IntegrationTest {
                 beans.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(database.dataSource());
                 beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(mock(OriginalFormTable.class));
                 if (table.equals("formBCClientChartChecklist")) {
-                    checkClinicalChecklist(record.getValue(), posted, texts, beans);
+                    checkClinicalChecklist(() -> new ClinicalForm(ClinicalForms.forFormClass("BCClientChartChecklist").orElseThrow()),
+                            posted, texts, beans);
                     continue;
                 }
-                int id = record.getValue().get().saveFormRecord(posted);
+                int id = new FrmRecordHelp().saveFormRecord(posted,
+                        "SELECT * FROM " + table + " WHERE demographic_no=? AND ID=0", Integer.toString(PATIENT));
 
                 assertThat(stored(table, texts, id)).as(table).hasSize(texts.size()).containsOnly(TINYTEXT);
                 var shown = new FrmRecordHelp().getFormRecord("SELECT * FROM " + table + " WHERE demographic_no = ? AND ID = ?", PATIENT, id);

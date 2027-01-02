@@ -133,23 +133,6 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(groupAcl, /<carlos:encode\s+value='\${provider\.lastName}'\s*\/>,\s*<carlos:encode\s+value='\${provider\.firstName}'\s*\/>/);
 });
 
-test('#5837 formGrowth0_36.jsp encodes JS dateOfBirth and all persisted form inputs', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/form/formGrowth0_36.jsp');
-  assert.doesNotMatch(source, /\bproject_home\b/);
-  assert.match(source, /document\.forms\[0\]\.action\s*=\s*"\$\{pageContext\.request\.contextPath\}\/form\/SaveForm";/);
-  assert.match(source, /str_date\s*=\s*"<carlos:encode\s+value='<%=\s*props\.getProperty\("dateOfBirth",\s*""\)\s*%>'\s+context="javaScriptBlock"\s*\/>";/);
-
-  const unencodedProps = source.replace(
-    /<carlos:encode\s+value='<%=\s*props\.getProperty\([^)]+\)\s*%>'\s+context="(?:htmlAttribute|javaScriptBlock)"\s*\/>/g,
-    ''
-  );
-  assert.doesNotMatch(
-    unencodedProps,
-    /<%=\s*props\.getProperty\((?!"patientSex")/,
-    'No persisted growth form property (except internal patientSex boolean check) may render unencoded'
-  );
-});
-
 test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON checkbox state', () => {
   const helper = read('src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlannerCheckedFields.java');
   assert.match(helper, /XmlUtils\.createSecureDocumentBuilderFactory\(\)/);

@@ -99,9 +99,9 @@ class RemovedFormsUnitTest {
 
     @Test
     void shouldNotExplainAName_whoseAddressStillExists() throws Exception {
-        site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        site.register("FAKE select", "../form/formselect.jsp?demographic_no=", "formSelect", 1);
 
-        assertThat(removed.explainName(exchange.request, exchange.response, "FAKE annual")).isFalse();
+        assertThat(removed.explainName(exchange.request, exchange.response, "FAKE select")).isFalse();
     }
 
     @Test

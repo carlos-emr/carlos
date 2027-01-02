@@ -25,45 +25,42 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormViewRoutesTest {
 
     @Test
-    void shouldResolveRegisteredLegacySetupFormWithoutChangingItsPatientQuery() {
-        assertThat(FormViewRoutes.resolveActionPath("../form/SetupForm.do?formName=VTForm&demographic_no="))
-                .isEqualTo("/form/SetupForm?formName=VTForm&demographic_no=");
-        assertThat(FormViewRoutes.resolveActionPath("/form/SetupForm?formName=VTForm&demographic_no=101"))
-                .isEqualTo("/form/SetupForm?formName=VTForm&demographic_no=101");
+    void shouldRetireLegacySetupFormAndArbitraryActions() {
+        assertThat(FormViewRoutes.resolveActionPath("../form/SetupForm.do?formName=VTForm&demographic_no=")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("/form/SetupForm?formName=VTForm&demographic_no=101")).isNull();
+        assertThat(FormViewRoutes.isRetiredActionPath("/form/SetupForm")).isTrue();
+        assertThat(FormViewRoutes.isOriginalView("form/SetupForm")).isTrue();
         assertThat(FormViewRoutes.resolveActionPath("/form/ArbitraryAction.do?demographic_no=101")).isNull();
     }
 
     @Test
-    void shouldResolveAddresses_forEncounterFormDbValues() {
-        // Regression: these strings are stored in the encounterForm.form_value column
-        // (seeded in the Flyway baseline, database/mysql/migration/**).
-        // EctDisplayFormController concatenates them with the demographic number to
-        // build the "add new form" popup URL, so they must resolve to a valid
-        // extensionless route (not the moved /form/*.jsp path which
-        // now returns 404).
-        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2017complete.jsp?demographic_no="))
-                .isEqualTo("/form/formrourke2017complete?demographic_no=");
-        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2020complete.jsp?demographic_no="))
-                .isEqualTo("/form/formrourke2020complete?demographic_no=");
-        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2009complete.jsp?demographic_no="))
-                .isEqualTo("/form/formrourke2009complete?demographic_no=");
-        assertThat(FormViewRoutes.resolveActionPath("../form/formannual.jsp?demographic_no="))
-                .isEqualTo("/form/formannual?demographic_no=");
+    void shouldResolveActiveEncounterFormDbValues_andRetireRemovedLegacyForms() {
+        assertThat(FormViewRoutes.resolveActionPath("../form/formDischargeSummary.jsp?demographic_no="))
+                .isEqualTo("/form/formDischargeSummary?demographic_no=");
+        assertThat(FormViewRoutes.resolveActionPath("../form/formcounsellorassessment.jsp?demographic_no="))
+                .isEqualTo("/form/formcounsellorassessment?demographic_no=");
+        assertThat(FormViewRoutes.resolveActionPath("../form/formreceptionassessment.jsp?demographic_no="))
+                .isEqualTo("/form/formreceptionassessment?demographic_no=");
+        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2017complete.jsp?demographic_no=")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2020complete.jsp?demographic_no=")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("../form/formrourke2009complete.jsp?demographic_no=")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("../form/formannual.jsp?demographic_no=")).isNull();
     }
 
     @Test
-    void shouldKeepLabEntryButRetireTheHtmlPrintPage() {
+    void shouldRecognizeRetiredLabEntryAsOriginalView_andRetireTheHtmlPrintPage() {
         assertThat(FormViewRoutes.isOriginalView(null)).isFalse();
         assertThat(FormViewRoutes.isOriginalView("formlabreq")).isFalse();
         assertThat(FormViewRoutes.isOriginalView("form/formlabreq")).isTrue();
+        assertThat(FormViewRoutes.isRetiredActionPath("/form/formlabreq")).isTrue();
         assertThat(FormViewRoutes.isOriginalView("form/formlabreqprint")).isFalse();
         assertThat(FormViewRoutes.resolveActionPath("/form/formlabreqprint.jsp")).isNull();
     }
 
     @Test
-    void shouldResolveLegacyFormJsp_toItsAddress() {
-        assertThat(FormViewRoutes.resolveActionPath("/form/formannual.jsp?demographic_no="))
-                .isEqualTo("/form/formannual?demographic_no=");
+    void shouldResolveActiveLegacyFormJsp_toItsAddress() {
+        assertThat(FormViewRoutes.resolveActionPath("/form/formDischargeSummary.jsp?demographic_no="))
+                .isEqualTo("/form/formDischargeSummary?demographic_no=");
     }
 
     @Test
@@ -75,20 +72,18 @@ class FormViewRoutesTest {
     }
 
     @Test
-    void shouldResolveSpecialLegacyRoutes() {
+    void shouldResolveSpecialLegacyRoutes_andRetireBpmh() {
         assertThat(FormViewRoutes.resolveActionPath("../form/forwardshortcutname.jsp?formname=Rourke"))
                 .isEqualTo("/form/forwardshortcutname?formname=Rourke");
-        assertThat(FormViewRoutes.resolveActionPath("/form/pharmaForms/formBPMH.jsp"))
-                .isEqualTo("/formBPMH");
+        assertThat(FormViewRoutes.resolveActionPath("/form/pharmaForms/formBPMH.jsp")).isNull();
+        assertThat(FormViewRoutes.isRetiredActionPath("/formBPMH")).isTrue();
     }
 
     @Test
-    void shouldResolveBcSeededBpmhLink_toExtensionlessRoute() {
-        // The BC seed's encounterForm row for BPMH (#4732).
-        assertThat(FormViewRoutes.resolveActionPath("../formBPMH.do?demographic_no="))
-                .isEqualTo("/formBPMH?demographic_no=");
-        assertThat(FormViewRoutes.resolveActionPath("/formBPMH.do"))
-                .isEqualTo("/formBPMH");
+    void shouldRetireBcSeededBpmhLink() {
+        // The BC seed's encounterForm row for BPMH (#4732) is now retired.
+        assertThat(FormViewRoutes.resolveActionPath("../formBPMH.do?demographic_no=")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("/formBPMH.do")).isNull();
     }
 
     @Test
@@ -101,26 +96,35 @@ class FormViewRoutesTest {
     @Test
     void shouldRejectUnsafeLegacyFormPath() {
         assertThat(FormViewRoutes.resolveActionPath("/form/../../WEB-INF/web.xml")).isNull();
-        assertThat(FormViewRoutes.resolveActionPath("/WEB-INF/jsp/form/formannual.jsp")).isNull();
+        assertThat(FormViewRoutes.resolveActionPath("/WEB-INF/jsp/form/formDischargeSummary.jsp")).isNull();
     }
 
     @Test
     void shouldRejectLegacyPathsOutsideWildcardAllowlist() {
         assertThat(FormViewRoutes.resolveActionPath("/form/eCARES/sections/info.jsp")).isNull();
         assertThat(FormViewRoutes.resolveActionPath("/form/formSaveAndExit.jsp")).isNull();
-        assertThat(FormViewRoutes.isAllowedWildcardFormView("formannual")).isTrue();
+        assertThat(FormViewRoutes.isAllowedWildcardFormView("formDischargeSummary")).isTrue();
+        assertThat(FormViewRoutes.isAllowedWildcardFormView("formcounsellorassessment")).isTrue();
+        assertThat(FormViewRoutes.isAllowedWildcardFormView("formreceptionassessment")).isTrue();
+        assertThat(FormViewRoutes.isAllowedWildcardFormView("formselect")).isTrue();
+        assertThat(FormViewRoutes.isAllowedWildcardFormView("formannual")).isFalse();
         assertThat(FormViewRoutes.isAllowedWildcardFormView("formXmlUpload")).isFalse();
         assertThat(FormViewRoutes.isAllowedWildcardFormView("eCARES/sections/info")).isFalse();
     }
 
     @Test
-    void shouldResolveInternalViewFromFormLink() {
+    void shouldResolveInternalViewFromFormLink_forKeptAndRetiredOriginalViews() {
+        assertThat(FormViewRoutes.resolveInternalViewFromFormLink("formDischargeSummary.jsp"))
+                .isEqualTo("/WEB-INF/jsp/form/formDischargeSummary.jsp");
         assertThat(FormViewRoutes.resolveInternalViewFromFormLink("formannual.jsp"))
                 .isEqualTo("/WEB-INF/jsp/form/formannual.jsp");
         assertThat(FormViewRoutes.resolveInternalViewFromFormLink("../formannual.jsp")).isNull();
     }
+
     @Test
-    void shouldResolveExtensionlessFormLink_whenViewIsAllowed() {
+    void shouldResolveExtensionlessFormLink_whenViewIsKeptOrRetiredOriginal() {
+        assertThat(FormViewRoutes.resolveInternalViewFromFormLink("formDischargeSummary"))
+                .isEqualTo("/WEB-INF/jsp/form/formDischargeSummary.jsp");
         assertThat(FormViewRoutes.resolveInternalViewFromFormLink("formrourke2017complete"))
                 .isEqualTo("/WEB-INF/jsp/form/formrourke2017complete.jsp");
         assertThat(FormViewRoutes.resolveInternalViewFromFormLink("formrourke2017complete.jsp"))

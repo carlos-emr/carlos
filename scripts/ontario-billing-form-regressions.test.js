@@ -400,31 +400,6 @@ test('Super Codes restore saved diagnoses independently of the twelve service ro
   }
 });
 
-test('the search for a referral doctor gets the whole name that was typed', () => {
-  const consultant = fs.readFileSync(path.join(base, '../../../form/formConsultant.jsp'), 'utf8');
-  const name = 'FAKE Smith & Jones #2 50%+é';
-  const opened = [];
-  const context = {
-    billingContextPath: '/carlos',
-    escape,
-    document: { forms: [{ elements: { doctor: { value: name } } }] },
-    rs: (window, address) => opened.push(new URL(address, 'http://carlos.invalid')),
-  };
-  load(formJs, ['referralScriptAttach2'], context);
-  context.referralScriptAttach2('number', 'doctor');
-  const start = consultant.indexOf('function search(');
-  vm.runInContext(consultant.slice(start, consultant.indexOf('function start()', start))
-    .replaceAll('<%= request.getContextPath() %>', '/carlos'), context);
-  context.search('number', 'doctor', 'address', 'phone', 'fax');
-
-  assert.equal(opened.length, 2);
-  for (const address of opened) {
-    assert.equal(address.pathname, '/carlos/billing/CA/ON/ViewSearchRefDoc');
-    assert.equal(address.searchParams.get('keyword'), name);
-    assert.equal(address.hash, '');
-  }
-});
-
 test('the box above the changed fees ticks all of them, also when there is only one', () => {
   const uploadJs = fs.readFileSync(path.join(jsBase, 'scheduleOfBenefitsUpload.js'), 'utf8');
   const start = uploadJs.indexOf('function checkAll(');

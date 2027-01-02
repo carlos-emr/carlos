@@ -17,6 +17,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletContext;
@@ -33,6 +35,7 @@ public final class FormViewRoutes {
 
     static final String FORM_ACTION_PREFIX = "form/";
     private static final String PUBLIC_FORM_PREFIX = "/form/";
+    private static final String BPMH_ACTION_PATH = "/formBPMH";
     private static final String INTERNAL_FORM_PREFIX = "/WEB-INF/jsp/form/";
     private static final Pattern SAFE_RELATIVE_VIEW_PATTERN =
             Pattern.compile("[A-Za-z0-9_/-]+");
@@ -40,8 +43,18 @@ public final class FormViewRoutes {
             Pattern.compile("[A-Za-z0-9_-]+\\.(?:jsp|html)");
     private static final Set<String> ALLOWED_WILDCARD_FORM_VIEWS =
             Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+                    "formcounsellorassessment",
+                    "formDischargeSummary",
+                    "formDischargeSummaryPrint",
+                    "formreceptionassessment",
+                    "formselect"
+            )));
+    private static final SortedSet<String> RETIRED_ORIGINAL_FORM_VIEWS =
+            Collections.unmodifiableSortedSet(new TreeSet<>(Arrays.asList(
                     "addRhInjection",
+                    "BCAR2020",
                     "chf",
+                    "createpdf",
                     "demographicMeasurementModal",
                     "form2minwalk",
                     "formadfv2",
@@ -93,9 +106,6 @@ public final class FormViewRoutes {
                     "formConsultant",
                     "formcostquestionnaire",
                     "formCounseling",
-                    "formcounsellorassessment",
-                    "formDischargeSummary",
-                    "formDischargeSummaryPrint",
                     "formfalls",
                     "formgripstrength",
                     "formGrowth0_36",
@@ -130,7 +140,6 @@ public final class FormViewRoutes {
                     "formpalliativecare",
                     "formperimenopausal",
                     "formPositionHazard",
-                    "formreceptionassessment",
                     "formRhImmuneGlobulin",
                     "formrourke",
                     "formrourke1",
@@ -161,7 +170,6 @@ public final class FormViewRoutes {
                     "formrourkep2",
                     "formrourkep3",
                     "formSatisfactionScale",
-                    "formselect",
                     "formselfadministered",
                     "formSelfAssessment",
                     "formselfefficacy",
@@ -172,13 +180,32 @@ public final class FormViewRoutes {
                     "formVTForm",
                     "graphHeadCirc",
                     "graphLengthWeight",
-                    "RhInjectionDisplay"
+                    "RhInjectionDisplay",
+                    "SetupForm"
             )));
+    private static final Set<String> RETIRED_SAVE_ACTIONS = Set.of(
+            "BCAR2020Save",
+            "BCAR2020SaveAndExit",
+            "BCAR2020Print",
+            "RHPrevention",
+            "AddRHWorkFlow",
+            "SubmitForm",
+            "SubmitFormAndExit",
+            "SaveFormAndPrint",
+            "AutosaveForm",
+            "createpdf"
+    );
 
     private FormViewRoutes() {
     }
 
-    /** @return the name of the page of this form, or null if CARLOS has none */
+    /**
+     * Resolves a kept wildcard view name to its internal JSP view name if present in the servlet context.
+     *
+     * @param view        String the relative view name beneath {@code /form/}
+     * @param application ServletContext used to verify the JSP resource exists
+     * @return String the name of the page of this form, or {@code null} if CARLOS has none
+     */
     static String pageOf(String view, ServletContext application) {
         // The name is taken from the list, never from the address that somebody asked for.
         String page = ALLOWED_WILDCARD_FORM_VIEWS.stream().filter(known -> known.equals(view)).findFirst()
@@ -191,16 +218,52 @@ public final class FormViewRoutes {
     }
 
     /**
-     * Whether CARLOS once had its own page at this address, also when that page was removed after an installed form
-     * replaced it. Such an address gets an explanation instead of "not found".
+     * Whether a POST target beneath {@code /form/} is a retired legacy save, workflow, or print action.
+     *
+     * @param view String the relative action name beneath {@code /form/}
+     * @return boolean {@code true} if the action belongs to the retired save/print endpoints
      */
-    public static boolean isOriginalView(String actionName) {
-        return actionName != null && actionName.startsWith(FORM_ACTION_PREFIX)
-                && ALLOWED_WILDCARD_FORM_VIEWS.contains(actionName.substring(FORM_ACTION_PREFIX.length()));
+    static boolean isRetiredSaveAction(String view) {
+        return view != null && RETIRED_SAVE_ACTIONS.contains(view);
     }
 
     /**
-     * Converts a legacy public form JSP/HTML path into the address of the form.
+     * Whether an extensionless action path belongs to a retired legacy form route.
+     *
+     * @param path String the application-relative path without extension
+     * @return boolean {@code true} for {@code /formBPMH} or {@code /form/<retiredView>}
+     */
+    public static boolean isRetiredActionPath(String path) {
+        if (BPMH_ACTION_PATH.equals(path)) {
+            return true;
+        }
+        if (path == null || !path.startsWith(PUBLIC_FORM_PREFIX)) {
+            return false;
+        }
+        return RETIRED_ORIGINAL_FORM_VIEWS.contains(path.substring(PUBLIC_FORM_PREFIX.length()));
+    }
+
+    /**
+     * Whether CARLOS once had its own page at this address, also when that page was removed after an installed form
+     * replaced it or the legacy form was retired. Such an address gets an explanation instead of "not found".
+     *
+     * @param actionName String the action name prefixed with {@code form/}
+     * @return boolean {@code true} if the action is a kept or retired original form view
+     */
+    public static boolean isOriginalView(String actionName) {
+        if (actionName == null || !actionName.startsWith(FORM_ACTION_PREFIX)) {
+            return false;
+        }
+        String suffix = actionName.substring(FORM_ACTION_PREFIX.length());
+        return ALLOWED_WILDCARD_FORM_VIEWS.contains(suffix) || RETIRED_ORIGINAL_FORM_VIEWS.contains(suffix);
+    }
+
+    /**
+     * Converts a legacy public form JSP/HTML path into the address of a still-built-in form.
+     * Retired legacy form paths return {@code null}.
+     *
+     * @param legacyPath String the legacy public path, optionally with leading {@code ../} and query string
+     * @return String the resolved application-relative route, or {@code null} when retired or disallowed
      */
     public static String resolveActionPath(String legacyPath) {
         if (legacyPath == null || legacyPath.isBlank()) {
@@ -219,10 +282,6 @@ public final class FormViewRoutes {
         String pathOnly = queryIndex >= 0 ? trimmed.substring(0, queryIndex) : trimmed;
         String query = queryIndex >= 0 ? trimmed.substring(queryIndex) : "";
 
-        if ("/form/SetupForm.do".equals(pathOnly) || "/form/SetupForm".equals(pathOnly)) {
-            return "/form/SetupForm" + query;
-        }
-
         if ("/form/formXmlUpload.jsp".equals(pathOnly)) {
             return "/form/formXmlUpload" + query;
         }
@@ -231,10 +290,6 @@ public final class FormViewRoutes {
         }
         if ("/form/forwardname.jsp".equals(pathOnly)) {
             return "/form/forwardname" + query;
-        }
-        // The BC seed registers BPMH as "../formBPMH.do?demographic_no="; its address has no extension (#4732).
-        if ("/form/pharmaForms/formBPMH.jsp".equals(pathOnly) || "/formBPMH.do".equals(pathOnly)) {
-            return "/formBPMH" + query;
         }
         // The BC seed registers BC-WCB as "../billing/CA/BC/viewformwcb.do?demographic_no=" the same way.
         if ("/billing/CA/BC/viewformwcb.do".equals(pathOnly)) {
@@ -258,11 +313,60 @@ public final class FormViewRoutes {
     }
 
     /**
+     * Converts a retired legacy public form JSP/HTML/action path into its extensionless MVC route
+     * so callers (such as the chart form dropdown) send clinicians to the audited {@code RemovedForms}
+     * explanation instead of a raw 404 on a deleted {@code .jsp} or {@code .do} URL.
+     *
+     * @param legacyPath String the legacy public path, optionally with leading {@code ../} and query string
+     * @return String the retired action route with its original query string, or {@code null} when not retired
+     */
+    public static String resolveRetiredActionPath(String legacyPath) {
+        if (legacyPath == null || legacyPath.isBlank()) {
+            return null;
+        }
+        String trimmed = legacyPath.trim();
+        if (trimmed.startsWith("../")) {
+            trimmed = "/" + trimmed.substring(3);
+        }
+        if (!trimmed.startsWith("/")) {
+            trimmed = "/" + trimmed;
+        }
+        int queryIndex = trimmed.indexOf('?');
+        String pathOnly = queryIndex >= 0 ? trimmed.substring(0, queryIndex) : trimmed;
+        String query = queryIndex >= 0 ? trimmed.substring(queryIndex) : "";
+        if ("/formBPMH.do".equals(pathOnly) || BPMH_ACTION_PATH.equals(pathOnly)) {
+            return BPMH_ACTION_PATH + query;
+        }
+        if (!pathOnly.startsWith(PUBLIC_FORM_PREFIX)) {
+            return null;
+        }
+        String relativePath = pathOnly.substring(PUBLIC_FORM_PREFIX.length());
+        int extensionIndex = relativePath.lastIndexOf('.');
+        String viewName = extensionIndex >= 0 ? relativePath.substring(0, extensionIndex) : relativePath;
+        if (extensionIndex >= 0) {
+            String ext = relativePath.substring(extensionIndex);
+            if (!".jsp".equals(ext) && !".html".equals(ext) && !".do".equals(ext)) {
+                return null;
+            }
+        }
+        if (!isSafeRelativeView(viewName) || !RETIRED_ORIGINAL_FORM_VIEWS.contains(viewName)) {
+            return null;
+        }
+        return PUBLIC_FORM_PREFIX + viewName + query;
+    }
+
+    /**
      * Validates the hidden {@code form_link} value and returns its internal
-     * WEB-INF target.
+     * WEB-INF target for both kept and retired original form views so retired
+     * links can be explained rather than rejected as malformed.
+     *
+     * @param formLink String the submitted {@code form_link} parameter value
+     * @return String the validated internal {@code /WEB-INF/jsp/form/...} path, or {@code null} if invalid
      */
     public static String resolveInternalViewFromFormLink(String formLink) {
-        if (ALLOWED_WILDCARD_FORM_VIEWS.contains(formLink)) {
+        if (formLink != null
+                && (ALLOWED_WILDCARD_FORM_VIEWS.contains(formLink)
+                        || RETIRED_ORIGINAL_FORM_VIEWS.contains(formLink))) {
             formLink += ".jsp";
         }
         if (formLink == null || !SAFE_FORM_LINK_PATTERN.matcher(formLink).matches()) {
@@ -276,7 +380,7 @@ public final class FormViewRoutes {
     }
 
     static boolean isAllowedWildcardFormView(String relativeView) {
-        return ALLOWED_WILDCARD_FORM_VIEWS.contains(relativeView);
+        return relativeView != null && ALLOWED_WILDCARD_FORM_VIEWS.contains(relativeView);
     }
 
     private static boolean isSafeRelativeView(String relativeView) {

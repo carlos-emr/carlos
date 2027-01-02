@@ -21,9 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
-import io.github.carlos_emr.carlos.form.Growth0To36FormService;
-import io.github.carlos_emr.carlos.form.RehabStudyFormService;
-import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.ClinicalForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,7 +47,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -81,7 +78,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     @Mock
     private RemovedForms removedForms;
     @Mock
-    private RehabStudyFormService forms;
+    private ClinicalFormService clinicalForms;
 
     private FormForwardNamedController action;
 
@@ -105,11 +102,11 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
         when(mockRequest.getServletContext()).thenReturn(servletContext);
         when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(URI.create("file:/FAKE/formannual.jsp").toURL());
-        when(servletContext.getResource("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(URI.create("file:/FAKE/formSF36.jsp").toURL());
+        when(servletContext.getResource("/WEB-INF/jsp/form/formDischargeSummary.jsp")).thenReturn(URI.create("file:/FAKE/formDischargeSummary.jsp").toURL());
         registerMock(RemovedForms.class, removedForms);
 
         action = newController(FormForwardNamedController.class,
-                new FormViewVersionValidator(forms, mock(Growth0To36FormService.class), mock(ClinicalFormService.class)));
+                new FormViewVersionValidator(clinicalForms));
     }
 
     @AfterEach
@@ -244,26 +241,28 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCheckTheSavedVersion_beforeForwardingToATypedForm() throws Exception {
-        when(mockRequest.getParameter("form_link")).thenReturn("formSF36.jsp");
+        when(mockRequest.getParameter("form_link")).thenReturn("formDischargeSummary.jsp");
         when(mockRequest.getParameter("formId")).thenReturn("456");
-        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))
+        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formDischargeSummary.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
 
         assertThat(action.redisplay(mockRequest, mockResponse)).isNull();
 
-        var order = inOrder(forms, mockDispatcher);
-        order.verify(forms).requireReadable(mockLoggedInInfo, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 456);
+        var order = inOrder(clinicalForms, mockDispatcher);
+        order.verify(clinicalForms).requireReadable(mockLoggedInInfo,
+                ClinicalForms.forFormClass("DischargeSummary").orElseThrow(), 123, 456);
         order.verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
     @Test
     void shouldRefuseBeforeRendering_whenTheSavedVersionIsNotReadable() {
-        when(mockRequest.getParameter("form_link")).thenReturn("formSF36");
+        when(mockRequest.getParameter("form_link")).thenReturn("formDischargeSummary");
         when(mockRequest.getParameter("formId")).thenReturn("456");
-        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))
+        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formDischargeSummary.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
-        doThrow(new SecurityException("missing required sec object (_form)")).when(forms)
-                .requireReadable(mockLoggedInInfo, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 456);
+        doThrow(new SecurityException("missing required sec object (_form)")).when(clinicalForms)
+                .requireReadable(mockLoggedInInfo,
+                        ClinicalForms.forFormClass("DischargeSummary").orElseThrow(), 123, 456);
 
         assertThatThrownBy(() -> action.redisplay(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");

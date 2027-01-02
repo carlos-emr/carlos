@@ -22,9 +22,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -51,14 +48,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 /**
@@ -120,33 +115,6 @@ class FormRecordMissingChartFieldsUnitTest extends CarlosUnitTestBase {
         actor = mock(LoggedInInfo.class);
     }
 
-    private static MockedConstruction<FrmRecordHelp> savedFormRows() {
-        return mockConstruction(FrmRecordHelp.class,
-                (help, context) -> when(help.getFormRecord(anyString(), any(Object[].class))).thenReturn(new Properties()));
-    }
-
-    @Test
-    void shouldFillANewBcAr2007Form_whenTheChartFieldsAreMissing() throws Exception {
-        Properties props = new FrmBCAR2007Record().getFormRecord(null, PATIENT, 0);
-
-        assertThat(props.getProperty("c_surname")).isEqualTo("FAKE-Surname");
-        for (String field : new String[] {"c_address", "c_city", "c_province", "c_postal", "c_phn"}) {
-            assertThat(props.getProperty(field)).as(field).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldReopenASavedBcAr2007Form_whenTheChartFieldsAreMissing() throws Exception {
-        try (MockedConstruction<FrmRecordHelp> rows = savedFormRows()) {
-            Properties props = new FrmBCAR2007Record().getFormRecord(null, PATIENT, 7);
-
-            assertThat(props.getProperty("c_givenName_cur")).isEqualTo("FAKE-Given");
-            for (String field : new String[] {"c_address_cur", "c_city_cur", "c_province_cur", "c_postal_cur", "c_phn_cur"}) {
-                assertThat(props.getProperty(field)).as(field).isEmpty();
-            }
-        }
-    }
-
     @Test
     void shouldFillANewPositionHazardForm_whenTheChartAndClinicFieldsAreMissing() throws Exception {
         Properties props = new ClinicalForm(ClinicalForms.POSITION_HAZARD, clinicalFormService)
@@ -189,13 +157,5 @@ class FormRecordMissingChartFieldsUnitTest extends CarlosUnitTestBase {
 
         assertThat(props.getProperty("pg1_phn_cur")).isEmpty();
         assertThat(props.getProperty("pg1_phone_cur")).as("no \"null\" text").doesNotContain("null");
-    }
-
-    @Test
-    void shouldCopyAMissingSexAsEmpty_inTheMeasurementFormSave() throws Exception {
-        // The save copies the chart's sex into the form's properties; the controller needs a full request to run.
-        String controller = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormController.java"),
-                StandardCharsets.UTF_8);
-        assertThat(controller).contains("props.setProperty(\"gender\", StringUtils.defaultString(demo.getSex()));");
     }
 }

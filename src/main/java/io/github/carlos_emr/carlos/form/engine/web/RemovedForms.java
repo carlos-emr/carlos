@@ -124,6 +124,35 @@ public class RemovedForms {
         return true;
     }
 
+    /**
+     * Explains that a save or print POST targeting a retired legacy form endpoint or form class was not saved.
+     *
+     * @param request    HttpServletRequest the submitted request
+     * @param response   HttpServletResponse response receiving the HTTP 503 explanation page
+     * @param identifier String either a route path starting with {@code /} (such as {@code /form/BCAR2020Save})
+     *                   or a form class name suffix (such as {@code BCAR2012} or {@code BPMH}); never echoed raw
+     * @throws ServletException if forwarding to the explanation JSP fails
+     * @throws IOException      if writing the explanation response fails
+     */
+    public void explainRetiredSave(HttpServletRequest request, HttpServletResponse response, String identifier)
+            throws ServletException, IOException {
+        SiteForms siteForms = new SiteForms(registry.findAll());
+        Optional<SiteForms.Row> registered;
+        if (identifier != null && identifier.startsWith("/")) {
+            String address = SiteForms.withoutExtension(identifier);
+            registered = siteForms.rows().stream().filter(row -> row.path().equals(address)).findFirst();
+        } else if (identifier != null && !identifier.isBlank()) {
+            registered = siteForms.ofTable("form" + identifier);
+        } else {
+            registered = Optional.empty();
+        }
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String label = registered.map(SiteForms.Row::name).orElse(null);
+        String source = source(registered.map(SiteForms.Row::table).orElse(null), label);
+        audit(request, user, source);
+        FormExplanation.notSaved(PageTexts.locale(user, request), missing(label)).show(request, response);
+    }
+
     /** Without an answer of the database the caller goes on. The writer asks again, and saves nothing on a guess. */
     private boolean belongsToTheEngine(String table) {
         if (table == null) return false;

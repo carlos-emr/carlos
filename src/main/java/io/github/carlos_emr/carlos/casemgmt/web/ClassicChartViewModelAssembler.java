@@ -547,9 +547,13 @@ public class ClassicChartViewModelAssembler {
             if (form.isHidden()) {
                 String legacyFormValue = form.getFormValue();
                 String resolvedActionPath = FormViewRoutes.resolveActionPath(legacyFormValue);
+                String retiredActionPath = resolvedActionPath == null
+                        ? FormViewRoutes.resolveRetiredActionPath(legacyFormValue) : null;
                 String base;
                 if (resolvedActionPath != null) {
                     base = contextPath + resolvedActionPath;
+                } else if (retiredActionPath != null) {
+                    base = contextPath + retiredActionPath;
                 } else if (isSafeRelativeFormUrl(legacyFormValue)) {
                     base = legacyFormValue.trim();
                 } else {

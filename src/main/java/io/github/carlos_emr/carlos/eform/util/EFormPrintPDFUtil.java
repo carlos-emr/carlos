@@ -32,7 +32,6 @@
 // c_lastVisited, formId - if the form has multiple pages
 package io.github.carlos_emr.carlos.eform.util;
 
-import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,21 +39,22 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
+
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
+import io.github.carlos_emr.carlos.form.model.Growth0To36Measurement;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import io.github.carlos_emr.carlos.form.FrmRecord;
-import io.github.carlos_emr.carlos.form.FrmRecordFactory;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
@@ -93,6 +93,7 @@ public final class EFormPrintPDFUtil {
      *                     number) and {@code __graphType} ({@code LENGTH} or {@code HEAD_CIRC})
      * @param demographicManager DemographicManager used to load the patient record
      * @param measurementDao MeasurementDao used to load stored height and weight measurements
+     * @param formGrowth0To36Dao FormGrowth0To36Dao used to load the patient's latest Growth 0-36 form
      * @return Properties the values to plot and print, never {@code null}
      * @throws GrowthGraphUnavailableException if the graph type is not one CARLOS draws, the
      *                                         form could not choose the boys' or the girls' chart,
@@ -100,7 +101,8 @@ public final class EFormPrintPDFUtil {
      *                                         complete date of birth
      */
     public static Properties getFrmRourkeGraph(LoggedInInfo loggedInInfo, Properties full_props,
-                                               DemographicManager demographicManager, MeasurementDao measurementDao) {
+                                               DemographicManager demographicManager, MeasurementDao measurementDao,
+                                               FormGrowth0To36Dao formGrowth0To36Dao) {
         String graphType = full_props.getProperty("__graphType");
         if (!LENGTH_GRAPH.equals(graphType) && !HEAD_CIRCUMFERENCE_GRAPH.equals(graphType)) {
             throw new GrowthGraphUnavailableException(HttpServletResponse.SC_BAD_REQUEST, UNKNOWN_TYPE_KEY, null);
@@ -146,7 +148,7 @@ public final class EFormPrintPDFUtil {
         props.setProperty("c_Age", String.valueOf((now.getTime() - dob.getTime()) / 1000L / 60L / 60L / 24L));
 
         //now we add measurements from formGrowth0_36 form
-        addMeasurementsInFormGrowth0_36(loggedInInfo, props, demographicNo);
+        addMeasurementsInFormGrowth0_36(props, demographicNo, formGrowth0To36Dao);
 
         //now add measurements from Ht and Wt in measurements group
         // rbr2014.js posts the 2–19 year axes (Graphic7/8) as the sole page of this layout.
@@ -244,37 +246,32 @@ public final class EFormPrintPDFUtil {
         props.setProperty("__xDateScale_2", String.valueOf(Calendar.YEAR));
     }
 
-    private static void addMeasurementsInFormGrowth0_36(LoggedInInfo loggedInInfo, Properties props, Integer demographicNo) {
+    private static void addMeasurementsInFormGrowth0_36(Properties props, Integer demographicNo,
+                                                        FormGrowth0To36Dao formGrowth0To36Dao) {
         // The saved row the Growth 0-36 form's own "latest" shortcut opens: newest edit, then
         // highest ID. Not the newest-created form: every saved version keeps its form's creation
         // date, so a form created earlier but edited since would lose to an older version of a
         // newer form, and the chart would plot values the clinician has already replaced.
         EctFormData.PatientForm pfrm = EctFormData.getShortcutLatestPatientForm(
                 String.valueOf(demographicNo), EctFormData.GROWTH_FORM_TABLE);
-        if (pfrm != null) {
-            FrmRecord rec = (new FrmRecordFactory()).factory("Growth0_36");
-
-            try {
-                java.util.Properties growthProps = rec.getFormRecord(loggedInInfo, demographicNo, pfrm.formId);
-                Enumeration<Object> keys = growthProps.keys();
-                String key;
-                String value;
-                String date;
-                while (keys.hasMoreElements()) {
-                    key = (String) keys.nextElement();
-                    if (key.startsWith("date_")) {
-                        value = growthProps.getProperty(key, "");
-                        if (!value.equals("")) {
-                            date = value.replace("/", "-");
-                            props.setProperty(key, date);
-                        }
-                    } else if (key.startsWith("weight_") || key.startsWith("length_") || key.startsWith("headCirc_")) {
-                        props.setProperty(key, growthProps.getProperty(key, ""));
-                    }
-                }
-            } catch (SQLException e) {
-                MiscUtils.getLogger().error("", e);
+        if (pfrm == null || pfrm.formId == null) {
+            return;
+        }
+        FormGrowth0To36 form = formGrowth0To36Dao.findForPatient(demographicNo, pfrm.formId);
+        if (form == null) {
+            return;
+        }
+        for (int slot = 1; slot <= FormGrowth0To36.VISIT_COUNT; slot++) {
+            Growth0To36Measurement m = form.getMeasurement(slot);
+            if (m == null) {
+                continue;
             }
+            if (m.getDate() != null) {
+                props.setProperty("date_" + slot, UtilDateUtilities.DateToString(m.getDate(), "yyyy-MM-dd"));
+            }
+            props.setProperty("weight_" + slot, StringUtils.trimToEmpty(m.getWeight()));
+            props.setProperty("length_" + slot, StringUtils.trimToEmpty(m.getLength()));
+            props.setProperty("headCirc_" + slot, StringUtils.trimToEmpty(m.getHeadCirc()));
         }
     }
 

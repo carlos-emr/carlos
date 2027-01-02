@@ -219,7 +219,8 @@ class MovedOperationsUnitTest {
 
         rules.values().removeIf(rule -> rule.matcher("/carlos/any/address").find());
 
-        assertThat(rules).hasSizeGreaterThan(200);
+        // Retiring the 99 covered legacy JSP forms dropped ModSecurity form-prose rules from 43 to 3 (226 -> 186 total).
+        assertThat(rules).hasSizeGreaterThan(180);
         assertThat(table()).allSatisfy(row -> {
             Set<String> now = naming(rules, row.address());
             boolean answered = PageRoutes.has(row.old());

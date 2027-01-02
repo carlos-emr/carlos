@@ -32,13 +32,10 @@ import java.util.Set;
  * Registry of the 22 single-table clinical forms migrated from JDBC {@code Frm*Record} classes
  * to JPA entities (issue #5693).
  *
- * <p>Fifteen forms retired their {@code Frm*Record} classes completely and are routed by
- * {@link FrmRecordFactory} directly to {@link ClinicalForm}. Seven forms keep thin
- * {@link ClinicalForm} subclasses because existing JSP pages import their constants or call
- * extra provider/CAISI helper methods ({@code FrmchfRecord}, {@code FrmConsultantRecord},
- * {@code FrmDischargeSummaryRecord}, {@code FrmMentalHealthRecord},
- * {@code FrmMentalHealthForm1Record}, {@code FrmMentalHealthForm14Record},
- * {@code FrmMentalHealthForm42Record}).</p>
+ * <p>All 22 entity descriptors remain registered here for history, DAO, and CDS access.
+ * {@link FrmDischargeSummaryRecord} is retained for the Discharge Summary JSPs and
+ * {@code ReceptionAssessment} routes directly through {@link ClinicalForm}; the remaining
+ * legacy {@code Frm*Record} subclasses have been retired.</p>
  *
  * @since 2026-12-26
  */

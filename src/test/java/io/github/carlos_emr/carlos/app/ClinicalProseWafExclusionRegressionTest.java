@@ -179,8 +179,6 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("instruction")),
                 Arguments.of("1110", "/carlos/(?:rx/discontinueDrug|carlosrx/discontinueDrug)", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/(?:rx/ViewAddRxComment|carlosrx/ViewAddRxComment)", "POST", List.of("comment")),
-                Arguments.of("1146", "/carlos/(?:formBPMHSave|formBPMHReview|formBPMHPrint)", "POST",
-                        List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
                 Arguments.of("1147", "/carlos/(?:rx/addFavorite|carlosrx/addFavorite)", "POST", List.of("favoriteName")),
                 Arguments.of("1112", "/carlos/(?:rx/saveFavorite|carlosrx/saveFavorite)", "POST",
                         List.of("special", "customName", "favoriteName")),
@@ -933,15 +931,10 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("growth-form and legacy Rx comment names should not inherit global exclusions")
+    @DisplayName("numeric comment names should not inherit global exclusions")
     void shouldKeepGrowthFormCommentNamesOutsideGlobalExclusions() throws IOException {
-        for (String form : List.of("formGrowth0_36.jsp", "formGrowthChart.jsp")) {
-            String source = Files.readString(resolveProjectPath(
-                    Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form", form)), StandardCharsets.UTF_8);
-            assertThat(source).as("actual shared numeric argument on %s", form)
-                    .contains("name=\"comment_<%=i%>\"")
-                    .contains("/form/SaveForm\" method=\"post\"");
-        }
+        // formGrowth0_36.jsp and formGrowthChart.jsp have been retired, but numeric comment_<n>
+        // names must still stay out of global config-time exclusions (legacy Rx posts comment_<rand>).
         // Read actual config-time targets rather than only the expected Rx table.
         // Runtime CRS behavior is independently checked by the engine harness.
         Matcher targets = Pattern.compile(

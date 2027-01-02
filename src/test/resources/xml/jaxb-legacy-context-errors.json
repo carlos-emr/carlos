@@ -1,7 +1,6 @@
 {
   "io.github.carlos_emr.carlos.commn.model.Allergy": "incompatible JavaBean accessor: Allergy.setDemographicNo(int)",
   "io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto": "no zero-argument constructor: io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto",
-  "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean": "incompatible JavaBean accessor: Allergy.setDemographicNo(int)",
   "io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO": "no zero-argument constructor: io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO",
   "io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse": "no zero-argument constructor: io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto",
   "io.github.carlos_emr.carlos.webserv.rest.to.AllergyResponse": "no zero-argument constructor: io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalNativeDateDto",

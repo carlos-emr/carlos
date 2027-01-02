@@ -71,7 +71,6 @@ class PageRouteTableUnitTest {
      */
     private static final Map<String, String> CHOSEN_FROM_A_LIST = Map.of(
             "/form/* -> computed:Optional.orElse", "FormViewRoutes.pageOf",
-            "/form/SetupForm -> view:/WEB-INF/jsp/form/form*.jsp", "SetupFormNameResolver",
             "/form/forwardshortcutname -> redirect:*", "FormShortcutRouteResolver.resolve",
             "/form/native -> redirect:*", "HistoryEntry.url");
 

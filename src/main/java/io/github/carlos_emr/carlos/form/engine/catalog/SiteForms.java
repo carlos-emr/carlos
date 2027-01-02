@@ -81,7 +81,7 @@ public final class SiteForms {
 
         /** Something outside the forms module that the site has put into its menu. */
         public boolean external() {
-            return !address.startsWith("/form/") && builtIn() == null;
+            return !address.startsWith("/form/") && !FormViewRoutes.isRetiredActionPath(path()) && builtIn() == null;
         }
     }
 

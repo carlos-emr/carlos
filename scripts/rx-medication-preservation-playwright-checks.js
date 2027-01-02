@@ -24,7 +24,6 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {
   openRx, stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows,
 } = require('./rx-stash-patient-isolation-playwright-checks');
-const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
 const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 const { createUnbookedThrowaway } = require('./lib/gap-provider-fixture');
 const { stageExisting } = require('./lib/rx-ui-workflow');
@@ -381,7 +380,7 @@ async function workflow(s) {
 
     await bpmh.reload();
     await verifyHistoricalRows(bpmh);
-    assertPageNotInstalled(await captureBpmhPrint(bpmh, { patient, saved: savedId }));
+    throw new Error('formBPMH was retired onto carlos-forms; update live Step 4 to assert RemovedForms HTTP 503 or run with carlos-forms installed');
     await bpmh.close();
   });
 

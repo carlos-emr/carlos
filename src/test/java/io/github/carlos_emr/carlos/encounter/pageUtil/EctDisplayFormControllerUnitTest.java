@@ -66,8 +66,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("form")
 @DisplayName("eChart Forms module started-form items")
 class EctDisplayFormControllerUnitTest {
-    private static final String ANNUAL = "../form/formannual.jsp?demographic_no=";
-    private static final String CHF = "../form/formchf.jsp?demographic_no=";
+    private static final String ANNUAL = "../form/formDischargeSummary.jsp?demographic_no=";
+    private static final String CHF = "../form/formcounsellorassessment.jsp?demographic_no=";
 
     private final FakeForms site = new FakeForms();
     private final HistoryMarkResolver marks = mock(HistoryMarkResolver.class);
@@ -135,7 +135,7 @@ class EctDisplayFormControllerUnitTest {
         assertThat(panel.numItems()).isZero();
         assertThat(panel.numPopUpMenuItems()).isEqualTo(1);
         assertThat(panel.getPopUpConfig(0).url())
-                .startsWith("/carlos/form/formannual?demographic_no=7&formId=0&provNo=999998");
+                .startsWith("/carlos/form/formDischargeSummary?demographic_no=7&formId=0&provNo=999998");
         assertThat(panel.getPopUpText(0)).isEqualTo("Annual");
     }
 
@@ -175,14 +175,14 @@ class EctDisplayFormControllerUnitTest {
     void shouldOfferFormsByName_withBcFormsFirst() {
         site.register("Annual", ANNUAL, "formAnnual", 1);
         site.register("CHF", CHF, "formchf", 2);
-        site.register("BC-INR", "../form/formbcinr.jsp?demographic_no=", "formBCINR", 9);
+        site.register("BC-WCB", "../billing/CA/BC/viewformwcb.do?demographic_no=", "formWCB", 9);
         site.register("Hidden", "../form/formalpha.jsp?demographic_no=", "formAlpha", 0);
         site.install("note");
 
         NavBarDisplayDAO panel = render();
 
         assertThat(IntStream.range(0, panel.numPopUpMenuItems()).mapToObj(panel::getPopUpText))
-                .containsExactly("BC-INR", "Annual", "CHF", "FAKE note");
+                .containsExactly("BC-WCB", "Annual", "CHF", "FAKE note");
         assertThat(panel.getPopUpConfig(3).url())
                 .isEqualTo("/carlos/form/native?form=note&entry=note&demographic_no=7&formId=new&provNo=999998&parentAjaxId=forms&appointmentNo=11");
     }
@@ -311,7 +311,7 @@ class EctDisplayFormControllerUnitTest {
     @Test
     void shouldSerializeGuardArgumentsAsJson_whenFormNameContainsPunctuation() throws Exception {
         String name = "Caregiver's, \\\"record\\\" \\\\ suivi";
-        site.register(name, "../form/formcaregiver.jsp?demographic_no=", "formCaregiver", 1);
+        site.register(name, "../form/formreceptionassessment.jsp?demographic_no=", "formCaregiver", 1);
         String expression = render().getAutoCompleteItems().getFirst().jsExpression();
         String prefix = "openEncounterForm.apply(null,";
         assertThat(expression).startsWith(prefix).endsWith(");");

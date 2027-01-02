@@ -70,12 +70,12 @@ test('should take the frame from a LogSafe.exceptionTrace line, which has no par
   // LogSafe.exceptionTrace prints "  at pkg.Class.method:N"; the matcher once required "(", so every
   // LogSafe-logged event lost its @Frame and frame-pinned baseline entries explained nothing.
   const r = audit(t, [
-    '2026-12-08 04:40:11,612 ERROR pageUtil.RhImmuneGlobulinController (RhImmuneGlobulinController.java:114) - The form was not stored:',
-    'java.sql.SQLException',
-    '  at io.github.carlos_emr.carlos.form.FrmRecordHelp.saveFormRecord:62',
-    '  at io.github.carlos_emr.carlos.form.pageUtil.RhImmuneGlobulinController.save:112',
+    '2026-12-08 04:40:11,612 ERROR service.FormArchiveImportService (FormArchiveImportService.java:114) - The form was not imported:',
+    'io.github.carlos_emr.carlos.util.JDBCUtil$XmlImportException',
+    '  at io.github.carlos_emr.carlos.util.JDBCUtil.validateImportFormTable:62',
+    '  at io.github.carlos_emr.carlos.form.service.FormArchiveImportService.importArchive:112',
   ], { baseline: fs.readFileSync(BASELINE, 'utf8') });
-  assert.match(r.out, /KNOWN +1 +ERROR pageUtil\.RhImmuneGlobulinController \(RhImmuneGlobulinController\.java:114\) @FrmRecordHelp\.saveFormRecord :: java\.sql\.SQLException\n/);
+  assert.match(r.out, /KNOWN +1 +ERROR service\.FormArchiveImportService \(FormArchiveImportService\.java:114\) @JDBCUtil\.validateImportFormTable :: io\.github\.carlos_emr\.carlos\.util\.JDBCUtil\$XmlImportException\n/);
   assert.equal(r.status, 0, r.out);
 });
 

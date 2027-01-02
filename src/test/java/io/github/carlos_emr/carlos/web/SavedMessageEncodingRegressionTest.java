@@ -53,12 +53,6 @@ class SavedMessageEncodingRegressionTest {
         assertSavedMessageEncoded("admin/sitesAdminDetail.jsp");
     }
 
-    @Test
-    @DisplayName("should encode savedMessage in BPMH form")
-    void shouldEncodeSavedMessage_inBpmhForm() throws IOException {
-        assertSavedMessageEncoded("form/pharmaForms/formBPMH.jsp");
-    }
-
     private static void assertSavedMessageEncoded(String relativePath) throws IOException {
         String jsp = Files.readString(JSP_ROOT.resolve(relativePath), StandardCharsets.UTF_8);
 

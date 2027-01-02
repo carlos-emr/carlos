@@ -858,13 +858,6 @@ def body_smuggling_targets(repo):
         "eform/addEForm": ("Letter", ()),
         "form/SaveForm": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/SaveFormAndClose": ("admissionNotes", (("form_class", "DischargeSummary"),)),
-        "form/SaveFormAndPrint": ("comments", (("form_class", "Counseling"),)),
-        "form/AutosaveForm": ("admissionNotes", (("form_class", "DischargeSummary"),)),
-        "form/createpdf": ("comments", (("form_class", "Invoice"),)),
-        "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
-        "form/formmhoutcomeprint": ("o_outComments", (("form_class", "MentalHealth"),)),
-        "form/formmhreferralprint": ("r_refComments", (("form_class", "MentalHealth"),)),
-        "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
         "demographic/ContactSaveList": ("contact_1.note", ()),
         "oscarMDS/SaveManualLab": ("test_1.labnotes", ()),
@@ -895,50 +888,11 @@ def body_smuggling_targets(repo):
     return targets
 
 
-# Forms whose "Print" posts the fields of the save to an address of its own: (address, form_class, a free-text field).
-PRINTED_FORMS = (
-    ("/carlos/form/createpdf", "BCAR", "pg1_curMedic"),
-    ("/carlos/form/createpdf", "BCAR2007", "pg1_allergy"),
-    ("/carlos/form/createpdf", "BCAR2012", "pg1_deprPsySpec"),
-    ("/carlos/form/createpdf", "BCBirthSumMo2008", "delOtherText"),
-    ("/carlos/form/createpdf", "BCBrithSumMo", "delOtherSpec"),
-    ("/carlos/form/createpdf", "BCNewBorn", "c_riskFactor"),
-    ("/carlos/form/createpdf", "BCNewBorn2008", "Section8SkinText"),
-    ("/carlos/form/createpdf", "Invoice", "comments"),
-    ("/carlos/form/createpdf", "PositionHazard", "AdditionalNotes"),
-    ("/carlos/form/formmhassessmentprint", "MentalHealth", "a_assComments"),
-    ("/carlos/form/formmhoutcomeprint", "MentalHealth", "o_outComments"),
-    ("/carlos/form/formmhreferralprint", "MentalHealth", "r_refComments"),
-)
-
-
 def print_cases(variants, corpus):
     """A text that a user can save can be printed too, and nothing else gets past the check on the way."""
     cases = []
     xss = {"expect": "inbound", "signatures": ("941100", "941110")}
     refused = {"expect": "inbound", "signatures": ("931100",)}
-    for route, form_class, field in PRINTED_FORMS:
-        name = f"form-print-{route.rsplit('/', 1)[1]}-{form_class}"
-        identity = (("form_class", form_class), ("submit", "print"))
-        cases.append(request_case(f"{name}-saved", 5400, "/carlos/form/SaveForm", field, corpus, extra=identity))
-        for variant, value in variants:
-            cases.append(request_case(f"{name}-{variant}", 5400, route, field, value, extra=identity))
-        for label, target, argument, method, extra in (
-            ("wrong-route", route + "Evil", field, "POST", identity),
-            ("wrong-form", route, field, "POST", (("form_class", "Other"),)),
-            ("no-form", route, field, "POST", ()),
-            ("two-forms", route, field, "POST", (("form_class", "Other"), *identity)),
-            ("wrong-method", route, field, "GET", identity),
-            ("other-field", route, "demographic_no", "POST", identity),
-        ):
-            cases.append(request_case(f"{name}-{label}", 5400, target, argument, RFI, method, extra=extra, **refused))
-        cases.append(request_case(f"{name}-xss", 5400, route, field, XSS, extra=identity, **xss))
-    # Nine forms share one address: each only with its own fields.
-    cases.append(request_case("form-print-field-of-another-form", 5400, "/carlos/form/createpdf", "pg1_curMedic",
-                              RFI, extra=(("form_class", "Invoice"),), **refused))
-    # Each page of the mental health form prints at its own address: the texts of another page have no business there.
-    cases.append(request_case("form-print-field-of-another-page", 5400, "/carlos/form/formmhoutcomeprint", "r_refComments",
-                              RFI, extra=(("form_class", "MentalHealth"),), **refused))
     # A lab report and a document keep the comment in the form that "Print" and the macros post.
     for name, route in (("print", "/carlos/lab/CA/ALL/PrintPDF"), ("macro", "/carlos/oscarMDS/RunMacro?name=FAKE")):
         identity = (("segmentID", "12"), ("labType", "HL7"))
@@ -955,9 +909,6 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases = []
     variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     for route, fields in (
-        ("/carlos/formBPMHSave", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
-        ("/carlos/formBPMHReview", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
-        ("/carlos/formBPMHPrint", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
         ("/carlos/rx/addFavorite", ("favoriteName",)),
         ("/carlos/rx/saveFavorite", ("favoriteName",)),
         ("/carlos/carlosrx/addFavorite", ("favoriteName",)),
@@ -2606,7 +2557,6 @@ class MechanicsTests(unittest.TestCase):
         sections = re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)
         common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
         routes = [
-            ("1146", "/carlos/(?:formBPMHSave|formBPMHReview|formBPMHPrint)", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
             ("1147", "/carlos/(?:rx/addFavorite|carlosrx/addFavorite)", {"favoriteName"}),
             ("1112", "/carlos/(?:rx/saveFavorite|carlosrx/saveFavorite)", {"special", "customName", "favoriteName"}),
         ]

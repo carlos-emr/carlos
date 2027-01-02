@@ -333,10 +333,10 @@ class ListBlockLoadersUnitTest {
         @Test
         @DisplayName("should list each started form by its latest row, most recent first, flagging a requisition without a report")
         void shouldListStartedForms_mostRecentFirst() {
-            site.register("Rourke 2017", "../form/formrourke2017complete.jsp?demographic_no=", "formRourke", 1);
-            site.register("Lab Req 2007", "../form/formlabreq07.jsp?demographic_no=", "formLabReq07", 2);
-            site.register("Never started", "../form/formannual.jsp?demographic_no=", "formUnused", 3);
-            site.register("Link only", "../form/formchf.jsp?demographic_no=", "", 4);
+            site.register("Rourke 2017", "../form/formDischargeSummary.jsp?demographic_no=", "formRourke", 1);
+            site.register("Lab Req 2007", "../form/formcounsellorassessment.jsp?demographic_no=", "formLabReq07", 2);
+            site.register("Never started", "../form/formreceptionassessment.jsp?demographic_no=", "formUnused", 3);
+            site.register("Link only", "../form/formselect.jsp?demographic_no=", "", 4);
             site.row(2, "formRourke", 5, "2024-02-02", "101", null);
             site.row(2, "formLabReq07", 6, "2025-01-01", "101", null);
             site.row(2, "formLabReq07", 7, "2025-03-03", "101", null);

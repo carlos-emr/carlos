@@ -17,12 +17,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.ClinicalForms;
-import io.github.carlos_emr.carlos.form.Growth0To36FormService;
-import io.github.carlos_emr.carlos.form.RehabStudyFormService;
-import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.web.FormPageViewModel;
-import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,14 +41,12 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.util.HashSet;
-import java.util.Properties;
 import java.util.Set;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -74,10 +67,9 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     private final LoggedInInfo user = new LoggedInInfo();
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final RemovedForms removedForms = mock(RemovedForms.class);
-    private final RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
     private final ClinicalFormService clinicalForms = mock(ClinicalFormService.class);
     /** The pages that CARLOS is packaged with here. */
-    private final Set<String> packaged = new HashSet<>(Set.of("formannual"));
+    private final Set<String> packaged = new HashSet<>(Set.of("formDischargeSummary"));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final Model model = new ConcurrentModel();
     private MockHttpServletRequest request;
@@ -89,10 +81,8 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         registerMock(RemovedForms.class, removedForms);
         when(rights.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(true);
-        controller = newController(ViewFormController.class,
-                new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms),
-                new FormPageViewModelAssembler(questionnaires));
-        open("formannual");
+        controller = newController(ViewFormController.class, new FormViewVersionValidator(clinicalForms));
+        open("formDischargeSummary");
     }
 
     private void open(String view) {
@@ -117,42 +107,11 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
                 refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(status));
     }
 
-    /** The page itself has no Java that could read the record. */
-    @Test
-    void shouldGiveThePageItsAnswers_forAPageWithoutJava() throws Exception {
-        when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
-        packaged.add("formSF36");
-        open("formSF36");
-        request.setParameter("formId", "0");
-
-        assertThat(show()).isEqualTo("form/formSF36");
-
-        assertThat(model.getAttribute("page")).isInstanceOf(FormPageViewModel.class);
-    }
-
     @Test
     void shouldGiveNoModel_forAPageThatReadsItsRecordItself() throws Exception {
-        assertThat(show()).isEqualTo("form/formannual");
+        assertThat(show()).isEqualTo("form/formDischargeSummary");
 
         assertThat(model.asMap()).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formbcarpg1namepopup", "formRourke2006intro",
-            "formlatelifedisabilityvisualAid1", "formlatelifedisabilityvisualAid2",
-            "formlatelifefunctionvisualAid1", "formlatelifefunctionvisualAid2"})
-    void shouldRequireGeneralFormReadOnlyForPatientFreeViews_withoutPatientParameters(String view) throws Exception {
-        packaged.add(view);
-        open(view);
-        request.removeParameter("demographic_no");
-        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
-
-        when(rights.hasPrivilege(user, "_form", "r", null)).thenReturn(true);
-        assertThat(show()).isEqualTo("form/" + view);
-
-        request.setParameter("demographicNo", "124");
-        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
-        verify(rights).hasPrivilege(user, "_form", "r", "124");
     }
 
     @Test
@@ -171,7 +130,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowThePage_ofTheAddress() throws Exception {
-        assertThat(show()).isEqualTo("form/formannual");
+        assertThat(show()).isEqualTo("form/formDischargeSummary");
     }
 
     /** The request of an include keeps the address of the page around it. */
@@ -179,9 +138,9 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldShowThePageOfTheIncludedAddress_insideAnotherPage() throws Exception {
         request.setServletPath("/WEB-INF/jsp/encounter/FAKE.jsp");
         request.setDispatcherType(DispatcherType.INCLUDE);
-        request.setAttribute(RequestDispatcher.INCLUDE_SERVLET_PATH, "/form/formannual");
+        request.setAttribute(RequestDispatcher.INCLUDE_SERVLET_PATH, "/form/formDischargeSummary");
 
-        assertThat(show()).isEqualTo("form/formannual");
+        assertThat(show()).isEqualTo("form/formDischargeSummary");
     }
 
     @ParameterizedTest
@@ -227,13 +186,10 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseBeforeRendering_whenATypedFormPageNamesAnotherPatientsVersion() {
-        when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
-        packaged.add("formSF36");
-        open("formSF36");
         request.setParameter("formId", "44");
         SecurityException refusal = new SecurityException("missing required sec object (_form)");
-        doThrow(refusal).when(questionnaires).requireReadable(user,
-                RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 44);
+        doThrow(refusal).when(clinicalForms).requireReadable(user,
+                ClinicalForms.forView("formDischargeSummary").orElseThrow(), 123, 44);
 
         assertThatThrownBy(this::show).isSameAs(refusal);
     }
@@ -246,13 +202,13 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         if (record != null) {
             request.setParameter("formId", record);
         }
-        when(removedForms.explainUninstalled(request, response, "/form/formannual")).thenReturn(true);
+        when(removedForms.explainUninstalled(request, response, "/form/formDischargeSummary")).thenReturn(true);
 
         assertThat(show()).isNull();
 
-        verify(removedForms).explainUninstalled(request, response, "/form/formannual");
+        verify(removedForms).explainUninstalled(request, response, "/form/formDischargeSummary");
         if ("0".equals(record)) {
-            verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formannual").orElseThrow(), 123, 0);
+            verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formDischargeSummary").orElseThrow(), 123, 0);
         } else {
             verifyNoInteractions(clinicalForms);
         }
@@ -263,9 +219,9 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         request.setParameter("formId", "44");
         when(removedForms.explainUninstalled(any(), any(), any())).thenReturn(true);
 
-        assertThat(show()).isEqualTo("form/formannual");
+        assertThat(show()).isEqualTo("form/formDischargeSummary");
 
-        verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formannual").orElseThrow(), 123, 44);
+        verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formDischargeSummary").orElseThrow(), 123, 44);
         verifyNoInteractions(removedForms);
     }
 
@@ -282,7 +238,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     void shouldAnswerBothMethods_forAPage(String method) throws Exception {
         packaged.clear();
         try (PageServletFixture pages = PageServletFixture.with(rights, ViewFormController.class, () -> controller)) {
-            MockHttpServletRequest asked = pages.signedIn(method, "/form/formannual");
+            MockHttpServletRequest asked = pages.signedIn(method, "/form/formDischargeSummary");
 
             assertThat(pages.send(asked).getStatus()).isEqualTo(404);
         }

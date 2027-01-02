@@ -355,9 +355,9 @@ class ClinicalFormServiceUnitTest {
         when(providerDataDao.findByProviderNo("000123")).thenReturn(padded);
 
         try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {
-            assertThat(new FrmConsultantRecord(service).getProvName("000123"))
+            assertThat(service.findConsultantProviderName("000123"))
                     .isEqualTo("Dr. Alex FAKE-Padded");
-            assertThat(new FrmMentalHealthRecord(service).getFormCustRecord(new Properties(), "000123"))
+            assertThat(service.populateMentalHealthReferredBy(new Properties(), "000123"))
                     .containsEntry("c_referredBy", "FAKE-Padded, Alex");
             assertThat(new FrmDischargeSummaryRecord(service).getCaisiFormRecord(PATIENT, 0, "000123", 0))
                     .containsEntry("providerName", "FAKE-Padded, Alex");
@@ -486,27 +486,12 @@ class ClinicalFormServiceUnitTest {
     }
 
     @Test
-    void shouldDelegateAllSevenDedicatedRecordSubclasses_throughClinicalFormService() throws Exception {
+    void shouldDelegateDischargeSummaryRecord_throughClinicalFormService() throws Exception {
         ClinicalFormService mockService = mock(ClinicalFormService.class);
         Properties sample = new Properties();
-        when(mockService.populateConsultantSpecialist(sample, "5")).thenReturn(sample);
-        when(mockService.findConsultantProviderName(PROVIDER_NO)).thenReturn("FAKE-Doc, Jane");
-        when(mockService.populateConsultantInitialRefDoc(sample, PATIENT)).thenReturn(sample);
         when(mockService.loadDischargeSummaryCaisi(PATIENT, 0, PROVIDER_NO, 2)).thenReturn(sample);
-        when(mockService.populateMentalHealthReferredBy(sample, PROVIDER_NO)).thenReturn(sample);
-        when(mockService.populateMentalHealthStatutoryProviders(sample, "999998")).thenReturn(sample);
 
         try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {
-            FrmchfRecord chf = new FrmchfRecord(mockService);
-            assertThat(chf.findActionValue(null)).isEqualTo("failure");
-            assertThat(chf.findActionValue("print")).isEqualTo("print");
-            assertThat(chf.findActionValue("save")).isEqualTo("save");
-            assertThat(chf.findActionValue("exit")).isEqualTo("exit");
-            assertThat(chf.findActionValue("other")).isEqualTo("failure");
-            assertThat(chf.createActionURL("w", "print", "1", "2")).isEqualTo("w?demoNo=1&formId=2");
-            assertThat(chf.createActionURL("w", "save", "1", "2")).isEqualTo("w?demographic_no=1&formId=2");
-            assertThat(chf.createActionURL("w", "exit", "1", "2")).isEqualTo("w");
-
             FrmDischargeSummaryRecord discharge = new FrmDischargeSummaryRecord(mockService);
             assertThat(discharge.getCaisiFormRecord(PATIENT, 0, 999998, 2)).isSameAs(sample);
             assertThat(discharge.findActionValue(null)).isEqualTo("failure");
@@ -517,23 +502,6 @@ class ClinicalFormServiceUnitTest {
             assertThat(discharge.createActionURL("w", "print", "1", "2")).isEqualTo("w?demoNo=1&formId=2");
             assertThat(discharge.createActionURL("w", "save", "1", "2")).isEqualTo("w?demographic_no=1&formId=2");
             assertThat(discharge.createActionURL("w", "exit", "1", "2")).isEqualTo("w");
-
-            FrmConsultantRecord consultant = new FrmConsultantRecord(mockService);
-            assertThat(consultant.getDocInfo(sample, "5")).isSameAs(sample);
-            assertThat(consultant.getProvName(999998)).isEqualTo("FAKE-Doc, Jane");
-            assertThat(consultant.getInitRefDoc(sample, PATIENT)).isSameAs(sample);
-
-            FrmMentalHealthRecord mh = new FrmMentalHealthRecord(mockService);
-            assertThat(mh.getFormCustRecord(sample, 999998)).isSameAs(sample);
-
-            FrmMentalHealthForm1Record mh1 = new FrmMentalHealthForm1Record(mockService);
-            assertThat(mh1.getFormCustRecord(sample, "999998")).isSameAs(sample);
-
-            FrmMentalHealthForm14Record mh14 = new FrmMentalHealthForm14Record(mockService);
-            assertThat(mh14.getFormCustRecord(sample, "999998")).isSameAs(sample);
-
-            FrmMentalHealthForm42Record mh42 = new FrmMentalHealthForm42Record(mockService);
-            assertThat(mh42.getFormCustRecord(sample, "999998")).isSameAs(sample);
         }
     }
 

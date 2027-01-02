@@ -33,7 +33,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
@@ -44,8 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormGroup;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.form.FrmLabReq07Record;
-import io.github.carlos_emr.carlos.form.FrmLabReq10Record;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -92,15 +92,18 @@ public class PregnancyFormService {
     private final MeasurementDao measurementDao;
     private final EFormDao eformDao;
     private final EFormGroupDao eformGroupDao;
+    private final LabRequisitionPrefill labRequisitionPrefill;
 
     public PregnancyFormService(SecurityInfoManager securityInfoManager, @Qualifier("allergyDao") AllergyDao allergyDao,
-            DrugDao drugDao, MeasurementDao measurementDao, EFormDao eformDao, EFormGroupDao eformGroupDao) {
+            DrugDao drugDao, MeasurementDao measurementDao, EFormDao eformDao, EFormGroupDao eformGroupDao,
+            DemographicManager demographicManager, ClinicDAO clinicDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.allergyDao = allergyDao;
         this.drugDao = drugDao;
         this.measurementDao = measurementDao;
         this.eformDao = eformDao;
         this.eformGroupDao = eformGroupDao;
+        this.labRequisitionPrefill = new LabRequisitionPrefill(demographicManager, clinicDao, providerDao);
     }
 
     public void getLatestFormIdByPregnancy(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -117,13 +120,13 @@ public class PregnancyFormService {
     }
 
     /** Screening for group B streptococcus. */
-    public void createGBSLabReq(HttpServletRequest request) throws SQLException {
+    public void createGBSLabReq(HttpServletRequest request) {
         openLabRequisition(request, isChecked(request, "penicillin")
                 ? Map.of(OTHER_TEST, "Vaginal Anal GBS w/ sensitivities", "o_otherTests2", "pt allergic to penicillin")
                 : Map.of(OTHER_TEST, "Vaginal Anal GBS"));
     }
 
-    public void createMCVLabReq(HttpServletRequest request) throws SQLException {
+    public void createMCVLabReq(HttpServletRequest request) {
         Map<String, String> fields = new HashMap<>();
         if (isChecked(request, "ferritin")) {
             fields.put("b_ferritin", TICKED);
@@ -135,7 +138,7 @@ public class PregnancyFormService {
     }
 
     /** Glucose challenge, with the tests that go along with it: blood count, urine and a repeat antibody screen. */
-    public void createGCTLabReq(HttpServletRequest request) throws SQLException {
+    public void createGCTLabReq(HttpServletRequest request) {
         Map<String, String> fields = new HashMap<>();
         if (isChecked(request, "hb")) {
             fields.put("h_cbc", TICKED);
@@ -153,7 +156,7 @@ public class PregnancyFormService {
     }
 
     /** Glucose tolerance test. */
-    public void createGTTLabReq(HttpServletRequest request) throws SQLException {
+    public void createGTTLabReq(HttpServletRequest request) {
         openLabRequisition(request, isChecked(request, "glucose") ? Map.of(OTHER_TEST, "2 Hr 75gm GLUCOSE Screen") : Map.of());
     }
 
@@ -162,7 +165,7 @@ public class PregnancyFormService {
     }
 
     /** Puts a new requisition with these fields filled in into the session, where its form reads it. */
-    private static void openLabRequisition(HttpServletRequest request, Map<String, String> fields) throws SQLException {
+    private void openLabRequisition(HttpServletRequest request, Map<String, String> fields) {
         String patient = request.getParameter(PATIENT);
         if (patient == null || !patient.matches("\\d+")) {
             String shown = LogSafe.sanitize(patient);
@@ -173,14 +176,7 @@ public class PregnancyFormService {
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         String provider = user.getLoggedInProviderNo();
         boolean of2007 = "07".equals(CarlosProperties.getInstance().getProperty("onare_labreqver", "07"));
-        Properties form;
-        if (of2007) {
-            FrmLabReq07Record requisition = new FrmLabReq07Record();
-            form = requisition.getFormCustRecord(user, requisition.getFormRecord(user, demographicNo, 0), provider);
-        } else {
-            FrmLabReq10Record requisition = new FrmLabReq10Record();
-            form = requisition.getFormCustRecord(requisition.getFormRecord(user, demographicNo, 0), provider);
-        }
+        Properties form = labRequisitionPrefill.prefill(user, demographicNo, provider, of2007);
         form.putAll(fields);
         request.getSession().setAttribute((of2007 ? "labReq07" : "labReq10") + demographicNo, form); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep - demographicNo validated as numeric above
     }

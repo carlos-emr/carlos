@@ -76,42 +76,15 @@ class FormCatalogPagesJspRegressionTest {
                 }
             }
         }
-        assertThat(links).as("form pages declaring a return link").isGreaterThan(20);
+        assertThat(links).as("form pages declaring a return link").isEqualTo(4);
         assertThat(missing).as("return links naming no page").isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"formConsultant.jsp", "formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp",
-            "formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
+    @ValueSource(strings = {"formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
     @DisplayName("should keep the session provider's leading zeros for clinical form lookups")
     void shouldRetainProviderIdentifier_whenReadingSessionUser(String page) throws IOException {
         assertThat(read(page)).contains("String provNo = (String) session.getAttribute(\"user\");")
                 .doesNotContain("Integer.parseInt(provNo)", "<%=provNo%>");
-    }
-
-    @Test
-    @DisplayName("should return CESD to its own page after Save")
-    void shouldReturnToCesdPage_afterSave() throws IOException {
-        assertThat(read("formCESD.jsp")).contains("String formLink = \"formCESD.jsp\"").doesNotContain("formCDSD");
-    }
-
-    @Test
-    @DisplayName("should encode every saved ALPHA text value")
-    void shouldEncodeSavedText_onAlphaPage() throws IOException {
-        // The page never opened before FrmAlphaRecord existed (issue #4590); once it does, a stored value with a quote,
-        // < or </textarea> must come back as typed rather than end the attribute or the box.
-        String source = read("formalpha.jsp");
-        assertThat(source).doesNotContainPattern("value=\"<%=\\s*props\\.getProperty");
-        assertThat(source).doesNotContainPattern("><%=\\s*props\\.getProperty\\([^)]*\\)\\s*%></textarea>");
-        assertThat(source).contains(
-                "><carlos:encode value='<%= props.getProperty(\"socialSupport\", \"\") %>'/></textarea>",
-                "value=\"<carlos:encode value='<%= props.getProperty(\"other1Name\", \"\") %>' context=\"htmlAttribute\"/>\"");
-    }
-
-    @Test
-    @DisplayName("should not link the ALPHA stylesheet that was never shipped")
-    void shouldNotLinkMissingStylesheet_onAlphaPage() throws IOException {
-        assertThat(read("formalpha.jsp")).doesNotContain("alphaStyle.css");
-        assertThat(Path.of("src/main/webapp/form/alphaStyle.css")).doesNotExist();
     }
 }

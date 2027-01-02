@@ -165,63 +165,6 @@ test('empty or absent completion text does not insert a spurious newline', () =>
   }
 });
 
-test('the completion JSP encodes each request attribute once in JavaScript context', () => {
-  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formSaveAndExit.jsp'), 'utf8');
-  for (const name of ['demographicNo', 'diagnosisVT']) {
-    assert.equal(jsp.split(`\u0024{carlos:forJavaScript(requestScope.${name})}`).length - 1, 1);
-  }
-  const scripts = inlineScripts(jsp);
-  assert.equal(scripts.length, 1, 'expected one inline completion script');
-  const script = scripts[0]
-    .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
-    .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'Saved');
-  for (const change of ['none', 'navigation', 'editor', 'note']) {
-    const f = fixture();
-    const events = new EventTarget();
-    const note = {value: '77'};
-    const query = f.opener.document.querySelectorAll;
-    f.opener.document.querySelectorAll = selector => selector.includes('noteId') ? [note] : query(selector);
-    require('node:vm').runInNewContext(script, {window: f.popup, document: events, completeEncounterForm, encounterTarget});
-    assert.deepEqual(f.actions, [], 'completion must await DOMContentLoaded');
-    if (change === 'navigation') f.opener.document = {...f.opener.document};
-    if (change === 'editor') f.opener.document.querySelector = () => f.otherEditor;
-    if (change === 'note') note.value = '78';
-    events.dispatchEvent(new Event('DOMContentLoaded'));
-    assert.equal(f.otherEditor.value, 'Other editor');
-    if (change === 'none') {
-      assert.equal(f.editor.value, 'Existing draft\nSaved');
-      assert.deepEqual(f.actions.at(-1), ['close']);
-    } else {
-      assert.equal(f.editor.value, 'Existing draft');
-      assert.equal(f.recovery.hidden, false);
-      assert.equal(f.reference.value, 'Saved');
-      assert.deepEqual(f.actions, []);
-    }
-  }
-  assert.match(jsp, /\/form\/form-completion\.js/);
-  assert.doesNotMatch(jsp, /write2Parent|self\.open\.window|onunload|request\.getAttribute\("diagnosisVT"\)/);
-});
-
-test('the form popup waits for appended scripts before updating and closing once', () => {
-  const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formSaveAndExit.jsp'), 'utf8');
-  const openTag = '<script>';
-  const closeTag = '</script>';
-  const start = jsp.indexOf(openTag);
-  const end = jsp.indexOf(closeTag, start + openTag.length);
-  assert.ok(start >= 0 && end > start, 'expected inline script block in formSaveAndExit.jsp');
-  const script = jsp.slice(start + openTag.length, end)
-    .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
-    .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'See Vascular Tracker Template');
-  const f = fixture();
-  const events = new EventTarget();
-  require('node:vm').runInNewContext(script, {window: f.popup, document: events, completeEncounterForm, encounterTarget});
-  assert.deepEqual(f.actions, []);
-  events.dispatchEvent(new Event('DOMContentLoaded'));
-  events.dispatchEvent(new Event('DOMContentLoaded'));
-  assert.equal(f.editor.value, 'Existing draft\nSee Vascular Tracker Template');
-  assert.deepEqual(f.actions.map(action => action[0]), ['event', 'event', 'refresh', 'refresh', 'close']);
-});
-
 test('Save and Exit refreshes only the owning patient Forms list and never reloads another chart', () => {
   for (const patient of ['123', '456']) {
     const f = fixture({globalId: undefined, query: `?demographic_no=${patient}`, hidden: []});

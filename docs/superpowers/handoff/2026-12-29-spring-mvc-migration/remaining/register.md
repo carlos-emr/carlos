@@ -515,3 +515,15 @@ One sentence each, with the proposal. The number leads to the entry above.
 - `scripts/echart-two-patient-isolation-playwright-checks.js`: 3 unrelated `onclick` selectors at lines 979, 1055, and 1629.
 - `scripts/prevention-form-links.test.js`: `shouldNeverPutParametersOnTheSaveRoute_inAnyPage` scans `src/main/webapp` only (Java assemblers checked cleanly).
 - `scripts/native-form-browser/native-form-browser-checks.js`: calls bare `chromium.launch()` expecting Playwright's chromium-1228 (not present on VM with chromium-1255).
+
+
+## Status after `b917befae` push and legacy JSP form retirement (2027-01-02)
+
+- **`w7-encounter` pushed:** `b917befae` (`b917befaeceeffb5a67e00aa0ac8f5687eb930e8`), DCO `#issuecomment-8297742971`, helper branch deleted.
+- **Legacy JSP form retirement (do NOT merge `w7-forms` `a129da17db`):** 99 covered legacy form JSPs, 17 orphaned assets, and 50 retired Java classes (incl. 20 `Frm*Record`) under `io.github.carlos_emr.carlos.form` retired onto `form/engine` + `carlos-forms` / `carlos-forms-rourke` (`carlos-ctl forms install`), with `RemovedForms` answering uninstalled retired addresses and POSTs cleanly (HTTP 503 explanation, audited, no PHI/raw input reflected; `ClassicChartViewModelAssembler` routes retired dropdown entries via `FormViewRoutes.resolveRetiredActionPath`). Regenerated snapshots: `unfinished-pages.tsv` `137 -> 39`, `jsp-raw-scriptlet-baseline.txt` `105 -> 8`, `page-routes.tsv` `1,871 -> 1,859`, `page-data.tsv` `418 -> 415`, `classes-that-fetch-beans.txt` `145 -> 138`, `unfinished-writes.txt` `0`.
+  - Kept **14 files** under `WEB-INF/jsp/form/` (3 uncovered clinical forms `formDischargeSummary.jsp` + `formDischargeSummaryPrint.jsp`, `formcounsellorassessment.jsp`, `formreceptionassessment.jsp`, plus `formSaved.jsp`, `formselect.jsp`, `formXmlUpload.jsp`, `formXmlUploadSuccess.jsp`, and `form/engine/**`) and `form/bcArStyle.css` (`admin/securityupdatesecurity.jsp` still loads it).
+  - Earlier repaired form entries: `DEF-081` (`formDischargeSummary.jsp`) and `DEF-092` (`formselect.jsp`) refer to kept pages; `DEF-089` / `DEF-095` (`formVTForm.jsp`, `formBCAR2020*`, `FrmFormController`) and `DEF-096` (`formGrowth0_36.jsp`, `formGrowthChart.jsp`, `formInvoice.jsp`) are superseded by retirement onto `form/engine` + package repositories.
+  - 7 pure-JPA storage service/type classes stay until the owner drops `BCAR2020FormSaveTransactionIntegrationTest` [15], `Growth0To36FormPersistenceIntegrationTest` [20], and `RehabStudyFormDaoIntegrationTest` [69] from `.github/workflows/maven-project.yml` and `scripts/ci/verify-mariadb-dao-reports.py`. `FormBPMHDaoPersistenceIntegrationTest` [2] stays for the kept `FormBPMH` entity/DAO.
+- **Explicit QA holds unchanged:** Classic Chart (`CaseManagementView.jsp`), Legacy Rx (`rx/*`), Legacy Schedule (`provider/*` / `schedule/*`), BC `billing` table (`Billing`/`BillingDao`), InboxHub + 13 shared `oscarMDS/` pages & shared `mds/` infrastructure, and `mcedt/mailbox/`.
+- **Upcoming queue:** Tier 1 Workstreams 1–4, `isNewONbilling=false`, classic-inbox-only shell, micro-JS consolidation, and `classes-that-fetch-beans.txt` drain.
+

@@ -65,8 +65,6 @@ class JspPageEncodingRegressionTest {
                 arguments("lab/DemographicLab.jsp", "\"dms.incomingDocs.select\"/> — <fmt:message"),
                 arguments("provider/appointmentprovideradminday.jsp",
                         "\"schedule.scheduleflipview.title\"/> — <carlos:encode"),
-                arguments("form/formBCAR2020pg1.jsp", ">Norwegian Bokmål</option>"),
-                arguments("form/formbcarpg1.jsp", "ETHNIC ORIGIN OF NEWBORN’S"),
                 arguments("billing/CA/ON/billingON3rdInv.jsp", "AMOUNT UNREADABLE — DO NOT REMIT."),
                 arguments("billing/CA/ON/billingONHistory.jsp",
                         "A loader error truncated this list — please refresh or contact admin before"),

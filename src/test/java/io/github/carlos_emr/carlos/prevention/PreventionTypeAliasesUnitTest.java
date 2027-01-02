@@ -166,18 +166,6 @@ class PreventionTypeAliasesUnitTest {
         }
 
         assertThat(found).as("a stored type is recorded under the current code, so this never matches").isEmpty();
-        // The BC health passport form is the page that did: it now resolves the stored type first.
-        for (String form : List.of("formbchppg1.jsp", "formbchppg2.jsp")) {
-            assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form").resolve(form), StandardCharsets.UTF_8))
-                    .contains("PreventionTypeAliases.current((String) vacHash.get(\"type\"))")
-                    .contains("type.equals(\"Inf\")");
-        }
-        // Page 2 leaves out the vaccine page 1 lists. That label may have been saved under a
-        // retired code, so it is resolved too and never compared as it was stored.
-        assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/formbchppg2.jsp"), StandardCharsets.UTF_8))
-                .contains("PreventionTypeAliases.current(props.getProperty(\"pg1_otherVac\"))")
-                .contains("!type.equals(pageOneOtherVaccine)")
-                .doesNotContain("type.equals(props.getProperty(\"pg1_otherVac\"))");
     }
 
     @Test

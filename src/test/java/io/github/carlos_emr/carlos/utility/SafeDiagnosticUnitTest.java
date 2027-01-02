@@ -181,8 +181,6 @@ class SafeDiagnosticUnitTest {
                 "io.github.carlos_emr.carlos.encounter.data.EctProviderData",
                 "io.github.carlos_emr.carlos.entities.Billingmaster",
                 "io.github.carlos_emr.carlos.entities.WCB",
-                "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug",
-                "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean",
                 "io.github.carlos_emr.carlos.form.util.FormTransportContainer",
                 "io.github.carlos_emr.carlos.integration.fhir.builder.ReferenceKey",
                 "io.github.carlos_emr.carlos.integration.fhir.model.Destination",

@@ -1161,24 +1161,13 @@
 /forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp
 /forcepasswordresetSubmit	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
 /form/*	GET,POST	io.github.carlos_emr.carlos.form.gate.ViewFormController#show	sign-in	computed:Optional.orElse
-/form/AddRHWorkFlow	POST	io.github.carlos_emr.carlos.form.pageUtil.RhImmuneGlobulinController#saveWorkflow	right:_form:w	view:/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
-/form/AutosaveForm	POST	io.github.carlos_emr.carlos.form.FrmController#autosaveForm	right:_form:w	view:/WEB-INF/jsp/error/errorpage.jsp
-/form/BCAR2020	GET	io.github.carlos_emr.carlos.form.FrmBCAR2020Controller#openPage	sign-in	view:/WEB-INF/jsp/form/formBCAR2020pg1.jsp
-/form/BCAR2020Print	POST	io.github.carlos_emr.carlos.form.FrmBCAR2020Controller#print	sign-in	-
-/form/BCAR2020Save	POST	io.github.carlos_emr.carlos.form.FrmBCAR2020Controller#save	sign-in	-
-/form/BCAR2020SaveAndExit	POST	io.github.carlos_emr.carlos.form.FrmBCAR2020Controller#saveAndExit	sign-in	view:/WEB-INF/jsp/encounter/close.jsp
 /form/FormSaved	GET	io.github.carlos_emr.carlos.form.pageUtil.FormForwardNamedController#formSaved	right:_eChart:r	-
 /form/HideForms	POST	io.github.carlos_emr.carlos.form.pageUtil.SelectFormsController#hideForms	right:_form:w	view:/WEB-INF/jsp/form/formselect.jsp
 /form/MoveFormsDown	POST	io.github.carlos_emr.carlos.form.pageUtil.SelectFormsController#moveDown	right:_form:w	view:/WEB-INF/jsp/form/formselect.jsp
 /form/MoveFormsUp	POST	io.github.carlos_emr.carlos.form.pageUtil.SelectFormsController#moveUp	right:_form:w	view:/WEB-INF/jsp/form/formselect.jsp
-/form/RHPrevention	POST	io.github.carlos_emr.carlos.form.pageUtil.RhImmuneGlobulinController#saveForm	right:_form:w	view:/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
 /form/SaveForm	POST	io.github.carlos_emr.carlos.form.FrmController#saveForm	right:_form:w	view:/WEB-INF/jsp/error/errorpage.jsp
 /form/SaveFormAndClose	POST	io.github.carlos_emr.carlos.form.FrmController#saveFormAndClose	right:_form:w	view:/WEB-INF/jsp/encounter/close.jsp view:/WEB-INF/jsp/error/errorpage.jsp
-/form/SaveFormAndPrint	POST	io.github.carlos_emr.carlos.form.FrmController#saveFormAndPrint	right:_form:r	forward:/form/createpdf view:/WEB-INF/jsp/error/errorpage.jsp
-/form/SetupForm	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FrmSetupFormController#show	sign-in	view:/WEB-INF/jsp/form/form*.jsp
 /form/ShowForms	POST	io.github.carlos_emr.carlos.form.pageUtil.SelectFormsController#showForms	right:_form:w	view:/WEB-INF/jsp/form/formselect.jsp
-/form/SubmitForm	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmFormController#submit	sign-in	-
-/form/SubmitFormAndExit	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmFormController#submitAndExit	sign-in	-
 /form/cdsExport	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController#execute	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicCdsExport.jsp
 /form/cdsExportCancel	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#cancel	sign-in	-
 /form/cdsExportDownload	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownloadController#execute	sign-in	-
@@ -1206,7 +1195,6 @@
 /form/cdsUploadListChunks	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#listChunks	right:_demographic:w	-
 /form/cdsUploadStatus	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#showStatus	right:_demographic:w	-
 /form/createcustomedpdf	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController#create	right:_rx:r	-
-/form/createpdf	GET,POST	io.github.carlos_emr.carlos.form.FormPrintController#refuse	sign-in	-
 /form/exportForms	GET	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#selection	sign-in no-head	view:/WEB-INF/jsp/form/engine/export-forms.jsp
 /form/exportForms	POST	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#download	sign-in	-
 /form/formXmlUpload	GET	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#show	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/form/formXmlUpload.jsp
@@ -1228,10 +1216,10 @@
 /form/nativeWindow	POST	io.github.carlos_emr.carlos.form.engine.web.NativeFormWindowController#nativeWindow	sign-in	-
 /form/setupSelect	GET	io.github.carlos_emr.carlos.form.pageUtil.SelectFormsController#show	right:_form:r	view:/WEB-INF/jsp/form/formselect.jsp
 /form/xmlUpload	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#importArchive	right:_admin.eform,_admin:w uploads	view:/WEB-INF/jsp/form/formXmlUpload.jsp view:/WEB-INF/jsp/form/formXmlUploadSuccess.jsp
-/formBPMH	GET	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#open	sign-in	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-/formBPMHPrint	POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#print	sign-in	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-/formBPMHReview	POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#review	sign-in	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-/formBPMHSave	POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#save	sign-in	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
+/formBPMH	GET	io.github.carlos_emr.carlos.form.gate.RetiredFormController#openBpmh	sign-in	-
+/formBPMHPrint	POST	io.github.carlos_emr.carlos.form.gate.RetiredFormController#explainBpmhPrint	sign-in	-
+/formBPMHReview	POST	io.github.carlos_emr.carlos.form.gate.RetiredFormController#explainBpmhSave	sign-in	-
+/formBPMHSave	POST	io.github.carlos_emr.carlos.form.gate.RetiredFormController#explainBpmhSave	sign-in	-
 /getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#get	right:_con:r	-
 /hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController#show	sign-in	view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 /hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#fetch	right:_hrm:r only:ONTARIO	redirect:/hospitalReportManager/ViewFetchReports redirect:/hospitalReportManager/ViewFetchReports?failed=true

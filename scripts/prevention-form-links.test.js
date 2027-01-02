@@ -104,6 +104,6 @@ test('shouldPostEveryUseOfTheSaveRoute_fromAFormOrAFetch', () => {
       uses.push({ where: `${file}:${index + 1}`, post: button || /method\s*[=:]\s*["']post["']/i.test(nearby) });
     });
   }
-  assert.ok(uses.length >= 5, 'expected the immunization form with two buttons, the Rh injection and Rh immune globulin forms');
+  assert.ok(uses.length >= 3, 'expected the immunization form with its three save/submit/delete endpoints (legacy Rh forms retired)');
   assert.deepEqual(uses.filter((use) => !use.post).map((use) => use.where), []);
 });

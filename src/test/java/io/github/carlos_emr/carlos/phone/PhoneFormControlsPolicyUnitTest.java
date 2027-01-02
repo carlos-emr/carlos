@@ -124,10 +124,7 @@ class PhoneFormControlsPolicyUnitTest {
     @Test
     void shouldMatchThePostMigrationCapacity_ofClinicalRecordBoxes() throws IOException {
         var forms = Map.of(
-                "formbchppg1.jsp", List.of("pg1_phone", "pg1_emergContactPhone", "pg1_mdPhone"),
-                "formMentalHealthForm1.jsp", List.of("telephoneNumber", "faxNumber"),
-                "formDischargeSummary.jsp", List.of("phoneNumber1", "phoneNumber2", "phoneNumber3", "phoneNumber4"),
-                "formbcinr.jsp", List.of("c_phone1", "c_phone2", "c_phone3"));
+                "formDischargeSummary.jsp", List.of("phoneNumber1", "phoneNumber2", "phoneNumber3", "phoneNumber4"));
         for (var form : forms.entrySet()) {
             String page = Files.readString(WEB.resolve(JSP + "form/" + form.getKey()));
             for (String name : form.getValue()) {
@@ -135,12 +132,7 @@ class PhoneFormControlsPolicyUnitTest {
                 assertThat(control.results().map(match -> match.group())
                         .filter(tag -> name.equals(attribute(tag, "name"))).toList())
                         .as("%s#%s", form.getKey(), name).singleElement().satisfies(tag ->
-                                assertThat(attribute(tag, "maxlength")).isEqualTo(switch (form.getKey()) {
-                                    case "formMentalHealthForm1.jsp" -> "20";
-                                    case "formDischargeSummary.jsp" -> "30";
-                                    case "formbcinr.jsp" -> "c_phone3".equals(name) ? "20" : "40";
-                                    default -> "40";
-                                }));
+                                assertThat(attribute(tag, "maxlength")).isEqualTo("30"));
             }
         }
     }

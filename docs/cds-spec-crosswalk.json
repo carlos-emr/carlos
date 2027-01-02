@@ -39238,7 +39238,6 @@
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
         ],
@@ -39459,7 +39458,6 @@
           "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -39629,7 +39627,6 @@
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java",
           "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java",
@@ -39651,7 +39648,6 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/utility/DoseTextUnitTest.java#shouldWritePlainDecimal_forFloatDose",
-          "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeBaselineCodecUnitTest.java#shouldRequireReconciliation_whenTheStoredBaselineIsJsonNull",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextRestorationUnitTest.java#shouldRequireQuantityReview_whenAUnitlessCurrentAmountContradictsTheStandard",
@@ -39664,7 +39660,6 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldVerifyOlderSources_whenOrdersForTheSameProductOverlap",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolverUnitTest.java#shouldKeepTheOriginalDispensingEvidence_whenALongTermToggleCopiesAnOrder",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionPatientIsolationUnitTest.java#shouldVerifyInheritedUnitsFromTheOwningChart_whenReadingPatientMedications",
-          "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java#shouldCheckArchivedImportEvidence_whenAddingANativeRenewalToBpmh",
           "src/test/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09MedicationUnitTest.java#shouldKeepTheTwoRecordedUnitRoles_whenReadingTheWireMessage",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldPreserveUnexposedFields_whenRenamingAnOwnedWholeQuantityFavorite",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldKeepTheDispensingUnitAndIngredients_whenEditingOnlyTheLegacyFavoriteAmount",
@@ -39704,7 +39699,6 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
           "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java",
-          "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -39726,7 +39720,6 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataImportedRefillsUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummaryUnitTest.java",
-          "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormPatientIsolationUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxControllerTitleUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldRefuseUnrepresentableNativeDatesInCompletePreflight_beforeAnyClinicalDaoWrite",
@@ -40216,7 +40209,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupFormController reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "f77f4bd6d90a6e02681eb656aba875e2506c93049eb51a46ca0186c64009c8a9"
+    "sha256": "20caaf798dc0c0bf25dd6586263b933720072fdcda65ee821992da9c970cf16f"
   },
   "root": "cds:OmdCds",
   "schemas": [

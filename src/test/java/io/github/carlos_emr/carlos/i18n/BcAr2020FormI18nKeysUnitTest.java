@@ -24,21 +24,11 @@ package io.github.carlos_emr.carlos.i18n;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Properties;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,22 +46,6 @@ class BcAr2020FormI18nKeysUnitTest {
 
     private static final String[] LOCALES = {"en", "fr", "es", "pt_BR", "pl"};
 
-    /** A literal message key, with either quote style. */
-    private static final Pattern MESSAGE_KEY = Pattern.compile("<fmt:message\\s+key=(['\"])([^'\"$<%]+)\\1");
-
-    /** Scriptlets, expressions and comments never render a tag, so keys inside them are not shown. */
-    private static final Pattern NOT_RENDERED = Pattern.compile("<%--.*?--%>|<%.*?%>|<!--.*?-->", Pattern.DOTALL);
-
-    private static Set<String> renderedKeys(String page) throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/" + page), StandardCharsets.UTF_8);
-        Matcher matcher = MESSAGE_KEY.matcher(NOT_RENDERED.matcher(jsp).replaceAll(""));
-        Set<String> keys = new TreeSet<>();
-        while (matcher.find()) {
-            keys.add(matcher.group(2));
-        }
-        return keys;
-    }
-
     private static Properties bundle(String locale) throws IOException {
         try (InputStream in = BcAr2020FormI18nKeysUnitTest.class.getResourceAsStream("/oscarResources_" + locale + ".properties")) {
             assertThat(in).as("oscarResources_%s.properties on the classpath", locale).isNotNull();
@@ -79,36 +53,6 @@ class BcAr2020FormI18nKeysUnitTest {
             properties.load(in);
             return properties;
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"formBCAR2020pg1.jsp", "formBCAR2020pg2.jsp", "formBCAR2020pg4.jsp", "formBCAR2020pg5.jsp"})
-    void shouldDefineEveryLabelKey_inEveryLocale(String page) throws IOException {
-        Set<String> keys = renderedKeys(page);
-        assertThat(keys).as("%s renders message keys", page).isNotEmpty();
-        for (String locale : LOCALES) {
-            Properties bundle = bundle(locale);
-            List<String> missing = keys.stream().filter(key -> !bundle.containsKey(key)).toList();
-            assertThat(missing).as("%s keys missing from oscarResources_%s.properties", page, locale).isEmpty();
-        }
-    }
-
-    /** The blood group and Rh lists' "Unknown" option uses page 1's translated key instead of the missing global one. */
-    @Test
-    void shouldUseTheTranslatedUnknownOption_onPage2() throws IOException {
-        assertThat(renderedKeys("formBCAR2020pg2.jsp")).contains("form.formBCAR2020pg1.option.unknown").doesNotContain("global.unknown");
-    }
-
-    /**
-     * The obstetric-history delivery lists show every option through a key, so a translated list has no English
-     * "Vacuum" or "Forceps" beside its translated "Vacuum and Forceps". The stored values stay English.
-     */
-    @Test
-    void shouldTranslateEveryDeliveryOption_inTheObstetricHistoryLists() throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp"), StandardCharsets.UTF_8);
-        assertThat(jsp).doesNotContain("<option value=\"Vacuum\">Vacuum</option>", "<option value=\"Forceps\">Forceps</option>");
-        assertThat(jsp.split("<option value=\"Vacuum\"><fmt:message key=\"form.formBCAR2020pg1.option.vacuum\"/></option>", -1)).hasSize(5);
-        assertThat(jsp.split("<option value=\"Forceps\"><fmt:message key=\"form.formBCAR2020pg1.option.forceps\"/></option>", -1)).hasSize(5);
     }
 
     /** Page 4's "Postpartum care" says what page 5's existing, translated label says, in every locale. */

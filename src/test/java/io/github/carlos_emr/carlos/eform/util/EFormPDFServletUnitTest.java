@@ -364,7 +364,8 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("__cfgGraphicFile", chart + "Graphic7", chart + "Graphic8");
         Properties fields = new Properties();
         request.getParameterMap().forEach((name, values) -> fields.setProperty(name, values[0]));
-        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields, demographicManager, measurements);
+        Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, fields, demographicManager, measurements,
+                mock(io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao.class));
         graph.forEach((key, value) -> request.setAttribute((String) key, value));
         MockHttpServletResponse response = new MockHttpServletResponse();
 

@@ -77,7 +77,7 @@ class FormStaticAssetRoutingUnitTest {
             // again would leave the suite green.
             "/form/pictures/nested/example.jpeg",
             "/form/print.css",
-            "/form/formScripts.js",
+            "/form/form-completion.js",
     })
     @DisplayName("should let the file servlet answer for a form asset")
     void shouldServeFile_forFormAssetRequest(String path) throws Exception {

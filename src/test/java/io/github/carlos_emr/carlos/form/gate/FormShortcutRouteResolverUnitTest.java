@@ -28,25 +28,25 @@ class FormShortcutRouteResolverUnitTest {
     @Test
     void shouldResolveDirectFormRoute_whenShortcutHasTrailingDemographicParameter() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "9",
                 null,
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?demographic_no=3&formId=9");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=9");
     }
 
     @Test
     void shouldUseLatestFormId_whenFormIdRequestsLatest() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "LaTeSt",
                 null,
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?demographic_no=3&formId=9");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=9");
     }
 
     @Test
@@ -55,75 +55,75 @@ class FormShortcutRouteResolverUnitTest {
         // patient the route used to omit formId too, and every form page 500s on
         // Integer.parseInt(null). 0 is the pages' own "new form" value.
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no="},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no="},
                 "3",
                 null,
                 null,
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?demographic_no=3&formId=0");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=0");
     }
 
     @Test
     void shouldOpenNewForm_whenLatestIsRequestedButNoneExists() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", ""},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", ""},
                 "3",
                 "latest",
                 "123",
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?demographic_no=3&formId=0&appointmentNo=123");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=0&appointmentNo=123");
     }
 
     @Test
     void shouldPreserveNewFormRoute_whenFormIdIsZero() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "0",
                 null,
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?demographic_no=3&formId=0");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=0");
     }
 
     @Test
     void shouldPreserveHistoryWarning_whenRequestedFormIsOlderThanLatest() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "6",
                 "123",
                 "456");
 
         assertThat(route)
-                .isEqualTo("/form/formannual?demographic_no=3&formId=6&warning=history&appointmentNo=123&provNo=456");
+                .isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=6&warning=history&appointmentNo=123&provNo=456");
     }
 
     @Test
     void shouldRemoveReservedSelectionParameters_whenShortcutPathAlreadyHasQueryValues() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=999&formId=111&foo=bar&demographicNo=888", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=999&formId=111&foo=bar&demographicNo=888", "9"},
                 "3",
                 "6",
                 null,
                 null);
 
-        assertThat(route).isEqualTo("/form/formannual?foo=bar&demographic_no=3&formId=6&warning=history");
+        assertThat(route).isEqualTo("/form/formDischargeSummary?foo=bar&demographic_no=3&formId=6&warning=history");
     }
 
     @Test
     void shouldEncodeQueryValues_whenOptionalParametersContainSpaces() {
         String route = FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "9",
                 "appt 1",
                 "prov/1");
 
         assertThat(route)
-                .isEqualTo("/form/formannual?demographic_no=3&formId=9&appointmentNo=appt+1&provNo=prov%2F1");
+                .isEqualTo("/form/formDischargeSummary?demographic_no=3&formId=9&appointmentNo=appt+1&provNo=prov%2F1");
     }
 
     @Test
@@ -141,7 +141,7 @@ class FormShortcutRouteResolverUnitTest {
     @Test
     void shouldRejectDemographicNumber_whenValueIsBlank() {
         assertThatThrownBy(() -> FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 " ",
                 "9",
                 null,
@@ -153,7 +153,7 @@ class FormShortcutRouteResolverUnitTest {
     @Test
     void shouldRejectDemographicNumber_whenValueIsZero() {
         assertThatThrownBy(() -> FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "0",
                 "9",
                 null,
@@ -165,7 +165,7 @@ class FormShortcutRouteResolverUnitTest {
     @Test
     void shouldRejectFormId_whenValueIsNegative() {
         assertThatThrownBy(() -> FormShortcutRouteResolver.resolve(
-                new String[] {"../form/formannual.jsp?demographic_no=", "9"},
+                new String[] {"../form/formDischargeSummary.jsp?demographic_no=", "9"},
                 "3",
                 "-1",
                 null,

@@ -12,7 +12,7 @@ families that misread prose (SQLi, RCE, PHP injection, protocol, LFI, RFI) from 
 those argument names, on POST only. The XSS family stays on: it did not fire on any
 measured prose shape, and legacy views still render some stored text raw.
 
-Why generated: 136 form JSPs carry several hundred distinct free-text names and gain new
+Why generated: the kept encounter form JSPs carry many distinct free-text names and gain new
 ones over time. A hand-written list silently sends a new field back to the front-door 403.
 FormProseWafExclusionRegressionTest re-derives the same table from the JSPs and fails when
 the committed file and the JSPs disagree, so regenerate after editing a form:
@@ -117,13 +117,6 @@ SAVE_ADDRESSES = {
     ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsUp"'): None,
     ("WEB-INF/jsp/form/formselect.jsp", 'formaction="${pageContext.request.contextPath}/form/MoveFormsDown"'): None,
     ("WEB-INF/jsp/form/formselect.jsp", "button.formAction"): None,
-    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHPrint"><fmt:message key="colcamex.formBPMH.print"/></button>'): None,
-    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHSave"><fmt:message key="colcamex.formBPMH.save"/></button>'): None,
-    ("WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", 'formaction="${pageContext.request.contextPath}/formBPMHReview" formnovalidate><fmt:message key="colcamex.formBPMH.review.retry"/></button>'): None,
-    ("WEB-INF/jsp/form/formlabreq07.jsp", '"${formAction}"'): "/carlos/form/SaveFormAndPrint",  # <c:url value="form/SaveFormAndPrint">
-    ("js/formBCAR2020Record.js", "bcarFormAction()"): None,
-    ("js/formBCAR2020Record.js", "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020SaveAndExit')"): "/carlos/form/BCAR2020SaveAndExit",
-    ("js/formBCAR2020Record.js", "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print')"): "/carlos/form/BCAR2020Print",
 }
 DYNAMIC_RE = re.compile(r"<%|\$\{")
 # The only characters libmodsecurity accepts in a literal ctl target name.
@@ -131,12 +124,7 @@ LITERAL_TARGET_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
 FORM_CLASS_ASSIGN_RE = re.compile(r'^\s*String\s+formClass\s*=\s*"([^"]+)"', re.MULTILINE)
 # Pages under the form directory whose prose does not post to a /form/ route, and where it
 # goes instead. Listed so the report says what happened to them rather than "SKIPPED".
-NON_FORM_ROUTE_PAGES = {
-    "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
-                          "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-    "pharmaForms/formBPMH.jsp": "posts to /formBPMHSave and /formBPMHReview (Print to /formBPMHPrint). Rule 1146 covers its four fixed clinical text names on POST. "
-                                "Chart names are displayed from the reviewed record",
-}
+NON_FORM_ROUTE_PAGES = {}
 INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*include\s+file\s*=\s*["']([^"']+)["']""",
                         re.IGNORECASE)
 # A field that lives only inside a comment is not a submittable control, so it must not produce a
@@ -376,8 +364,6 @@ def collect():
             continue
         saves.add((route, form_class))
         targets = [route, *others]
-        if "/carlos/form/SaveForm" in targets and "/carlos/form/AutosaveForm" not in targets:
-            targets.append("/carlos/form/AutosaveForm")
         for target in targets:
             names = groups.setdefault((target, form_class), [])
             names.extend(n for n in info["names"] if n not in names)

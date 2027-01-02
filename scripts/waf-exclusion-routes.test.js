@@ -964,7 +964,6 @@ const ADDRESSES_READ_BY_HAND = new Map([
   ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
   // checkForm gets the address from the button: the seven operations of RequestConsultation, which one rule (1099) names together.
   ['encounter/oscarConsultationRequest/ConsultationFormRequest.jsp', ['address']],
-  ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/SaveFormAndPrint">
   // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
   ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],

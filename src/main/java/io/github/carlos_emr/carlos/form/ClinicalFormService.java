@@ -56,6 +56,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class ClinicalFormService {
     private static final String STATUTORY_EDITED_FORMAT = "yyyy-MM-dd HH:mm:ss";
+    private static final String CHART_SEX_PROPERTY = "chartSex";
 
     private final ClinicalFormDao forms;
     private final DemographicManager demographics;
@@ -557,7 +558,7 @@ public class ClinicalFormService {
                     props.setProperty("formCreated", todayStr);
                     props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, type.dateFormat()));
                     props.setProperty("sex", chartSex);
-                    props.setProperty(FrmchfRecord.CHART_SEX_PROPERTY, chartSex);
+                    props.setProperty(CHART_SEX_PROPERTY, chartSex);
                 }
             }
             case "Consultant" -> {
@@ -750,7 +751,7 @@ public class ClinicalFormService {
             }
             case "chf" -> {
                 Demographic demo = demographics.getDemographic(actor, patient);
-                props.setProperty(FrmchfRecord.CHART_SEX_PROPERTY,
+                props.setProperty(CHART_SEX_PROPERTY,
                         demo == null ? "" : trimOrEmpty(demo.getSex()));
             }
             case "Counseling" -> populateCounselingClinic(props);

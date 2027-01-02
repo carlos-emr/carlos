@@ -39,11 +39,11 @@ class FrmControllerRedirectUnitTest {
     void shouldEncodeFormLink_whenBuildingFormSavedRedirect() {
         String redirect = FrmController.formSavedRedirectUrl(
                 "/carlos",
-                "formannual.jsp&demographic_no=999",
+                "formDischargeSummary.jsp&demographic_no=999",
                 "save?demographic_no=123&formId=456");
 
         assertThat(redirect).isEqualTo(
-                "/carlos/form/FormSaved?form_link=formannual.jsp%26demographic_no%3D999"
+                "/carlos/form/FormSaved?form_link=formDischargeSummary.jsp%26demographic_no%3D999"
                         + "&demographic_no=123&formId=456");
     }
 
@@ -52,7 +52,7 @@ class FrmControllerRedirectUnitTest {
     void shouldRejectForwardAction_whenNonSave() {
         assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "/carlos",
-                "formannual.jsp",
+                "formDischargeSummary.jsp",
                 "https://evil.example"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -62,13 +62,13 @@ class FrmControllerRedirectUnitTest {
     void shouldRejectRedirect_whenFormSavedShapeUnsafe() {
         assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "//evil.example",
-                "formannual.jsp",
+                "formDischargeSummary.jsp",
                 "save?demographic_no=123"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> FrmController.formSavedRedirectUrl(
                 "/carlos",
-                "formannual.jsp",
+                "formDischargeSummary.jsp",
                 "save?next=%0d%0aLocation:%20https://evil.example"))
                 .isInstanceOf(IllegalArgumentException.class);
     }

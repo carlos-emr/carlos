@@ -69,9 +69,9 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"FAKE annual & more", "FAKE%20annual%20%26%20more", "FAKE+annual+%26+more"})
+    @ValueSource(strings = {"FAKE discharge & more", "FAKE%20discharge%20%26%20more", "FAKE+discharge+%26+more"})
     void shouldOpenTheForm_byItsName(String name) throws Exception {
-        try (var _ = formOfTheClinic("FAKE annual & more", "../form/formannual.jsp?demographic_no=", "9")) {
+        try (var _ = formOfTheClinic("FAKE discharge & more", "../form/formDischargeSummary.jsp?demographic_no=", "9")) {
             MockHttpServletRequest request = shortcut(name);
             request.setParameter("appointmentNo", "55");
             request.setParameter("provNo", "999998");
@@ -80,7 +80,7 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(302);
             assertThat(response.getRedirectedUrl()).isEqualTo(
-                    "/carlos/form/formannual?demographic_no=123&formId=9&appointmentNo=55&provNo=999998");
+                    "/carlos/form/formDischargeSummary?demographic_no=123&formId=9&appointmentNo=55&provNo=999998");
         }
     }
 

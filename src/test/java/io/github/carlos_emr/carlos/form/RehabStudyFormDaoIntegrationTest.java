@@ -305,22 +305,20 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
             throws Exception {
         List<String> boxes = type.columns().stream().filter(RehabStudyColumn.Checkbox.class::isInstance)
                 .map(RehabStudyColumn::name).toList();
-        FrmRecord routed = new FrmRecordFactory().factory(type.formClass());
-        assertThat(routed).isInstanceOf(RehabStudyForm.class);
         Properties first = basePost(PATIENT);
         boxes.stream().limit(1).forEach(box -> first.setProperty(box, "on"));
-        int firstId = routed.saveFormRecord(actor, first);
+        int firstId = service.saveVersion(actor, type, PATIENT, 0, first);
 
         // The reopened page posts "on" for each box it shows ticked and nothing for the others.
-        Properties reopened = routed.getFormRecord(actor, PATIENT, firstId);
+        Properties reopened = service.load(actor, type, PATIENT, firstId);
         Properties second = basePost(PATIENT);
         second.setProperty("formId", Integer.toString(firstId));
         for (String box : boxes) {
             if (CHECKED.equals(reopened.getProperty(box))) second.setProperty(box, "on");
         }
-        int secondId = routed.saveFormRecord(actor, second);
+        int secondId = service.saveVersion(actor, type, PATIENT, firstId, second);
         assertThat(secondId).isGreaterThan(firstId);
-        Properties again = routed.getFormRecord(actor, PATIENT, secondId);
+        Properties again = service.load(actor, type, PATIENT, secondId);
         for (String box : boxes) {
             assertThat(again.getProperty(box)).as(box).isEqualTo(reopened.getProperty(box));
         }
@@ -330,19 +328,19 @@ class RehabStudyFormDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldKeepTheSourceAndBindTrustedIdentifiers_whenTheRouterCreatesANewVersion() throws Exception {
-        FrmRecord routed = new FrmRecordFactory().factory("SF36");
+        RehabStudyFormType<?> sf36 = type("SF36");
         Properties post = basePost(PATIENT);
         post.setProperty("Q1Cmt", "first");
-        int original = routed.saveFormRecord(actor, post);
+        int original = service.saveVersion(actor, sf36, PATIENT, 0, post);
         post.setProperty("formId", Integer.toString(original));
         post.setProperty("ID", "2147483647");
         post.setProperty("provider_no", "123456");
         post.setProperty("demographic_no", Integer.toString(PATIENT));
         post.setProperty("Q1Cmt", "second");
-        int next = routed.saveFormRecord(actor, post);
+        int next = service.saveVersion(actor, sf36, PATIENT, original, post);
         assertThat(next).isGreaterThan(original).isNotEqualTo(Integer.MAX_VALUE);
-        assertThat(service.load(actor, type("SF36"), PATIENT, original).getProperty("Q1Cmt")).isEqualTo("first");
-        Properties saved = service.load(actor, type("SF36"), PATIENT, next);
+        assertThat(service.load(actor, sf36, PATIENT, original).getProperty("Q1Cmt")).isEqualTo("first");
+        Properties saved = service.load(actor, sf36, PATIENT, next);
         assertThat(saved.getProperty("Q1Cmt")).isEqualTo("second");
         assertThat(saved.getProperty("provider_no")).isEqualTo("999998");
         assertThat(saved.getProperty("ID")).isEqualTo(Integer.toString(next));

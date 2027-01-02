@@ -111,9 +111,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({
             "GET,/form/SaveForm", "HEAD,/form/SaveForm",
-            "GET,/form/SaveFormAndClose", "HEAD,/form/SaveFormAndClose",
-            "GET,/form/SaveFormAndPrint", "HEAD,/form/SaveFormAndPrint",
-            "GET,/form/AutosaveForm", "HEAD,/form/AutosaveForm"
+            "GET,/form/SaveFormAndClose", "HEAD,/form/SaveFormAndClose"
     })
     @DisplayName("should answer 405 and save nothing for a save sent other than by POST")
     void shouldSaveNothing_whenASaveIsNotPosted(String method, String path) throws Exception {
@@ -133,7 +131,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveForm", "saveFormAndClose", "autosaveForm"})
+    @ValueSource(strings = {"saveForm", "saveFormAndClose"})
     @DisplayName("should deny every save-only handler without _form write permission")
     void shouldDenyHandler_whenWriteAccessMissing(String handler) {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
@@ -144,52 +142,11 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(record);
     }
 
-    @Test
-    @DisplayName("should deny saveFormAndPrint without _form read permission")
-    void shouldDenySaveFormAndPrint_whenReadAccessMissing() {
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(false);
-        var controller = newController(FrmController.class);
-        assertThatThrownBy(() -> DeclaredRights.check(controller, "saveFormAndPrint", security, request))
-                .isInstanceOf(SecurityException.class);
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
-        verifyNoInteractions(record);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "42"})
-    @DisplayName("should authorize the graph request and forward to the refusal without reading growth history")
-    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String id) {
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("submit", "graph");
-        request.setParameter("formId", id);
-
-        assertThat(newController(FrmController.class).saveFormAndPrint(request, response))
-                .isEqualTo("forward:/form/createpdf");
-        assertThat(request.getAttribute("saveSuccess")).isNull();
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
-        verifyNoInteractions(record);
-    }
-
-    @Test
-    void shouldRejectMalformedSaveAndPrintBeforeWriting() {
-        request.setMethod("POST");
-        request.setParameter("submit", "printall");
-        request.setParameter("formId", "invalid");
-
-        assertThat(newController(FrmController.class).saveFormAndPrint(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(record);
-        logActionMock.verifyNoInteractions();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"unavailable", "unsent", "unexplained"})
-    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
+    void shouldReportAStaleSaveEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
         request.setMethod("POST");
-        request.setServletPath("/form/SaveFormAndPrint");
-        request.setParameter("submit", "printall");
+        request.setServletPath("/form/SaveForm");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
         if ("unsent".equals(scenario)) {
@@ -200,7 +157,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new IllegalStateException("The advice of the package is unavailable"));
         }
 
-        assertThat(newController(FrmController.class).saveFormAndPrint(request, response)).isNull();
+        assertThat(newController(FrmController.class).saveForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
@@ -222,7 +179,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"save,-1", "save,0", "exit,-1", "exit,0", "print,-1", "print,0", "autosave,-1", "autosave,0"})
+    @CsvSource({"save,-1", "save,0", "exit,-1", "exit,0"})
     void shouldNotAcknowledgeOrAuditASave_whenThereIsNoSavedId(String operation, int result) throws Exception {
         request.setMethod("POST");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
@@ -230,8 +187,6 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         String outcome = switch (operation) {
             case "save" -> controller.saveForm(request, response);
             case "exit" -> controller.saveFormAndClose(request, response);
-            case "print" -> controller.saveFormAndPrint(request, response);
-            case "autosave" -> controller.autosaveForm(request, response);
             default -> throw new IllegalArgumentException(operation);
         };
 

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
@@ -52,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.StoreDatabase;
@@ -64,7 +62,6 @@ import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.model.nativeforms.NativeFormNote;
-import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -125,7 +122,7 @@ class OriginalWritersMariaDbIntegrationTest {
     private static final String PROVIDER = "999998";
 
     private enum Writer {
-        ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), BPMH("formBPMH"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
+        ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
         REHABILITATION("formCESD"), GROWTH("formGrowth0_36"), RECORD_HELP("formMMSE"), XML_FILE("formFalls"), XML_ARCHIVE("formCaregiver"), CLINICAL("formConsult");
 
         final String table;
@@ -149,7 +146,7 @@ class OriginalWritersMariaDbIntegrationTest {
         database = new StoreDatabase(StoreDatabase.PACKAGED);
         var vendor = new HibernateJpaVendorAdapter();
         var configuration = new Configuration();
-        for (var entity : List.of(NativeFormNote.class, FormConsult.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
+        for (var entity : List.of(NativeFormNote.class, FormConsult.class, FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, WCB.class, EncounterForm.class,
                 FormBCAR2020.class, FormBCAR2020Data.class, FormBCAR2020Text.class, FormGrowth0To36.class)) configuration.addAnnotatedClass(entity);
         RehabStudyForms.all().forEach(type -> configuration.addAnnotatedClass(type.entity()));
         configuration.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect").setProperty("hibernate.hbm2ddl.auto", "none");
@@ -353,15 +350,6 @@ class OriginalWritersMariaDbIntegrationTest {
                     ReflectionTestUtils.setField(dao, "formBooleanValueDao", SpringUtils.getBean(FormBooleanValueDao.class));
                     ReflectionTestUtils.setField(dao, "originalFormTable", SpringUtils.getBean(OriginalFormTable.class));
                     yield transactional(dao).appendRevision(draft, posted("formId", "0")) > 0;
-                }
-                case BPMH -> {
-                    var history = new FormBPMH();
-                    history.setDemographicNo(patient);
-                    history.setProviderNo(Integer.parseInt(PROVIDER));
-                    var handler = new BpmhForm2Handler();
-                    handler.setFormBPMHDao(transactional(entity(new FormBPMHDaoImpl())));
-                    handler.setOriginalFormTable(SpringUtils.getBean(OriginalFormTable.class));
-                    yield handler.savePreparedHistory(history) > 0;
                 }
                 case WCB_REPORT -> report(patient);
                 case BCAR_2020 -> transactional(new BCAR2020FormSaveService(entity(new FormBCAR2020Dao()), entity(new FormBCAR2020DataDao()), entity(new FormBCAR2020TextDao()),

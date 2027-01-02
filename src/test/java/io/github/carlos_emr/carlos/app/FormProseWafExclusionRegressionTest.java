@@ -115,16 +115,7 @@ class FormProseWafExclusionRegressionTest {
                     "formaction=\"${pageContext.request.contextPath}/form/HideForms\"", "",
                     "formaction=\"${pageContext.request.contextPath}/form/MoveFormsUp\"", "",
                     "formaction=\"${pageContext.request.contextPath}/form/MoveFormsDown\"", "",
-                    "button.formAction", ""),
-            "WEB-INF/jsp/form/pharmaForms/formBPMH.jsp", Map.of(
-                    "formaction=\"${pageContext.request.contextPath}/formBPMHPrint\"><fmt:message key=\"colcamex.formBPMH.print\"/></button>", "",
-                    "formaction=\"${pageContext.request.contextPath}/formBPMHSave\"><fmt:message key=\"colcamex.formBPMH.save\"/></button>", "",
-                    "formaction=\"${pageContext.request.contextPath}/formBPMHReview\" formnovalidate><fmt:message key=\"colcamex.formBPMH.review.retry\"/></button>", ""),
-            "WEB-INF/jsp/form/formlabreq07.jsp", Map.of("\"${formAction}\"", "/carlos/form/SaveFormAndPrint"),
-            "js/formBCAR2020Record.js", Map.of(
-                    "bcarFormAction()", "",
-                    "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020SaveAndExit')", "/carlos/form/BCAR2020SaveAndExit",
-                    "bcarFormAction().replace(/BCAR2020Save$/, 'BCAR2020Print')", "/carlos/form/BCAR2020Print"));
+                    "button.formAction", ""));
     private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
@@ -226,11 +217,11 @@ class FormProseWafExclusionRegressionTest {
     @DisplayName("should read the script files that a page loads")
     void shouldFindScriptFiles_forTheSourcesOfAPage() {
         assertThat(scriptFiles("""
-                <script src="<%= request.getContextPath() %>/form/formScripts.js"></script>
+                <script src="<%= request.getContextPath() %>/js/checkDate.js"></script>
                 <script type="text/javascript" src='${pageContext.request.contextPath}/js/global.js?v=2'></script>
-                <%-- <script src="/js/formTicks.js"></script> --%>
+                <%-- <script src="/js/closeEncounter.js"></script> --%>
                 <script src="https://example.org/js/elsewhere.js"></script>
-                """)).containsExactly("form/formScripts.js", "js/global.js");
+                """)).containsExactly("js/checkDate.js", "js/global.js");
     }
 
     @Test
@@ -244,16 +235,13 @@ class FormProseWafExclusionRegressionTest {
                 .filter(line -> !line.isBlank() && !line.startsWith("#"))
                 .collect(Collectors.joining("\n"));
 
-        assertThat(groups).as("at least the well-known forms are covered")
-                .containsKeys(List.of("/carlos/form/SaveForm", "PalliativeCare"),
+        assertThat(groups).as("the remaining encounter forms are covered")
+                .containsKeys(List.of("/carlos/form/SaveForm", "CounsellorAssessment"),
+                        List.of("/carlos/form/SaveFormAndClose", "CounsellorAssessment"),
                         List.of("/carlos/form/SaveForm", "DischargeSummary"),
                         List.of("/carlos/form/SaveFormAndClose", "DischargeSummary"),
-                        List.of("/carlos/form/SaveFormAndPrint", "LabReq07"),
-                        List.of("/carlos/form/BCAR2020Save", ""),
-                        List.of("/carlos/form/BCAR2020SaveAndExit", ""),
-                        List.of("/carlos/form/BCAR2020Print", ""),
-                        List.of("/carlos/form/createpdf", "BCAR"),
-                        List.of("/carlos/form/formmhreferralprint", "MentalHealth"));
+                        List.of("/carlos/form/SaveForm", "ReceptionAssessment"),
+                        List.of("/carlos/form/SaveFormAndClose", "ReceptionAssessment"));
         assertThat(groups).as("a form that prints in the browser sends its text to no print address")
                 .doesNotContainKey(List.of("/carlos/form/createpdf", "DischargeSummary"));
         assertThat(actual)
@@ -274,7 +262,7 @@ class FormProseWafExclusionRegressionTest {
             assertThat(id).isBetween(FIRST_RULE_ID, LAST_ALLOWED_RULE_ID);
             count++;
         }
-        assertThat(count).isGreaterThan(30);
+        assertThat(count).isGreaterThanOrEqualTo(3);
         // Per-argument literal ctl targets only (regex selectors are reserved for exact case-sensitive gate rules).
         assertThat(file)
                 .doesNotContain("ctl:ruleRemoveById=")
@@ -602,9 +590,6 @@ class FormProseWafExclusionRegressionTest {
             List<String> targets = new ArrayList<>();
             targets.add(posting.route());
             targets.addAll(posting.others());
-            if (targets.contains("/carlos/form/SaveForm") && !targets.contains("/carlos/form/AutosaveForm")) {
-                targets.add("/carlos/form/AutosaveForm");
-            }
             for (String route : targets) {
                 List<String> names = groups.computeIfAbsent(List.of(route, posting.formClass()), k -> new ArrayList<>());
                 e.getValue().names.stream().filter(name -> !names.contains(name)).forEach(names::add);

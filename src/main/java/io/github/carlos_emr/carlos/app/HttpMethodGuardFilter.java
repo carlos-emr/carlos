@@ -219,7 +219,7 @@ public class HttpMethodGuardFilter implements Filter {
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
             "createcustomedpdf",          // RxPrescriptionPdfController prints with GET and POST and itself refuses to
                                           // fax with anything but POST
-            "createpdf",                  // FormPrintController answers GET and POST with the same refusal
+            "createpdf",                  // Lets GET /form/createpdf reach ViewFormController (RemovedForms) without 405
             "createdate",                 // ScheduleCreateDateController: GET shows a month of the calendar,
                                           // only POST makes scheduled dates.
             "addappointment",            // ViewAppointmentWriteController — view gate that loads the
@@ -230,10 +230,6 @@ public class HttpMethodGuardFilter implements Filter {
             "addmeasurementmap",         // MeasurementMapController: GET shows the mapping form and
             "removemeasurementmap",      // the mapping table with their Search (#3335); only the
                                           // POST of the same address writes.
-            "addrhinjection",            // form/addRhInjection, the RH form's injection editor
-                                          // (#4992): a ViewFormController wildcard view that only
-                                          // renders addRhInjection.jsp. The injection itself is
-                                          // stored by its form's POST to prevention/AddPrevention.
             "addrelation"                // DemographicRelationshipController (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
@@ -290,7 +286,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Other POST-only mutators
             "groupnoteselectaction.jsp",
             "providersavedemographicaccessory.jsp",
-            "formsaveandexit.jsp",
             "add2waitinglist.jsp",
             "removefromwaitinglist.jsp",
             "adddemotopatientset.jsp",

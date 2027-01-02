@@ -253,14 +253,12 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldKeepSourceAndBindTrustedIdentifiers_whenRouterCreatesANewVersion() throws Exception {
-        FrmRecord routed = new FrmRecordFactory().factory("Growth0_36");
-        assertThat(routed).isInstanceOf(Growth0To36Form.class);
-        int original = routed.saveFormRecord(actor, values);
+        int original = service.saveVersion(actor, patient, 0, values);
         values.setProperty("formId", Integer.toString(original));
         values.setProperty("ID", "2147483647");
         values.setProperty("provider_no", "123456");
         values.setProperty("weight_1", "6.01");
-        int next = routed.saveFormRecord(actor, values);
+        int next = service.saveVersion(actor, patient, original, values);
         assertThat(next).isGreaterThan(original).isNotEqualTo(2147483647);
         assertThat(forms.findForPatient(patient, original).getMeasurement(1).getWeight()).isEqualTo("4.51");
         assertThat(forms.findForPatient(patient, next).getMeasurement(1).getWeight()).isEqualTo("6.01");

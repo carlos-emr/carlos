@@ -16,9 +16,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.ServletException;
@@ -31,7 +29,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.util.Set;
 
 /**
  * The pages that CARLOS has for its forms, each at the name that it has in the list of forms of a clinic.
@@ -43,27 +40,36 @@ public class ViewFormController {
 
     private static final String FORM = "_form";
     private static final String ADDRESS = "/form/";
-    /** Help that a form opens beside itself. These pages show nothing of a patient. */
-    private static final Set<String> WITHOUT_PATIENT = Set.of("formbcarpg1namepopup", "formRourke2006intro",
-            "formlatelifedisabilityvisualAid1", "formlatelifedisabilityvisualAid2",
-            "formlatelifefunctionvisualAid1", "formlatelifefunctionvisualAid2");
 
     private final SecurityInfoManager rights;
     private final FormViewVersionValidator versions;
     private final RemovedForms removedForms;
-    private final FormPageViewModelAssembler pages;
 
-    public ViewFormController(SecurityInfoManager rights, FormViewVersionValidator versions, RemovedForms removedForms,
-            FormPageViewModelAssembler pages) {
+    /**
+     * Creates the form view controller.
+     *
+     * @param rights       SecurityInfoManager manager enforcing {@code _form} and patient-record access
+     * @param versions     FormViewVersionValidator validator checking readable versions of clinical forms
+     * @param removedForms RemovedForms helper explaining retired or uninstalled forms
+     */
+    public ViewFormController(SecurityInfoManager rights, FormViewVersionValidator versions,
+            RemovedForms removedForms) {
         this.rights = rights;
         this.versions = versions;
         this.removedForms = removedForms;
-        this.pages = pages;
     }
 
     /**
      * A clinic can have registered any name, also of a form that CARLOS does not have any more, so the names are not
      * declared one by one. A request that prints forms into a PDF includes their pages, with POST if it was a POST.
+     *
+     * @param request  HttpServletRequest the incoming GET or POST request
+     * @param response HttpServletResponse the active servlet response
+     * @param user     LoggedInInfo the authenticated caller
+     * @param model    Model retained for Spring MVC view handler compatibility
+     * @return String logical JSP view name, or {@code null} when an explanation response was sent
+     * @throws ServletException if forwarding to the explanation page fails
+     * @throws IOException      if writing the explanation response fails
      */
     @GetOrPostMapping("/form/*")
     @RequiresSignIn("checks _form, for the patient when the request names one")
@@ -76,15 +82,10 @@ public class ViewFormController {
             explain(request, response, user, view, patient);
             return null;
         }
-        if (WITHOUT_PATIENT.contains(view) && !namesPatient(request)) {
-            if (!rights.hasPrivilege(user, FORM, SecurityInfoManager.READ, null)) {
-                throw new SecurityException("missing required sec object (_form)");
-            }
-        } else if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+        if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        } else {
-            requireRead(user, patient);
         }
+        requireRead(user, patient);
         String formId = request.getParameter("formId");
         versions.requireReadable(view, user, patient, formId);
         // A new record would be written by the form that a clinic has removed, so an empty page must not ask for one.
@@ -92,18 +93,23 @@ public class ViewFormController {
         if (isNew && removedForms.explainUninstalled(request, response, ADDRESS + view)) {
             return null;
         }
-        int demographicNo = ConversionUtils.fromIntString(PatientRecordAccess.canonicalizePositiveDemographicNo(patient));
-        pages.assemble(user, view, demographicNo, formId, "1".equals(request.getParameter("view")))
-                .ifPresent(prepared -> model.addAttribute("page", prepared));
         return page;
     }
 
     /**
-     * The page of a known form can be gone because an installed form has replaced it. The records are not. The explanation
-     * leads to the records of a chart, so it needs the same access as the page had.
+     * The page of a known form can be gone because an installed form has replaced it or the legacy form was retired.
+     * The records are not. The explanation leads to the records of a chart, so it needs the same access as the page had.
+     * Retired save, workflow, and print POST actions receive a not-saved explanation instead of 404.
      */
     private void explain(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, String view,
             String patient) throws ServletException, IOException {
+        if ("POST".equalsIgnoreCase(request.getMethod()) && FormViewRoutes.isRetiredSaveAction(view)) {
+            String level = "createpdf".equals(view) || "BCAR2020Print".equals(view)
+                    ? SecurityInfoManager.READ : SecurityInfoManager.WRITE;
+            PatientRecordAccess.requireCanonicalOrGeneral(rights, user, patient, FORM, level);
+            removedForms.explainRetiredSave(request, response, ADDRESS + view);
+            return;
+        }
         if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -116,10 +122,6 @@ public class ViewFormController {
 
     private void requireRead(LoggedInInfo user, String patient) {
         PatientRecordAccess.require(rights, user, patient, FORM, SecurityInfoManager.READ);
-    }
-
-    private static boolean namesPatient(HttpServletRequest request) {
-        return request.getParameter("demographic_no") != null || request.getParameter("demographicNo") != null;
     }
 
     /** The forms name the patient in two ways. Two different patients are refused. */

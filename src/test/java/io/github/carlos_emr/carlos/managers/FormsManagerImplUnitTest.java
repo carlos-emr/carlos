@@ -101,7 +101,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         EncounterForm encounterForm = new EncounterForm();
         encounterForm.setFormName("Annual");
         encounterForm.setFormTable("");
-        encounterForm.setFormValue("../form/formannual.jsp?demographic_no=");
+        encounterForm.setFormValue("../form/formDischargeSummary.jsp?demographic_no=");
         org.mockito.Mockito.lenient().when(encounterFormDao.findByFormName(any()))
                 .thenReturn(Collections.singletonList(encounterForm));
         registerMock(EncounterFormDao.class, encounterFormDao);
@@ -245,7 +245,7 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
     void shouldNotFallBackToLegacyPdf_whenRouteOwnedNativeFormHasRouteProblem() {
         MockHttpServletRequest request = installedForm("print");
         site.active.clear();
-        site.routeProblems.put("/form/formannual", HandlerProblem.of(HandlerState.INVALID, "annual", null, "FAKE broken route"));
+        site.routeProblems.put("/form/formDischargeSummary", HandlerProblem.of(HandlerState.INVALID, "annual", null, "FAKE broken route"));
 
         try (var original = mockConstruction(FormTransportContainer.class)) {
             assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(),

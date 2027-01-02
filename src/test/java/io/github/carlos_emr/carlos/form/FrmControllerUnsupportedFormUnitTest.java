@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -72,6 +74,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private LoggedInInfo mockLoggedInInfo;
+    @Mock private RemovedForms mockRemovedForms;
 
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
@@ -88,7 +91,12 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
                 .thenReturn(mockLoggedInInfo);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(RemovedForms.class, mockRemovedForms);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1")))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1)))
                 .thenReturn(true);
     }
 
@@ -132,13 +140,24 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should forward to failure when an allowed form record cannot be constructed")
+    @DisplayName("should forward to failure when an active form record cannot be constructed")
     void shouldForwardFailure_whenRecordConstructionThrows() throws Exception {
-        // FrmBCAR2007Record resolves DemographicExtDao in its constructor; none is registered here.
-        mockRequest.setParameter("form_class", "BCAR2007");
+        // FrmCounsellorAssessmentRecord resolves DemographicManager in FrmRecord's constructor; none is registered here.
+        mockRequest.setParameter("form_class", "CounsellorAssessment");
         mockRequest.setParameter("demographic_no", "1");
 
         assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isEqualTo("error/errorpage");
+        assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("should explain instead of returning 400 when a retired form class is submitted")
+    void shouldExplainRetiredForm_whenRetiredFormClassSubmitted() throws Exception {
+        mockRequest.setParameter("form_class", "BCAR2007");
+        mockRequest.setParameter("demographic_no", "1");
+
+        assertThat(newController(FrmController.class).saveForm(mockRequest, mockResponse)).isNull();
+        verify(mockRemovedForms).explainRetiredSave(mockRequest, mockResponse, "BCAR2007");
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
     }
 
@@ -157,7 +176,7 @@ class FrmControllerUnsupportedFormUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveForm", "saveFormAndClose", "saveFormAndPrint", "autosaveForm"})
+    @ValueSource(strings = {"saveForm", "saveFormAndClose"})
     @DisplayName("should reject before resolving the form when _form write is denied")
     void shouldRejectRequest_whenFormWriteDenied(String handler) {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull()))

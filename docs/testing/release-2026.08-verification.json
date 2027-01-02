@@ -179,8 +179,7 @@
       "priority": "P0",
       "area": "BCAR 2020 version saves",
       "sources": [
-        "src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveTransactionIntegrationTest.java"
       ],
       "implementation": "Run the existing header/ordinary/text/commit rollback matrix on the BC Flyway schema and extend preservation/authorization cases at actual batch boundaries.",
       "cases": "0/1/49/50/51/100+ fields; pages and global fields; unchecked/blank/long Unicode text; prior-version author and edit timestamps; missing/foreign source form; failures after both flush/clear boundaries; Save/Save and Exit navigate only after commit.",
@@ -863,7 +862,7 @@
         "scripts/ci/lifecycle_baselines.py",
         "scripts/ci/test_lifecycle_baselines.py"
       ],
-      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes. Verify that the retired risk calculator is absent from the webapp and its URLs remain blocked. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27\u201332 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
+      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes. Verify that the retired risk calculator is absent from the webapp and its URLs remain blocked. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27–32 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
       "cases": "Retired calculator files, menu entries and bookmarked URLs; renal thresholds/source selection; WHtR and waist units; valid/impossible dates and leap/DST days; missing patient/catalog/rules; age/sex/hide filters; shared/private/null flowsheet scopes; selected preventions in print; duplicate linked diagnosis/drug and intact long lab values.",
       "acceptance": "Clinical calculations use the intended inputs, invalid input clears stale results, persisted dates/values are exact, and no missing-data case logs an error per prevention type.",
       "requiredChecks": [
@@ -14285,8 +14284,7 @@
     "database/mysql/migration/common/V1.0.59.57__widen_bpmh_medication_history.sql": {
       "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
       "tests": [
-        "scripts/ci/cds_migration_reapply.py",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+        "scripts/ci/cds_migration_reapply.py"
       ],
       "checks": [
         "java-native-flyway",
@@ -14302,8 +14300,7 @@
     "database/mysql/migration/common/V1.0.59.60__widen_bpmh_note.sql": {
       "reason": "The provincial migrations and replay exercise BPMH history storage. The form handler tests save and reopen medication history and notes.",
       "tests": [
-        "scripts/ci/cds_migration_reapply.py",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java"
+        "scripts/ci/cds_migration_reapply.py"
       ],
       "checks": [
         "java-native-flyway",
@@ -14783,8 +14780,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/FormBPMH.java": {
       "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/FormBPMHDaoPersistenceIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -14798,8 +14794,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
       "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -14813,8 +14808,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhForm2Bean.java": {
       "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -14828,8 +14822,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
       "reason": "BPMH save and reopen tests exercise stored histories, patient-reported use, chart drugs, one-sided doses and missing fields.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2HandlerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrugUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -14858,8 +14851,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveController.java": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
-        "scripts/bpmh-form-playwright-checks.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -14874,8 +14866,6 @@
     "src/main/webapp/WEB-INF/classes/struts-form.xml": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source. Verify registration of the current chart and form actions and the absence of the retired routes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
-        "scripts/bpmh-form-playwright-checks.test.js",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
@@ -14893,8 +14883,7 @@
     "src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp": {
       "reason": "The form action and browser checks cover print and save, validation and history controls. The JSP compiler checks the rendered form source.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java",
-        "scripts/bpmh-form-playwright-checks.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -15135,8 +15124,7 @@
       "reason": "Database exception and HTTP tests exercise MariaDB lock conflicts through prescription and BPMH transactions.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflictUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieveControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java"
       ],
       "checks": [
         "java-all"
@@ -17833,7 +17821,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
-      "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
+      "reason": "A date override uses the selected provider’s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -17849,7 +17837,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveController.java": {
-      "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
+      "reason": "Date overrides use the submitted provider’s rule snapshot. Opening another provider’s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -17864,7 +17852,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
-      "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
+      "reason": "Date overrides use the submitted provider’s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -18010,7 +17998,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp": {
-      "reason": "The month view uses the requested provider\u2019s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider\u2019s month.",
+      "reason": "The month view uses the requested provider’s rule and overrides during generation and display. The installed workflow verifies normal persistence, refuses a second provider in a stale tab and redraws the original provider’s month.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleDateSaveJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -18027,7 +18015,7 @@
       ]
     },
     "debian/assets/flyway-runner/src/main/java/io/github/carlos_emr/carlos/deb/FlywayRunner.java": {
-      "reason": "The installed Flyway runner counts the expected absence of the roster migration\u2019s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
+      "reason": "The installed Flyway runner counts the expected absence of the roster migration’s temporary procedure on a fresh database. Its packaging test checks that unrelated routine warnings and database errors remain visible.",
       "tests": [
         "debian/assets/flyway-runner/src/test/java/io/github/carlos_emr/carlos/deb/FlywayRunnerNotesTest.java",
         ".github/workflows/package-smoke.yml"
@@ -18107,7 +18095,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp": {
-      "reason": "Template selection must render and publish the selected provider\u2019s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
+      "reason": "Template selection must render and publish the selected provider’s rule. The calendar tests check a new template, switching providers and opening a second template while an existing month is visible.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/schedule/ScheduleTemplateApplyingJspRegressionTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
@@ -18190,8 +18178,6 @@
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
@@ -18216,8 +18202,6 @@
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
@@ -18242,8 +18226,6 @@
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
@@ -18268,8 +18250,6 @@
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
@@ -18294,8 +18274,6 @@
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/web/NativeFormViewsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/AdministrationNavigationRegressionTest.java"
@@ -18624,7 +18602,7 @@
       ]
     },
     "debian/assets/tomcat/Catalina/localhost/carlos.xml": {
-      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator\u2019s local changes.",
+      "reason": "Debian conffile tests check the published Tomcat context bytes and verify a real package upgrade preserves the operator’s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
@@ -18639,7 +18617,7 @@
       ]
     },
     "debian/assets/tomcat/logging.properties": {
-      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator\u2019s local changes.",
+      "reason": "Debian conffile tests check the published logging defaults and verify a real package upgrade preserves the operator’s local changes.",
       "tests": [
         "debian/assets/tests/test_install_configuration_recovery.py",
         "scripts/deb-docker-validation.sh"
@@ -18965,7 +18943,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingFileWriteException.java": {
-      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient\u2019s details.",
+      "reason": "Sequence exhaustion and output failures must return an actionable result without exposing a filename or a patient’s details.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipReportGenerationServiceDependencyInjectionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimExtractServiceUnitTest.java"
@@ -18979,7 +18957,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OhipClaimFileController.java": {
-      "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure. The OHIP simulation route retains the billing permission check and supplies the effective team and site restrictions to its preview.",
+      "reason": "The second pass of a hybrid OHIP run must retain the first pass’s failed providers alongside any new failure. The OHIP simulation route retains the billing permission check and supplies the effective team and site restrictions to its preview.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OhipClaimFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
@@ -19138,7 +19116,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp": {
-      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician\u2019s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
+      "reason": "Add Tickler requests focus and selects patient search on an untouched form. The Chromium fixture holds page load open and checks that a clinician’s reminder edit or patient-search selection survives. The installed CRUD workflow submits the reminder and reads its saved text.",
       "tests": [
         "scripts/tickler-crud-browser-check.js",
         "scripts/tickler-crud-playwright-checks.js"
@@ -19636,7 +19614,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
-      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre\u2019s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
+      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
@@ -21097,7 +21075,6 @@
     "src/main/java/io/github/carlos_emr/carlos/form/FrmController.java": {
       "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286). Verify separate Guide III and IV immunization notes through the locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
       ],
       "checks": [
@@ -21111,7 +21088,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/FrmBCAR2020Record.java": {
       "reason": "Pins the retired BCAR 2020 generic save path refusing before touching storage and never logging posted clinical fields (#6286).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -22641,7 +22618,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON3rdInv.jsp": {
-      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE \u2014 DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
+      "reason": "Renders the Ontario third-party invoice with an unreadable amount and shows the 'AMOUNT UNREADABLE — DO NOT REMIT.' banner with a real em dash (U+2014, never the misread U+00E2 U+0080 U+0094, a replacement character or a visible &#8212;) in a text/html;charset=UTF-8 response, and no banner when every amount is readable (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -22655,7 +22632,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp": {
-      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
+      "reason": "Renders the Ontario billing history popup from a partial history model and shows the 'A loader error truncated this list — please refresh or contact admin before' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete history while the history table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -22669,7 +22646,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONHistorySpec.jsp": {
-      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list \u2014 please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
+      "reason": "Renders the service-code-filtered billing history popup from a partial model and shows the 'A loader error truncated this list — please refresh or contact admin.' warning with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete list while the search form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -22683,7 +22660,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp": {
-      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
+      "reason": "Renders the Ontario invoice report with three unreadable total rows and shows '3 row(s) had unreadable amounts and were skipped — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning when every total is readable while the report form still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -22697,7 +22674,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp": {
-      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed \u2014 see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
+      "reason": "Renders the billing reconciliation page after a failed RA import (raImportFailed) and shows the 'RA import failed — see server log for details.' alert with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no alert after a successful import while the RA table still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -22711,7 +22688,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/billing/CA/ON/onGenRAError.jsp": {
-      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list \u2014 refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
+      "reason": "Renders the reconciliation error report from a partial model and shows 'A loader error truncated this list — refresh, or contact admin if persistent.' with a real em dash (U+2014, no misread sequence or replacement character) in a UTF-8 response, and no warning for a complete grid while the provider filter still renders (#6305).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPartialResultBannersJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
@@ -23039,7 +23016,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp": {
-      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, S\u00ed/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
+      "reason": "Rendered from the request EFormSavedRenderResponse.missing really builds, the eForm missing-content page shows every render issue flag as Yes/No (Oui/Non, Sí/No) in the page's language for both values, never raw true/false, with the localized first line and counts, and the approval form posts the issued one-time token to eform/saveEFormAsEDoc.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMissingContentJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java",
@@ -23251,11 +23228,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp": {
-      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokm\u00e5l' with the \u00e5 intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
+      "reason": "BC-AR 2020 page 1, opened as a new form, lists the language option NOB as 'Norwegian Bokmål' with the å intact and no replacement character under the ISO-8859-1 read Jasper gives a page without pageEncoding (#6305).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
-        "scripts/form-bc-antenatal-record-playwright-checks.js"
+        "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
       ],
       "checks": [
         "java-all",
@@ -23268,11 +23243,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formbcarpg1.jsp": {
-      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN\u2019S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
+      "reason": "The original BC-AR page 1, opened as a new form, labels the father's ethnic origin 'ETHNIC ORIGIN OF NEWBORN’S FATHER' with the typographic apostrophe intact and no replacement character under Jasper's ISO-8859-1 page read (#6305).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/BcAntenatalRecordPageOneJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
-        "scripts/form-bc-saved-value-encoding-playwright-checks.js"
+        "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java"
       ],
       "checks": [
         "java-all",
@@ -23302,7 +23275,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp": {
-      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select \u2014 Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
+      "reason": "The patient-less lab list labels each row's forward/file checkbox with visually hidden text \"Select — Date of Test: <date>\" whose em dash is real (served as &#8212;; no U+FFFD or em-dash mojibake), in English and French, for rows the page builds through CommonLabResultData and Hl7textResultsData; a one-patient list has no row checkboxes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/DemographicLabJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/web/JspPageEncodingRegressionTest.java",
@@ -25989,7 +25962,6 @@
       "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
       ],
       "checks": [
@@ -26003,7 +25975,6 @@
       "reason": "The SQL inventory checks the live demographic readers. BC chart and INR cases exercise display conversion for form prefills and preservation of saved text. Individual form layouts require separate verification.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
       ],
       "checks": [
@@ -26081,7 +26052,6 @@
       "reason": "Exercise the shared display helper through the seven live form readers that request one or both patient contact columns.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneRawReaderPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/PhoneFormPrefillUnitTest.java"
       ],
@@ -28114,7 +28084,6 @@
     "src/main/webapp/WEB-INF/jsp/form/formbchppg1.jsp": {
       "reason": "Check the current phone values supplied to the BC forms and compile the JSP consumers.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
       ],
       "checks": [
@@ -28129,7 +28098,6 @@
     "src/main/webapp/WEB-INF/jsp/form/formbcinr.jsp": {
       "reason": "Check the current phone values supplied to the BC forms and compile the JSP consumers.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCINRRecordPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/FrmBCHPRecordPhoneUnitTest.java"
       ],
       "checks": [
@@ -28407,7 +28375,7 @@
     "database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql": {
       "reason": "Ontario Flyway adds ten nullable 2007 requisition columns. The row package verifies the declared fields, the PDF checks both PSA funding choices, and the save test preserves the opening dates.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -28436,8 +28404,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java": {
       "reason": "The historical requisition retains the original narrative and partial birth details. The preset tests compare all 55 Ontario shortcuts without replacing stored order text.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -28516,8 +28483,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java": {
       "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28570,7 +28536,6 @@
     "src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag": {
       "reason": "The growth graph test checks both links for the active chart and saved revision at both positions on all eight Rourke pages. The revision tests also exercise when a saved graph becomes available.",
       "tests": [
-        "scripts/native-form-integrity.test.js",
         "scripts/forms-timed-autosave.test.js"
       ],
       "checks": [
@@ -28585,8 +28550,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp": {
       "reason": "The 2008 BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. Check both 100 bpm thresholds, the Apgar legends, transition heading and three signer positions against the printed 2008 edition.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28600,8 +28564,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp": {
       "reason": "The 2008 BC Newborn page 2 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12. The follow-up label must match the printed Public Health Nurse referral on both 2008 pages.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28615,7 +28578,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp": {
       "reason": "The 2008 BC Newborn page 3 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28629,8 +28592,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp": {
       "reason": "The original BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. Confirm MEC on the original suction checkbox without changing the earlier scoring rubric.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28644,7 +28606,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg2.jsp": {
       "reason": "The original BC Newborn page 2 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28658,7 +28620,7 @@
     "src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg3.jsp": {
       "reason": "The original BC Newborn page 3 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all",
@@ -28672,7 +28634,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormController.java": {
       "reason": "Verify that a Vascular Tracker save responds only after the form and its selected measurements commit. Check stale and refused requests, rollback, and ordinary submissions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmVtSaveIntegrityIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -28684,9 +28646,7 @@
     "src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg1.txt": {
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28699,9 +28659,7 @@
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg1.txt": {
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28714,9 +28672,7 @@
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg2.txt": {
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
-        "scripts/native-form-integrity.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28729,8 +28685,7 @@
     "src/main/resources/oscar/form/prop/bcnewborn2.pdf": {
       "reason": "The printed page moved to its carlos-forms package and this file was removed. It must not return, and Print must say that it is not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -29162,9 +29117,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
       "reason": "Saving an original BC form clears only the unchecked boxes shown on that page. Other pages and record identifiers stay intact. Legacy print requests cannot fall back to printing saved answers.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/ShownTicksUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/OriginalBcFormSaveIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -29177,7 +29130,6 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java": {
       "reason": "The legacy servlet no longer renders answers. It requires an installed package. The package renderer shrinks text to fit or continues the complete answer on an added page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRendererUnitTest.java"
       ],
       "checks": [
@@ -29191,7 +29143,7 @@
     "src/main/webapp/js/formTicks.js": {
       "reason": "The original BC pages name the tick boxes that they have shown when the browser collects a form. Disabled boxes and radio buttons are left out. Each of the 18 pages loads the script once and shows the saved answer of every box.",
       "tests": [
-        "scripts/form-shown-ticks.test.js"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "node-all"
@@ -29243,8 +29195,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java": {
       "reason": "Computes completed gestational weeks on the clinic calendar for legacy Rh Immune Globulin JSP pages.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/RhWorkflowPagesRegressionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/gate/RetiredFormsFallbackIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -29308,8 +29259,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/util/BcarPdf.java": {
       "reason": "The printed pages of BC-AR 2020 moved to its carlos-forms package and this file was removed. The pages must not return, and Print must say that they are not installed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020ControllerPatientAccessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java"
       ],
       "checks": [
         "java-all"

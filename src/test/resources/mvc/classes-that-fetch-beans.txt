@@ -62,15 +62,8 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean
 io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateCache
 io.github.carlos_emr.carlos.form.ClinicalForm
-io.github.carlos_emr.carlos.form.FrmBCAR2007Record
-io.github.carlos_emr.carlos.form.FrmBCAR2020Record
-io.github.carlos_emr.carlos.form.FrmLabReq07Record
-io.github.carlos_emr.carlos.form.FrmLabReq10Record
-io.github.carlos_emr.carlos.form.FrmLabReqRecord
 io.github.carlos_emr.carlos.form.FrmRecord
 io.github.carlos_emr.carlos.form.FrmRecordHelp
-io.github.carlos_emr.carlos.form.Growth0To36Form
-io.github.carlos_emr.carlos.form.RehabStudyForm
 io.github.carlos_emr.carlos.form.data.FrmData
 io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil
 io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap

@@ -108,8 +108,7 @@ class PreventionFormUnitTest {
 
     /** A field that no form names would be lost without a word. The fields left out here only show or choose something. */
     @ParameterizedTest
-    @CsvSource({"prevention/AddPreventionData.jsp,providerNo creator layoutType gender age cvcLot",
-            "form/addRhInjection.jsp,reason_check reasonOtherText"})
+    @CsvSource({"prevention/AddPreventionData.jsp,providerNo creator layoutType gender age cvcLot"})
     void shouldNameEveryField_thatAWindowSends(String page, String notStored) throws IOException {
         Set<String> named = Stream.of(PreventionForm.class, PreventionDetailsForm.class)
                 .flatMap(form -> Stream.of(form.getRecordComponents())).map(RecordComponent::getName).collect(Collectors.toSet());
