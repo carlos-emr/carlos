@@ -36,12 +36,11 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <carlos:script src="/js/global.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <title><fmt:message key="report.reportList.title"/></title>
         <carlos:stylesheet href="/web.css"/>
         <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
-    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="window-focus">
     <br>
     <center>
         <table border="1" cellpadding="0" cellspacing="0" width="80%">

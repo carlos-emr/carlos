@@ -40,7 +40,6 @@
     <carlos:stylesheet href="/css/casemgmt.css" type="text/css"/>
     <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/casemgmt/windowActions.js" defer="defer"/>
     <title>Note History</title>
 </head>
 <body bgcolor="#eeeeff">
@@ -68,7 +67,7 @@ Client name:
 <br>
 <br>
 
-<input type="button" value=" Close This Page " data-on-click="casemgmt.closeWindow">
+<input type="button" value=" Close This Page " data-on-click="close-window">
 <br>
 <table width="400" border="0">
     <tr>

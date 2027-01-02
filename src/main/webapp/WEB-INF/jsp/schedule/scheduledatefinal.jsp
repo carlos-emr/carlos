@@ -40,12 +40,11 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <carlos:script src="/js/global.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/schedule/scheduledatefinal.js" defer="defer"/>
         <title><fmt:message key="schedule.scheduledatefinal.title"/></title>
         <carlos:stylesheet href="/web.css"/>
     </head>
     <body bgcolor="ivory" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          data-start="schedule.dateFinal">
+          data-start="window-focus">
         <table border="0" width="100%">
             <tr>
                 <td width="150" bgcolor="#009966"><!--left column-->
@@ -93,7 +92,7 @@
                                 <td bgcolor="#CCFFCC">
                                     <div align="right"><input type="button" name="Button"
                                                               value='<fmt:message key="schedule.scheduledatefinal.btnDoAgain"/>'
-                                                              data-on-click="schedule.doAgain"
+                                                              data-on-click="navigate"
                                                               data-href="${pageContext.request.contextPath}/schedule/TemplateSetting">
                                     </div>
                                 </td>

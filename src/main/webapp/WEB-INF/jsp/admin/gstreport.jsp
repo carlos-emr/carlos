@@ -47,10 +47,10 @@
     <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
     <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/admin/gstreport.js" defer="defer"/>
+    <carlos:script src="/js/datePicker.js" defer="defer"/>
 </head>
 <body>
-<form name="gstform" action="${pageContext.request.contextPath}/admin/GstReport" class="d-flex flex-wrap align-items-center gap-2" data-start="admin.gstReport">
+<form name="gstform" action="${pageContext.request.contextPath}/admin/GstReport" class="d-flex flex-wrap align-items-center gap-2">
 
     <h3><fmt:message key="admin.admin.gstReport"/></h3>
 
@@ -66,7 +66,7 @@
             <div class="col-md-2">
                 <fmt:message key="admin.gstReport.start"/>:
                 <div class="input-group">
-                    <input type="text" name="xml_vdate" id="xml_vdate"
+                    <input type="text" name="xml_vdate" id="xml_vdate" data-start="date-picker"
                            value="<carlos:encode value='${gstReportModel.startDate}' context='htmlAttribute'/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off" style="width:90px"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
@@ -75,7 +75,7 @@
             <div class="col-md-2">
                 <fmt:message key="admin.gstReport.end"/>:
                 <div class="input-group">
-                    <input type="text" name="xml_appointment_date" id="xml_appointment_date"
+                    <input type="text" name="xml_appointment_date" id="xml_appointment_date" data-start="date-picker"
                            value="<carlos:encode value='${gstReportModel.endDate}' context='htmlAttribute'/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off" style="width:90px"/>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>

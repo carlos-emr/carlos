@@ -36,11 +36,10 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <carlos:script src="/js/global.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <title><fmt:message key="report.reportFormCaption.title"/></title>
         <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="window-focus">
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr bgcolor="#CCCCFF">
             <td>${carlos:forHtmlContent(report.reportName)} <fmt:message key="report.reportFormCaption.heading"/></td>

@@ -44,11 +44,10 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
     <title><fmt:message key="encounter.echartHistory.title"/></title>
     <carlos:stylesheet href="/web.css"/>
 </head>
-<body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+<body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0" data-start="window-focus">
 <fmt:message key="encounter.echartHistory.buttonPrint" var="btnPrintLabel"/>
 <fmt:message key="encounter.echartHistory.buttonExit" var="btnExitLabel"/>
 <p><strong><fmt:message key="encounter.historicalChart.title"/></strong><br/>

@@ -54,9 +54,8 @@
         <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
         <carlos:stylesheet href="/css/encounter/formlist.css"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/encounter/carlosFormList.js" defer="defer"/>
     </head>
-    <body class="formlist-body" data-start="encounter.form-list">
+    <body class="formlist-body" data-start="window-focus">
         <table class="formlist-banner" role="presentation">
             <tr>
                 <td class="heading-cell"><fmt:message key="encounter.formlist.msgFormList"/></td>
@@ -81,9 +80,11 @@
                 <c:forEach var="row" items="${page.rows}">
                     <tr class="${carlos:forHtmlAttribute(row.rowClass)}">
                         <td>
+                            <%-- Keep window.opener (no rel="noopener") so form/form-completion.js can refresh this list on save. --%>
                             <a href="${carlos:forHtmlAttribute(row.formUrl)}"
-                               data-on-click="encounter.form-popup"
-                               data-window-name="${carlos:forHtmlAttribute(row.windowName)}"><carlos:encode value="${row.formName}"/><c:if test="${row.currentRow}"> (current)</c:if></a>
+                               data-on-click="open-window"
+                               data-window="${carlos:forHtmlAttribute(row.windowName)}"
+                               data-window-size="960x700"><carlos:encode value="${row.formName}"/><c:if test="${row.currentRow}"> (current)</c:if></a>
                             <c:if test="${row.problem ne null}">
                                 <i class="fa-solid fa-triangle-exclamation" role="img"
                                    aria-label="${carlos:forHtmlAttribute(row.problem)}"

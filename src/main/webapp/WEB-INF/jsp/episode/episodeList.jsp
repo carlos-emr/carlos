@@ -47,7 +47,7 @@
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/episode/episodeList.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
 </head>
 <body>
 <br/>
@@ -55,7 +55,7 @@
 <br/>
 <div id="demo">
     <table id="episodeTable" class="table table-striped table-sm"
-           data-start="episode.list"
+           data-start="data-table"
            data-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(datatablesCode)}.json">
         <thead>
         <tr>

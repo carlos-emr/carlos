@@ -43,11 +43,10 @@
     <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/provider/providerUpdatePassword.js" defer="defer"/>
     <title><fmt:message key='provider.updatePassword.title'/></title>
 </head>
 <body>
-<div data-start="provider.updatePassword">
+<div data-start="auto-close">
     <h3><fmt:message key='provider.updatePassword.msgSaved'/></h3>
     <br/>
     <input type="button" value="<fmt:message key='provider.updatePassword.btnClose'/>" data-on-click="close-window"/>

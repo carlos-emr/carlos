@@ -50,7 +50,6 @@
     <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>CARLOS</title>
-    <carlos:script src="/js/casemgmt/closeWithError.js" defer="defer"/>
 </head>
 <body>
 

@@ -40,7 +40,6 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/programs/programWaitlist.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <div class="container-fluid py-3">
@@ -191,7 +190,7 @@
                                         <c:if test="${row.referral.status == 'WAITLISTED' or row.referral.status == 'ON_HOLD'}">
                                             <c:if test="${row.programActive}">
                                                 <form action="${pageContext.request.contextPath}/programs/ProgramWaitlistEnroll" method="post" class="d-inline"
-                                                      <c:if test="${row.atCapacity}">data-on-submit="programs.waitlistConfirmEnroll" data-confirm="This program is currently at capacity (${carlos:forHtmlAttribute(row.enrolledCount)}/${carlos:forHtmlAttribute(row.capacity)}). Enroll patient anyway?"</c:if>>
+                                                      <c:if test="${row.atCapacity}">data-on-submit="confirm-submit" data-confirm="This program is currently at capacity (${carlos:forHtmlAttribute(row.enrolledCount)}/${carlos:forHtmlAttribute(row.capacity)}). Enroll patient anyway?"</c:if>>
                                                     <input type="hidden" name="referralId" value="${carlos:forHtmlAttribute(row.referral.id)}"/>
                                                     <c:if test="${not empty selectedProgramId}"><input type="hidden" name="programId" value="${carlos:forHtmlAttribute(selectedProgramId)}"/></c:if>
                                                     <c:if test="${not empty selectedStatus}"><input type="hidden" name="status" value="${carlos:forHtmlAttribute(selectedStatus)}"/></c:if>

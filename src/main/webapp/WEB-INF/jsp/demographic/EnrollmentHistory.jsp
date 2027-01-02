@@ -54,7 +54,7 @@
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/demographic/enrollment-history.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
 </head>
 <body>
 <div class="container mt-2">
@@ -106,7 +106,9 @@
         <c:choose>
             <c:when test="${not empty page.historyRows}">
                 <table id="enrollmentHistoryTbl" class="table table-striped table-hover table-sm"
-                       data-start="demographic.enrollment-history"
+                       data-start="data-table"
+                       data-searching="false"
+                       data-page-length="25"
                        data-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(datatablesCode)}.json">
                     <thead>
                         <tr>

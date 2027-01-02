@@ -41,7 +41,6 @@
     <head>
     <link rel="icon" href="${root}/images/favicon.ico"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/admin/groupPreferences.js" defer="defer"/>
         <title><fmt:message key="admin.grouppref.title"/></title>
     </head>
 
@@ -74,7 +73,7 @@
                                 <td ALIGN="center" style="font-weight:bold; font-family:sans-serif"><fmt:message key="admin.grouppref.selectBillingForm"/></td>
                                 <td ALIGN="center">
                                     <form action="${root}/admin/GroupPreference" method="get">
-                                    <select id="chosenForm" name="chosenForm" data-on-change="admin.groupPreferences.form"
+                                    <select id="chosenForm" name="chosenForm" data-on-change="submit-form"
                                             aria-label="<fmt:message key='admin.grouppref.selectBillingForm'/>">
                                         <option value=""></option>
                                         <c:forEach items="${forms}" var="form">

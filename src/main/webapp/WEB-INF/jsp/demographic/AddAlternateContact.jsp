@@ -56,7 +56,6 @@
     <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
     <carlos:script src="/js/global.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/demographic/add-alternate-contact.js" defer="defer"/>
 </head>
 <body class="BodyStyle">
 <table class="MainTable" id="scrollNumber1">
@@ -157,8 +156,8 @@
                                     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(row.id)}"/>
                                     <input type="hidden" name="origDemo" value="${carlos:forHtmlAttribute(page.creatorDemo)}"/>
                                     <button type="submit" class="link-button"
-                                            data-on-click="add-alternate-contact.confirm-delete"
-                                            data-confirm-message="${carlos:forHtmlAttribute(deleteConfirmMsg)}">
+                                            data-on-click="confirm-click"
+                                            data-confirm="${carlos:forHtmlAttribute(deleteConfirmMsg)}">
                                         <fmt:message key="global.btnDelete"/>
                                     </button>
                                 </form>

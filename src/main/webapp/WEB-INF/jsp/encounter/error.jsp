@@ -44,10 +44,9 @@
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <carlos:stylesheet href="/css/carlosPage.css"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/encounter/carlosEncounterError.js" defer="defer"/>
         <title><fmt:message key="encounter.error.title"/></title>
     </head>
-    <body style="width: 600px" data-start="encounter.error">
+    <body style="width: 600px">
         <h2><fmt:message key="encounter.error.msgExpired"/></h2>
         <p><fmt:message key="encounter.error.msgSessionFailed"/></p>
         <c:if test="${empty page or page.canClose}">

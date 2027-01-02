@@ -61,15 +61,17 @@ Model attribute: audit (DemographicAuditViewModel).
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
     <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
-    <carlos:script src="/js/demographic/demographic-audit.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
 </head>
 <body>
 <h2><fmt:message key="demographic.demographiceditdemographic.btnAuditInfo"/>&nbsp;(<carlos:encode value="${audit.demographicNo}" context="html"/>)</h2>
 <table style="width:100%" class="table table-striped" id="auditLog"
-       data-start="demographic-audit"
-       data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
-       data-all-label="${carlos:forHtmlAttribute(allLabel)}"
-       data-i18n-code="${carlos:forHtmlAttribute(datatablesCode)}">
+       data-start="data-table"
+       data-searching="true"
+       data-paging="true"
+       data-page-length="10"
+       data-length-menu="[[10,50,100,250,-1],[10,50,100,250,${carlos:forJsonAttribute(empty allLabel ? 'All' : allLabel)}]]"
+       data-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(datatablesCode)}.json">
     <thead>
     <tr>
         <th><fmt:message key="admin.logReport.table.time"/></th>
