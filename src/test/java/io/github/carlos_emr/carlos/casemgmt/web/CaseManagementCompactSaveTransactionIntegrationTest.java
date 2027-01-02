@@ -1153,6 +1153,30 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .extracting(CaseManagementIssue::getId).isEqualTo(caseIssueId));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"compact", "legacy", "codeOnly", "restoredAccess"})
+    void shouldKeepExplicitEditsToTheMatchedIssue_whenStagingOrRegainingAccess(String scenario) throws Exception {
+        CheckBoxBean box = prepareFullIssueSave(false, false);
+        if ("restoredAccess".equals(scenario)) box.getIssueDisplay().setWriteAccess(false);
+        else box.getIssue().setId(null);
+        if ("codeOnly".equals(scenario)) box.getIssue().setIssue_id(0);
+        request.setParameter("renderedIssueIdentity", "", renderedIdentity(box));
+        if ("compact".equals(scenario)) box.getIssue().setMajor(true);
+        else request.setParameter("issueCheckList[0].issueDisplay.major", "major");
+
+        if ("compact".equals(scenario)) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        tx().executeWithoutResult(status -> {
+            CaseManagementIssue saved = caseManagementIssueDAO.getIssuebyId("1", lookupId.toString());
+            assertThat(saved.getId()).isEqualTo(caseIssueId);
+            assertThat(saved.isMajor()).isTrue();
+            assertThat(saved.isAcute()).isFalse();
+            assertThat(saved.isCertain()).isFalse();
+            assertThat(saved.isResolved()).isFalse();
+        });
+    }
+
     /**
      * Finding 361: the compact save lists every issue of the editor, linked or not. Only an issue
      * whose own values the save changes is written and gets a new update_date.

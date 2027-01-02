@@ -2437,10 +2437,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             CaseManagementIssue issue = box.getIssue();
             if (persisted(issue)) {
                 identities.put(box, issue.getId());
-            } else if (issue.getIssue_id() > 0) {
-                // A different save may have added this staged diagnosis since rendering.
+            } else {
+                // Legacy checkboxes can carry only a code. Resolve it before locking so any
+                // patient row added since rendering participates in the same ordered read.
+                Issue diagnosis = stagedDiagnosis(box);
+                if (diagnosis == null) {
+                    identities.put(box, null);
+                    continue;
+                }
                 List<CaseManagementIssue> matches = caseManagementIssueDao.findCandidatesByDemographicAndIssue(
-                        Integer.parseInt(note.getDemographic_no()), issue.getIssue_id());
+                        Integer.parseInt(note.getDemographic_no()), diagnosis.getId());
                 if (!matches.isEmpty()) identities.put(box, matches.size() == 1 ? matches.getFirst().getId() : null);
             }
         }
@@ -2458,14 +2464,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             CheckBoxBean box = checklist.get(index);
             if (!identities.containsKey(box)) continue;
             CaseManagementIssue stored = byId.get(identities.get(box));
-            if (stored == null || (!persisted(box.getIssue()) && stored.getIssue_id() != box.getIssue().getIssue_id())) {
+            if (stored == null || (!persisted(box.getIssue()) && !matchesStagedDiagnosis(box, stored))) {
                 // A missing or ambiguous row must not fall through to the creation path.
                 copies.put(box, null);
                 continue;
             }
             CaseManagementIssue copy = copyIssueForRevision(stored);
             grants.put(stored.getId(), writable.contains(stored.getId()));
-            if (allowed && persisted(box.getIssue())) box.applyFlagEdits(copy, compact ? null : request, index);
+            if (writable.contains(stored.getId())) box.applyFlagEdits(copy, compact ? null : request, index);
             if (copy.isAcute() != stored.isAcute() || copy.isCertain() != stored.isCertain()
                     || copy.isMajor() != stored.isMajor() || copy.isResolved() != stored.isResolved()) {
                 if (!caseManagementMgr.canWriteIssue(login, stored, currentIssueProgram(login))) {
@@ -2493,10 +2499,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             IssueDisplay issueDisplay = checkBoxBean.getIssueDisplay();
             if (!issueDisplay.isWriteAccess()) {
                 // Disabled controls are omitted from Form.serialize. Retain the server-selected link.
-                CaseManagementIssue existing = current.containsKey(checkBoxBean) ? current.get(checkBoxBean)
-                        : caseManagementIssueDao.getIssuebyId(demo, String.valueOf(rendered.getIssue_id()));
+                CaseManagementIssue existing = current.get(checkBoxBean);
                 if (existing != null) {
                     prepared.put(checkBoxBean, existing);
+                    if (Boolean.TRUE.equals(grants.get(existing.getId())) && !containsIssue(issuelist, existing)) {
+                        issuelist.add(existing);
+                    }
                     if ("on".equalsIgnoreCase(checkBoxBean.getChecked())) issueset.add(existing);
                     if (!existing.isResolved()) ongoing.append(existing.getIssue().getDescription()).append('\n');
                 }
@@ -2512,7 +2520,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             // Only an unpersisted selection may create a diagnosis by code. Never recreate a
             // missing patient row, or substitute a different row that now has its old code.
             CaseManagementIssue caseManagementIssue = current.containsKey(checkBoxBean) ? current.get(checkBoxBean)
-                    : findCheckedIssue(demo, issueDisplay, isChecked, issuelist);
+                    : prepareCheckedIssue(demo, checkBoxBean, isChecked, issuelist);
             if (caseManagementIssue == null) continue;
             if (!current.containsKey(checkBoxBean)) {
                 if (!mayWriteNoteIssue(caseManagementIssue)) continue;
@@ -2545,20 +2553,25 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return ongoing.toString();
     }
 
-    private CaseManagementIssue findCheckedIssue(String demo, IssueDisplay display, boolean checked,
-                                                 List<CaseManagementIssue> pending) {
-        CaseManagementIssue existing = caseManagementIssueDao.getIssuebyIssueCode(demo, display.code);
-        if (existing != null) return copyIssueForRevision(existing);
-        if (!checked) return null;
-        Issue issue = issueDao.findIssueByCode(display.code);
-        return issue == null ? null : prepareCheckedIssue(demo, issue, pending);
+    private Issue stagedDiagnosis(CheckBoxBean box) {
+        long id = box.getIssue().getIssue_id();
+        if (id > 0) return issueDao.getIssue(id);
+        String code = box.getIssueDisplay().getCode();
+        return StringUtils.isBlank(code) ? null : issueDao.findIssueByCode(code);
     }
 
-    private CaseManagementIssue prepareCheckedIssue(String demo, Issue issue, List<CaseManagementIssue> pending) {
-        CaseManagementIssue existing = caseManagementIssueDao.getIssuebyId(demo, String.valueOf(issue.getId()));
-        if (existing != null) return copyIssueForRevision(existing);
+    private static boolean matchesStagedDiagnosis(CheckBoxBean box, CaseManagementIssue stored) {
+        long id = box.getIssue().getIssue_id();
+        return id > 0 ? stored.getIssue_id() == id : Objects.equals(stored.getIssue().getCode(), box.getIssueDisplay().getCode());
+    }
+
+    private CaseManagementIssue prepareCheckedIssue(String demo, CheckBoxBean box, boolean checked,
+                                                     List<CaseManagementIssue> pending) {
+        if (!checked) return null;
+        Issue issue = stagedDiagnosis(box);
+        if (issue == null) return null;
         for (CaseManagementIssue prepared : pending) {
-            if (prepared.getIssue_id() == issue.getId()) return prepared;
+            if (!persisted(prepared) && prepared.getIssue_id() == issue.getId()) return prepared;
         }
         // Persist with the note transaction, keeping the chart's origin rather than a shared note's program.
         String program = ChartProgramContext.resolve(request);
@@ -2905,8 +2918,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private CaseManagementIssue newCompactIssue(CheckBoxBean box) {
         if (!box.getIssueDisplay().isWriteAccess()) return null;
         CaseManagementIssue candidate = copyIssueForRevision(box.getIssue());
-        Issue diagnosis = issueDao.getIssue(candidate.getIssue_id());
+        Issue diagnosis = stagedDiagnosis(box);
         if (diagnosis == null) return null;
+        candidate.setIssue_id(diagnosis.getId());
         candidate.setIssue(diagnosis);
         return mayWriteNoteIssue(candidate) ? candidate : null;
     }

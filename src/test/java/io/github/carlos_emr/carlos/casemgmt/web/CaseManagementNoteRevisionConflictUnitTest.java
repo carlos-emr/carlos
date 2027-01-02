@@ -1284,7 +1284,10 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         existing.setIssue_id(73L);
         existing.setIssue(issue);
         existing.setProgram_id(8);
-        if ("existing".equals(kind)) when(patientIssues.getIssuebyId("101", "73")).thenReturn(existing);
+        if ("existing".equals(kind)) {
+            when(patientIssues.findCandidatesByDemographicAndIssue(101, 73L)).thenReturn(List.of(existing));
+            when(manager.lockNoteIssues(any(), eq(List.of(74L)))).thenReturn(List.of(existing));
+        }
         int count = "duplicate".equals(kind) ? 2 : 1;
         for (int i = 0; i < count; i++) {
             CheckBoxBean checkbox = new CheckBoxBean();
@@ -1303,10 +1306,10 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             assertThat(selected.getIssue()).isSameAs(issue);
             assertThat(selected.getIssue_id()).isEqualTo(73L);
             assertThat(selected.getDemographic_no()).isEqualTo(101);
-            assertThat(selected.isAcute()).isTrue();
-            assertThat(selected.isCertain()).isTrue();
-            assertThat(selected.isMajor()).isTrue();
-            assertThat(selected.isResolved()).isTrue();
+            assertThat(selected.isAcute()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isCertain()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isMajor()).isEqualTo(!"existing".equals(kind));
+            assertThat(selected.isResolved()).isEqualTo(!"existing".equals(kind));
             if ("existing".equals(kind)) {
                 assertThat(selected).isNotSameAs(existing);
                 assertThat(selected.getId()).isEqualTo(existing.getId());

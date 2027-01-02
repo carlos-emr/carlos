@@ -2162,9 +2162,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 copy.setIssue(issueDAO.getIssue(copy.getIssue_id()));
                 Integer programId = isPositiveProgram(originatingProgram) ? Integer.valueOf(originatingProgram) : 0;
                 copy.setProgram_id(programId > 0 ? programId : null);
-                if (copy.getIssue() == null
-                        || !securityInfoManager.hasPrivilege(login, "_casemgmt.issues", "w", note.getDemographic_no())
-                        || !canWriteIssue(login, copy, programId)) {
+                if (!securityInfoManager.hasPrivilege(login, "_casemgmt.issues", "w", note.getDemographic_no())) {
+                    throw new SecurityException("missing required sec object (_casemgmt.issues)");
+                }
+                if (copy.getIssue() == null || !canWriteIssue(login, copy, programId)) {
                     throw new SecurityException("Cannot add this issue to the note");
                 }
             }

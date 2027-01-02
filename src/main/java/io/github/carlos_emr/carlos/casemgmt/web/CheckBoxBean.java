@@ -37,7 +37,7 @@ public class CheckBoxBean implements Serializable {
     private CaseManagementIssue issue = new CaseManagementIssue();
     private IssueDisplay issueDisplay = new IssueDisplay();
     private boolean isUsed = false;
-    private Flags renderedFlags;
+    private Flags renderedFlags = new Flags(issue);
 
     // Both the display and the session issue can change in place while editing.
     private record Flags(boolean acute, boolean certain, boolean major, boolean resolved) implements Serializable {
@@ -58,7 +58,7 @@ public class CheckBoxBean implements Serializable {
 
     /** Apply only edits made since this checkbox was populated, leaving concurrent edits intact. */
     void applyFlagEdits(CaseManagementIssue target, jakarta.servlet.http.HttpServletRequest request, int index) {
-        if (renderedFlags == null || !issueDisplay.isWriteAccess()) return;
+        if (renderedFlags == null) return;
         // Compact saves carry the session edits. The full editor can also post legacy
         // dropdowns. Accept only a single recognized value for a verified row index.
         String prefix = "issueCheckList[" + index + "].issueDisplay.";
@@ -72,10 +72,12 @@ public class CheckBoxBean implements Serializable {
         if (resolved != renderedFlags.resolved()) target.setResolved(resolved);
     }
 
-    private static boolean flag(jakarta.servlet.http.HttpServletRequest request, String field, String display,
+    private boolean flag(jakarta.servlet.http.HttpServletRequest request, String field, String display,
                                 String positive, String negative, boolean staged) {
         if (request == null) return staged;
         String[] posted = request.getParameterValues(field);
+        // A disabled or staged display can contain defaults. Only explicit edits count there.
+        if (posted == null && (!issueDisplay.isWriteAccess() || issue.getId() == null || issue.getId() <= 0)) return staged;
         String value = posted == null ? display : posted.length == 1 ? posted[0] : null;
         if (positive.equals(value)) return true;
         if (negative.equals(value)) return false;
