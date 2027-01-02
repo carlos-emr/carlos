@@ -25,12 +25,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Keeps form content that belongs to a form package out of CARLOS.
+ * Keeps form content supplied by clinics or separate form packages out of CARLOS.
  *
  * <p>The Rourke Baby Record is licensed work. Its pages, charts, notes and print backgrounds come only
  * with the packages of the {@code carlos-forms-rourke} repository. The pictures and the printed pages of the
- * other forms travel with their packages too. A merge from an older branch can bring a deleted file back
- * without a conflict, so the removed files are listed by checksum.</p>
+ * other forms travel with their packages too. Clinics supply their own optional eForm assets.
+ * A merge from an older branch can bring a deleted file back without a conflict, so the removed
+ * files are listed by checksum.</p>
  */
 @Tag("unit")
 @Tag("forms")
@@ -38,8 +39,9 @@ import org.junit.jupiter.api.Test;
 class LicensedFormContentPolicyUnitTest {
 
     private static final Path DIGESTS = Path.of("src/test/resources/policy/form-package-content.sha256");
-    /** What a build, a release or a reader of this repository receives. */
-    private static final List<Path> SHIPPED = List.of(Path.of("src/main"), Path.of("release"), Path.of("docs"));
+    /** Include the synthetic stamp used by package validation so it cannot be replaced with a retired form. */
+    private static final List<Path> SHIPPED = List.of(
+            Path.of("src/main"), Path.of("release"), Path.of("docs"), Path.of("scripts/fixtures/eform"));
     private static final Path LEGACY = Path.of("src/main/resources/oscar/form");
     private static final List<Path> FORM_FOLDERS = List.of(
             Path.of("src/main/webapp/form"),
@@ -47,7 +49,7 @@ class LicensedFormContentPolicyUnitTest {
             LEGACY, Path.of("release"));
 
     @Test
-    @DisplayName("should hold none of the files that moved to a form package, under any name")
+    @DisplayName("should hold no retired form content under any name")
     void shouldHoldNoMovedFile_underAnyName() throws IOException {
         Map<String, String> moved = movedFiles();
         List<String> returned = new ArrayList<>();
@@ -57,7 +59,7 @@ class LicensedFormContentPolicyUnitTest {
         }
 
         assertThat(moved).as("digests of moved files").hasSizeGreaterThan(170);
-        assertThat(returned).as("files that belong to a form package; delete them here").isEmpty();
+        assertThat(returned).as("retired form files; delete them here").isEmpty();
     }
 
     @Test
