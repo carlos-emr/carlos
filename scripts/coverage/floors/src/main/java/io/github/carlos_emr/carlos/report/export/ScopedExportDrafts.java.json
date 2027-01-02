@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 249,
-    "lines": 91.97,
-    "instructions": 93.87,
-    "branches": 73.86363636363636,
-    "sourceBlob": "3062caaa0e4d396a4436a477a760a9b012b5f08f"
+    "executableLines": 168,
+    "lines": 93.45238095238095,
+    "instructions": 94.78021978021978,
+    "branches": 75.96153846153847,
+    "sourceBlob": "2853c82e66814ceb990ade34e132a488fae63c0c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "337b5688ebf0562b5f1106e6f800390415aac74fe5bab3af89898ca14e65408c"
 }

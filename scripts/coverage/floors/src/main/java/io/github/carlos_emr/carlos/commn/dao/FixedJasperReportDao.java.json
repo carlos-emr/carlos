@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FixedJasperReportDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 77,
+    "executableLines": 33,
     "lines": 100.0,
-    "instructions": 98.17518248175182,
-    "branches": 71.43,
-    "sourceBlob": "41f55600be7ddc8e0016fdb11c4f33ad0821beae"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "12d1b60a07f5d457486865ec13533b1c0a07ae57"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "337b5688ebf0562b5f1106e6f800390415aac74fe5bab3af89898ca14e65408c"
 }
