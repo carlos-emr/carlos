@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -47,9 +48,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import javax.xml.XMLConstants;
-import javax.xml.transform.stream.StreamSource;
-import javax.xml.validation.SchemaFactory;
 import org.bouncycastle.cert.jcajce.JcaCertStore;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedData;
@@ -93,11 +91,10 @@ class OlisPublishedReplyUnitTest {
     @Test
     void shouldHandOverTheReport_fromASignedAnswer() throws Exception {
         String message = sodiumReport();
-        SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
-                .newSchema(getClass().getResource("/olis/published/olis-response.xsd")).newValidator()
-                .validate(new StreamSource(new ByteArrayInputStream(content(message).getBytes(StandardCharsets.UTF_8))));
+        String xml = content(message);
+        OlisXmlAssertions.assertResponse(xml, message);
 
-        OlisSoapResponse response = ask(signed(content(message), olisSigner));
+        OlisSoapResponse response = ask(signed(xml, olisSigner));
 
         assertThat(response.success()).isTrue();
         assertThat(response.httpStatus()).isEqualTo(200);
@@ -126,7 +123,8 @@ class OlisPublishedReplyUnitTest {
         assertThat(response.success()).isTrue();
         var read = new OlisHl7v251ResponseParser().parse(response.hl7ResponsePayload());
         assertThat(read.errorCodes()).containsExactly("320");
-        assertThat(read.consentWarnings()).singleElement().satisfies(warning -> assertThat(warning.code()).isEqualTo("320"));
+        assertThat(read.consentWarnings()).singleElement()
+                .satisfies(warning -> assertThat(warning.code()).isEqualTo("320"));
         assertThat(read.reports()).isEmpty();
     }
 
@@ -169,7 +167,7 @@ class OlisPublishedReplyUnitTest {
         }
     }
 
-    /** The error list knows the severities Error and Warning; only an error means that there is no usable answer. */
+    /** A warning alone permits a usable report. An error takes precedence over a warning. */
     @Test
     void shouldHandOverTheReport_whenOlisOnlyWarns() throws Exception {
         String report = sodiumReport();
@@ -181,12 +179,28 @@ class OlisPublishedReplyUnitTest {
 
             assertThat(response.success()).isTrue();
             assertThat(response.hl7ResponsePayload()).isEqualTo(report);
-            assertThat(log.messages()).singleElement().asString().contains("OLIS_10050").doesNotContain("FAKE", PATIENT_NAME, HEALTH_NUMBER);
+            assertThat(log.messages()).singleElement().asString().contains("OLIS_10050")
+                    .doesNotContain("FAKE", PATIENT_NAME, HEALTH_NUMBER);
         }
+        String canonical = content(report).replace("</Response>",
+                "<Errors>" + warning + ERROR + "</Errors></Response>");
+        OlisXmlAssertions.assertResponse(canonical, report, 10050, 10009);
+        assertRefused(signed(canonical, olisSigner), "OLIS_ERROR", "OLIS_10009");
+        // Also exercise the legacy unqualified errors and incomplete replies through the client.
         assertRefused(signed(withErrors(report, warning + ERROR), olisSigner), "OLIS_ERROR", "OLIS_10009");
         assertRefused(signed(withErrors(report, warning.replace("<Severity>Warning</Severity>", "")), olisSigner),
                 "OLIS_ERROR", "OLIS_10050");
         assertRefused(signed(withErrors("", warning), olisSigner), "OLIS_ERROR", "OLIS_10050");
+    }
+
+    @Test
+    void shouldDetectANonIntegerErrorNumber_inTheResponseFixture() {
+        String xml = "<Response xmlns='http://www.ssha.ca/2005/HIAL'><Content>TEST</Content>"
+                + "<Errors><Error><Number>10.5</Number><Severity>Error</Severity><Message>Test failure</Message>"
+                + "</Error></Errors></Response>";
+
+        assertThatThrownBy(() -> OlisXmlAssertions.assertResponse(xml, "TEST", 10))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("10.5");
     }
 
     private static String withErrors(String message, String errors) {
@@ -418,7 +432,7 @@ class OlisPublishedReplyUnitTest {
         when(creds.getWssKeystoreBytes()).thenReturn(bytes.toByteArray());
         when(creds.getWssPassword()).thenReturn("fake-pass".toCharArray());
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> OlisSignedMessage.sign(
+        assertThatThrownBy(() -> OlisSignedMessage.sign(
                         "<Request/>".getBytes(StandardCharsets.UTF_8), creds))
                 .isInstanceOf(OlisTransportException.class)
                 .satisfies(ex -> {
@@ -457,7 +471,7 @@ class OlisPublishedReplyUnitTest {
 
     private static String content(String message) {
         return "<Response xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns=\"http://www.ssha.ca/2005/HIAL\">\n"
-                + "<Content><![CDATA[" + message + "]]>\n</Content>\n</Response>";
+                + "<Content><![CDATA[" + message + "]]></Content>\n</Response>";
     }
 
     private static String signed(String responseXml, OlisTestCertificates signer) {
