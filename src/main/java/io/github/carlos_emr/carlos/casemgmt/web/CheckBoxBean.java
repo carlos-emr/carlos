@@ -37,6 +37,14 @@ public class CheckBoxBean implements Serializable {
     private CaseManagementIssue issue = new CaseManagementIssue();
     private IssueDisplay issueDisplay = new IssueDisplay();
     private boolean isUsed = false;
+    private Flags renderedFlags;
+
+    // Both the display and the session issue can change in place while editing.
+    private record Flags(boolean acute, boolean certain, boolean major, boolean resolved) implements Serializable {
+        Flags(CaseManagementIssue value) {
+            this(value.isAcute(), value.isCertain(), value.isMajor(), value.isResolved());
+        }
+    }
 
 
     public CaseManagementIssue getIssue() {
@@ -45,6 +53,36 @@ public class CheckBoxBean implements Serializable {
 
     public void setIssue(CaseManagementIssue issue) {
         this.issue = issue;
+        renderedFlags = issue == null ? null : new Flags(issue);
+    }
+
+    /** Apply only edits made since this checkbox was populated, leaving concurrent edits intact. */
+    void applyFlagEdits(CaseManagementIssue target, boolean compact) {
+        if (renderedFlags == null || !issueDisplay.isWriteAccess()) return;
+        boolean acute = compact || issueDisplay.acute == null ? issue.isAcute() : "acute".equals(issueDisplay.acute);
+        boolean certain = compact || issueDisplay.certain == null ? issue.isCertain() : "certain".equals(issueDisplay.certain);
+        boolean major = compact || issueDisplay.major == null ? issue.isMajor() : "major".equals(issueDisplay.major);
+        boolean resolved = compact || issueDisplay.resolved == null ? issue.isResolved() : "resolved".equals(issueDisplay.resolved);
+        if (acute != renderedFlags.acute()) target.setAcute(acute);
+        if (certain != renderedFlags.certain()) target.setCertain(certain);
+        if (major != renderedFlags.major()) target.setMajor(major);
+        if (resolved != renderedFlags.resolved()) target.setResolved(resolved);
+    }
+
+    /** Rebase the next save on the committed issue, including its current catalogue entry. */
+    void publishSavedIssue(CaseManagementIssue saved) {
+        setIssue(saved);
+        issueDisplay.setAcute(saved.isAcute() ? "acute" : "chronic");
+        issueDisplay.setCertain(saved.isCertain() ? "certain" : "uncertain");
+        issueDisplay.setMajor(saved.isMajor() ? "major" : "not major");
+        issueDisplay.setResolved(saved.isResolved() ? "resolved" : "unresolved");
+        if (saved.getIssue() != null) {
+            issueDisplay.setCode(saved.getIssue().getCode());
+            issueDisplay.setDescription(saved.getIssue().getDescription());
+            issueDisplay.setRole(saved.getIssue().getRole());
+            issueDisplay.setPriority(saved.getIssue().getPriority());
+            issueDisplay.setSortOrderId(saved.getIssue().getSortOrderId());
+        }
     }
 
     public boolean isUsed() {

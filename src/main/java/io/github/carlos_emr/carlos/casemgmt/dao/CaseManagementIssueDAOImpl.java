@@ -171,6 +171,23 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<CaseManagementIssue> lockForNoteSave(int demographicNo, List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        // Only lock patient rows. Joining the shared diagnosis catalogue under FOR UPDATE
+        // would serialize saves for unrelated patients with the same diagnosis.
+        List<CaseManagementIssue> issues = entityManager().createQuery(
+                "from CaseManagementIssue i where i.demographic_no = :patient and i.id in :ids order by i.id",
+                CaseManagementIssue.class)
+                .setParameter("patient", demographicNo)
+                .setParameter("ids", ids)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        for (CaseManagementIssue issue : issues) org.hibernate.Hibernate.initialize(issue.getIssue());
+        return issues;
+    }
+
+    @Override
     public CaseManagementIssue getIssuebyIssueCode(String demo, String issueCode) {
         @SuppressWarnings("unchecked")
         List<CaseManagementIssue> list = (List<CaseManagementIssue>) JpqlQueryHelper.find(entityManager(),

@@ -23,8 +23,10 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -45,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -210,6 +213,16 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         var issueRoleAccess = mock(RoleProgramAccessDAO.class);
         when(issueRoleAccess.hasAccess(matches("write .+ issues"), anyLong())).thenReturn(true);
         target.setRoleProgramAccessDAO(issueRoleAccess);
+        // Clinic charts authorize edited issue flags by the writer's clinic roles.
+        SecUserRoleDao assignments = mock(SecUserRoleDao.class);
+        SecUserRole assignment = new SecUserRole();
+        assignment.setRoleName("doctor");
+        assignment.setActive(true);
+        when(assignments.getUserRoles("999998")).thenReturn(List.of(assignment));
+        ReflectionTestUtils.setField(target, "secUserRoleDao", assignments);
+        RolesManager clinicRoles = mock(RolesManager.class);
+        when(clinicRoles.getRoles()).thenReturn(List.of(membership(801L, "doctor").getRole()));
+        target.setRolesManager(clinicRoles);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
         manager = (CaseManagementManager) proxy.getProxy();
@@ -281,11 +294,11 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             copy.setId(stored.getId());
             copy.setProgram_id(stored.getProgram_id());
             copy.setNotes(new HashSet<>());
-            copy.setResolved(true);
             return copy;
         });
         CheckBoxBean checkbox = new CheckBoxBean();
         checkbox.setIssue(staged);
+        staged.setResolved(true); // Simulate an edit after the original values were rendered.
         checkbox.setChecked("off");
         form.setIssueCheckList(new ArrayList<>(List.of(checkbox)));
         request.setParameter("renderedIssueIdentity", "", renderedIdentity(checkbox));
@@ -325,11 +338,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             }
             entityManager.flush();
             if (pendingLookupId != null) {
-                // Eager note loading has materialized these owned issues. Remove the
-                // entities too, so none remains managed when its catalog row is removed.
+                // Include any duplicate of the original diagnosis if a stale-save assertion fails.
                 for (CaseManagementIssue issue : entityManager.createQuery(
-                        "from CaseManagementIssue i where i.issue_id=:lookup", CaseManagementIssue.class)
-                        .setParameter("lookup", pendingLookupId).getResultList()) {
+                        "from CaseManagementIssue i where i.issue_id in :lookups", CaseManagementIssue.class)
+                        .setParameter("lookups", List.of(lookupId, pendingLookupId)).getResultList()) {
                     entityManager.remove(issue);
                 }
             }
@@ -900,6 +912,121 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         if (readOnly) assertThat(after.issues()).isEqualTo(before.issues());
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"compact,true", "compact,false", "full,true", "full,false", "legacy,true", "disabled,true"})
+    void shouldKeepTheReplacementDiagnosisAndSaveText_whenAnotherChartStillShowsTheOldIssue(
+            String editor, boolean linked) throws Exception {
+        CheckBoxBean checkbox = prepareFullIssueSave(!"legacy".equals(editor), false);
+        boolean compact = "compact".equals(editor);
+        var display = checkbox.getIssueDisplay();
+        display.setAcute("chronic");
+        display.setCertain("uncertain");
+        display.setMajor("not major");
+        display.setResolved("unresolved");
+        display.setWriteAccess(!"disabled".equals(editor));
+        if (!linked || !display.isWriteAccess()) request.removeParameter(compact ? "issue0" : "issueCheckList[0].checked");
+        if (!compact && linked) request.setParameter("includeIssue", "on");
+
+        tx().executeWithoutResult(status -> {
+            Issue replacement = new Issue();
+            replacement.setCode("REP" + UUID.randomUUID().toString().substring(0, 8));
+            replacement.setDescription("FAKE croup");
+            replacement.setRole("doctor");
+            replacement.setType("replacement");
+            entityManager.persist(replacement);
+            pendingLookupId = replacement.getId();
+            CaseManagementIssue stored = entityManager.find(CaseManagementIssue.class, caseIssueId);
+            stored.setIssue_id(pendingLookupId);
+            stored.setIssue(replacement);
+            stored.setType(replacement.getType());
+            stored.setAcute(true);
+            stored.setMajor(true);
+            stored.setCertain(true);
+            stored.setResolved(true);
+        });
+        Snapshot before = snapshot();
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(snapshot().issues()).isEqualTo(before.issues());
+        tx().executeWithoutResult(status -> {
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            assertThat(saved.getNote()).startsWith(submittedText).doesNotContain("Compact transaction issue");
+            if (!compact && linked) assertThat(saved.getNote()).contains("FAKE croup");
+            assertThat(saved.getIssues()).extracting(CaseManagementIssue::getId)
+                    .containsExactlyElementsOf(linked ? List.of(caseIssueId) : List.of());
+            assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId).getIssue_id()).isEqualTo(pendingLookupId);
+            assertThat(caseManagementIssueDAO.getIssuebyId("1", lookupId.toString())).isNull();
+        });
+        CheckBoxBean refreshed = form.getIssueCheckList().getFirst();
+        assertThat(refreshed.getIssue().getIssue_id()).isEqualTo(pendingLookupId);
+        assertThat(refreshed.getIssueDisplay().getDescription()).isEqualTo("FAKE croup");
+        assertThat(refreshed.getIssueDisplay().getResolved()).isEqualTo("resolved");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldApplyOnlyTheEditedFlag_whenAnotherClinicianChangesOtherFlags(boolean compact) throws Exception {
+        CheckBoxBean checkbox = prepareFullIssueSave(true, false);
+        checkbox.getIssueDisplay().setAcute("chronic");
+        checkbox.getIssueDisplay().setCertain("uncertain");
+        checkbox.getIssueDisplay().setMajor("not major");
+        if (compact) checkbox.getIssue().setResolved(true);
+        tx().executeWithoutResult(status -> {
+            CaseManagementIssue stored = entityManager.find(CaseManagementIssue.class, caseIssueId);
+            stored.setAcute(true);
+            stored.setCertain(true);
+            stored.setMajor(true);
+        });
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        tx().executeWithoutResult(status -> {
+            CaseManagementIssue stored = entityManager.find(CaseManagementIssue.class, caseIssueId);
+            assertThat(stored.isResolved()).isTrue();
+            assertThat(stored.isAcute()).isTrue();
+            assertThat(stored.isCertain()).isTrue();
+            assertThat(stored.isMajor()).isTrue();
+            assertThat(caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getNote()).isEqualTo(submittedText);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSaveTextWithoutRecreatingTheIssue_whenTheListedRowWasDeleted(boolean compact) throws Exception {
+        prepareIssueDeletion();
+        tx().executeWithoutResult(status -> entityManager.remove(entityManager.find(CaseManagementIssue.class, caseIssueId)));
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        assertThat(form.getIssueCheckList()).isEmpty();
+        tx().executeWithoutResult(status -> {
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            assertThat(saved.getNote()).isEqualTo(submittedText);
+            assertThat(saved.getIssues()).isEmpty();
+            assertThat(caseManagementIssueDAO.getIssuebyId("1", lookupId.toString())).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSaveTextWithoutApplyingFlagChanges_whenIssueWriteAccessWasRevoked(boolean compact) throws Exception {
+        if (!compact) prepareFullIssueSave(true, false);
+        doReturn(false).when(target).canWriteIssue(eq(login), any(), eq(7));
+        Snapshot before = snapshot();
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        assertThat(snapshot().issues()).isEqualTo(before.issues());
+        assertThat(form.getCaseNote().getNote()).isEqualTo(submittedText);
+        assertThat(form.getIssueCheckList().getFirst().getIssue().isResolved()).isFalse();
     }
 
     /**
