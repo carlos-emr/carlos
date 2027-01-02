@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
@@ -181,6 +182,9 @@ public class RxLookupService extends AbstractServiceImpl {
 
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, getLoggedInInfo().getLoggedInProviderNo(), 0);
 
+        if (instructions != null && instructions.length() > 8_000) {
+            throw new RestBadRequestException("Prescription instructions exceed 8,000 characters");
+        }
         rx.setSpecial(instructions);
 
         RxUtil.instrucParser(rx);

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -202,6 +203,15 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> service.parseInstructions("1 tab po daily"))
             .isInstanceOf(SecurityException.class)
             .hasMessage("missing required sec object (_rx)");
+    }
+
+    @Test
+    void shouldRejectOversizedInputBeforeWhitespaceFolding_whenParsingPostedInstructions() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), any())).thenReturn(true);
+        assertThat(service.parseInstructions(" ".repeat(8000)).getDrug()).isNotNull();
+        assertThatThrownBy(() -> service.parseInstructions(" ".repeat(8001)))
+                .isInstanceOfSatisfying(RestBadRequestException.class,
+                        failure -> assertThat(failure.getStatus()).isEqualTo(400));
     }
 
     @Test
