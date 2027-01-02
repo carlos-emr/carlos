@@ -18,6 +18,8 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -51,8 +53,8 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldUseForbiddenMapping_whenReadPrivilegeIsMissing(boolean items) throws Exception {
+    @CsvSource({"false, false", "true, false", "true, true"})
+    void shouldUseForbiddenMapping_whenReadPrivilegeIsMissing(boolean items, boolean missingName) throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo login = mock(LoggedInInfo.class);
         var request = new MockHttpServletRequest();
@@ -65,10 +67,12 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            var action = action(items);
+            var action = missingName ? new dxResearchLoadQuickListItems2Action() : action(items);
 
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_dxresearch)");
+            assertThat(response.getContentAsString()).isEmpty();
+            assertThat(response.getStatus()).isNotEqualTo(400);
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
             assertThat(searches.constructed()).isEmpty();
             assertThat(lists.constructed()).isEmpty();
@@ -112,7 +116,7 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @NullAndEmptySource
     @ValueSource(strings = {"bad\nname", "12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901"})
     void shouldReturnBadRequestWithoutChangingSelection_whenQuickListNameIsInvalid(String name) throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
@@ -130,6 +134,8 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
             action.setQuickListName(name);
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getContentAsString()).isEqualTo("A valid quickListName is required.");
             assertThat(request.getSession().getAttribute("quickListName")).isEqualTo("original");
         }
     }

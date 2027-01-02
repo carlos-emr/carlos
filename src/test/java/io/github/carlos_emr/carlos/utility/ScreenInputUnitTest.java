@@ -14,6 +14,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class ScreenInputUnitTest {
     @Test
+    void shouldAcceptOnlyPositiveIntegers_whenParsingIds() {
+        assertThat(ScreenInput.positiveId("1")).isEqualTo(1);
+        assertThat(ScreenInput.positiveId("0")).isNull();
+        assertThat(ScreenInput.positiveId("-1")).isNull();
+        assertThat(ScreenInput.positiveId("2147483648")).isNull();
+        assertThat(ScreenInput.positiveId(null)).isNull();
+    }
+
+    @Test
     void shouldDiscardPagePreamble_whenRejectingMissingInput() throws Exception {
         var response = new MockHttpServletResponse();
         var out = mock(JspWriter.class);

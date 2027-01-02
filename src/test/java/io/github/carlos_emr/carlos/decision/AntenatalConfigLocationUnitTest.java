@@ -61,6 +61,31 @@ class AntenatalConfigLocationUnitTest {
     }
 
     @Test
+    void shouldPreserveInlineTextAndRiskList_whenReplacingChecklist() throws Exception {
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
+        Path checklist = documentDirectory.resolve(AntenatalRiskConfigService.CHECKLIST_FILE_NAME);
+        Files.writeString(checklist, "<checklist/>");
+        Path risks = Files.writeString(documentDirectory.resolve(FILE_NAME), "<riskFactors/>");
+
+        AntenatalRiskConfigService.saveChecklist("<checklist><item>Café <B>test</B> text</item></checklist>");
+
+        assertThat(Files.readString(checklist)).contains("<item>Café <B>test</B> text</item>");
+        assertThat(Files.readString(risks)).isEqualTo("<riskFactors/>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<riskFactors/>", "<checklist>", "<!DOCTYPE checklist><checklist/>"})
+    void shouldKeepLastChecklist_whenSubmissionIsInvalid(String invalid) throws IOException {
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
+        Path checklist = documentDirectory.resolve(AntenatalRiskConfigService.CHECKLIST_FILE_NAME);
+        Files.writeString(checklist, "<checklist/>");
+
+        assertThatThrownBy(() -> AntenatalRiskConfigService.saveChecklist(invalid))
+                .isInstanceOf(AntenatalRiskConfigService.InvalidConfigurationException.class);
+        assertThat(Files.readString(checklist)).isEqualTo("<checklist/>");
+    }
+
+    @Test
     @DisplayName("should resolve the configured path as a directory and filename pair")
     void shouldResolvePath_forConfiguredDirectory() throws Exception {
         // No trailing separator: string concatenation produced a sibling path here,

@@ -71,6 +71,9 @@ async function run({ throwIfCancelled }) {
         const status = expected ? 200 : 400;
         h.assert(response.status() === status, `${path} expected HTTP ${status}, got ${response.status()}`);
         if (expected) {
+          if (path.startsWith('/provider/SearchProvider')) {
+            h.assert(/^application\/json\b/i.test(response.headers()['content-type']), `${path} expected JSON`);
+          }
           h.assert(expected.test(await response.text()), `${path} did not render its expected state`);
         } else {
           h.assert(/^text\/plain\b/i.test(response.headers()['content-type']) && (await response.text()).trim(),

@@ -36,13 +36,8 @@
 <%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="javax.xml.parsers.SAXParser" %>
-<%@ page import="javax.xml.parsers.ParserConfigurationException" %>
-<%@ page import="org.xml.sax.InputSource" %>
-<%@ page import="org.xml.sax.SAXException" %>
-<%@ page import="org.xml.sax.helpers.DefaultHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -72,7 +67,7 @@
 <form name="checklistedit" action="<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12"
       method="POST">
     <%
-        String checklistName = "desantenatalplannerchecklist_99_12.xml";
+        String checklistName = AntenatalRiskConfigService.CHECKLIST_FILE_NAME;
         String saveError = null;
         String submittedChecklist = null;
         if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {
@@ -85,20 +80,11 @@
 
             String checklist = request.getParameter("checklist");
             if (checklist != null) {
-                // Validate submitted XML with a hardened SAX parser.
-                // Parsing ensures the document is well-formed before it is written to disk
-                // and later consumed by DesAntenatalPlannerChecklist_99_12.
                 try {
-                    SAXParser saxParser = XmlUtils.createSecureSAXParserFactory().newSAXParser();
-                    saxParser.parse(new InputSource(new StringReader(checklist)), new DefaultHandler());
-
-                    // XML is well-formed and safe — write the raw (un-encoded) document to disk
-                    try (FileWriter inf = new FileWriter(AntenatalConfigLocation.configuredPath(checklistName).toFile(), StandardCharsets.UTF_8)) {
-                        inf.write(checklist);
-                    }
-                } catch (SAXException | ParserConfigurationException e) {
+                    AntenatalRiskConfigService.saveChecklist(checklist);
+                } catch (AntenatalRiskConfigService.InvalidConfigurationException invalid) {
                     submittedChecklist = checklist;
-                    saveError = "Save failed: submitted content is not valid XML or contains unsafe constructs. Please correct the XML and try again.";
+                    saveError = "Save failed. Supply a valid checklist XML document up to 1 MiB without a DOCTYPE.";
                 } catch (IOException storageFailure) {
                     submittedChecklist = checklist;
                     saveError = "Save failed: unable to write the checklist. Check the document directory.";
