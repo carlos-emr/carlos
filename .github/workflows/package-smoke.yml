@@ -252,9 +252,12 @@ jobs:
           fi
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
+          grep -F 'schema setup: no legacy CDS payload size checks remain.' "$log"
           grep -F 'guarded table operation(s) skipped, 0 migration warning(s).' "$log"
           if [[ "$CARLOS_PROVINCE" == bc ]]; then
-            grep -F 'fully populated rows can exceed the InnoDB row limit (139)' "$log"
+            for form in formBCAR formBCAR2007 formBCAR2012 formBCClientChartChecklist formBCNewBorn; do
+              grep -F "InnoDB row limit (139) in $form (> " "$log"
+            done
           fi
       - name: Exercise installed HTTPS and database contracts
         if: ${{ !inputs.beta10_upgrade }}

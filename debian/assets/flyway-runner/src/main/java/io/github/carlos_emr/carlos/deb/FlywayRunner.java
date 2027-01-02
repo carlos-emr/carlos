@@ -16,7 +16,9 @@ import java.io.PrintStream;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -312,7 +314,7 @@ public final class FlywayRunner {
      */
     static final class FreshInstallNotes implements Callback {
         private static final Pattern ROW_LIMIT = Pattern.compile(
-                "DB: Row size too large \\(> (?:8126|16318)\\)\\. Changing some columns to TEXT or BLOB may help\\. "
+                "DB: Row size too large \\(> ([1-9][0-9]{0,4})\\)\\. Changing some columns to TEXT or BLOB may help\\. "
                 + "In current row format, BLOB prefix of 0 bytes is stored inline\\. \\(SQL State:  - Error Code: 139\\)");
         private static final Pattern SMART_TABLE = Pattern.compile(
                 "CREATE TABLE IF NOT EXISTS `(fhir_smart_(?:client|launch_context|authorization|jti_replay|signing_key))` \\(");
@@ -320,9 +322,10 @@ public final class FlywayRunner {
                 "DB: Unknown table '[^'\\r\\n]+\\.carlos_6912_provider_ids' \\(SQL State:  - Error Code: 1051\\)");
         private static final Pattern ONTARIO_REQUEST = Pattern.compile(
                 "DB: Table '[^'\\r\\n]+\\.ereferral_request' doesn't exist \\(SQL State:  - Error Code: 1146\\)");
-        private final Set<String> wideForms = new java.util.TreeSet<>();
+        private final Map<String, String> wideForms = new TreeMap<>();
         private boolean fresh;
         private boolean bc;
+        private boolean ontario;
         private String script;
         private String firstLine;
         private int guardedTables;
@@ -342,32 +345,29 @@ public final class FlywayRunner {
             if (context.getMigrationInfo() == null) return;
             String name = context.getMigrationInfo().getScript();
             if (event == Event.AFTER_EACH_MIGRATE) {
-                migrationCompleted(name);
-            } else if (fresh && event == Event.AFTER_EACH_MIGRATE_STATEMENT
-                    && context.getStatement().getWarnings() != null && context.getStatement().getWarnings().size() == 1) {
-                statementCompleted(name, context.getStatement().getSql());
+                if ("V1__baseline_schema.sql".equals(name)) fresh = true;
+                if ("V1.0.1__bc_schema.sql".equals(name)) bc = true;
+                if ("V1.0.1__on_schema.sql".equals(name)) ontario = true;
+                return;
             }
-        }
-
-        void migrationCompleted(String name) {
-            if ("V1__baseline_schema.sql".equals(name)) fresh = true;
-            if ("V1.0.1__bc_schema.sql".equals(name)) bc = true;
-        }
-
-        void statementCompleted(String name, String sql) {
+            if (!fresh || event != Event.AFTER_EACH_MIGRATE_STATEMENT) return;
+            var statement = context.getStatement();
+            var diagnostics = statement.getWarnings();
+            if (diagnostics == null || diagnostics.size() != 1) return;
             script = name;
-            firstLine = sql.lines().map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("--"))
-                    .findFirst().orElse("");
+            firstLine = statement.getSql().lines().map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("--")).findFirst().orElse("");
         }
 
         boolean summarize(String message) {
             String name = script;
             script = null;
             if (!fresh || name == null || message == null) return false;
-            if (ROW_LIMIT.matcher(message).matches()) {
+            var limit = ROW_LIMIT.matcher(message);
+            if (limit.matches()) {
                 String form = wideForm(name, firstLine);
                 if (form == null) return false;
-                wideForms.add(form);
+                wideForms.put(form, limit.group(1));
                 return true;
             }
             // V1.0.59.50 leaves the removal loop when SELECT INTO finds no more payload checks.
@@ -388,7 +388,7 @@ public final class FlywayRunner {
                     var table = SMART_TABLE.matcher(firstLine);
                     yield bc ? firstLine.equals("ALTER TABLE IF EXISTS ereferral_request")
                             && ONTARIO_REQUEST.matcher(message).matches()
-                            : table.matches() && alreadyExists(message, table.group(1));
+                            : ontario && table.matches() && alreadyExists(message, table.group(1));
                 }
                 default -> false;
             };
@@ -420,10 +420,9 @@ public final class FlywayRunner {
         void printSummary(PrintStream output, int warnings) {
             if (!fresh) return;
             if (capacityChecked) output.println("schema setup: no legacy CDS payload size checks remain.");
-            if (!wideForms.isEmpty()) {
-                output.println("schema setup: fully populated rows can exceed the InnoDB row limit (139) in "
-                        + String.join(", ", wideForms) + ". Check row sizes before importing legacy forms.");
-            }
+            wideForms.forEach((form, limit) -> output.printf(
+                    "schema setup: fully populated rows can exceed the InnoDB row limit (139) in %s "
+                    + "(> %s bytes). Check row sizes before importing legacy forms.%n", form, limit));
             output.printf("schema setup: %d guarded table operation(s) skipped, %d migration warning(s).%n",
                     guardedTables, warnings);
         }

@@ -1409,7 +1409,8 @@ Schema setup reports that indexes or columns were already present
   On BC installs, the row limit notice names legacy forms whose columns can
   exceed InnoDB's on-page capacity if filled together. The tables are empty
   during setup. Before importing, test a copy of the data with the same
-  InnoDB page size. A row that is too large can still fail to save.
+  InnoDB page size and table row format. A row that is too large can still
+  fail to save.
 
 The install "succeeded" but nothing works: no schema, EMR stopped, DrugRef silent
   `carlos-ctl check` reports "this installation never finished", or the database
