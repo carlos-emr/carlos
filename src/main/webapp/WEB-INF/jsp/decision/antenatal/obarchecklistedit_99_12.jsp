@@ -35,7 +35,7 @@
 %>
 <%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
 <%@ page import="org.owasp.encoder.Encode" %>
 <%@ page import="javax.xml.parsers.SAXParser" %>
 <%@ page import="javax.xml.parsers.ParserConfigurationException" %>
@@ -49,7 +49,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
+<%@ page import="java.nio.charset.StandardCharsets" %>
 
 <html>
 <head>
@@ -73,7 +73,7 @@
 <form name="checklistedit" action="<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12"
       method="POST">
     <%
-        char sep = oscarVariables.getProperty("file_separator").toCharArray()[0];
+        String checklistName = "desantenatalplannerchecklist_99_12.xml";
         String saveError = null;
         if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {
             // Security check — only admins may overwrite the shared checklist template
@@ -93,7 +93,7 @@
                     saxParser.parse(new InputSource(new StringReader(checklist)), new DefaultHandler());
 
                     // XML is well-formed and safe — write the raw (un-encoded) document to disk
-                    try (FileWriter inf = new FileWriter(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml")) {
+                    try (FileWriter inf = new FileWriter(AntenatalConfigLocation.configuredPath(checklistName).toFile(), StandardCharsets.UTF_8)) {
                         inf.write(checklist);
                     }
                 } catch (SAXException | ParserConfigurationException e) {
@@ -128,28 +128,18 @@
                     face="Times New Roman, Times, serif"> <textarea
                     name="checklist" cols="100" rows="38" style="width: 100%">
 <%
-    boolean fileFound = true;
-    File file = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml");
-    if (!file.isFile() || !file.canRead()) {
-        file = new File(".." + sep + "webapps" + sep + oscarVariables.getProperty("project_home") + sep + "decision" + sep + "antenatal" + sep + "desantenatalplannerchecklist_99_12.xml");
-        if (!file.isFile() || !file.canRead()) {
-            fileFound = false; //throw new IOException();
-        }
-    }
-
-    if (fileFound) {
-        RandomAccessFile raf = new RandomAccessFile(file, "r");
-        String aline = "";
-        while (true) {
-            aline = raf.readLine();
-            if (aline != null) {
-                // Encode for HTML context to prevent textarea-breakout XSS
-                out.println(SafeEncode.forHtml(aline));
-            } else {
-                break;
+    // As in the planner, prefer the clinic override to the default bundled in the WAR.
+    File override = AntenatalConfigLocation.readableOverride(checklistName);
+    try (InputStream source = override != null
+            ? new FileInputStream(override)
+            : application.getResourceAsStream("/decision/antenatal/" + checklistName)) {
+        if (source != null) {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                out.println(SafeEncode.forHtml(line));
             }
         }
-        raf.close();
     }
 %>
 </textarea> </font></td>

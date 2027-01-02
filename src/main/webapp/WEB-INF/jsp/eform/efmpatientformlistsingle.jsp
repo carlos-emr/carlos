@@ -25,6 +25,7 @@
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@page import="java.util.*,io.github.carlos_emr.carlos.eform.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
@@ -34,11 +35,18 @@
     String demographic_no = request.getParameter("demographic_no");
     String deepColor = "#CCCCFF", weakColor = "#EEEEFF";
 
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
+    if (session.getAttribute("userrole") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String country = request.getLocale().getCountry();
 
     String fdid = request.getParameter("fdid");
+    if (!ScreenInput.isInteger(fdid)) {
+        ScreenInput.badRequest(response, out, "A numeric fdid is required.");
+        return;
+    }
     String orderByRequest = request.getParameter("orderby");
     String orderBy = "";
     if (orderByRequest == null) orderBy = EFormUtil.DATE;

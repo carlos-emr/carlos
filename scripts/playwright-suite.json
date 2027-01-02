@@ -404,6 +404,19 @@
       "notes": "The package lifecycle explicitly runs these shared route checks before and after each transition. The full candidate smoke runs application-health, including heartbeat navigation and its network-failure control."
     },
     {
+      "name": "missing-screen-inputs",
+      "script": "scripts/missing-screen-inputs-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 180,
+      "notes": "Issue #7691. Open 29 screens without parameters as the demo doctor/admin. The PathNET refusal is specific to non-BC databases."
+    },
+    {
       "name": "appointment-lifecycle",
       "script": "scripts/appointment-lifecycle-playwright-checks.js",
       "tiers": [

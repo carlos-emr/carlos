@@ -26,10 +26,14 @@
   for dynamic output rendered by the page.
 --%>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ page
         import="java.util.*, io.github.carlos_emr.carlos.report.reportByTemplate.*" %>
 <%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric" %>
@@ -50,6 +54,7 @@
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
     <%
         response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
     %>
 </security:oscarSec>
 <!DOCTYPE html>
@@ -97,6 +102,10 @@
     <%
 
         ReportObjectGeneric curreport = (ReportObjectGeneric) request.getAttribute("reportobject");
+        if (curreport == null) {
+            ScreenInput.badRequest(response, out, "Run a report template first.");
+            return;
+        }
         Integer sequenceLength = (Integer) request.getAttribute("sequenceLength");
         List<String> sqlList = new ArrayList<String>();
         List<String> htmlList = new ArrayList<String>();

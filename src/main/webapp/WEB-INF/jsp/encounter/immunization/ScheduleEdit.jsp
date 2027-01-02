@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -95,7 +96,11 @@
                 return;
             }
         }
-        String node = request.getParameter("node").toString();
+        String node = request.getParameter("node");
+        if (node == null || node.isBlank()) {
+            ScreenInput.badRequest(response, out, "An immunization node is required.");
+            return;
+        }
         String immName = "";
         if (request.getParameter("name") != null)
             immName = request.getParameter("name");

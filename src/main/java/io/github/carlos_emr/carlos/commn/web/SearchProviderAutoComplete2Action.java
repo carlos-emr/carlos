@@ -84,7 +84,7 @@ public class SearchProviderAutoComplete2Action extends ActionSupport {
             searchStr = request.getParameter("name");
         }
 
-        List provList = ProviderData.searchProvider(searchStr, true);
+        List provList = searchStr == null ? List.of() : ProviderData.searchProvider(searchStr, true);
         Hashtable d = new Hashtable();
         d.put("results", provList);
 

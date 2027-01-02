@@ -19,6 +19,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%
@@ -60,7 +61,11 @@
     String VALUE = "value_";
     String DATE_FORMAT = "dateFormat_";
     String SAVE_AS = "default";
-    String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
+    String reportId = request.getParameter("id");
+    if (reportId == null || reportId.isBlank()) {
+        ScreenInput.badRequest(response, out, "A report id is required.");
+        return;
+    }
 // get form name
     String reportName = (new RptReportItem()).getReportName(reportId);
     ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());

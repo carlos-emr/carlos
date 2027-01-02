@@ -46,6 +46,7 @@
 
 <!DOCTYPE html>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -81,17 +82,17 @@
 
 <%
     String demo = request.getParameter("de");
+    if (demo == null || demo.isBlank()) {
+        ScreenInput.badRequest(response, out, "A patient number (de) is required.");
+        return;
+    }
     String proNo = (String) session.getAttribute("user");
     DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    Demographic demographic = null;
 
     ProviderData pdata = new ProviderData(proNo);
     String team = pdata.getTeam();
 
-    if (demo != null) {
-        demographic = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demo);
-    } else
-        request.getRequestDispatcher("/WEB-INF/jsp/error/errorpage.jsp").forward(request, response);
+    Demographic demographic = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demo);
 
     EctConsultationFormRequestUtil consultUtil;
     consultUtil = new EctConsultationFormRequestUtil();

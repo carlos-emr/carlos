@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -103,12 +104,12 @@ public class EctConEditSpecialists2Action extends ActionSupport {
         try {
             professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(specId));
         } catch (NumberFormatException e) {
-            MiscUtils.getLogger().warn("Invalid specialist ID for update: {}", Encode.forJava(specId), e);
-            return ERROR;
+            ScreenInput.badRequest(response, "A numeric specialist specId is required.");
+            return NONE;
         }
         if (professionalSpecialist == null) {
-            MiscUtils.getLogger().warn("Specialist not found for ID: {}", Encode.forJava(specId));
-            return ERROR;
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
         }
 
         int updater = 0;

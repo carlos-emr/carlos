@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -56,8 +57,12 @@
     <jsp:useBean id="displayServiceUtil" scope="request"
                  class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayServiceUtil"/>
     <%
-        displayServiceUtil.estSpecialistVector();
         String serviceId = (String) request.getAttribute("serviceId");
+        if (!ScreenInput.isInteger(serviceId)) {
+            ScreenInput.badRequest(response, out, "Select a consultation service.");
+            return;
+        }
+        displayServiceUtil.estSpecialistVector();
         String serviceDesc = displayServiceUtil.getServiceDesc(serviceId);
         pageContext.setAttribute("serviceDesc", serviceDesc);
     %>

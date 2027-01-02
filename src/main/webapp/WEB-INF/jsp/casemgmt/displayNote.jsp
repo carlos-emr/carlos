@@ -29,12 +29,17 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 <%
     String rawNote = (String) request.getAttribute("noteStr");
+    if (rawNote == null) {
+        ScreenInput.badRequest(response, out, "Open a note from the chart.");
+        return;
+    }
     String noteStr = SafeEncode.forHtmlContent(rawNote);
-    Boolean raw = (Boolean) request.getAttribute("raw");
+    boolean raw = Boolean.TRUE.equals(request.getAttribute("raw"));
     // Set by CaseManagementView2Action.viewNote: an encounter note, with formatting on for this
     // provider (OSCAR 19's opt-in, encounter.render_markdown and the provider's own setting).
     boolean formattedNote = Boolean.TRUE.equals(request.getAttribute("formattedNote"));

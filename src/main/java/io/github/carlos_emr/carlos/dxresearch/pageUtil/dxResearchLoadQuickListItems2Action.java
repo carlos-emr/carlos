@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
@@ -67,7 +68,8 @@ public class dxResearchLoadQuickListItems2Action extends ActionSupport {
         // CWE-501: validate quickListName at trust boundary -- reject control chars and excessive length
         if (quickListName == null || quickListName.isEmpty() || quickListName.length() > 100
                 || !quickListName.matches("[^\\p{Cntrl}]+")) {
-            throw new RuntimeException("Invalid quick list name");
+            ScreenInput.badRequest(response, "A valid quickListName is required.");
+            return NONE;
         }
 
         dxResearchCodingSystem codingSys = new dxResearchCodingSystem();

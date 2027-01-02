@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -98,12 +99,12 @@ public class EctConEditInstitutions2Action extends ActionSupport {
         try {
             institution = institutionDao.find(Integer.parseInt(id));
         } catch (NumberFormatException e) {
-            MiscUtils.getLogger().warn("Invalid institution ID for update: {}", Encode.forJava(id), e);
-            return ERROR;
+            ScreenInput.badRequest(response, "A numeric institution id is required.");
+            return NONE;
         }
         if (institution == null) {
-            MiscUtils.getLogger().warn("Institution not found for ID: {}", Encode.forJava(id));
-            return ERROR;
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
         }
 
         int updater = 0;

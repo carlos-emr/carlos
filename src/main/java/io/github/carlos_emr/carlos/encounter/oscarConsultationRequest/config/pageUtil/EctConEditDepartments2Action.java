@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -84,7 +85,17 @@ public class EctConEditDepartments2Action extends ActionSupport {
         }
 
         // not delete request, just update one entry
-        Department Department = DepartmentDao.find(Integer.parseInt(id));
+        Department Department;
+        try {
+            Department = DepartmentDao.find(Integer.parseInt(id));
+        } catch (NumberFormatException invalid) {
+            ScreenInput.badRequest(response, "A numeric department id is required.");
+            return NONE;
+        }
+        if (Department == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         int updater = 0;
         request.setAttribute("name", Department.getName());

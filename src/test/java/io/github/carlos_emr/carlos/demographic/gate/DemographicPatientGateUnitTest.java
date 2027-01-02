@@ -21,6 +21,30 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
+    @CsvSource({"ViewDisplayFirstNationsModule2Action,r", "ViewManageFirstNationsModule2Action,w"})
+    void shouldCheckPrivilegeBeforeReportingMissingPatient_whenOpeningFirstNationsModule(
+            String type, String operation) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/");
+        var response = new MockHttpServletResponse();
+        var actor = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            ActionSupport gate = Class.forName(getClass().getPackageName() + "." + type)
+                    .asSubclass(ActionSupport.class).getConstructor().newInstance();
+            assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
+            assertThat(response.getContentAsString()).isEmpty();
+
+            when(security.hasPrivilege(actor, "_demographic", operation, null)).thenReturn(true);
+            assertThat(gate.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("demo");
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "ViewDemographicAudit2Action,demographic_no,r",
             "ViewDisplayHealthCareTeam2Action,demographicNo,r",
