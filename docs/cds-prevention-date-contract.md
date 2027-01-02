@@ -1,6 +1,35 @@
 # Native prevention dates and reader compatibility
 
-The native `preventions.prevention_date` value is a storage anchor whenever the latest
+## New CDS imports
+
+For immunizations, the importer writes an editable full date without a `partial_date` row.
+The source precision determines the projection. A first day alone says nothing about precision.
+
+| CDS source | Date in the editor | `cdsDatePrecision` | Added comment |
+| --- | --- | --- | --- |
+| YearOnly `2019` | `2019-01-01` | `YEAR` | January 1 is a placeholder |
+| YearMonth `2019-05` | `2019-05-01` | `MONTH` | The first day of the month is a placeholder |
+| FullDate `2019-01-01` | `2019-01-01` | `FULL_DATE` | None |
+| Absent | Empty (null in storage) | `UNKNOWN` | None |
+
+The importer keeps `cdsDateOriginal` and appends the source date and uncertainty to
+`preventionsExt.comments` after any Notes. It skips a notice already present in the text.
+The import unit receipts the comment along with the other extensions. Retrying a committed
+unit verifies its receipt. A clinician can save a comment-only edit with the date already
+filled in. A screening sent as CARLOS PastHealth goes to the chart instead. Its partial
+ProcedureDate gets the same notice in the medical history item, with no observation time.
+
+**Clinical effect.** Native readers, including REST, SOAP, reports, ordinary exports and
+Drools dose and reminder rules, use the full first day. Check the comments when the exact
+interval matters. The import report flags `CDS_IMMUNIZATION_DATE_PLACEHOLDER`.
+A retained CDS re-export can recover the original date precision and Notes for an unchanged
+import. It verifies the first-day value, date provenance and generated comment against the
+sealed receipt. For older imports it verifies the original partial row and source comments.
+Editing through the form creates a new native version.
+
+## Existing records and native readers
+
+No records are migrated. The native `preventions.prevention_date` value is a storage anchor whenever the latest
 `partial_date` row for table 4 / field 7 has format `YYYY` or `YYYY-MM`. This applies to
 existing clinical records as well as imported records. Neither January 1 nor the first
 of a month establishes partial precision without metadata. A null native date means
@@ -31,13 +60,16 @@ additive precision representation still describes the recorded metadata for eith
 
 ## Implemented read boundaries
 
+Here “imported partial” means a prevention with native partial metadata. The source
+extension alone does not make a new first-day import partial.
+
 - REST `/preventions/active?demographicNo=…` and `/preventions/immunizations/{demographicNo}`
   retain their Date field and existing exact-date behavior. If any returned record has
   imported partial or unknown timing, the entire operation returns HTTP 409 with an upgrade path.
 - Additive REST `/preventions/active/precision?demographicNo=…` and
   `/preventions/immunizations/{demographicNo}/precision` retain every record. Their
   `preventionDateInfo` contains the precision, original native value and inclusive
-  interval. `preventionDate` is populated only for a genuine exact date; partial and
+  interval. `preventionDate` is populated only for a native full date; partial and
   unknown records have a null Date plus explicit date information.
 - SOAP `PreventionWs` operations retain their Date-only public type. An imported partial or unknown
   date produces an explicit SOAP fault requiring a precision-aware representation. No

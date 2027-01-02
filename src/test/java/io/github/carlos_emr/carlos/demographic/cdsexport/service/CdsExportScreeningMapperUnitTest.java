@@ -573,16 +573,18 @@ class CdsExportScreeningMapperUnitTest {
                     .hasMessage("CDS_EXPORT_SCREENING_VALUE_INVALID");
     }
 
-    @Test
-    void shouldImportTheExportedScreeningAsPastHealthHistory_throughTheReceivingPersister()
-            throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldImportTheExportedScreeningAsPastHealthHistory_throughTheReceivingPersister(
+            boolean yearOnly) throws Exception {
         var mapped =
                 map(
-                        parent(31, Map.of("refused", "2")),
+                        parent(31, Map.of("refused", "2", "prevention_date",
+                                yearOnly ? "2019-01-01 00:00:00" : "2024-02-29 00:00:00")),
                         List.of(
                                 extension(41, 31, "reason", "Hysterectomy"),
                                 extension(42, 31, "comments", "Recorded by clinic")),
-                        List.of());
+                        yearOnly ? List.of(precision(51, 31, "YYYY")) : List.of());
         Path directory = Files.createTempDirectory(root, "roundtrip-");
         var records = new ArrayList<CdsRecordDto>();
         new CdsXmlParser()
@@ -683,12 +685,20 @@ class CdsExportScreeningMapperUnitTest {
         writer.prepare("run", 1, "unit", record, command);
         var references =
                 writer.write("run", 1, "unit", 28, record, command, ignored -> {});
-        assertThat(written.get().getNote()).isEqualTo("PAP\nIneligible\nReason:Hysterectomy");
+        String description = "PAP\nIneligible\nReason:Hysterectomy";
+        if (yearOnly) {
+            assertThat(written.get().getNote()).isEqualTo(description
+                    + "\nImported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.");
+            assertThat(written.get().getObservation_date()).isNull();
+        } else {
+            assertThat(written.get().getNote()).isEqualTo(description);
+            assertThat(written.get().getObservation_date()).isNotNull();
+        }
+        verify(notes).saveNote(any());
         assertThat(written.get().isArchived()).isFalse();
-        assertThat(written.get().getObservation_date()).isNotNull();
         assertThat(prepared.get().issueCode()).isEqualTo("MedHistory");
         assertThat(prepared.get().observationField()).isEqualTo("ProcedureDate");
-        assertThat(prepared.get().observationDate().original()).isEqualTo("2024-02-29");
+        assertThat(prepared.get().observationDate().original()).isEqualTo(yearOnly ? "2019" : "2024-02-29");
         assertThat(references).containsKeys("casemgmt_note", "casemgmt_issue");
         assertThat(
                         fields.firstToken(

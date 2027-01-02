@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
@@ -37,7 +36,6 @@ class CdsImmunizationPreventionConfigUnitTest {
         return new CdsImmunizationPersister(
                 mock(PreventionDao.class),
                 mock(PreventionExtDao.class),
-                mock(PartialDateDao.class),
                 normalization,
                 "America/Toronto",
                 configured.toString());

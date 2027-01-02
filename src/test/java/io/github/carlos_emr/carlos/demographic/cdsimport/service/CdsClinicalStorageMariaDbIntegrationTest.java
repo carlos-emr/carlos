@@ -1088,7 +1088,6 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                         new CdsImmunizationPersister(
                                         preventions,
                                         extensions,
-                                        dates,
                                         normalization,
                                         "America/Toronto")
                                 .write(42, "T099", immunization);
@@ -1143,7 +1142,7 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                     ReflectionTestUtils.setField(dao, "entityManager", session);
                 var writer =
                         new CdsImmunizationPersister(
-                                preventions, extensions, dates, normalization, "America/Toronto");
+                                preventions, extensions, normalization, "America/Toronto");
                 org.springframework.transaction.support.TransactionSynchronizationManager
                         .setActualTransactionActive(true);
                 for (String precision : java.util.List.of("UNKNOWN", "YEAR", "FULL_DATE")) {
@@ -1180,10 +1179,19 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                                             PartialDate.PREVENTION,
                                             stored.getId(),
                                             PartialDate.PREVENTION_PREVENTIONDATE);
-                    assertThat(read.getPrecision()).isEqualTo(precision);
-                    if (precision.equals("YEAR")) assertThat(read.getValue()).isEqualTo("2019");
-                    if (precision.equals("FULL_DATE"))
+                    var extra = extensions.getPreventionExt(stored.getId());
+                    assertThat(extra).containsEntry("cdsDatePrecision", precision);
+                    if (precision.equals("UNKNOWN")) {
+                        assertThat(read.getPrecision()).isEqualTo("UNKNOWN");
+                    } else {
+                        assertThat(read.getPrecision()).isEqualTo("FULL_DATE");
                         assertThat(read.getValue()).isEqualTo("2019-01-01");
+                    }
+                    if (precision.equals("YEAR"))
+                        assertThat(extra).containsEntry("cdsDateOriginal", "2019")
+                                .containsEntry("comments", "Imported date was year-only: 2019."
+                                        + " January 1 is a placeholder; the exact date is unknown.");
+                    else assertThat(extra).doesNotContainKey("comments");
                 }
             } finally {
                 org.springframework.transaction.support.TransactionSynchronizationManager
@@ -1227,8 +1235,8 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                                                 PartialDate.PREVENTION,
                                                 id,
                                                 PartialDate.PREVENTION_PREVENTIONDATE);
-                        assertThat(read.getPrecision()).isEqualTo(choice[2]);
-                        assertThat(read.getValue()).isEqualTo(choice[1]);
+                        assertThat(read.getPrecision()).isEqualTo("FULL_DATE");
+                        assertThat(read.getValue()).isEqualTo(source.date().earliest().toString());
                         var preventionRead =
                                 io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO.from(
                                         stored.getPreventionDate(),
@@ -1236,7 +1244,7 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                                                 PartialDate.PREVENTION,
                                                 id,
                                                 PartialDate.PREVENTION_PREVENTIONDATE));
-                        assertThat(preventionRead.getOriginalValue()).isEqualTo(choice[1]);
+                        assertThat(preventionRead.getOriginalValue()).isEqualTo(source.date().earliest().toString());
                         assertThat(extensions.getPreventionExt(id))
                                 .containsEntry("cdsDateOriginal", choice[1])
                                 .containsEntry("cdsDatePrecision", choice[2]);
@@ -1389,7 +1397,6 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                             new CdsImmunizationPersister(
                                     preventions,
                                     extensions,
-                                    dates,
                                     normalization,
                                     "America/Toronto");
                     org.springframework.transaction.support.TransactionSynchronizationManager

@@ -500,7 +500,11 @@ public class CdsImportNativeService {
             notice(run, epoch, unit, "WARNING", "CDS_SYNTHETIC_DATE_SHIFT_APPLIED", path);
         if (date.precision() == CdsTemporalDto.Precision.YEAR
                 || date.precision() == CdsTemporalDto.Precision.MONTH) {
-            notice(run, epoch, unit, "WARNING", "CDS_PARTIAL_DATE_RETAINED", path);
+            if ("Immunizations".equals(unit.category()))
+                notice(run, epoch, unit, "WARNING", "CDS_IMMUNIZATION_DATE_PLACEHOLDER", path,
+                        "The first day of the supplied period is stored as a full date. Review"
+                                + " the prevention comments before relying on dose timing.");
+            else notice(run, epoch, unit, "WARNING", "CDS_PARTIAL_DATE_RETAINED", path);
         } else if (date.precision() == CdsTemporalDto.Precision.UNKNOWN) {
             notice(run, epoch, unit, "INFO", "CDS_DATE_NOT_SUPPLIED", path);
         }

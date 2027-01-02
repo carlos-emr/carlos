@@ -71,6 +71,7 @@ public class CdsExportImmunizationFieldReconcilerUnitTest {
     private String restoredProvider, restoredReminder;
     // The sender's own prevention type, restored from its carrier.
     private String restoredType;
+    private boolean legacyPartial = true;
     private String importedNotes = "Original notes";
     private static final String CONFIGURATION =
             "<preventions><item name='Td' layout='injection' healthCanadaType='Td'/><item name='HB' layout='injection' healthCanadaType='HB'/></preventions>";
@@ -149,13 +150,13 @@ public class CdsExportImmunizationFieldReconcilerUnitTest {
         currentDates.clear();
         int id = 30;
         for (var entry :
-                CdsExportImmunizationProjectionEvidence.expectedExtensions(source).entrySet())
+                CdsExportImmunizationProjectionEvidence.expectedExtensions(source, legacyPartial).entrySet())
             if (entry.getValue() != null) {
                 var row = extra(id++, entry.getKey(), entry.getValue());
                 oldExtras.put(Integer.parseInt(row.get("id")), row);
                 currentExtras.put(Integer.parseInt(row.get("id")), new LinkedHashMap<>(row));
             }
-        if (date.legacyPartialFormat() != null) {
+        if (legacyPartial && date.legacyPartialFormat() != null) {
             var row =
                     new LinkedHashMap<String, String>(
                             Map.of(
@@ -181,6 +182,7 @@ public class CdsExportImmunizationFieldReconcilerUnitTest {
             throws Exception {
         var fixture = new CdsExportImmunizationFieldReconcilerUnitTest();
         fixture.directory = directory;
+        fixture.legacyPartial = false;
         fixture.nativeType = storedType;
         fixture.configuration = configuration;
         fixture.prepareProjection(
@@ -194,6 +196,8 @@ public class CdsExportImmunizationFieldReconcilerUnitTest {
         for (var profile :
                 io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile.values()) {
             var received = fixture.roundTrip(result.mapping().value(), profile);
+            assertThat(received.date()).isEqualTo(source.date());
+            assertThat(received.notes()).isEqualTo(source.notes());
             assertThat(received.type()).isEqualTo(source.type());
             assertThat(received.name()).isEqualTo(source.name());
         }
@@ -447,6 +451,25 @@ public class CdsExportImmunizationFieldReconcilerUnitTest {
                     .isEqualTo(new CdsExportPreparedTemporalMapper().map(date, true));
             assertThat(result.mapping().fields()).hasSize(16 + 4 * oldExtras.size() + 5);
         }
+    }
+
+    @Test
+    void shouldRecoverSourceDateAndNotes_whenFirstDayCommentsAreProven() throws Exception {
+        legacyPartial = false;
+        prepare(CdsTemporal.parse(null, "2019-05", null, null, "Date"));
+        assertThat(edit("comments").get("val")).startsWith("Original notes\nImported date");
+        var result = reconcile();
+        assertThat(result.mapping().value().date().lexical()).isEqualTo("2019-05");
+        assertThat(result.mapping().value().notes()).isEqualTo(importedNotes);
+        assertThat(result.preparedPaths()).contains("Date", "Notes");
+    }
+
+    @Test
+    void shouldRequireReview_whenNeitherPartialRowNorPlaceholderNoteWasReceipted() throws Exception {
+        prepare(CdsTemporal.parse("2019", null, null, null, "Date"));
+        oldDates.clear();
+        currentDates.clear();
+        assertThat(reconcile().mapping().value()).isNull();
     }
 
     @Test

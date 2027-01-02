@@ -51,6 +51,7 @@ final class CdsHistoryResidualReader {
     }
 
     /**
+     * @param screening a PastHealth entry carrying the CARLOS prevention marker
      * @param personalNarrative the earlier raw PersonalHistory narrative carrier, or null
      * @param narrative the encoded narrative carrier (PersonalHistory, or another CPP item whose
      *     text did not fit its description element), or null; the persister uses it only when
@@ -64,13 +65,14 @@ final class CdsHistoryResidualReader {
      */
     record NativeState(
             boolean archived,
+            boolean screening,
             CdsFieldDto personalNarrative,
             CdsFieldDto narrative,
             CdsFieldDto alert,
             CdsFieldDto revisionDetails) {}
 
     NativeState read(CdsRecordDto record) throws IOException {
-        if (!CPP.contains(record.section())) return new NativeState(false, null, null, null, null);
+        if (!CPP.contains(record.section())) return new NativeState(false, false, null, null, null, null);
         var state = new State(record);
         try {
             fields.forEachField(
@@ -85,6 +87,7 @@ final class CdsHistoryResidualReader {
             state.finish();
             return new NativeState(
                     Boolean.TRUE.equals(state.archived),
+                    state.screening,
                     state.personalNarrative,
                     state.narrative,
                     state.alert,
@@ -100,6 +103,7 @@ final class CdsHistoryResidualReader {
         private final Set<String> seen = new HashSet<>();
         private String group;
         private Boolean archived;
+        private boolean screening;
         private CdsFieldDto personalNarrative;
         private CdsFieldDto narrative;
         private CdsFieldDto alert;
@@ -136,6 +140,12 @@ final class CdsHistoryResidualReader {
                 fields.verifyLogicalValue(record, descriptor);
                 return;
             }
+            // A screening is filed as PastHealth. Only the marker identifies it here.
+            // No date or other clinical field is taken from the residual JSON.
+            if (name.equals(CdsNativeExtensionContract.PREVENTION_SOURCE_CONTEXT)
+                    && record.section().equals("PastHealth")
+                    && values.keySet().equals(Set.of("Name", "DataType", "Content"))
+                    && isString(record, values.get("DataType"))) screening = true;
             if (name.equals(CdsNativeExtensionContract.NATIVE_HISTORY)) {
                 // Not one of the interpreted markers: an element that is not a readable string
                 // carrier is left as source data, never a reason to refuse the record. The

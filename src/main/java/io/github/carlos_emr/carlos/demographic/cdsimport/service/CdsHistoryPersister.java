@@ -421,6 +421,10 @@ public class CdsHistoryPersister {
         CdsTemporalDto observationDate = observationField == null ? null
                 : normalization.date(record, observationField, command);
         if (observationDate != null) observation = timestamp(observationDate, observationField, notice, true);
+        // A CARLOS screening has a ProcedureDate but no prevention comments on this chart.
+        // Put its date note on the existing chart entry, including the large-text fallback.
+        boolean screening = nativeState.screening() && "ProcedureDate".equals(observationField);
+        if (screening) content = CdsPreventionDateNote.append(content, observationDate);
         if (record.section().equals("ClinicalNotes")) {
             if (repeated[0])
                 notice.accept(
@@ -485,7 +489,9 @@ public class CdsHistoryPersister {
                     record.effectiveSha256(),
                     command,
                     new CdsHistoryNativeDto(
-                            placeholder(record),
+                            screening
+                                    ? CdsPreventionDateNote.append(placeholder(record), observationDate)
+                                    : placeholder(record),
                             ISSUES.get(record.section()),
                             observation,
                             created,

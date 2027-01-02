@@ -15059,8 +15059,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned FAKE- patient with three Inf preventions seeded by SQL (a year-only and a year-and-month date, each with its partial_date row, and a full date) and the replacements the edit form saves; cleanup deletes the patient's preventions, their ext rows and their partial_date rows and asserts none remain.",
-      "notes": "The web form does not take year-only prevention dates: the edit form's Date is a required input type=date, so a year-only prevention opens with an empty Date box and the save is refused until a full date is typed, which then replaces the prevention without a partial_date row. Year-only and year-and-month dates still come in by import, and the Preventions page lists them as such."
+      "fixtures": "Owned FAKE- patient with four Inf preventions seeded by SQL (a legacy year and year-month, a full date and a CDS January 1 placeholder) and the replacements the edit form saves; cleanup deletes the patient's preventions, their ext rows and their partial_date rows and asserts none remain.",
+      "notes": "The web form does not take year-only prevention dates: the edit form's Date is a required input type=date, so a year-only prevention opens with an empty Date box and the save is refused until a full date is typed, which then replaces the prevention without a partial_date row. A new CDS year-only import has an editable January 1 date and a visible note. A comment-only save preserves both."
     },
     {
       "name": "prevention-print-selection",
