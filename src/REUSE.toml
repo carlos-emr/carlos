@@ -838,6 +838,20 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Original OLIS test messages. Keep licence headers out of the HL7 payloads.
+[[annotations]]
+path = [
+  "test/resources/olis/synthetic/queries/z01-clinic.hl7",
+  "test/resources/olis/synthetic/queries/z01-clinician.hl7",
+  "test/resources/olis/synthetic/queries/z01-express-consent.hl7",
+  "test/resources/olis/synthetic/queries/z04-provider-updates.hl7",
+  "test/resources/olis/synthetic/queries/z05-lab-orders.hl7",
+  "test/resources/olis/synthetic/queries/z06-facility-updates.hl7",
+  "test/resources/olis/synthetic/queries/z50-identity.hl7",
+]
+SPDX-FileCopyrightText = "2027 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Synthetic client settings, replay expectations and request digests created for CARLOS.
 [[annotations]]
 path = [
