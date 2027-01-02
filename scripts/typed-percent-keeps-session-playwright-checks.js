@@ -49,10 +49,11 @@ async function workflow(s) {
       await h.gotoApp(page, config.baseUrl, '/oscarMDS/ViewSearch?providerNo=' + encodeURIComponent(s.provider), 'load');
       await page.locator('#lname').fill(typed);
       const opened = page.waitForResponse(response => response.request().isNavigationRequest()
-        && h.pathOnly(response.url()).endsWith('/documentManager/InboxManageIndex'), { timeout: TIMEOUT });
-      // The inbox then asks for its list in a request of its own, which repeats the search text.
+        && h.pathOnly(response.url()).endsWith('/web/inboxhub/Inboxhub'), { timeout: TIMEOUT });
+      // The inbox then asks for its list in a POST request of its own, which repeats the search text.
       const listed = page.waitForResponse(response => !response.request().isNavigationRequest()
-        && h.pathOnly(response.url()).endsWith('/documentManager/InboxManageContent'), { timeout: TIMEOUT });
+        && response.request().method() === 'POST'
+        && h.pathOnly(response.url()).endsWith('/web/inboxhub/InboxhubList'), { timeout: TIMEOUT });
       await page.locator('#searchFrm input[type="submit"]').click();
       const response = await opened;
       const body = response.request().postData() || '';
@@ -63,7 +64,8 @@ async function workflow(s) {
       await page.waitForLoadState('load', { timeout: TIMEOUT });
       const list = await listed;
       h.assert(list.status() === 200, `The inbox list for the search was answered HTTP ${list.status()}`);
-      h.assert(new URL(list.url()).searchParams.get('lname') === typed,
+      const listBody = list.request().postData() || '';
+      h.assert(new URLSearchParams(listBody).get('patientLastName') === typed,
         'The inbox list was not asked for the name that was typed');
       h.assert(await page.locator('#username, #password').count() === 0, 'The search landed on the login page');
       await h.assertNotErrorPage(page, 'the inbox search');

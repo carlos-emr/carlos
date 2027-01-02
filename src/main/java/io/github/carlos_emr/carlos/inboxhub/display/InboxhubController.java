@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxCounts;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxPage;
@@ -57,19 +56,50 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class InboxhubController {
     private static final int PATIENTS_PER_PAGE = 25;
 
+    /**
+     * Legacy lab-search popup parameters submitted by {@code oscarMDS/Search.jsp}.
+     * Native {@link InboxhubSearchForm} parameters take precedence when both are supplied.
+     *
+     * @param fname              String legacy patient first-name parameter
+     * @param lname              String legacy patient last-name parameter
+     * @param hnum               String legacy patient health-number parameter
+     * @param searchProviderAll  String legacy provider-scope radio value ({@code -1} all, {@code 0} unclaimed)
+     * @param demographicKeyword String legacy provider autocomplete display-name parameter
+     */
+    static record LegacyLabSearchParams(
+            String fname,
+            String lname,
+            String hnum,
+            String searchProviderAll,
+            String demographicKeyword) {
+
+        /**
+         * Returns {@code true} when at least one legacy search parameter was supplied.
+         *
+         * @return boolean whether any component is non-null
+         */
+        boolean isPresent() {
+            return fname != null
+                    || lname != null
+                    || hnum != null
+                    || searchProviderAll != null
+                    || demographicKeyword != null;
+        }
+    }
+
     private final InboxResultsLoader inbox;
     private final SecurityInfoManager rights;
-    private final InboxViewModelAssembler viewModelAssembler;
+    private final InboxListFlagsLoader listFlagsLoader;
     private final ObjectProvider<HrmAlertEventDao> hrmAlerts;
     private final ObjectProvider<HrmSftpConfigDao> hrmSettings;
 
     public InboxhubController(InboxResultsLoader inbox, SecurityInfoManager rights,
-            InboxViewModelAssembler viewModelAssembler,
+            InboxListFlagsLoader listFlagsLoader,
             ObjectProvider<HrmAlertEventDao> hrmAlerts,
             ObjectProvider<HrmSftpConfigDao> hrmSettings) {
         this.inbox = inbox;
         this.rights = rights;
-        this.viewModelAssembler = viewModelAssembler;
+        this.listFlagsLoader = listFlagsLoader;
         this.hrmAlerts = hrmAlerts;
         this.hrmSettings = hrmSettings;
     }
@@ -77,13 +107,32 @@ public class InboxhubController {
     /**
      * Shows the page. Links that are stored outside CARLOS add {@code method=displayInboxForm}, which changes nothing.
      *
-     * @param unclaimed 1 for new reports that no provider has, whatever the search says
+     * <p>When {@code unclaimed} is not {@code "1"} and legacy parameters from {@code oscarMDS/Search.jsp}
+     * are present, they populate the corresponding {@link InboxhubQuery} fields only where the native
+     * {@link InboxhubSearchForm} parameter is absent. Plain {@code GET /web/inboxhub/Inboxhub} requests
+     * without legacy parameters are unchanged.</p>
+     *
+     * @param form         InboxhubSearchForm native inbox search parameters
+     * @param legacySearch LegacyLabSearchParams legacy {@code oscarMDS/Search.jsp} parameters
+     * @param unclaimed    String {@code 1} for new reports that no provider has, whatever the search says
+     * @param user         LoggedInInfo authenticated user session
+     * @param request      HttpServletRequest current servlet request
+     * @param model        Model Spring MVC model
+     * @return String logical view name for the Inbox Hub page
      */
     @GetOrPostMapping(value = "/web/inboxhub/Inboxhub",
             params = {"method!=displayInboxList", "method!=displayInboxView", "method!=displayInboxPatients"})
-    public String show(@ModelAttribute InboxhubSearchForm form, @RequestParam(required = false) String unclaimed,
+    public String show(@ModelAttribute InboxhubSearchForm form,
+                       @ModelAttribute LegacyLabSearchParams legacySearch,
+                       @RequestParam(required = false) String unclaimed,
                        LoggedInInfo user, HttpServletRequest request, Model model) {
-        InboxhubQuery query = "1".equals(unclaimed) ? InboxhubQuery.unclaimed() : form.toQuery();
+        InboxhubQuery query;
+        if ("1".equals(unclaimed)) {
+            query = InboxhubQuery.unclaimed();
+        } else {
+            query = form.toQuery();
+            applyLegacySearch(form, legacySearch, query);
+        }
         inbox.complete(user, query, null, null);
         CategoryData categories = inbox.loadTotals(user, query);
         InboxCounts counts = inbox.countsOf(query, categories);
@@ -102,6 +151,34 @@ public class InboxhubController {
         notices.loadOpenAlerts(request, user);
         notices.loadFetchLink(request, user);
         return "web/inboxhub/Inboxhub";
+    }
+
+    private static void applyLegacySearch(
+            InboxhubSearchForm form, LegacyLabSearchParams legacySearch, InboxhubQuery query) {
+        if (legacySearch == null || !legacySearch.isPresent()) {
+            return;
+        }
+        if (form.patientFirstName() == null && legacySearch.fname() != null) {
+            query.setPatientFirstName(legacySearch.fname());
+        }
+        if (form.patientLastName() == null && legacySearch.lname() != null) {
+            query.setPatientLastName(legacySearch.lname());
+        }
+        if (form.patientHealthNumber() == null && legacySearch.hnum() != null) {
+            query.setPatientHealthNumber(legacySearch.hnum());
+        }
+        if (form.searchProviderName() == null && legacySearch.demographicKeyword() != null) {
+            query.setSearchProviderName(legacySearch.demographicKeyword());
+        }
+        if (form.searchAll() == null) {
+            if ("-1".equals(legacySearch.searchProviderAll())) {
+                query.setSearchAll(InboxhubQuery.ProviderSearchFilter.ANY_PROVIDER.getValue());
+            } else if ("0".equals(legacySearch.searchProviderAll())) {
+                query.setSearchAll(InboxhubQuery.ProviderSearchFilter.NO_PROVIDER.getValue());
+            } else if (legacySearch.searchProviderAll() == null && "-1".equals(form.searchProviderNo())) {
+                query.setSearchAll(InboxhubQuery.ProviderSearchFilter.ANY_PROVIDER.getValue());
+            }
+        }
     }
 
     /**
@@ -153,8 +230,8 @@ public class InboxhubController {
                     + counts.hospitalReports() + "," + counts.total());
         }
         List<LabResultData> results = loadResults(query, part, user, request, model);
-        viewModelAssembler.preloadListFlags(results);
-        model.addAttribute("unreadMarkers", viewModelAssembler.unreadMarkers(results, user.getLoggedInProviderNo()));
+        listFlagsLoader.preloadListFlags(results);
+        model.addAttribute("unreadMarkers", listFlagsLoader.unreadMarkers(results, user.getLoggedInProviderNo()));
         model.addAttribute("currentUser", user.getLoggedInProviderNo());
         addRegionFlags(model);
         return "web/inboxhub/InboxhubListMode";

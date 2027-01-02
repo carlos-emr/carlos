@@ -63,7 +63,7 @@ class MdsSearchJspRegressionTest {
 
         assertThat(jsp)
                 .contains("method=\"POST\"")
-                .contains("/documentManager/InboxManageIndex")
+                .contains("/web/inboxhub/Inboxhub")
                 .contains("data-provider-search-url=\"${pageContext.request.contextPath}/provider/SearchProviderForLab\"")
                 .doesNotContain("request.getParameter")
                 .doesNotContain("<%=")

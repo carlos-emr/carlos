@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
@@ -29,9 +28,9 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
+import io.github.carlos_emr.carlos.inboxhub.display.InboxListFlagsLoader;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
@@ -117,7 +116,6 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         cml.setObrDate("2026-12-01 10:00:00");
         when(infos.findByLabIdViaMagic(102)).thenReturn(List.<Object[]>of(new Object[]{cml, cml}));
         OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
-        SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
         ProviderLabRoutingDao routingDao = createAndRegisterMock(ProviderLabRoutingDao.class);
         PatientLabRoutingDao patientRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
         HRMDocumentToProviderDao hrmDao = createAndRegisterMock(HRMDocumentToProviderDao.class);
@@ -152,31 +150,26 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         hrm.setSegmentID("301");
         hrm.isMatchedToPatient = Boolean.TRUE;
 
-        InboxViewModelAssembler assembler = new InboxViewModelAssembler(
-                logDao, prefDao, patientRoutingDao, hrmDao, routingDao);
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        List<LabResultData> items = List.of(hl7, cmlBroken, doc, hrm);
+        InboxListFlagsLoader loader = new InboxListFlagsLoader(logDao, patientRoutingDao, hrmDao, routingDao);
 
-        InboxPageViewModel vm = assembler.buildPageViewModel(
-                request, List.of(hl7, cmlBroken, doc, hrm), 0, 20, "999998", "999998", "N", false, false);
+        loader.preloadListFlags(items);
+        List<String> markers = loader.unreadMarkers(items, "999998");
 
-        assertThat(vm.rows()).hasSize(4);
-        assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
-        assertThat(vm.rows().get(0).ackCount()).isEqualTo(1);
-        assertThat(vm.rows().get(0).multipleAckCount()).isEqualTo(4);
-        assertThat(vm.rows().get(0).multipleAckCountUnavailable()).isFalse();
+        assertThat(markers).containsExactly("", "*", "*", "");
+        assertThat(hl7.getAckCount()).isEqualTo(1);
+        assertThat(hl7.getMultipleAckCount()).isEqualTo(4);
+        assertThat(hl7.isMultipleAckCountUnavailable()).isFalse();
 
-        assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
-        assertThat(vm.rows().get(1).ackCount()).isZero();
-        assertThat(vm.rows().get(1).multipleAckCount()).isEqualTo(-1);
-        assertThat(vm.rows().get(1).multipleAckCountUnavailable()).isTrue();
+        assertThat(cmlBroken.getAckCount()).isZero();
+        assertThat(cmlBroken.getMultipleAckCount()).isEqualTo(-1);
+        assertThat(cmlBroken.isMultipleAckCountUnavailable()).isTrue();
 
-        assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
-        assertThat(vm.rows().get(2).ackCount()).isEqualTo(1);
-        assertThat(vm.rows().get(2).multipleAckCount()).isEqualTo(-1);
+        assertThat(doc.getAckCount()).isEqualTo(1);
+        assertThat(doc.getMultipleAckCount()).isEqualTo(-1);
 
-        assertThat(vm.rows().get(3).unreadMarker()).isEmpty();
-        assertThat(vm.rows().get(3).ackCount()).isEqualTo(2);
-        assertThat(vm.rows().get(3).multipleAckCount()).isEqualTo(-1);
+        assertThat(hrm.getAckCount()).isEqualTo(2);
+        assertThat(hrm.getMultipleAckCount()).isEqualTo(-1);
 
         verify(logDao, never()).hasRead(anyString(), anyString(), anyString());
         verify(routingDao, never()).findByStatusANDLabNoType(any(), anyString(), anyString());
@@ -195,7 +188,6 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldIsolateUnreadMarkerFailures_whenOneContentBatchFails() {
         OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
-        SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
 
         when(logDao.findReadContentIds(eq("999998"), eq("lab"), anyCollection()))
                 .thenThrow(new RuntimeException("log unavailable"));
@@ -226,19 +218,16 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         doc.setAckCount(0);
         doc.setMultipleAckCount(-1);
 
-        InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
-        InboxPageViewModel vm;
-        try (LogCapture log = LogCapture.forLogger(InboxViewModelAssembler.class)) {
-            vm = assembler.buildPageViewModel(new MockHttpServletRequest(), List.of(hl7, otherLab, doc),
-                    0, 20, "999998", "999998", "N", false, false);
+        InboxListFlagsLoader loader = new InboxListFlagsLoader(logDao);
+        List<String> markers;
+        try (LogCapture log = LogCapture.forLogger(InboxListFlagsLoader.class)) {
+            markers = loader.unreadMarkers(List.of(hl7, otherLab, doc), "999998");
             assertThat(log.messages()).anyMatch(message -> message.contains("Unable to preload inbox read status"))
                     .anyMatch(message -> message.contains("Unable to read inbox item status"))
                     .noneMatch(message -> message.contains("row unavailable"));
         }
 
-        assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
-        assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
-        assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
+        assertThat(markers).containsExactly("*", "*", "*");
         verify(logDao, never()).hasRead("999998", "document", "201");
     }
 
@@ -260,8 +249,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             when(logs.hasRead("74", "hrm", "10")).thenThrow(new IllegalStateException());
         }
 
-        var assembler = new InboxViewModelAssembler(logs, null);
-        assertThat(assembler.unreadMarkers(List.of(lab, doc, hrm, lab), "74"))
+        var loader = new InboxListFlagsLoader(logs);
+        assertThat(loader.unreadMarkers(List.of(lab, doc, hrm, lab), "74"))
                 .containsExactly("", "*", retrySucceeds ? "" : "*", "");
         verify(logs).findReadContentIds("74", "lab", Set.of("10"));
         verify(logs).findReadContentIds("74", "document", Set.of("10"));
@@ -276,34 +265,17 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         var missing = new LabResultData(LabResultData.MDS);
         var valid = new LabResultData(LabResultData.HRM);
         valid.setSegmentID("24");
-        var assembler = new InboxViewModelAssembler(logs, null);
-        assertThat(assembler.unreadMarkers(null, "74")).isEmpty();
-        assertThat(assembler.unreadMarkers(List.of(), "74")).isEmpty();
-        assertThat(assembler.unreadMarkers(List.of(missing), "74")).containsExactly("*");
-        assertThat(assembler.unreadMarkers(List.of(valid), " ")).containsExactly("*");
-        assertThat(assembler.unreadMarkers(List.of(valid), null)).containsExactly("*");
+        var loader = new InboxListFlagsLoader(logs);
+        assertThat(loader.unreadMarkers(null, "74")).isEmpty();
+        assertThat(loader.unreadMarkers(List.of(), "74")).isEmpty();
+        assertThat(loader.unreadMarkers(List.of(missing), "74")).containsExactly("*");
+        assertThat(loader.unreadMarkers(List.of(valid), " ")).containsExactly("*");
+        assertThat(loader.unreadMarkers(List.of(valid), null)).containsExactly("*");
         verifyNoInteractions(logs);
         when(logs.findReadContentIds("74", "hrm", Set.of("24"))).thenReturn(Set.of("24"));
-        assertThat(assembler.unreadMarkers(java.util.Arrays.asList(missing, null, valid), "74"))
+        assertThat(loader.unreadMarkers(java.util.Arrays.asList(missing, null, valid), "74"))
                 .containsExactly("*", "*", "");
         verify(logs).findReadContentIds("74", "hrm", Set.of("24"));
-    }
-
-    @Test
-    void shouldKeepTheRowAndUseDisplayDefaultsIfIndividualFlagAndCountLookupsFail() {
-        var assembler = new InboxViewModelAssembler();
-        var item = mock(LabResultData.class);
-        when(item.isMatchedToPatient()).thenThrow(new IllegalStateException("match unavailable"));
-        when(item.getAckCount()).thenThrow(new IllegalStateException("acknowledgements unavailable"));
-        when(item.getMultipleAckCount()).thenThrow(new IllegalStateException("versions unavailable"));
-        when(item.getDuplicateLabIds()).thenReturn(new java.util.ArrayList<>(java.util.Arrays.asList(2, null, 3)));
-        var row = assembler.toRowViewModel(item, "74", null);
-        assertThat(row.matchedToPatient()).isFalse();
-        assertThat(row.ackCount()).isZero();
-        assertThat(row.multipleAckCount()).isEqualTo(-1);
-        assertThat(row.duplicateLabIdsCsv()).isEqualTo("2,3");
-        assertThat(row.unreadMarker()).isEmpty();
-        assertThat(row.itemKind()).isEqualTo(InboxPageRowViewModel.ItemKind.BC_LAB);
     }
 
     @Test
@@ -322,8 +294,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             when(reader.getMatchingLabs("2", "MDS")).thenReturn("2,invalid");
             when(reader.getMatchingLabs("3", "MDS")).thenThrow(new IllegalStateException("offline"));
         })) {
-            var assembler = new InboxViewModelAssembler(null, null, null, null, routes);
-            assembler.preloadListFlags(items);
+            var loader = new InboxListFlagsLoader(null, null, null, routes);
+            loader.preloadListFlags(items);
             assertThat(items).noneMatch(LabResultData::hasPreloadedAckCount);
             assertThat(items.get(3).hasPreloadedMultipleAckCount()).isTrue();
             assertThat(items.get(3).getMultipleAckCount()).isEqualTo(-1);
@@ -331,7 +303,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             assertThat(items.get(5).hasPreloadedMultipleAckCount()).isFalse();
             assertThat(items.get(6).hasPreloadedMultipleAckCount()).isFalse();
             verify(routes).countByLabNosAndTypeAndStatus(Set.of(1, 2, 3, 4), "MDS", "A");
-            assembler.preloadListFlags(items.subList(0, 3));
+            loader.preloadListFlags(items.subList(0, 3));
             org.mockito.Mockito.verifyNoMoreInteractions(routes);
         }
     }
@@ -414,9 +386,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
                 result.setAckCount(0);
                 result.setMultipleAckCount(-1);
             }
-            var page = new InboxViewModelAssembler(null, null, patientRoutingDao, null, null).buildPageViewModel(
-                    null, results, 0, 20, "999998", "999998", "N", false, false);
-            assertThat(page.rows()).extracting(InboxPageRowViewModel::matchedToPatient)
+            new InboxListFlagsLoader(null, patientRoutingDao, null, null).preloadListFlags(results);
+            assertThat(results).extracting(LabResultData::isMatchedToPatient)
                     .containsExactly(true, false, false, true);
             verify(patientRoutingDao).findFirstDemographicNosByLabTypeAndLabNos(
                     eq(LabResultData.HL7TEXT), eq(Set.of(501, 502, 503)));

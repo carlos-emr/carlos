@@ -16,10 +16,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.inboxhub.display.InboxhubController.LegacyLabSearchParams;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxCounts;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxResultsLoader.InboxPage;
@@ -29,6 +31,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,7 +55,7 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
 
     private final InboxResultsLoader inbox = mock(InboxResultsLoader.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final InboxViewModelAssembler marks = mock(InboxViewModelAssembler.class);
+    private final InboxListFlagsLoader marks = mock(InboxListFlagsLoader.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao> hrmAlerts =
             mock(ObjectProvider.class);
@@ -162,6 +165,98 @@ class InboxhubControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(search().getSearchAll()).isEqualTo(searchAll);
         assertThat(search().getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    void shouldMapLegacyPatientFields_whenSubmittingSearchJspForm() throws Exception {
+        send("POST", PAGE, "fname=FAKE-First", "lname=FAKE-Last", "hnum=FAKE-999", "status=A");
+
+        InboxhubQuery query = search();
+        assertThat(query.getPatientFirstName()).isEqualTo("FAKE-First");
+        assertThat(query.getPatientLastName()).isEqualTo("FAKE-Last");
+        assertThat(query.getPatientHealthNumber()).isEqualTo("FAKE-999");
+        assertThat(query.getStatus()).isEqualTo("A");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "-1,NONE,NONE,true,-1,''",
+            "0,NONE,NONE,false,-1,''",
+            "NONE,-1,NONE,true,-1,''",
+            "NONE,123,FAKE-Doc,'',123,FAKE-Doc"
+    }, nullValues = "NONE")
+    void shouldMapLegacyProviderScope_whenSubmittingSearchJspForm(
+            String searchProviderAll, String searchProviderNo, String demographicKeyword,
+            String expectedSearchAll, String expectedProviderNo, String expectedProviderName) throws Exception {
+        List<String> params = new ArrayList<>();
+        // Ensure LegacyLabSearchParams#isPresent() matches Search.jsp form submission.
+        params.add("lname=");
+        if (searchProviderAll != null) {
+            params.add("searchProviderAll=" + searchProviderAll);
+        }
+        if (searchProviderNo != null) {
+            params.add("searchProviderNo=" + searchProviderNo);
+        }
+        if (demographicKeyword != null) {
+            params.add("demographicKeyword=" + demographicKeyword);
+        }
+
+        send("POST", PAGE, params.toArray(String[]::new));
+
+        InboxhubQuery query = search();
+        assertThat(query.getSearchAll()).isEqualTo(expectedSearchAll);
+        assertThat(query.getSearchProviderNo()).isEqualTo(expectedProviderNo);
+        assertThat(query.getSearchProviderName()).isEqualTo(expectedProviderName);
+    }
+
+    @Test
+    void shouldLeaveDefaultQueryUnchanged_forPlainGetWithoutLegacyParams() throws Exception {
+        send("GET", PAGE);
+
+        assertThat(search()).usingRecursiveComparison().isEqualTo(new InboxhubQuery());
+        assertThat(new LegacyLabSearchParams(null, null, null, null, null).isPresent()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "''"})
+    void shouldPreferNativeInboxhubSearchParams_overLegacySearchParams(String nativeSearchAll) throws Exception {
+        send("POST", PAGE,
+                "patientFirstName=FAKE-NativeFirst", "fname=FAKE-LegacyFirst",
+                "patientLastName=FAKE-NativeLast", "lname=FAKE-LegacyLast",
+                "patientHealthNumber=FAKE-NativeHin", "hnum=FAKE-LegacyHin",
+                "searchProviderName=FAKE-NativeDoc", "demographicKeyword=FAKE-LegacyDoc",
+                "searchAll=" + nativeSearchAll, "searchProviderAll=-1");
+
+        InboxhubQuery query = search();
+        assertThat(query.getPatientFirstName()).isEqualTo("FAKE-NativeFirst");
+        assertThat(query.getPatientLastName()).isEqualTo("FAKE-NativeLast");
+        assertThat(query.getPatientHealthNumber()).isEqualTo("FAKE-NativeHin");
+        assertThat(query.getSearchProviderName()).isEqualTo("FAKE-NativeDoc");
+        assertThat(query.getSearchAll()).isEqualTo(nativeSearchAll);
+    }
+
+    @Test
+    void shouldReturnUnclaimedQuery_whenUnclaimedOneWithLegacyParams() throws Exception {
+        send("POST", PAGE, "unclaimed=1", "lname=FAKE-Legacy", "fname=FAKE-First",
+                "hnum=FAKE-1", "searchProviderAll=-1", "status=A");
+
+        assertThat(search()).usingRecursiveComparison().isEqualTo(InboxhubQuery.unclaimed());
+    }
+
+    @Test
+    void shouldHandleNullLegacyParams_whenShowCalledDirectly() {
+        InboxhubController controller = new InboxhubController(inbox, rights, marks, hrmAlerts, hrmSettings);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("999998"));
+        ExtendedModelMap model = new ExtendedModelMap();
+
+        String view = controller.show(new InboxhubSearchForm(
+                        null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null),
+                null, null, user, new MockHttpServletRequest(), model);
+
+        assertThat(view).isEqualTo("web/inboxhub/Inboxhub");
+        assertThat(search()).usingRecursiveComparison().isEqualTo(new InboxhubQuery());
     }
 
     @ParameterizedTest

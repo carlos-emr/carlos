@@ -28,16 +28,11 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
-import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
-import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
-import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -45,69 +40,32 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
-import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.documentManager.ConfirmedTransaction;
 import io.github.carlos_emr.carlos.documentManager.DocumentQueueService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
-import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
-import io.github.carlos_emr.carlos.documentManager.inbox.DocumentInboxLoader;
-import io.github.carlos_emr.carlos.documentManager.inbox.DocumentInboxSearchForm;
-import io.github.carlos_emr.carlos.documentManager.inbox.InboxIndexViewModel;
-import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
-import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.documentManager.inbox.QueuedDocumentsLoader;
 import io.github.carlos_emr.carlos.documentManager.inbox.QueuedDocumentsViewModel;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService;
-import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
-import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
-import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.mds.data.CategoryData;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.TimeZone;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.IntPredicate;
-import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -119,22 +77,14 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.RETURNS_DEFAULTS;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -143,23 +93,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 /**
- * Unit tests for the classic document inbox controllers and services replacing {@code DmsInboxManageController}.
+ * Unit tests for the queued document, queue management, and patient-link controllers replacing
+ * {@code DmsInboxManageController}.
  */
-@Isolated("Exercises the legacy inbox in a daylight-saving time zone")
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Classic document inbox controllers")
+@DisplayName("Queued document and patient-link controllers")
 @Tag("unit")
 @Tag("documentManager")
 class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-
-    private void registerDateSearchService() {
-        registerMock(InboxDateSearchService.class,
-                new InboxDateSearchService(mock(SystemPreferencesDao.class)));
-    }
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -186,16 +130,9 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     private final PatientLabRoutingDao patients = mock(PatientLabRoutingDao.class);
     private final ProgramManager2 programs = mock(ProgramManager2.class);
     private final QueueTransactions transactions = new QueueTransactions();
-    private HrmVersionService hrmVersionService;
-    private OlisFeatureAvailability olisFeatureAvailability;
-    private InboxResultsDao inboxResultsDao;
 
     @BeforeEach
     void setUp() {
-        olisFeatureAvailability = new OlisFeatureAvailability();
-        inboxResultsDao = mock(InboxResultsDao.class);
-        registerMock(OlisFeatureAvailability.class, olisFeatureAvailability);
-        registerDateSearchService();
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
@@ -210,13 +147,7 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         registerMock(CtlDocumentDao.class, links);
         registerMock(PatientLabRoutingDao.class, patients);
         registerMock(ProgramManager2.class, programs);
-        registerMock(InboxResultsDao.class, inboxResultsDao);
         registerMock(PlatformTransactionManager.class, transactions);
-        hrmVersionService = new HrmVersionService(
-                mock(HRMDocumentDao.class),
-                mock(HRMDocumentToDemographicDao.class),
-                securityInfoManager);
-        registerMock(HrmVersionService.class, hrmVersionService);
     }
 
     private DocumentQueueService queueService() {
@@ -238,35 +169,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
         return new QueuedDocumentsController(
                 new QueuedDocumentsLoader(queueDao, queueDocumentLinkDao, documents, providerInboxRoutingDao, securityInfoManager),
                 queueService());
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> T registeredOrMock(Class<T> type) {
-        try {
-            return io.github.carlos_emr.carlos.utility.SpringUtils.getBean(type);
-        } catch (IllegalStateException _) {
-            return mock(type);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private DocumentInboxLoader documentInboxLoader() {
-        return new DocumentInboxLoader(
-                securityInfoManager,
-                hrmVersionService,
-                inboxResultsDao,
-                new InboxViewModelAssembler(),
-                olisFeatureAvailability,
-                mock(ObjectProvider.class),
-                registeredOrMock(io.github.carlos_emr.carlos.managers.DemographicManager.class),
-                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class),
-                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class),
-                registeredOrMock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class),
-                registeredOrMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
-    }
-
-    private DocumentInboxController documentInboxController() {
-        return new DocumentInboxController(documentInboxLoader());
     }
 
     private InboxPatientLinkController patientLinkController() {
@@ -456,28 +358,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse unauthenticated index request with 403 before touching DAOs")
-    void shouldReturn403_whenIndexSessionUnauthenticated() throws Exception {
-        try (PageServletFixture servlet = PageServletFixture.with(
-                securityInfoManager, DocumentInboxController.class, this::documentInboxController)) {
-            assertThat(servlet.send(servlet.request("GET", "/documentManager/InboxManageIndex")).getStatus())
-                    .isEqualTo(403);
-        }
-        verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao, inboxResultsDao);
-    }
-
-    @Test
-    @DisplayName("should refuse unauthenticated content request with 403 before touching DAOs")
-    void shouldReturn403_whenContentSessionUnauthenticated() throws Exception {
-        try (PageServletFixture servlet = PageServletFixture.with(
-                securityInfoManager, DocumentInboxController.class, this::documentInboxController)) {
-            assertThat(servlet.send(servlet.request("GET", "/documentManager/InboxManageContent")).getStatus())
-                    .isEqualTo(403);
-        }
-        verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, inboxResultsDao);
-    }
-
-    @Test
     @DisplayName("should refuse unauthenticated queue request with 403 before touching DAOs")
     void shouldReturn403_whenQueueSessionUnauthenticated() throws Exception {
         try (PageServletFixture servlet = PageServletFixture.with(
@@ -489,314 +369,17 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should treat whitespace-only patient fields as empty in DocumentInboxSearchForm")
-    void shouldTreatWhitespacePatientFieldsAsEmpty_whenBuildingSearchForm() {
-        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
-                null, null, null, null, null, null, "  ", "\t", " ");
-
-        assertThat(form.fname()).isEmpty();
-        assertThat(form.lname()).isEmpty();
-        assertThat(form.hnum()).isEmpty();
-        assertThat(form.isForPatients()).isFalse();
-    }
-
-    @Test
-    @DisplayName("should reject legacy method parameter on index, content, and queue read endpoints")
-    void shouldRejectMethodParameter_onInboxReadEndpoints() throws Exception {
+    @DisplayName("should reject legacy method parameter on queue read endpoint")
+    void shouldRejectMethodParameter_onQueueReadEndpoint() throws Exception {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(true);
-        try (PageServletFixture inboxServlet = PageServletFixture.with(
-                securityInfoManager, DocumentInboxController.class, this::documentInboxController);
-             PageServletFixture queueServlet = PageServletFixture.with(
+        try (PageServletFixture queueServlet = PageServletFixture.with(
                 securityInfoManager, QueuedDocumentsController.class, this::queuedDocumentsController)) {
-            MockHttpServletRequest indexReq = inboxServlet.signedIn("GET", "/documentManager/InboxManageIndex");
-            indexReq.setParameter("method", "prepareForIndexPage");
-            assertThat(inboxServlet.send(indexReq).getStatus()).isEqualTo(400);
-
-            MockHttpServletRequest contentReq = inboxServlet.signedIn("GET", "/documentManager/InboxManageContent");
-            contentReq.setParameter("method", "prepareForContentPage");
-            assertThat(inboxServlet.send(contentReq).getStatus()).isEqualTo(400);
-
             MockHttpServletRequest queueReq = queueServlet.signedIn("GET", "/documentManager/InboxManageDocumentsInQueues");
             queueReq.setParameter("method", "getDocumentsInQueues");
             assertThat(queueServlet.send(queueReq).getStatus()).isEqualTo(400);
         }
-        verifyNoInteractions(inboxResultsDao, queueDocumentLinkDao, queueDao);
-    }
-
-    @Test
-    @DisplayName("should give the sidebar counts the locked-patient filter before they are counted")
-    void shouldFilterSidebarHrmCounts_whenIndexPageIsPrepared() throws Exception {
-        LoggedInInfo user = mock(LoggedInInfo.class);
-        when(user.getLoggedInProviderNo()).thenReturn("999998");
-        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
-                null, null, null, null, null, null, null, null, null);
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (MockedConstruction<CategoryData> built = mockConstruction(CategoryData.class)) {
-            String result = documentInboxController().showIndex(form, user, request, response, model);
-
-            assertThat(result).isEqualTo("oscarMDS/Index");
-            assertThat(built.constructed()).hasSize(1);
-            CategoryData counts = built.constructed().get(0);
-            // The hospital-report rows of the list leave out a patient the user may not open. The
-            // sidebar's counts must be given the same rule, and before they are counted.
-            InOrder order = inOrder(counts);
-            order.verify(counts).setHrmPatientReadable(notNull());
-            // The list leaves out superseded versions as well, so the counts are told which those are.
-            order.verify(counts).setHrmVersions(notNull());
-            order.verify(counts).populateCountsAndPatients();
-        }
-    }
-
-    @Test
-    @DisplayName("should keep no patient's hospital reports in the sidebar when the session has no signed-in user")
-    void shouldKeepNoPatientReports_whenSessionHasNoLoggedInInfo() throws Exception {
-        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
-                null, null, null, null, null, null, null, null, null);
-        try (MockedConstruction<CategoryData> built = mockConstruction(CategoryData.class)) {
-            DocumentInboxLoader.IndexResult result = documentInboxLoader().loadIndex(request, null, "999998", form);
-
-            assertThat(result.viewModel()).isNotNull();
-            CategoryData counts = built.constructed().get(0);
-            ArgumentCaptor<IntPredicate> rule = ArgumentCaptor.forClass(IntPredicate.class);
-            verify(counts).setHrmPatientReadable(rule.capture());
-            verify(counts).populateCountsAndPatients();
-            // The rule is set even then, and it denies: the default would have counted every patient.
-            assertThat(rule.getValue().test(7)).isFalse();
-            verifyNoInteractions(securityInfoManager);
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"startDate,garbage", "endDate,garbage", "startDate,2026-02-30", "endDate,2026-02-30",
-            "startDate,2026-01-05abc", "endDate,2026-01-05abc"})
-    void shouldReturnErrorForBothFrames_whenDateBoundIsInvalid(String bound, String value) {
-        String startDate = "startDate".equals(bound) ? value : null;
-        String endDate = "endDate".equals(bound) ? value : null;
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        // An invalid bound is refused before the inbox date preference is read or any count runs.
-        var dateSearchTypes = mock(InboxDateSearchTypeResolver.class);
-        registerMock(InboxDateSearchTypeResolver.class, dateSearchTypes);
-        var counts = mock(InboxCategoryDao.class);
-        registerMock(InboxCategoryDao.class, counts);
-
-        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
-                null, null, null, null, startDate, endDate, null, null, null);
-        ExtendedModelMap indexModel = new ExtendedModelMap();
-        ExtendedModelMap contentModel = new ExtendedModelMap();
-        LoggedInInfo user = signedInUser("991820");
-        DocumentInboxController controller = documentInboxController();
-
-        assertThat(controller.showIndex(form, user, request, response, indexModel)).isEqualTo("error/errorpage");
-        assertThat(response.getStatus()).isEqualTo(400);
-        response = new MockHttpServletResponse();
-        assertThat(controller.showContent(
-                null, null, null, null, null, null, null, null, null, startDate, endDate,
-                user, request, response, contentModel)).isEqualTo("error/errorpage");
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(dateSearchTypes, counts, inboxResultsDao);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"2026-03-08,2026-03-09T03:59:59.999Z", "2026-3-8,2026-03-09T03:59:59.999Z",
-            "2026-11-01,2026-11-02T04:59:59.999Z",
-            "2026-03-10,2026-03-11T03:59:59.999Z"})
-    void shouldPassCompleteLocalEndDate_whenDaylightSavingChanges(String selectedDate, String expectedInstant) {
-        TimeZone original = TimeZone.getDefault();
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
-            registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-            AtomicReference<Date> capturedEnd = new AtomicReference<>();
-            RuntimeException queryReached = new RuntimeException("Stop after inspecting the query boundary");
-            doAnswer(invocation -> {
-                capturedEnd.set(invocation.getArgument(12));
-                throw queryReached;
-            }).when(inboxResultsDao).readDocumentResults(anyString(), nullable(String.class),
-                    nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
-                    eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), any(Date.class), isNull());
-
-            ExtendedModelMap model = new ExtendedModelMap();
-            assertThatThrownBy(() -> documentInboxController().showContent(
-                    null, null, null, null, null, null, null, null, "documents", null, selectedDate,
-                    signedInUser("991820"), request, response, model)).isSameAs(queryReached);
-            assertThat(capturedEnd.get().toInstant()).isEqualTo(Instant.parse(expectedInstant));
-        } finally {
-            TimeZone.setDefault(original);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"checked", "data-access", "incomplete"})
-    void shouldReturn500WithoutPublishingTotals_whenCountPopulationFails(String kind) throws Exception {
-        var counts = mock(InboxCategoryDao.class);
-        registerMock(InboxCategoryDao.class, counts);
-        var dateSearchTypes = mock(InboxDateSearchTypeResolver.class);
-        registerMock(InboxDateSearchTypeResolver.class, dateSearchTypes);
-        when(dateSearchTypes.resolve()).thenReturn(InboxCategoryDao.DateSearchType.SERVICE_OBSERVATION);
-        Exception failure = switch (kind) {
-            case "checked" -> new SQLException("synthetic count failure");
-            case "data-access" -> new DataAccessResourceFailureException("synthetic count failure");
-            default -> new IllegalStateException("synthetic incomplete counts");
-        };
-        when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
-
-        DocumentInboxSearchForm form = new DocumentInboxSearchForm(
-                null, null, null, null, null, null, null, null, null);
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (LogCapture log = LogCapture.forLogger(DocumentInboxController.class)) {
-            assertThat(documentInboxController().showIndex(form, signedInUser("991820"), request, response, model))
-                    .isEqualTo("error/errorpage");
-            assertThat(log.messages()).singleElement().asString()
-                    .contains(failure.getClass().getName()).doesNotContain("synthetic");
-            assertThat(log.events()).extracting(LogEvent::getThrown).containsOnlyNulls();
-        }
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(model.getAttribute("inboxIndexViewModel")).isNull();
-        assertThat(model.getAttribute("categoryData")).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 1})
-    void shouldRenderSeparateCompletenessNotice_whenDocumentRowsAreOmitted(int omitted) {
-        String startDate = omitted != 0 ? "2026-01-01" : null;
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
-                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
-                eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
-                .thenReturn(new InboxDocumentResults(List.of(), omitted));
-
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (var hrm = mockConstruction(HRMResultsData.class)) {
-            assertThat(documentInboxController().showContent(
-                    null, null, null, null, null, null, null, null, "documents", startDate, null,
-                    signedInUser("991820"), request, response, model)).isEqualTo("oscarMDS/Page");
-            InboxPageViewModel page = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
-            assertThat(page).isNotNull();
-            assertThat(page.inboxDocumentsIncomplete()).isEqualTo(omitted != 0);
-            assertThat(page.rows()).isEmpty();
-            // An omitted row held a place on this page; a truly empty page ends the inbox.
-            assertThat(page.pageFiltered()).isEqualTo(omitted != 0);
-            assertThat(page.endOfResults()).isEqualTo(omitted == 0);
-        }
-    }
-
-    /**
-     * Hospital reports are paged by offset. A date bound that moved with the page would shrink the set
-     * the offset counts in, and the reports in between would never be shown.
-     */
-    @ParameterizedTest
-    @CsvSource(value = {"NONE,NONE", "2026-03-10,2026-03-10 23:59:59.999"}, nullValues = "NONE")
-    void shouldReadHospitalReportsWithinTheDatesAskedFor_onLaterPages(String endDate, String expected) {
-        request.setParameter("newestDate", "2026-03-01 09:00:00");
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (var hrm = mockConstruction(HRMResultsData.class)) {
-            assertThat(documentInboxController().showContent(
-                    null, null, null, null, null, null, "2", null, "hrms", null, endDate,
-                    signedInUser("991820"), request, response, model)).isEqualTo("oscarMDS/Page");
-
-            var newest = ArgumentCaptor.forClass(Date.class);
-            verify(hrm.constructed().get(0)).populateHRMdocumentsResultsData(any(), any(), any(), any(), any(), any(),
-                    any(), newest.capture(), isNull(), eq(true), eq(1), eq(20));
-            assertThat(newest.getValue())
-                    .isEqualTo(expected == null ? null : Timestamp.valueOf(expected));
-        }
-    }
-
-    /** Page.jsp must not report the end of the inbox when this page's rows were only hidden. */
-    @Test
-    void shouldKeepPaging_whenEveryDocumentOnThePageIsHidden() {
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        var hidden = new LabResultData(LabResultData.DOCUMENT);
-        hidden.setSegmentID("77");
-        when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
-                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
-                eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
-                .thenReturn(new InboxDocumentResults(List.of(hidden), 0));
-
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (var hrm = mockConstruction(HRMResultsData.class);
-             var access = mockStatic(IncomingDocumentCapacityResponse.class, CALLS_REAL_METHODS)) {
-            access.when(() -> IncomingDocumentCapacityResponse
-                            .requireStoredDocumentListReadAccess(any(), any(), eq(77)))
-                    .thenThrow(new SecurityException("synthetic"));
-            assertThat(documentInboxController().showContent(
-                    null, null, null, null, null, null, null, null, "documents", null, null,
-                    signedInUser("991820"), request, response, model)).isEqualTo("oscarMDS/Page");
-            InboxPageViewModel page = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
-            assertThat(page).isNotNull();
-            assertThat(page.rows()).isEmpty();
-            assertThat(page.pageFiltered()).isTrue();
-            assertThat(page.endOfResults()).isFalse();
-        }
-    }
-
-    /** Reports of a patient this user may not open take places on the database page too. */
-    @Test
-    void shouldKeepPaging_whenEveryHospitalReportOnThePageIsHidden() {
-        LoggedInInfo user = signedInUser("991820");
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
-        registerMock(HRMDocumentDao.class, mock(HRMDocumentDao.class));
-        registerMock(InboxDateSearchTypeResolver.class, mock(InboxDateSearchTypeResolver.class));
-        HRMDocumentToProvider route = new HRMDocumentToProvider();
-        route.setHrmDocumentId(77);
-        HRMDocumentToDemographic patient = new HRMDocumentToDemographic();
-        patient.setHrmDocumentId(77);
-        patient.setDemographicNo(500);
-        var routes = mock(HRMDocumentToProviderDao.class);
-        var patientLinks = mock(HRMDocumentToDemographicDao.class);
-        registerMock(HRMDocumentToProviderDao.class, routes);
-        registerMock(HRMDocumentToDemographicDao.class, patientLinks);
-        when(patientLinks.findByHrmDocumentIds(Set.of(77))).thenReturn(List.of(patient));
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
-                .thenReturn(List.of(route));
-
-        assertThat(contentPage(user, null, null, "hrms")).satisfies(page -> {
-            assertThat(page.rows()).isEmpty();
-            assertThat(page.pageFiltered()).isTrue();
-            assertThat(page.endOfResults()).isFalse();
-        });
-
-        assertThat(contentPage(user, null, "2", "hrms")).as("the page beyond the last report").satisfies(page -> {
-            assertThat(page.pageFiltered()).isFalse();
-            assertThat(page.endOfResults()).isTrue();
-        });
-    }
-
-    /** "-1" asks for the inboxes of all providers, but is also stored as the provider of an unclaimed report. */
-    @ParameterizedTest
-    @CsvSource({"-1,1", "991821,1", "991822,0"})
-    void shouldListAReportRoutedToANamedProvider_whenAllProvidersAreSearched(String searched, int listed) {
-        LoggedInInfo user = signedInUser("991820");
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
-        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
-        registerMock(InboxDateSearchTypeResolver.class, mock(InboxDateSearchTypeResolver.class));
-        HRMDocument report = new HRMDocument();
-        report.setId(77);
-        var reports = mock(HRMDocumentDao.class);
-        lenient().when(reports.findByIds(List.of(77))).thenReturn(List.of(report));
-        registerMock(HRMDocumentDao.class, reports);
-        HRMDocumentToProvider route = new HRMDocumentToProvider();
-        route.setHrmDocumentId(77);
-        route.setProviderNo("991821");
-        var routes = mock(HRMDocumentToProviderDao.class);
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
-                .thenAnswer(call -> List.of("%", route.getProviderNo()).contains(call.<String>getArgument(0))
-                        ? List.of(route) : List.of());
-        registerMock(HRMDocumentToProviderDao.class, routes);
-
-        assertThat(contentPage(user, searched, null, "hrms").rows()).hasSize(listed);
-    }
-
-    private InboxPageViewModel contentPage(LoggedInInfo user, String searchProviderNo, String page, String view) {
-        ExtendedModelMap model = new ExtendedModelMap();
-        assertThat(documentInboxController().showContent(
-                searchProviderNo, null, null, null, null, null, page, null, view, null, null,
-                user, request, response, model)).isEqualTo("oscarMDS/Page");
-        return (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
+        verifyNoInteractions(queueDocumentLinkDao, queueDao);
     }
 
     private LoggedInInfo prepareQueueFiling() {
@@ -1113,65 +696,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSetInboxPageFiltered_whenLabPageOccupiedYieldsNoRetainedRows() {
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_lab"), eq("r"), isNull())).thenReturn(true);
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-
-        ArrayList<LabResultData> occupiedButSkipped = new ArrayList<>();
-        occupiedButSkipped.add(null);
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (var commonLabs = mockConstruction(CommonLabResultData.class,
-                (mockLabs, ctx) -> when(mockLabs.populateLabResultsData(any(), any(), any(), any(), any(), any(),
-                        any(), eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), isNull()))
-                        .thenReturn(occupiedButSkipped))) {
-            assertThat(documentInboxController().showContent(
-                    null, null, null, null, null, null, null, null, "labs", null, null,
-                    signedInUser("991820"), request, response, model)).isEqualTo("oscarMDS/Page");
-            InboxPageViewModel page = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
-            assertThat(page).isNotNull();
-            assertThat(page.rows()).isEmpty();
-            assertThat(page.pageFiltered()).isTrue();
-            assertThat(page.endOfResults()).isFalse();
-        }
-    }
-
-    /** Documents ask for {@code _edoc} and laboratory reports for {@code _lab}, so each keeps its own rows. */
-    @ParameterizedTest
-    @CsvSource({"all,true,DOC HL7", "all,false,DOC", "labs,true,HL7", "labs,false,''"})
-    void shouldListLaboratoryReports_onlyWithTheLabRight(String view, boolean labRead, String listed) {
-        lenient().when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
-                .thenReturn(labRead);
-        var document = inboxRow("DOC", "77");
-        var report = inboxRow("HL7", "78");
-        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
-        lenient().when(inboxResultsDao.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
-                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
-                anyBoolean(), isNull(), nullable(Date.class), nullable(Date.class), isNull()))
-                .thenReturn(new InboxDocumentResults(List.of(document), 0));
-        ExtendedModelMap model = new ExtendedModelMap();
-        try (var hrm = mockConstruction(HRMResultsData.class);
-             var labs = mockConstruction(CommonLabResultData.class,
-                     withSettings().defaultAnswer(call -> "populateLabResultsData".equals(call.getMethod().getName())
-                             ? new ArrayList<>(List.of(report)) : RETURNS_DEFAULTS.answer(call)));
-             var access = mockStatic(IncomingDocumentCapacityResponse.class, CALLS_REAL_METHODS)) {
-            access.when(() -> IncomingDocumentCapacityResponse
-                    .requireStoredDocumentListReadAccess(any(), any(), eq(77))).thenAnswer(call -> null);
-
-            assertThat(documentInboxController().showContent(
-                    null, null, null, null, null, null, null, null, view, null, null,
-                    signedInUser("991820"), request, response, model)).isEqualTo("oscarMDS/Page");
-
-            InboxPageViewModel page = (InboxPageViewModel) model.getAttribute("inboxPageViewModel");
-            assertThat(page).isNotNull();
-            assertThat(page.rows())
-                    .extracting(row -> row.labType())
-                    .containsExactlyInAnyOrder(listed.isEmpty() ? new String[0] : listed.split(" "));
-            assertThat(page.pageFiltered()).isFalse();
-            assertThat(labs.constructed()).hasSize(labRead ? 1 : 0);
-        }
-    }
-
-    @Test
     void shouldReturnDocumentPatientLink_whenAuthorizedAndMethodAbsent() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
@@ -1248,16 +772,6 @@ class DmsInboxManageControllerUnitTest extends CarlosUnitTestBase {
             assertThat(body.path("isLinkedToDemographic").asBoolean()).isTrue();
             assertThat(body.path("demoId").asText()).isEqualTo("10");
         }
-    }
-
-    private static LabResultData inboxRow(String type, String segmentId) {
-        var row = mock(LabResultData.class);
-        row.labType = type;
-        lenient().when(row.getLabType()).thenReturn(type);
-        lenient().when(row.getSegmentID()).thenReturn(segmentId);
-        lenient().when(row.hasPreloadedAckCount()).thenReturn(true);
-        lenient().when(row.hasPreloadedMultipleAckCount()).thenReturn(true);
-        return row;
     }
 
     private static final class QueueTransactions extends AbstractPlatformTransactionManager {

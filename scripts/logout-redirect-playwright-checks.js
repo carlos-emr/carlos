@@ -85,8 +85,6 @@ const findings = [];
 const visited = [];
 
 const pageRoutes = [
-  { label: 'dms-index', path: '/documentManager/InboxManageIndex' },
-  { label: 'dms-content', path: '/documentManager/InboxManageContent?page=1&pageSize=20&view=all&status=N', fragment: true },
   { label: 'dms-queues', path: '/documentManager/InboxManageDocumentsInQueues' },
 ];
 

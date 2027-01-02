@@ -97,7 +97,6 @@ class JspLineBreakRegressionTest {
     @ValueSource(strings = {
             "lab/CA/BC/labDisplay.jsp",
             "lab/CA/ON/CMLDisplay.jsp",
-            "oscarMDS/Index.jsp",
             "oscarMDS/OpenEChart.jsp",
             "tickler/ticklerDemoMain.jsp",
             "billing/CA/BC/genTAS00.jsp",
@@ -118,7 +117,6 @@ class JspLineBreakRegressionTest {
     @ValueSource(strings = {
             "lab/CA/BC/labDisplay.jsp",
             "lab/CA/ON/CMLDisplay.jsp",
-            "oscarMDS/Index.jsp",
             "tickler/ticklerDemoMain.jsp"})
     @DisplayName("should find every label key of the repaired pages in every bundle")
     void shouldResolveLabelKeys_inEveryBundle(String page) throws IOException {

@@ -449,7 +449,7 @@ test('queue: the list moves a document once, and only from the patient it was li
 
 test('all actual hosts load the shared helper once through the guarded include', () => {
     assert(read('documentManager/documentMutationScripts.jspf').includes('/js/documentMetadataSave.js'));
-    for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/Index.jsp', 'oscarMDS/documentsInQueues.jsp']) {
+    for (const file of ['documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp', 'oscarMDS/documentsInQueues.jsp']) {
         assert(read(file).includes('/WEB-INF/jsp/documentManager/documentMutationScripts.jspf'), file);
     }
     const f = fixture(); f.save(); vm.runInContext(helper, f.context); f.save(); assert.equal(f.requests.length, 1);

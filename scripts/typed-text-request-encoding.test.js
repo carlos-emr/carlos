@@ -5,9 +5,7 @@
  *
  *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted the typed text as written.
  *  - WEB-INF/jsp/rx/prescribe.jsp: the diagnosis-code lookup appended the typed keyword.
- *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search appended names, health number and dates.
- *  - WEB-INF/jsp/oscarMDS/Index.jsp: the inbox the search opens repeated them in its own request
- *    for the list, so the search arrived and the list it asked for did not.
+ *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search posts names, health number and dates to Inbox Hub.
  *  - share/javascript/oscarMDSIndex.js: the inbox preview sent the patient's name as stored.
  *  - WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp: the link to a test's history carried the test name.
  *
@@ -94,9 +92,9 @@ test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
   assert.equal(received.get('keyword'), TYPED);
 });
 
-test('shouldPostFormDirectlyToInboxManageIndex_whenTheLabSearchSubmits', () => {
+test('shouldPostFormDirectlyToInboxhub_whenTheLabSearchSubmits', () => {
   const page = read('oscarMDS', 'Search.jsp');
-  assert.match(page, /<form id="searchFrm" method="POST" action="\$\{pageContext\.request\.contextPath\}\/documentManager\/InboxManageIndex"/);
+  assert.match(page, /<form id="searchFrm" method="POST" action="\$\{pageContext\.request\.contextPath\}\/web\/inboxhub\/Inboxhub"/);
   assert.match(page, /data-on-submit="mds\.search\.check"/);
   assert.match(page, /\/js\/mds\/search\.js/);
   assert.ok(!page.includes('name="method"'), 'the lab search form must not send a method parameter');
@@ -142,9 +140,6 @@ test('shouldPostFormDirectlyToInboxManageIndex_whenTheLabSearchSubmits', () => {
   submitHandler({}, { preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
 });
-
-// Clean-room oscarMDS/Index.jsp builds inbox requests via oscarMDSIndex.js (covered by
-// src/test/javascript/oscar-mds-index-cleanroom.test.js) rather than inline legacy scriptlets.
 
 test('shouldEncodeThePatientName_whenTheInboxPreviewLoadsAReport', () => {
   const source = fs.readFileSync(

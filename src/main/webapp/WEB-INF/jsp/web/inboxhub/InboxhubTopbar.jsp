@@ -39,8 +39,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
       is not a fallback. A stock install therefore serves the modern uploader
       here. The point of reading it through a scriptlet rather than EL
       is that `<%@ page import %>` exposes CarlosProperties to scriptlets only,
-      so the EL form silently evaluated false whatever the property said — this
-      entry point and oscarMDS/Index.jsp could disagree on one install.
+      so the EL form silently evaluated false whatever the property said.
 
     Popup sizing:
       reportWindow's signature is (page, height, width). The popup args
