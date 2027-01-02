@@ -351,7 +351,6 @@
 /billing/CA/BC/AddReferralDoc	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReferralDoctorController#save	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp view:/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp
 /billing/CA/BC/BillingCodeNewConfirm	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#confirmServiceCodes	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp
 /billing/CA/BC/BillingCodeNewUpdate	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#updateServiceCode	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodeUpdated.jsp
-/billing/CA/BC/BillingCorrectionSubmit	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#save	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /billing/CA/BC/BillingDeleteNoAppt	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcClaimUnbillController#unbill	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDeleteNoAppt.jsp
 /billing/CA/BC/BillingDeleteWithoutNo	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcClaimUnbillController#unbillAppointment	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDeleteWithoutNo.jsp
 /billing/CA/BC/BillingDigNewConfirm	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#confirmDiagnoses	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp
@@ -394,9 +393,6 @@
 /billing/CA/BC/ViewBillingCalendarPopup	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillFormWindowController#calendar	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCalendarPopup.jsp
 /billing/CA/BC/ViewBillingCodeAdjust	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.FeeScheduleController#showCodes	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp
 /billing/CA/BC/ViewBillingCodeNewSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchServiceCodes	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodeNewSearch.jsp view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp
-/billing/CA/BC/ViewBillingCorrection	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#open	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrection.jsp
-/billing/CA/BC/ViewBillingCorrectionReview	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#review	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionReview.jsp view:/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp
-/billing/CA/BC/ViewBillingCorrectionValid	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionController#check	right:_billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/ViewBillingCorrectionReview
 /billing/CA/BC/ViewBillingDigNewSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchDiagnoses	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDigNewSearch.jsp
 /billing/CA/BC/ViewBillingDigSearch	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#searchDiagnosisForCorrection	right:_billing:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodesTaken.jsp view:/WEB-INF/jsp/billing/CA/BC/billingDigSearch.jsp
 /billing/CA/BC/ViewBillingDigUpdate	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCodeSearchController#updateDiagnosisForCorrection	right:_admin.billing,_admin:w	view:/WEB-INF/jsp/billing/CA/BC/billingCodeUpdated.jsp
@@ -557,7 +553,6 @@
 /billing/CA/ON/ViewGenRASummary	POST	io.github.carlos_emr.carlos.billings.ca.on.web.RemittanceAdviceSummaryController#showSummary	right:_billing:w	view:/WEB-INF/jsp/billing/CA/ON/genRASummary.jsp
 /billing/CA/ON/ViewGenRASummaryDetail	POST	io.github.carlos_emr.carlos.billings.ca.on.web.RemittanceAdviceSummaryController#showSummaryInDetail	right:_billing:w	view:/WEB-INF/jsp/billing/CA/ON/genRASummaryDetail.jsp
 /billing/CA/ON/ViewGenReport	POST	io.github.carlos_emr.carlos.billings.ca.on.web.OhipClaimFileController#createReport	right:_billing:w	forward:/billing/CA/ON/ViewBillingONMRI forward:/billing/CA/ON/ViewGenGroupReport
-/billing/CA/ON/ViewInrGenINRbilling	POST	io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingController#generate	right:_billing:w	view:/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /billing/CA/ON/ViewInrOnGenINRbilling	POST	io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingController#generateForOhip	right:_billing:w	redirect:/billing/CA/ON/ViewInrReportINR?provider_no=all view:/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /billing/CA/ON/ViewInrReportINR	GET	io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingController#showReport	right:_billing:r	view:/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp
 /billing/CA/ON/ViewOnGenRA	GET	io.github.carlos_emr.carlos.billings.ca.on.web.RemittanceAdviceController#show	right:_billing:r	view:/WEB-INF/jsp/billing/CA/ON/onGenRA.jsp
@@ -820,10 +815,8 @@
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
 /documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#prepare	right:_edoc:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
 /documentManager/InboxManageAddQueue	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentQueueController#addQueue	right:_edoc:w	-
-/documentManager/InboxManageContent	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController#showContent	right:_edoc:r	view:/WEB-INF/jsp/error/errorpage.jsp view:/WEB-INF/jsp/oscarMDS/Page.jsp
 /documentManager/InboxManageDocumentPatient	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.InboxPatientLinkController#showPatientOfDocument	right:_edoc:r	-
 /documentManager/InboxManageDocumentsInQueues	GET	io.github.carlos_emr.carlos.documentManager.actions.QueuedDocumentsController#showDocuments	right:_edoc:r	view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp
-/documentManager/InboxManageIndex	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInboxController#showIndex	right:_edoc:r	view:/WEB-INF/jsp/error/errorpage.jsp view:/WEB-INF/jsp/oscarMDS/Index.jsp
 /documentManager/InboxManageLabPatient	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.InboxPatientLinkController#showPatientOfLab	right:_lab:r	-
 /documentManager/InboxManageRemoveDocumentFromQueues	POST	io.github.carlos_emr.carlos.documentManager.actions.QueuedDocumentsController#removeFromQueues	sign-in	-
 /documentManager/IncomingDocsDeletePage	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePage	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -1299,35 +1292,20 @@
 /mcedt/autoUploadToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#uploadNext	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
 /mcedt/downloadList	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#list	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/downloadSelected	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#download	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
-/mcedt/info	GET	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#showDetails	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/info.jsp
 /mcedt/kaiautodl	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticDownloadController#start	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp
 /mcedt/kaiautodlDownload	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticDownloadController#fetchNext	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp
 /mcedt/kaichpass	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
 /mcedt/kaichpassChangePassword	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController#change	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
 /mcedt/kaimcedt	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.MailboxController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
-/mcedt/mcedt	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/index.jsp
-/mcedt/mcedtChangeDisplay	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#reload	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/index.jsp
-/mcedt/mcedtDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
-/mcedt/mcedtDownload	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#download	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
-/mcedt/mcedtSubmit	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#submit	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
 /mcedt/openAddUploadMailbox	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#showAddPage	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp
 /mcedt/openAutoUpload	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
-/mcedt/openUpdateUpload	GET	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#showUploadForm	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/updateUpload.jsp
 /mcedt/reSubmit	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#submit	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/resourceInfo	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#showDetails	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/sentDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/sentList	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#list	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
-/mcedt/update	GET	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/update.jsp
-/mcedt/updateAddRequest	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#add	right:_admin.billing:w uploads	view:/WEB-INF/jsp/mcedt/update.jsp
-/mcedt/updateCancel	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#cancel	right:_admin.billing:w	forward:/mcedt/mcedt
-/mcedt/updateSend	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#send	right:_admin.billing:w	forward:/mcedt/mcedt
 /mcedt/upload	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/uploadAndSubmitToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#send	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/uploadDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
-/mcedt/uploads	GET	io.github.carlos_emr.carlos.integration.mcedt.UploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/uploads.jsp
-/mcedt/uploadsCancel	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#cancel	right:_admin.billing:w	forward:/mcedt/mcedt
-/mcedt/uploadsRemoveSelected	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#removeSelected	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/uploads.jsp
-/mcedt/uploadsSendToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#send	right:_admin.billing:w	forward:/mcedt/mcedt view:/WEB-INF/jsp/mcedt/uploads.jsp
 /messenger	GET	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#show	right:_admin:r	view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
 /messenger/AddMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#addMember	right:_admin:w	-
 /messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#saveChartItems	right:_msg:w	redirect:/demographic/DemographicLinkMsg
@@ -1702,7 +1680,6 @@
 /rx/drugInfo	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showDescription	right:_rx:r	view:/WEB-INF/jsp/rx/DrugInfo.jsp
 /rx/drugrefUpdateStatus	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getUpdateStatus	right:_admin,_admin.misc:r	-
 /rx/drugrefVersion	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getVersion	right:_rx,_admin,_admin.misc:r	-
-/rx/editStashCard	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#editCard	right:_rx:w	redirect:/carlosrx/error.html redirect:/rx/error.html redirect:/securityError?type=_rx view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp view:/WEB-INF/jsp/rx/PatientUnavailable.jsp view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/favoriteGroups	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#show	right:_rx:r	view:/WEB-INF/jsp/rx/FavoriteGroups.jsp
 /rx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#hideFromChart	right:_rx:u	-
 /rx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
@@ -1740,7 +1717,6 @@
 /rx/viewScript	GET,POST	io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController#show	right:_rx:r	redirect:/rx/error.html view:/WEB-INF/jsp/rx/ViewScript2.jsp
 /rx/viewScriptWithStamp	POST	io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController#showWithStamp	right:_rx:w	redirect:/rx/error.html view:/WEB-INF/jsp/rx/ViewScript2.jsp
 /rx/writeScript	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#showPrescribingPage	right:_rx:w	redirect:/carlosrx/error.html redirect:/rx/error.html redirect:/securityError?type=_rx view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp view:/WEB-INF/jsp/rx/PatientUnavailable.jsp view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/writeScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#answerForm	right:_rx:w	-
 /rx/writeScriptAddToReRxList	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController#add	right:_rx:w	-
 /rx/writeScriptChangeToCustomDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#changeToCustomDrug	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
 /rx/writeScriptListPreviousInstructions	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#listPreviousInstructions	right:_rx:r	redirect:/rx/error.html
@@ -1748,7 +1724,6 @@
 /rx/writeScriptNewCustomNote	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addNote	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
 /rx/writeScriptNewDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addDrug	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
 /rx/writeScriptParseInstructions	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#parseInstructions	right:_rx:w	-
-/rx/writeScriptPreviewQuantity	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#previewQuantity	right:_rx:w	-
 /rx/writeScriptRemoveFromReRxList	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController#remove	right:_rx:w	-
 /rx/writeScriptSaveAllDrugs	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavePrescriptionController#saveCards	right:_rx:w	redirect:/carlosrx/error.html redirect:/rx/error.html redirect:/securityError?type=_rx view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp view:/WEB-INF/jsp/rx/PatientUnavailable.jsp view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/writeScriptSaveCustomName	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#saveCustomName	right:_rx:w	-
