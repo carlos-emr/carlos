@@ -104,9 +104,9 @@ public class EctConEditSpecialists2Action extends ActionSupport {
             ScreenInput.badRequest(response, "A positive specialist specId is required.");
             return NONE;
         }
-        ProfessionalSpecialist professionalSpecialist = professionalSpecialistDao.find(selectedId);
+        ProfessionalSpecialist professionalSpecialist = professionalSpecialistDao.find(selectedId.intValue());
         if (professionalSpecialist == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 

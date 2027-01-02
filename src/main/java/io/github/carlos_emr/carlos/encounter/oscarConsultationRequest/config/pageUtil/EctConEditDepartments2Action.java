@@ -89,9 +89,9 @@ public class EctConEditDepartments2Action extends ActionSupport {
             ScreenInput.badRequest(response, "A positive department id is required.");
             return NONE;
         }
-        Department department = departmentDao.find(selectedId);
+        Department department = departmentDao.find(selectedId.intValue());
         if (department == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 

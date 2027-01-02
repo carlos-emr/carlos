@@ -99,9 +99,9 @@ public class EctConEditInstitutions2Action extends ActionSupport {
             ScreenInput.badRequest(response, "A positive institution id is required.");
             return NONE;
         }
-        Institution institution = institutionDao.find(selectedId);
+        Institution institution = institutionDao.find(selectedId.intValue());
         if (institution == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 

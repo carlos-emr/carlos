@@ -100,7 +100,7 @@
                 SimpleDateFormat timeFormatter2 = new SimpleDateFormat("h:mm aaa");
 
                 OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-                Appointment appt = appointmentDao.find(appointmentNo);
+                Appointment appt = appointmentDao.find(appointmentNo.intValue());
 
                 if (appt == null) {
                     ScreenInput.badRequest(response, out, "Select an existing appointment.");
