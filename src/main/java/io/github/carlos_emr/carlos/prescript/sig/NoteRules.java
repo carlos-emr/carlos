@@ -191,6 +191,9 @@ final class NoteRules {
             if (site == null || !site.phrase().isDropOrSpraySite()) {
                 return NOT_MINE;
             }
+            if (qualifiedOmission(scan, i, site.next())) {
+                return site.next();
+            }
         } else {
             site = scan.hasStarted() && scan.isNegated() && scan.conditions.isDenied(i)
                     ? scan.sites.site(i) : null;
@@ -200,6 +203,21 @@ final class NoteRules {
         }
         scan.add(new SigPhrase.ExcludedSite(site.phrase(), scan.tokens.span(i, site.next())));
         return site.next();
+    }
+
+    /** A conditional, time-limited or negated omission is not a ban throughout the course. */
+    private static boolean qualifiedOmission(SigPhraseScan scan, int i, int next) {
+        boolean prefix = scan.conditions.isDenied(i)
+                || scan.conditions.isConditionalClause(i) && scan.conditions.opensWithCondition(i);
+        if (!prefix && !scan.tokens.in(next, CONDITION_WORDS) && !scan.tokens.in(next, SigVocabulary.WEEKDAYS.keySet())
+                && !scan.tokens.is(next, "on", "for", "every", "except", "until", "today", "tomorrow", "tonight",
+                        "after", "before", "during", "at")) {
+            return false;
+        }
+        int start = prefix ? scan.tokens.clauseStart(i) : i;
+        scan.doubt(SigDoubt.UNRESOLVED_OMISSION, start, scan.tokens.sentenceEnd(i));
+        scan.openNegatedNote();
+        return true;
     }
 
     /** {@code shake well both eyes}, {@code For redness in both eyes instill 1 drop}: a drop or spray site in a note. */

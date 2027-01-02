@@ -514,11 +514,15 @@ final class ScheduleRules {
     /** A side named only in the limit must never become the site of the prescribed dose. */
     private static int unresolvedScopeEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {
         int next = limit.next();
-        if (limit.phrase().scope() != null && scan.tokens.is(next, "per", "/", "in", "within", "every")) {
-            // A supported 24-hour window was already consumed. An extra interval is not a dosing schedule.
-            int count = scan.tokens.skip(next + 1, "any");
-            if (scan.tokens.isNumber(count) && scan.tokens.in(count + 1, SigVocabulary.HOUR_WORDS)) {
-                return count + 2;
+        if (limit.phrase().scope() != null) {
+            // A supported window was already consumed. A second one is not a dosing schedule.
+            ScheduleParser.Period extra = scan.schedules.period(next);
+            if (extra != null) {
+                return extra.next();
+            }
+            int interval = unsupportedIntervalEnd(scan.tokens, next);
+            if (interval > next) {
+                return interval;
             }
         }
         int end = unresolvedQualifierEnd(scan, limit);
@@ -528,6 +532,20 @@ final class ScheduleRules {
         end = scan.tokens.skip(end, "only");
         ScheduleParser.Period period = scan.schedules.period(end);
         return period == null ? end : period.next();
+    }
+
+    /** Preserve the complete wording of unsupported windows such as “in any 12-hour period”. */
+    private static int unsupportedIntervalEnd(SigTokens tokens, int next) {
+        if (!tokens.is(next, "per", "/", "in", "within", "every", "each")) {
+            return next;
+        }
+        int count = tokens.skip(next + 1, "a", "any", "the");
+        int unit = tokens.skip(count + 1, "-");
+        if (tokens.isNumber(count) && (tokens.in(unit, SigVocabulary.HOUR_WORDS)
+                || tokens.in(unit, SigVocabulary.SHORT_TIME_WORDS))) {
+            return tokens.skip(unit + 1, "period", "window");
+        }
+        return next;
     }
 
     private static int unresolvedQualifierEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {

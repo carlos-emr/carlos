@@ -312,7 +312,9 @@ class SigInterpretationUnitTest {
                 "Max 2 gouttes à l’œil droit par jour", "Max 2 drops left eye only per day",
                 "Max 2 drops in each affected eye per day", "Max 2 drops in each eye",
                 "Max 2 drops in each eye per 12h", "Max 2 drops in each eye per day in any 12 hours",
-                "Max 2 gouttes dans chaque œil par 12 heures")) {
+                "Max 2 gouttes dans chaque œil par 12 heures", "Max 2 drops in each eye per 12-hour period",
+                "Max 2 drops in each eye every 90 min", "Max 2 drops in each eye per day every 12-hours",
+                "Max 2 drops in each eye per day in any week", "Max 2 drops in each eye per day per 4 weeks")) {
             for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
                 ParsedSig answer = SigParser.parse(text, drops);
                 assertThat(answer.unreadText()).as(text).isEqualTo(cap);
@@ -334,7 +336,7 @@ class SigInterpretationUnitTest {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String cap = "Max 2 drops per eye per day";
         for (String exclusion : List.of("Exclude left eye", "Skip the left eye", "Omit left eye",
-                "Sauf l’œil gauche", "Éviter l’œil gauche", "Avoid left eye")) {
+                "Sauf l’œil gauche", "Éviter l’œil gauche", "Avoid left eye", "(Avoid left eye)")) {
             for (String text : List.of(exclusion + ". 1 drop per eye BID x 1 day. " + cap,
                     cap + ". 1 drop per eye BID x 1 day. " + exclusion,
                     "1 drop per eye BID x 1 day. " + exclusion + ". " + cap)) {
@@ -346,6 +348,27 @@ class SigInterpretationUnitTest {
             assertThat(right.suggestedQuantityText()).as(exclusion).isEqualTo("2");
             assertThat(right.route()).isEqualTo("OD");
         }
+    }
+
+    @Test
+    void shouldWithholdOnlyForReview_whenAnExclusionDependsOnTheDayOrACondition() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 2 days. ";
+        for (String exclusion : List.of("Skip the left eye on day 2", "Skip the left eye if painful",
+                "If painful, omit the left eye", "Do not skip the left eye", "Omit the left eye on Monday",
+                "Omit left eye Monday", "Skip the left eye at night", "Éviter l’œil gauche si douleur")) {
+            ParsedSig answer = SigParser.parse(course + exclusion + ". Max 2 drops in each eye per day", drops);
+            assertThat(answer.unreadText()).as(exclusion).isEqualTo(exclusion);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.saveBlocker()).isNull();
+            assertThat(answer.route()).isEqualTo("OU");
+        }
+        ParsedSig inline = SigParser.parse("1 drop per eye BID x 2 days, skip left eye if painful", drops);
+        assertThat(inline.unreadText()).isEqualTo("skip left eye if painful");
+        assertThat(inline.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        ParsedSig tight = SigParser.parse(course + "Skip the left eye on day 2. Max 1 drop in each eye per day", drops);
+        assertThat(tight.saveBlocker()).isEqualTo(SigClarification.COURSE);
     }
 
     @Test

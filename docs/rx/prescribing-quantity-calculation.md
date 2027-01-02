@@ -81,6 +81,8 @@ For one drop in each eye twice a day, a maximum of two drops **per eye per day**
 
 The limit alone cannot tell the card which eye to treat. For example, “1 drop BID” with a limit “in each eye” needs review. If the directions specify the right eye and exclude the left, the card counts only the right eye. If the directions specify both eyes and exclude the left, clarify the conflict before issuing the prescription.
 
+“Skip the left eye on day 2” changes only part of the course. The card quotes the omission and leaves the quantity for review. A second time window on the same limit also needs review. A separate, contradictory maximum still requires clarification before issue.
+
 For one tablet daily for two days then two tablets on the third day, a maximum of two tablets **per phase** permits all four tablets. A two-tablet **course** limit conflicts with that order. The card checks a phase limit separately only for bounded, successive steps. Other windows continue across the change of dose. A repeat, parallel step or unclear phase boundary needs review. The card never reduces a mandatory dose to meet a limit.
 
 In the shorthand `1 tablet daily x 2 days then 2 on day 3`, the last count inherits tablets. This interpretation requires a single preceding daily tablet or capsule schedule and the immediately following day. Check the whole text when reviewing these orders. English and French quantity notices highlight exact disputed excerpts that still occur in the current directions.

@@ -150,3 +150,5 @@ whereas OD in frequency means daily. The directions remain essential for later s
 | A51 | 1 drop in right eye BID x 1 day. Éviter l’œil gauche. Max 2 drops in each eye per day | Eye drops | Mixed / Left eye excluded. Supply two drops for the right eye. | 1 OD BID 1 D / 2 / SCHEDULED / NONE |
 | A52 | 1 drop per eye BID x 1 day. Exclude left eye. Max 2 drops in each eye per day | Eye drops | EN / The prescribed and excluded sites overlap. Clarify before issue. | 1 BID 1 D / none / SCHEDULED / BLOCK SEPARATE_EYES |
 | A53 | 1 drop per eye BID PRN x 2 days. Max 1 drop in each eye per day | Eye drops | EN / One optional bilateral dose per day gives at most four drops. | 1 OU BID 2 D / ≤4 PRN / AS_NEEDED / NONE |
+| A54 | 1 drop per eye BID x 2 days. Skip the left eye on day 2. Max 2 drops in each eye per day | Eye drops | EN / A time-limited omission changes the count. Ask about the affected doses. | 1 OU 2 D / none / SCHEDULED / REVIEW UNREAD_TEXT |
+| A55 | 1 drop per eye BID x 1 day. Max 2 drops in each eye per 12-hour period | Eye drops | EN / A 12-hour limit needs review. Preserve the whole interval. | OU 1 D / none / SCHEDULED / REVIEW UNREAD_TEXT |
