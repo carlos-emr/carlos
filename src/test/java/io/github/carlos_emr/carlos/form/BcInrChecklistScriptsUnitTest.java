@@ -50,45 +50,68 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcInrChecklistScriptsUnitTest {
 
     private static final Path FORM_DIR = Path.of("src/main/webapp/WEB-INF/jsp/form");
+    private static final Path SCRIPT = Path.of("src/main/webapp/js/form/carlosBcPerinatalOther.js");
+    private static final Path ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/form/web/BcPerinatalOtherFormPageAssembler.java");
 
     private static String page(String name) throws IOException {
         return Files.readString(FORM_DIR.resolve(name), StandardCharsets.UTF_8);
     }
 
-    /** The body of a {@code function name() { ... }} block, up to its closing brace at the same indent. */
-    private static String function(String jsp, String name) {
-        Matcher matcher = Pattern.compile("\\n(\\s*)function " + name + "\\(\\) \\{\\n(.*?)\\n\\1\\}", Pattern.DOTALL).matcher(jsp);
+    private static String script() throws IOException {
+        return Files.readString(SCRIPT, StandardCharsets.UTF_8);
+    }
+
+    /** The body of a {@code function name(form) { ... }} block, up to its closing brace at the same indent. */
+    private static String function(String source, String name) {
+        Matcher matcher = Pattern.compile("\\n(\\s*)function " + name + "\\([^)]*\\) \\{\\n(.*?)\\n\\1\\}", Pattern.DOTALL).matcher(source);
         assertThat(matcher.find()).as("function %s()", name).isTrue();
         return matcher.group(2);
+    }
+
+    /** The body of a {@code if (mode === '<mode>') { ... }} branch inside {@code checkAllDates()}. */
+    private static String modeBranch(String body, String mode) {
+        Matcher matcher = Pattern.compile(
+                "(^|\\n)([ \\t]*)if \\(mode === '" + Pattern.quote(mode) + "'\\) \\{\\n(.*?)\\n\\2\\}",
+                Pattern.DOTALL).matcher(body);
+        assertThat(matcher.find()).as("checkAllDates() branch for mode %s", mode).isTrue();
+        return matcher.group(3);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"formbcinr.jsp", "formbcclientchartchecklist.jsp"})
     void shouldCheckOnlyTheFormsOwnFields_inTheSaveChecks(String name) throws IOException {
         String jsp = page(name);
-        for (String check : new String[] {"checkAllDates", "checkAllTimes"}) {
-            String body = function(jsp, check);
-            assertThat(body).as("%s %s()", name, check).doesNotContain("birFHR", "birTimeDate", "birTimeHour");
-            Matcher field = Pattern.compile("document\\.forms\\[0\\]\\.(\\w+)").matcher(body);
-            while (field.find()) {
-                if ("elements".equals(field.group(1))) {
-                    continue;
-                }
-                assertThat(jsp).as("%s %s() names %s", name, check, field.group(1)).contains("name=\"" + field.group(1));
-            }
-        }
+        String js = script();
+        String mode = "formbcinr.jsp".equals(name) ? "inr" : "checklist";
+        assertThat(jsp).contains("<carlos:script src=\"/js/form/carlosBcPerinatalOther.js\" defer=\"defer\"/>",
+                "data-date-mode=\"${carlos:forHtmlAttribute(page.dateMode)}\"");
+        assertThat(Files.readString(ASSEMBLER, StandardCharsets.UTF_8)).contains("\"" + mode + "\"");
+
+        String dateBranch = modeBranch(function(js, "checkAllDates"), mode);
+        assertThat(dateBranch).as("%s checkAllDates()", mode).doesNotContain("birFHR", "birTimeDate", "birTimeHour");
+
+        String timeBody = function(js, "checkAllTimes");
+        assertThat(timeBody).as("%s checkAllTimes()", mode)
+                .contains("if (mode !== 'birthsummo' && mode !== 'birthsummo2008') {\n            return true;\n        }");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"formbcinr.jsp", "formbcclientchartchecklist.jsp"})
     void shouldCheckTheDateBoxes_byTheFormsOwnNames(String name) throws IOException {
-        String body = function(page(name), "checkAllDates");
-        assertThat(body).contains("valDate(elements[i])").contains("document.forms[0].elements");
+        String mode = "formbcinr.jsp".equals(name) ? "inr" : "checklist";
+        String expectedPattern = "inr".equals(mode) ? "/^(date|repeat)/.test(" : "/^(date|pg1_formDate$)/.test(";
+        String dateBranch = modeBranch(function(script(), "checkAllDates"), mode);
+        assertThat(dateBranch).contains("valDate(element, invalidPrefix)")
+                .contains("form.elements")
+                .contains(expectedPattern);
     }
 
     @Test
     void shouldEndTheInrPrintButtons_withoutCallingFalse() throws IOException {
         String jsp = page("formbcinr.jsp").replaceAll("(?s)<!--.*?-->", "");
-        assertThat(jsp).doesNotContain("return false()").contains("onclick=\"javascript:window.print();return false;\"");
+        assertThat(jsp).doesNotContain("return false()").contains("data-on-click=\"bcPerinatal.print\"");
+        assertThat(script().replaceAll("\\s+", " "))
+                .contains("'bcPerinatal.print': (_control, event) => { event.preventDefault(); window.print(); }");
     }
 }

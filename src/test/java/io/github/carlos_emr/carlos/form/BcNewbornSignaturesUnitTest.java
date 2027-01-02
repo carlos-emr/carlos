@@ -44,10 +44,10 @@ class BcNewbornSignaturesUnitTest {
         assertTrue(start >= 0, column);
         assertEquals(start, jsp.lastIndexOf(field), column);
         String input = jsp.substring(start, jsp.indexOf("@oscar.formDB", start));
-        assertTrue(input.contains("SafeEncode.forHtmlAttribute(props.getProperty(\"" + column + "\","), column);
+        assertTrue(input.contains("carlos:forHtmlAttribute(page.values['" + column + "'])"), column);
         if (column.equals("Section8DATE")) {
             assertTrue(input.contains("id=\"Section8Date\""));
-            assertTrue(jsp.contains("inputField: \"Section8Date\""));
+            assertTrue(jsp.contains("data-calendar-field=\"Section8Date\""));
         }
     }
 }

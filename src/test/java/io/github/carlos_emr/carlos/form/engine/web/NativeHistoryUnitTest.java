@@ -70,7 +70,7 @@ class NativeHistoryUnitTest {
 
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHistory", parameters);
-        var pages = new HistoryPageAssembler(site.history(), site, site, site.access(), providers);
+        var pages = new HistoryPageAssembler(site.history(), site, site, site.access(), providers, mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         return PageRequests.call(new NativeHistoryController(pages, site.security, audit), "show", exchange.request, exchange.response);
     }
 

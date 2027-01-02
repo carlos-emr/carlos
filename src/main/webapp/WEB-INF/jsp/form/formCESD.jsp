@@ -28,154 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String formClass = "CESD";
-    String formLink = "formCESD.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>CESD</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-
-        var choiceFormat = new Array(6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29, 30, 33, 34, 37, 38, 41, 42, 45, 46, 49, 50, 53, 54, 57, 58, 61, 62, 65, 66, 69, 70, 73, 74, 77, 78, 81, 82, 85);
-        var allNumericField = null;
-        var allMatch = null;
-
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = new Array(6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29, 30, 33, 34, 37, 38, 41, 42, 45, 46, 49, 50, 53);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(6, 53, 12, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page2').style.display == 'block') {
-                if (isFormCompleted(54, 87, 8, 1) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(6, 53, 12, 0) == true && isFormCompleted(54, 87, 8, 1) == true)
-                    return true;
-            }
-
-            return false;
-        }
-
-        function calScore() {
-            if (is1CheckboxChecked(0, choiceFormat) == true) {
-                //alert("calScore function called");
-                var nbElements = document.forms[0].elements.length;
-                var element;
-                var score = 0;
-                for (var i = 6; i < nbElements; i++) {
-                    element = document.forms[0].elements[i]
-                    switch (i) {
-                        case 18:
-                        case 19:
-                        case 20:
-                        case 21:
-                        case 34:
-                        case 35:
-                        case 36:
-                        case 37:
-                        case 50:
-                        case 51:
-                        case 52:
-                        case 53:
-                        case 66:
-                        case 67:
-                        case 68:
-                        case 69:
-                            if (element.checked == true) {
-                                if (element.name.match("Rare") == "Rare")
-                                    score = score + 3;
-                                else if (element.name.match("Some") == "Some")
-                                    score = score + 2;
-                                else if (element.name.match("Occ") == "Occ")
-                                    score = score + 1;
-                                else if (element.name.match("Most") == "Most")
-                                    score = score + 0;
-                            }
-                            break;
-                        default:
-                            if (element.checked == true) {
-                                if (element.name.match("Rare") == "Rare")
-                                    score = score + 0;
-                                else if (element.name.match("Some") == "Some")
-                                    score = score + 1;
-                                else if (element.name.match("Occ") == "Occ")
-                                    score = score + 2;
-                                else if (element.name.match("Most") == "Most")
-                                    score = score + 3;
-                            }
-                            break;
-                    }
-                }
-                document.forms[0].score.value = score;
-            }
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -184,18 +62,16 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"choiceFormat":[["Q1Rare","Q1Most"],["Q2Rare","Q2Most"],["Q3Rare","Q3Most"],["Q4Rare","Q4Most"],["Q5Rare","Q5Most"],["Q6Rare","Q6Most"],["Q7Rare","Q7Most"],["Q8Rare","Q8Most"],["Q9Rare","Q9Most"],["Q10Rare","Q10Most"],["Q11Rare","Q11Most"],["Q12Rare","Q12Most"],["Q13Rare","Q13Most"],["Q14Rare","Q14Most"],["Q15Rare","Q15Most"],["Q16Rare","Q16Most"],["Q17Rare","Q17Most"],["Q18Rare","Q18Most"],["Q19Rare","Q19Most"],["Q20Rare","Q20Most"]],"pages":[{"answers":[["Q1Rare","Q1Most"],["Q2Rare","Q2Most"],["Q3Rare","Q3Most"],["Q4Rare","Q4Most"],["Q5Rare","Q5Most"],["Q6Rare","Q6Most"],["Q7Rare","Q7Most"],["Q8Rare","Q8Most"],["Q9Rare","Q9Most"],["Q10Rare","Q10Most"],["Q11Rare","Q11Most"],["Q12Rare","Q12Most"]],"checks":[{"start":"Q1Rare","end":"Q12Most","minCheck":12,"minText":0}]},{"answers":[["Q13Rare","Q13Most"],["Q14Rare","Q14Most"],["Q15Rare","Q15Most"],["Q16Rare","Q16Most"],["Q17Rare","Q17Most"],["Q18Rare","Q18Most"],["Q19Rare","Q19Most"],["Q20Rare","Q20Most"]],"checks":[{"start":"Q13Rare","end":"score","minCheck":8,"minText":1}],"saveChecksCurrent":true}]}'>
 
     <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <!--input type="hidden" name="provider_no" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="provNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
-        <input type="hidden" name="submit" value="exit"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="CESD"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+<input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
                height="710px">
@@ -248,16 +124,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q1Rare"
-                                                <%= props.getProperty("Q1Rare", "") %> /></td>
+                                                ${page.checked('Q1Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q1Some"
-                                                <%= props.getProperty("Q1Some", "") %> /></td>
+                                                ${page.checked('Q1Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q1Occ"
-                                                <%= props.getProperty("Q1Occ", "") %> /></td>
+                                                ${page.checked('Q1Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q1Most"
-                                                <%= props.getProperty("Q1Most", "") %> /></td>
+                                                ${page.checked('Q1Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">2.</td>
@@ -266,16 +142,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q2Rare"
-                                                <%= props.getProperty("Q2Rare", "") %> /></td>
+                                                ${page.checked('Q2Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q2Some"
-                                                <%= props.getProperty("Q2Some", "") %> /></td>
+                                                ${page.checked('Q2Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q2Occ"
-                                                <%= props.getProperty("Q2Occ", "") %> /></td>
+                                                ${page.checked('Q2Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q2Most"
-                                                <%= props.getProperty("Q2Most", "") %> /></td>
+                                                ${page.checked('Q2Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">3.</td>
@@ -285,16 +161,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q3Rare"
-                                                <%= props.getProperty("Q3Rare", "") %> /></td>
+                                                ${page.checked('Q3Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q3Some"
-                                                <%= props.getProperty("Q3Some", "") %> /></td>
+                                                ${page.checked('Q3Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q3Occ"
-                                                <%= props.getProperty("Q3Occ", "") %> /></td>
+                                                ${page.checked('Q3Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q3Most"
-                                                <%= props.getProperty("Q3Most", "") %> /></td>
+                                                ${page.checked('Q3Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">4.</td>
@@ -303,16 +179,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q4Rare"
-                                                <%= props.getProperty("Q4Rare", "") %> /></td>
+                                                ${page.checked('Q4Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q4Some"
-                                                <%= props.getProperty("Q4Some", "") %> /></td>
+                                                ${page.checked('Q4Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q4Occ"
-                                                <%= props.getProperty("Q4Occ", "") %> /></td>
+                                                ${page.checked('Q4Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q4Most"
-                                                <%= props.getProperty("Q4Most", "") %> /></td>
+                                                ${page.checked('Q4Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">5.</td>
@@ -321,16 +197,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q5Rare"
-                                                <%= props.getProperty("Q5Rare", "") %> /></td>
+                                                ${page.checked('Q5Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q5Some"
-                                                <%= props.getProperty("Q5Some", "") %> /></td>
+                                                ${page.checked('Q5Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q5Occ"
-                                                <%= props.getProperty("Q5Occ", "") %> /></td>
+                                                ${page.checked('Q5Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q5Most"
-                                                <%= props.getProperty("Q5Most", "") %> /></td>
+                                                ${page.checked('Q5Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">6.</td>
@@ -339,16 +215,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q6Rare"
-                                                <%= props.getProperty("Q6Rare", "") %> /></td>
+                                                ${page.checked('Q6Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q6Some"
-                                                <%= props.getProperty("Q6Some", "") %> /></td>
+                                                ${page.checked('Q6Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q6Occ"
-                                                <%= props.getProperty("Q6Occ", "") %> /></td>
+                                                ${page.checked('Q6Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q6Most"
-                                                <%= props.getProperty("Q6Most", "") %> /></td>
+                                                ${page.checked('Q6Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">7.</td>
@@ -357,16 +233,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q7Rare"
-                                                <%= props.getProperty("Q7Rare", "") %> /></td>
+                                                ${page.checked('Q7Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q7Some"
-                                                <%= props.getProperty("Q7Some", "") %> /></td>
+                                                ${page.checked('Q7Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q7Occ"
-                                                <%= props.getProperty("Q7Occ", "") %> /></td>
+                                                ${page.checked('Q7Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q7Most"
-                                                <%= props.getProperty("Q7Most", "") %> /></td>
+                                                ${page.checked('Q7Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">8.</td>
@@ -375,16 +251,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q8Rare"
-                                                <%= props.getProperty("Q8Rare", "") %> /></td>
+                                                ${page.checked('Q8Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q8Some"
-                                                <%= props.getProperty("Q8Some", "") %> /></td>
+                                                ${page.checked('Q8Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q8Occ"
-                                                <%= props.getProperty("Q8Occ", "") %> /></td>
+                                                ${page.checked('Q8Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q8Most"
-                                                <%= props.getProperty("Q8Most", "") %> /></td>
+                                                ${page.checked('Q8Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">9.</td>
@@ -393,16 +269,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q9Rare"
-                                                <%= props.getProperty("Q9Rare", "") %> /></td>
+                                                ${page.checked('Q9Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q9Some"
-                                                <%= props.getProperty("Q9Some", "") %> /></td>
+                                                ${page.checked('Q9Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q9Occ"
-                                                <%= props.getProperty("Q9Occ", "") %> /></td>
+                                                ${page.checked('Q9Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q9Most"
-                                                <%= props.getProperty("Q9Most", "") %> /></td>
+                                                ${page.checked('Q9Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">10.</td>
@@ -410,16 +286,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q10Rare"
-                                                <%= props.getProperty("Q10Rare", "") %> /></td>
+                                                ${page.checked('Q10Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q10Some"
-                                                <%= props.getProperty("Q10Some", "") %> /></td>
+                                                ${page.checked('Q10Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q10Occ"
-                                                <%= props.getProperty("Q10Occ", "") %> /></td>
+                                                ${page.checked('Q10Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q10Most"
-                                                <%= props.getProperty("Q10Most", "") %> /></td>
+                                                ${page.checked('Q10Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">11.</td>
@@ -428,40 +304,40 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q11Rare"
-                                                <%= props.getProperty("Q11Rare", "") %> /></td>
+                                                ${page.checked('Q11Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q11Some"
-                                                <%= props.getProperty("Q11Some", "") %> /></td>
+                                                ${page.checked('Q11Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q11Occ"
-                                                <%= props.getProperty("Q11Occ", "") %> /></td>
+                                                ${page.checked('Q11Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q11Most"
-                                                <%= props.getProperty("Q11Most", "") %> /></td>
+                                                ${page.checked('Q11Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">12.</td>
                                         <td class="question" valign="top" width="50%">I was happy.</td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q12Rare"
-                                                <%= props.getProperty("Q12Rare", "") %> /></td>
+                                                ${page.checked('Q12Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q12Some"
-                                                <%= props.getProperty("Q12Some", "") %> /></td>
+                                                ${page.checked('Q12Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q12Occ"
-                                                <%= props.getProperty("Q12Occ", "") %> /></td>
+                                                ${page.checked('Q12Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q12Most"
-                                                <%= props.getProperty("Q12Most", "") %> /></td>
+                                                ${page.checked('Q12Most')} /></td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
                             <td align="left"></td>
-                            <td align="right"><a href="javascript: goToPage2();">Next
-                                Page >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
                     <table border="0" cellspacing="0" cellpadding="0"
@@ -494,16 +370,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q13Rare"
-                                                <%= props.getProperty("Q13Rare", "") %> /></td>
+                                                ${page.checked('Q13Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q13Some"
-                                                <%= props.getProperty("Q13Some", "") %> /></td>
+                                                ${page.checked('Q13Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q13Occ"
-                                                <%= props.getProperty("Q13Occ", "") %> /></td>
+                                                ${page.checked('Q13Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q13Most"
-                                                <%= props.getProperty("Q13Most", "") %> /></td>
+                                                ${page.checked('Q13Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">14.</td>
@@ -511,16 +387,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q14Rare"
-                                                <%= props.getProperty("Q14Rare", "") %> /></td>
+                                                ${page.checked('Q14Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q14Some"
-                                                <%= props.getProperty("Q14Some", "") %> /></td>
+                                                ${page.checked('Q14Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q14Occ"
-                                                <%= props.getProperty("Q14Occ", "") %> /></td>
+                                                ${page.checked('Q14Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q14Most"
-                                                <%= props.getProperty("Q14Most", "") %> /></td>
+                                                ${page.checked('Q14Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">15.</td>
@@ -529,16 +405,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q15Rare"
-                                                <%= props.getProperty("Q15Rare", "") %> /></td>
+                                                ${page.checked('Q15Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q15Some"
-                                                <%= props.getProperty("Q15Some", "") %> /></td>
+                                                ${page.checked('Q15Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q15Occ"
-                                                <%= props.getProperty("Q15Occ", "") %> /></td>
+                                                ${page.checked('Q15Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q15Most"
-                                                <%= props.getProperty("Q15Most", "") %> /></td>
+                                                ${page.checked('Q15Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">16.</td>
@@ -547,16 +423,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q16Rare"
-                                                <%= props.getProperty("Q16Rare", "") %> /></td>
+                                                ${page.checked('Q16Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q16Some"
-                                                <%= props.getProperty("Q16Some", "") %> /></td>
+                                                ${page.checked('Q16Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q16Occ"
-                                                <%= props.getProperty("Q16Occ", "") %> /></td>
+                                                ${page.checked('Q16Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q16Most"
-                                                <%= props.getProperty("Q16Most", "") %> /></td>
+                                                ${page.checked('Q16Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">17.</td>
@@ -565,32 +441,32 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q17Rare"
-                                                <%= props.getProperty("Q17Rare", "") %> /></td>
+                                                ${page.checked('Q17Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q17Some"
-                                                <%= props.getProperty("Q17Some", "") %> /></td>
+                                                ${page.checked('Q17Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q17Occ"
-                                                <%= props.getProperty("Q17Occ", "") %> /></td>
+                                                ${page.checked('Q17Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q17Most"
-                                                <%= props.getProperty("Q17Most", "") %> /></td>
+                                                ${page.checked('Q17Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">18.</td>
                                         <td class="question" valign="top" width="50%">I felt sad.</td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q18Rare"
-                                                <%= props.getProperty("Q18Rare", "") %> /></td>
+                                                ${page.checked('Q18Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q18Some"
-                                                <%= props.getProperty("Q18Some", "") %> /></td>
+                                                ${page.checked('Q18Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q18Occ"
-                                                <%= props.getProperty("Q18Occ", "") %> /></td>
+                                                ${page.checked('Q18Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q18Most"
-                                                <%= props.getProperty("Q18Most", "") %> /></td>
+                                                ${page.checked('Q18Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">19.</td>
@@ -599,16 +475,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q19Rare"
-                                                <%= props.getProperty("Q19Rare", "") %> /></td>
+                                                ${page.checked('Q19Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q19Some"
-                                                <%= props.getProperty("Q19Some", "") %> /></td>
+                                                ${page.checked('Q19Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q19Occ"
-                                                <%= props.getProperty("Q19Occ", "") %> /></td>
+                                                ${page.checked('Q19Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q19Most"
-                                                <%= props.getProperty("Q19Most", "") %> /></td>
+                                                ${page.checked('Q19Most')} /></td>
                                     </tr>
                                     <tr>
                                         <td class="question" valign="top" width="2%">20.</td>
@@ -617,16 +493,16 @@
                                         </td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q20Rare"
-                                                <%= props.getProperty("Q20Rare", "") %> /></td>
+                                                ${page.checked('Q20Rare')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q20Some"
-                                                <%= props.getProperty("Q20Some", "") %> /></td>
+                                                ${page.checked('Q20Some')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q20Occ"
-                                                <%= props.getProperty("Q20Occ", "") %> /></td>
+                                                ${page.checked('Q20Occ')} /></td>
                                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                                   class="checkbox" name="Q20Most"
-                                                <%= props.getProperty("Q20Most", "") %> /></td>
+                                                ${page.checked('Q20Most')} /></td>
                                     </tr>
                                     <tr class="question">
                                         <td colspan="6"><font style="font-size: 80%">
@@ -636,20 +512,20 @@
                                             reserved. Possible range of scores is zero to 60, with the higher
                                             scores indicating the presence of more sympotomatology.</font> <input
                                                 type="button" value="Calculate Score"
-                                                onclick="javascript:calScore();"/></td>
+                                                data-on-click="rehab-part-a.cesd-score"/></td>
                                     </tr>
                                     <tr>
                                         <td valign="top" colspan="6">SCORE: <input type="text"
                                                                                    name="score"
-                                                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("score", ""))%>"/>
+                                                                                   value="<carlos:encode value="${page.values.score}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><<
-                                Previous Page</a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
                             <td align="right"></td>
                         </tr>
                     </table>
@@ -657,31 +533,26 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint">
+                    <table class="Head hidePrint">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave();"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/> <input type="submit"
                                                                                           value="<fmt:message key='global.saveExit'/>"
-                                                                                          onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                          data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right">Study ID: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>
             </tr>
         </table>
-    </form>
     </form>
     </body>
 </html>

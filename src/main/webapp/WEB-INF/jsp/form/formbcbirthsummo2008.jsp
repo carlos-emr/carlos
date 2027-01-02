@@ -28,528 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page language="java" %>
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<jsp:useBean id="oscarVariables" class="java.util.Properties"
-             scope="session"/>
-
-<%
-    String formClass = "BCBirthSumMo2008";
-    String formLink = "formbcbirthsummo2008.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    FrmData fd = new FrmData();
-    String resource = fd.getResource();
-    resource = resource + "ob/riskinfo/";
-    //props.setProperty("c_lastVisited", "pg1");
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-    boolean bSync = false;
-    if (!props.getProperty("c_surname_cur", "").equals("") && !(props.getProperty("c_surname_cur", "").equals(props.getProperty("c_surname", ""))
-            && props.getProperty("c_givenName_cur", "").equals(props.getProperty("c_givenName", ""))
-            && props.getProperty("c_address_cur", "").equals(props.getProperty("c_address", ""))
-            && props.getProperty("c_city_cur", "").equals(props.getProperty("c_city", ""))
-            && props.getProperty("c_province_cur", "").equals(props.getProperty("c_province", ""))
-            && props.getProperty("c_postal_cur", "").equals(props.getProperty("c_postal", ""))
-            //&& props.getProperty("c_phn_cur", "").equals(props.getProperty("c_phn", ""))
-            && props.getProperty("c_phone_cur", "").trim().equals(props.getProperty("c_phone", "").trim())
-    )) {
-        bSync = true;
-    }
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<!--
-/*
-*
-* Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved. *
-* This software is published under the GPL GNU General Public License.
-* This program is free software; you can redistribute it and/or
-* modify it under the terms of the GNU General Public License
-* as published by the Free Software Foundation; either version 3
-* of the License, or (at your option) any later version. *
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-* GNU General Public License for more details. * * You should have received a copy of the GNU General Public License
-* along with this program; if not, write to the Free Software
-* Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA. *
-*
-* <OSCAR TEAM>
-*
-* This software was written for the
-* Department of Family Medicine
-* McMaster Unviersity
-* Hamilton
-* Ontario, Canada
-*/
--->
-<html>
-    <% response.setHeader("Cache-Control", "no-cache");%>
-
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key='form.bcbirthsummo.title'/></title>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
-        <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-
-        <!-- main calendar program -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-
-        <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-
-        <!-- the following script defines the Calendar.setup helper function, which makes
-               adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/bcArStyle.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/formTicks.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <fmt:message key="global.javascript.calendar" var="calendarTexts"/>
+        <carlos:script src="/share/calendar/lang/${calendarTexts}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcPerinatalOther.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcPerinatalPdfPrint.js" defer="defer"/>
     </head>
 
-    <script type="text/javascript" language="Javascript">
-        function reset() {
-            document.forms[0].target = "";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-        }
-
-        function onPrint() {
-            document.forms[0].submit.value = "print";
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "${pageContext.request.contextPath}/form/createpdf?__title=British+Columbia+Labour+and+Birth+Summary+Record+2008&__cfgfile=bclb2008PrintCfgPg1&__template=bcbirthsummary2008";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
-
-        function onCheck(a, groupName) {
-            if (a.checked) {
-                var s = groupName;
-                unCheck(s);
-                a.checked = true;
-            }
-        }
-
-        function unCheck(s) {
-            for (var i = 0; i < document.forms[0].elements.length; i++) {
-                if (document.forms[0].elements[i].name.indexOf(s) != -1 && document.forms[0].elements[i].name.indexOf(s) < 1) {
-                    document.forms[0].elements[i].checked = false;
-                }
-            }
-        }
-
-        function isChecked(s) {
-            for (var i = 0; i < document.forms[0].elements.length; i++) {
-                if (document.forms[0].elements[i].name == s) {
-                    if (document.forms[0].elements[i].checked) {
-                        return true;
-                    } else {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        function onCheckMaster(a, groupName) {
-            if (!a.checked) {
-                var s = groupName;
-                unCheck(s);
-                //a.checked = false;
-            }
-        }
-
-        function onCheckSlave(a, masterName) {
-            if (a.checked) {
-                if (!isChecked(masterName)) {
-                    a.checked = false;
-                } else {
-                    a.checked = true;
-                }
-            }
-        }
-
-
-        function onSave() {
-            document.forms[0].submit.value = "save";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            var ret = checkAllDates();
-            if (ret == true) {
-                ret = checkAllTimes();
-            }
-            if (ret == true) {
-                reset();
-                ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-            }
-            return ret;
-        }
-
-        function onSaveExit() {
-            document.forms[0].submit.value = "exit";
-            var ret = checkAllDates();
-            if (ret == true) {
-                ret = checkAllTimes();
-            }
-            if (ret == true) {
-                reset();
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-                ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-            }
-            return ret;
-        }
-
-        function popupPage(varpage) {
-            windowprops = "height=700,width=960" +
-                ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=no,screenX=50,screenY=50,top=20,left=20";
-            var popup = window.open(varpage, "ar2", windowprops);
-            if (popup.opener == null) {
-                popup.opener = self;
-            }
-        }
-
-        function popPage(varpage, pageName) {
-            windowprops = "height=700,width=960" +
-                ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=no,screenX=50,screenY=50,top=20,left=20";
-            var popup = window.open(varpage, pageName, windowprops);
-            //if (popup.opener == null) {
-            //    popup.opener = self;
-            //}
-            popup.focus();
-        }
-
-        function popupFixedPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-            var popup = window.open(page, "planner", windowprop);
-        }
-
-        function syncDemo() {
-            document.forms[0].c_surname.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_surname_cur", ""))%>";
-            document.forms[0].c_givenName.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_givenName_cur", ""))%>";
-            document.forms[0].c_address.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_address_cur", ""))%>";
-            document.forms[0].c_city.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_city_cur", ""))%>";
-            document.forms[0].c_province.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_province_cur", ""))%>";
-            document.forms[0].c_postal.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_postal_cur", ""))%>";
-            document.forms[0].c_phn.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_phn_cur", ""))%>";
-            document.forms[0].c_phone.value = "<%=SafeEncode.forJavaScript(props.getProperty("c_phone_cur", ""))%>";
-        }
-
-        /**
-         * DHTML date validation script. Courtesy of SmartWebby.com (http://www.smartwebby.com/dhtml/)
-         */
-// Declaring valid date character, minimum year and maximum year
-        var dtCh = "/";
-        var minYear = 1900;
-        var maxYear = 9900;
-
-        function isInteger(s) {
-            var i;
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9"))) return false;
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function stripCharsInBag(s, bag) {
-            var i;
-            var returnString = "";
-            // Search through string's characters one by one.
-            // If character is not in bag, append to returnString.
-            for (i = 0; i < s.length; i++) {
-                var c = s.charAt(i);
-                if (bag.indexOf(c) == -1) returnString += c;
-            }
-            return returnString;
-        }
-
-        function daysInFebruary(year) {
-            // February has 29 days in any year evenly divisible by four,
-            // EXCEPT for centurial years which are not also divisible by 400.
-            return (((year % 4 == 0) && ((!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28);
-        }
-
-        function DaysArray(n) {
-            for (var i = 1; i <= n; i++) {
-                this[i] = 31
-                if (i == 4 || i == 6 || i == 9 || i == 11) {
-                    this[i] = 30
-                }
-                if (i == 2) {
-                    this[i] = 29
-                }
-            }
-            return this
-        }
-
-        function isDate(dtStr) {
-            var daysInMonth = DaysArray(12)
-            var pos1 = dtStr.indexOf(dtCh)
-            var pos2 = dtStr.indexOf(dtCh, pos1 + 1)
-            var strMonth = dtStr.substring(0, pos1)
-            var strDay = dtStr.substring(pos1 + 1, pos2)
-            var strYear = dtStr.substring(pos2 + 1)
-            strYr = strYear
-            if (strDay.charAt(0) == "0" && strDay.length > 1) strDay = strDay.substring(1)
-            if (strMonth.charAt(0) == "0" && strMonth.length > 1) strMonth = strMonth.substring(1)
-            for (var i = 1; i <= 3; i++) {
-                if (strYr.charAt(0) == "0" && strYr.length > 1) strYr = strYr.substring(1)
-            }
-            month = parseInt(strMonth)
-            day = parseInt(strDay)
-            year = parseInt(strYr)
-            if (pos1 == -1 || pos2 == -1) {
-                return "format"
-            }
-            if (month < 1 || month > 12) {
-                return "month"
-            }
-            if (day < 1 || day > 31 || (month == 2 && day > daysInFebruary(year)) || day > daysInMonth[month]) {
-                return "day"
-            }
-            if (strYear.length != 4 || year == 0 || year < minYear || year > maxYear) {
-                return "year"
-            }
-            if (dtStr.indexOf(dtCh, pos2 + 1) != -1 || isInteger(stripCharsInBag(dtStr, dtCh)) == false) {
-                return "date"
-            }
-            return true
-        }
-
-
-        function checkTypeIn(obj) {
-            if (!checkTypeNum(obj.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-            }
-        }
-
-        function valDate(dateBox) {
-            try {
-                var dateString = dateBox.value;
-                if (dateString == "") {
-                    //alert('dateString'+dateString);
-                    return true;
-                }
-                var dt = dateString.split('/');
-                var y = dt[2];
-                var m = dt[1];
-                var d = dt[0];
-                //var y = dt[0];  var m = dt[1];  var d = dt[2];
-                var orderString = m + '/' + d + '/' + y;
-                var pass = isDate(orderString);
-
-                if (pass != true) {
-                    alert('Invalid ' + pass + ' in field ' + dateBox.name);
-                    dateBox.focus();
-                    return false;
-                }
-            } catch (ex) {
-                alert('<fmt:message key='global.msgInvalidDatePrefix'/>' + dateBox.name);
-                dateBox.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function valTime(dateBox) {
-            try {
-                var dateString = dateBox.value;
-                if (dateString == "") {
-                    //alert('dateString'+dateString);
-                    return true;
-                }
-                var dt = dateString.split(':');
-                var m = dt[1];
-                var h = dt[0];
-                var pass = false;
-                if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
-                    pass = true;
-                }
-
-                if (pass != true) {
-                    alert('Invalid data in field ' + dateBox.name);
-                    dateBox.focus();
-                    return false;
-                }
-            } catch (ex) {
-                alert('<fmt:message key='global.msgInvalidDatePrefix'/>' + dateBox.name);
-                dateBox.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function checkAllDates() {
-            var b = true;
-            if (valDate(document.forms[0].birTimeDate1) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].birTimeDate2) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].birTimeDate3) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].birTimeDate4) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].birTimeDate5) == false) {
-                b = false;
-            }
-
-            return b;
-        }
-
-        function checkAllTimes() {
-            var b = true;
-            if (valTime(document.forms[0].birTimeHour1) == false) {
-                b = false;
-            } else if (valTime(document.forms[0].birTimeHour2) == false) {
-                b = false;
-            } else if (valTime(document.forms[0].birTimeHour3) == false) {
-                b = false;
-            } else if (valTime(document.forms[0].birTimeHour4) == false) {
-                b = false;
-            } else if (valTime(document.forms[0].birTimeHour5) == false) {
-                b = false;
-            }
-
-            return b;
-        }
-
-        function calc1() {
-            sDate = document.forms[0].birTimeDate2.value;
-            eDate = document.forms[0].birTimeDate3.value;
-
-            sTime = document.forms[0].birTimeHour2.value;
-            eTime = document.forms[0].birTimeHour3.value;
-            objHour = document.forms[0].birDurHour1;
-            objMin = document.forms[0].birDurMin1;
-            //alert(sHour + sMin + " " + eHour + eMin);
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-        }
-
-        function calc2() {
-            sDate = document.forms[0].birTimeDate3.value;
-            eDate = document.forms[0].birTimeDate4.value;
-            sTime = document.forms[0].birTimeHour3.value;
-            eTime = document.forms[0].birTimeHour4.value;
-            objHour = document.forms[0].birDurHour2;
-            objMin = document.forms[0].birDurMin2;
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-        }
-
-        function calc3() {
-            sDate = document.forms[0].birTimeDate4.value;
-            eDate = document.forms[0].birTimeDate5.value;
-            sTime = document.forms[0].birTimeHour4.value;
-            eTime = document.forms[0].birTimeHour5.value;
-            objHour = document.forms[0].birDurHour3;
-            objMin = document.forms[0].birDurMin3;
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-        }
-
-        function calcRup() {
-            sDate = document.forms[0].birTimeDate1.value;
-            eDate = document.forms[0].birTimeDate4.value;
-            sTime = document.forms[0].birTimeHour1.value;
-            eTime = document.forms[0].birTimeHour4.value;
-            objHour = document.forms[0].birDurRupHour;
-            objMin = document.forms[0].birDurRupMin;
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-            document.forms[0].birDurRupHour.value = document.forms[0].birDurRupHour.value + ":" + objMin.value;
-        }
-
-        function calcLOS() {
-            tempV = document.forms[0].admisDateTime.value;
-            sDate = tempV.length > 10 ? tempV.substring(0, 10) : "";
-            sTime = tempV.length > 10 ? tempV.substring(11) : "";
-            tempV = document.forms[0].dischargeDateTime.value;
-            eDate = tempV.length > 10 ? tempV.substring(0, 10) : "";
-            eTime = tempV.length > 10 ? tempV.substring(11) : "";
-            objHour = document.forms[0].conLos;
-            objMin = "";
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-        }
-
-        function calcPPLOS() {
-            sDate = document.forms[0].birTimeDate5.value;
-            sTime = document.forms[0].birTimeHour5.value;
-            tempV = document.forms[0].dischargeDateTime.value;
-            eDate = tempV.length > 10 ? tempV.substring(0, 10) : "";
-            eTime = tempV.length > 10 ? tempV.substring(11) : "";
-            objHour = document.forms[0].ppLos;
-            objMin = "";
-            calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin);
-        }
-
-        function calculateDiffDateTime(sDate, sTime, eDate, eTime, objHour, objMin) {
-            var sdd = sDate.substring(0, sDate.indexOf("/"));
-            var smm = eval(sDate.substring(eval(sDate.indexOf("/") + 1), sDate.lastIndexOf("/")) - 1);
-            var syyyy = sDate.substring(eval(sDate.lastIndexOf("/") + 1));
-            var edd = eDate.substring(0, eDate.indexOf("/"));
-            var emm = eval(eDate.substring(eval(eDate.indexOf("/") + 1), eDate.lastIndexOf("/")) - 1);
-            var eyyyy = eDate.substring(eval(eDate.lastIndexOf("/") + 1));
-            tempV = sTime;
-            sHour = tempV.substring(0, tempV.indexOf(":"));
-            sMin = tempV.substring(eval(tempV.indexOf(":") + 1));
-            tempV = eTime;
-            eHour = tempV.substring(0, tempV.indexOf(":"));
-            eMin = tempV.substring(eval(tempV.indexOf(":") + 1));
-            var s_date = new Date(syyyy, smm, sdd, sHour, sMin, 0);
-            var e_date = new Date(eyyyy, emm, edd, eHour, eMin, 0);
-
-            var one_hour = 1000 * 60 * 60;
-            //alert(s_date.getTime());	//alert(e_date.getTime());
-            b = Math.floor((e_date.getTime() - s_date.getTime()) / one_hour);
-            objHour.value = b;
-            b = Math.ceil((e_date.getTime() - s_date.getTime()) % one_hour);
-            b = Math.ceil(b / (1000 * 60));
-            objMin.value = b;
-            return b;
-        }
-    </script>
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1"
-          onLoad="setfocus()">
+    <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
     <!--
     @oscar.formDB Table="formBCBirthSumMo2008"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -558,33 +63,47 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
-    <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+        <fmt:message key="global.msgWannaSave" var="msgWannaSave"/>
+    <fmt:message key="global.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgInvalidDatePrefix" var="msgInvalidDatePrefix"/>
+    <fmt:message key="global.save" var="btnSave"/>
+    <fmt:message key="global.saveExit" var="btnSaveExit"/>
+    <fmt:message key="global.btnExit" var="btnExit"/>
+    <fmt:message key="global.btnPrint" var="btnPrint"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="bcPerinatal.form"
+          data-date-mode="${carlos:forHtmlAttribute(page.dateMode)}"
+          data-print-mode="${carlos:forHtmlAttribute(page.printMode)}"
+          data-focus-on-load="${carlos:forHtmlAttribute(page.focusOnLoad)}"
+          data-msg-wanna-save="${carlos:forHtmlAttribute(msgWannaSave)}"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-invalid-date-prefix="${carlos:forHtmlAttribute(msgInvalidDatePrefix)}"
+          data-sync="${carlos:forJsonAttribute(page.syncValues)}"
+          data-calendars="${carlos:forJsonAttribute(page.calendars)}">
+        <input type="hidden" name="demographic_no"
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <!--input type="hidden" name="provider_no" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
-        <!--input type="hidden" name="provNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
+               value="${carlos:forHtmlAttribute(page.values.formCreated)}"/>
+        <input type="hidden" name="form_class" value="BCBirthSumMo2008"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
-        <table class="Head" class="hidePrint">
+                <table class="Head hidePrint">
             <tr>
                 <td align="left">
-                    <%
-                        if (!bView) {
-                    %> <input type="submit" value="<fmt:message key='global.save'/>"
-                              onclick="javascript:return onSave();"/> <input type="submit"
-                                                                             value="<fmt:message key='global.saveExit'/>"
-                                                                             onclick="javascript:return onSaveExit();"/> <%
-                    }
-                %> <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                          onclick="javascript:return onExit();"/> <input type="submit"
-                                                                         value="<fmt:message key='global.btnPrint'/>"
-                                                                         onclick="javascript:return onPrint();return false;"/>
+                    <c:if test="${!page.viewOnly}">
+                        <input type="submit" value="${carlos:forHtmlAttribute(btnSave)}"
+                               data-on-click="bcPerinatal.save"/>
+                        <input type="submit" value="${carlos:forHtmlAttribute(btnSaveExit)}"
+                               data-on-click="bcPerinatal.saveExit"/>
+                    </c:if>
+                    <input type="submit" value="${carlos:forHtmlAttribute(btnExit)}"
+                           data-on-click="bcPerinatal.exit"/>
+                    <input type="submit" value="${carlos:forHtmlAttribute(btnPrint)}"
+                           data-on-click="bcPerinatal.printPdf"/>
                 </td>
+
             </tr>
         </table>
 
@@ -595,7 +114,7 @@
                     <table class="headline" width="100%" border="0" cellspacing="0"
                            cellpadding="0">
                         <tr>
-                            <th><% if (bView) { %><font color='yellow'><fmt:message key='form.bcbirthsummo.viewPage'/> </font><% } %>
+                            <th><c:if test="${page.viewOnly}"><font color="yellow"><fmt:message key="form.bcbirthsummo.viewPage"/> </font></c:if>
                                 <fmt:message key='form.bcbirthsummo.recordTitle'/>
                             </th>
                         </tr>
@@ -613,38 +132,30 @@
                                         <td width="40%" rowspan="2" valign="top"><fmt:message key='form.bcbirthsummo.newbornIdNumber'/><br>
                                             <input type="text" name="c_newBornID" style="width: 100%"
                                                    size="30" maxlength="30"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_newBornID", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['c_newBornID'])}"/></td>
                                         <td width="20%" valign="top"><input type="checkbox"
                                                                             name="singleton"
-                                                <%= props.getProperty("singleton", "") %> @oscar.formDB
-                                                                            dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.singleton'/>
+                                                ${page.checked('singleton')}/> <fmt:message key='form.bcbirthsummo.singleton'/>
                                         </td>
                                         <td valign="top"><input type="checkbox" name="twinA"
-                                                <%= props.getProperty("twinA", "") %> @oscar.formDB
-                                                                dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.twinA'/> <br>
+                                                ${page.checked('twinA')}/> <fmt:message key='form.bcbirthsummo.twinA'/> <br>
                                             <input type="checkbox" name="twinB"
-                                                    <%= props.getProperty("twinB", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.twinB'/>
+                                                    ${page.checked('twinB')}/> <fmt:message key='form.bcbirthsummo.twinB'/>
                                         </td>
                                         <td><input type="checkbox" name="tripletA"
-                                                <%= props.getProperty("tripletA", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.tripletA'/> <br>
+                                                ${page.checked('tripletA')}/> <fmt:message key='form.bcbirthsummo.tripletA'/> <br>
                                             <input type="checkbox" name="tripletB"
-                                                    <%= props.getProperty("tripletB", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.tripletB'/> <br>
+                                                    ${page.checked('tripletB')}/> <fmt:message key='form.bcbirthsummo.tripletB'/> <br>
                                             <input type="checkbox" name="tripletC"
-                                                    <%= props.getProperty("tripletC", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.tripletC'/>
+                                                    ${page.checked('tripletC')}/> <fmt:message key='form.bcbirthsummo.tripletC'/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td colspan="3"><fmt:message key='form.bcbirthsummo.gestAge'/> <input type="text" name="gestAge"
                                                                           size="5" maxlength="5"
-                                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("gestAge", "")) %>"
-                                                                          @oscar.formDB/>
+                                                                          value="${carlos:forHtmlAttribute(page.values['gestAge'])}"/>
                                             <fmt:message key='form.bcbirthsummo.wks'/> <input type="text" name="gestWks" size="5" maxlength="5"
-                                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("gestWks", "")) %>" @oscar.formDB/>
+                                                        value="${carlos:forHtmlAttribute(page.values['gestWks'])}"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -657,24 +168,22 @@
                                 <br>
                                 <b>G&nbsp;</b><input type="text"
                                                      name="pg1_gravida" size="4" maxlength="4"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_gravida", "")) %>" @oscar.formDB/>
+                                                     value="${carlos:forHtmlAttribute(page.values['pg1_gravida'])}"/>
                                 <b>T&nbsp;</b><input type="text"
                                                      name="pg1_term" size="3" maxlength="4"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_term", "")) %>" @oscar.formDB/>
+                                                     value="${carlos:forHtmlAttribute(page.values['pg1_term'])}"/>
                                 <b>P&nbsp;</b><input type="text"
                                                      name="pg1_preterm" size="3" maxlength="4"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_preterm", "")) %>" @oscar.formDB/>
+                                                     value="${carlos:forHtmlAttribute(page.values['pg1_preterm'])}"/>
                                 <b>A&nbsp;</b><input type="text"
                                                      name="pg1_abortion" size="3" maxlength="3"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_abortion", "")) %>"
-                                                     @oscar.formDB/>
+                                                     value="${carlos:forHtmlAttribute(page.values['pg1_abortion'])}"/>
                                 <b>L&nbsp;</b><input type="text"
                                                      name="pg1_living" size="3" maxlength="3"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_living", "")) %>"
-                                                     @oscar.formDB/><br>
+                                                     value="${carlos:forHtmlAttribute(page.values['pg1_living'])}"/><br>
                                 <b>EDD&nbsp;</b><input type="text" name="pg1_EDD" id="pg1_EDD" size="11" maxlength="11"
-                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_EDD", "")) %>" @oscar.formDB/>
-                                <img src="<%= request.getContextPath() %>/images/cal.gif" id="pg1_EDD_cal">
+                                                       value="${carlos:forHtmlAttribute(page.values['pg1_EDD'])}"/>
+                                <img src="${pageContext.request.contextPath}/images/cal.gif" id="pg1_EDD_cal" alt="">
                             </td>
                         </tr>
                     </table>
@@ -684,58 +193,49 @@
 
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <td width="55%"><fmt:message key='form.bcbirthsummo.date'/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                      id="pg1_formDate_cal"> <% if (bSync) { %><b><a href=# onClick='syncDemo(); return false;'><font color='red'><fmt:message key='form.bcbirthsummo.synchronize'/></font></a></b><% } %>
+                            <td width="55%"><fmt:message key='form.bcbirthsummo.date'/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                      id="pg1_formDate_cal" alt=""> <c:if test="${page.syncAvailable}"><b><a href="#" data-on-click="bcPerinatal.syncDemo"><font color="red"><fmt:message key="form.bcbirthsummo.synchronize"/></font></a></b></c:if>
                                 <br>
                                 <input type="text" name="pg1_formDate" id="pg1_formDate"
                                        style="width: 100%" size="10" maxlength="10"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_formDate", "")) %>" @oscar.formDB
-                                       dbType="date"/></td>
+                                       value="${carlos:forHtmlAttribute(page.values['pg1_formDate'])}"/></td>
                             <td><fmt:message key='form.bcbirthsummo.motherIdNumber'/><br>
                                 <input type="text" name="pg1_motherID" style="width: 100%"
                                        size="15" maxlength="20"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_motherID", "")) %>" @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['pg1_motherID'])}"/>
                             </td>
                         </tr>
                         <tr>
                             <td><fmt:message key='form.bcbirthsummo.surname'/><br>
                                 <input type="text" name="c_surname" style="width: 100%" size="30"
-                                       maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_surname", "")) %>"
-                                       @oscar.formDB/></td>
+                                       maxlength="30" value="${carlos:forHtmlAttribute(page.values['c_surname'])}"/></td>
                             <td><fmt:message key='form.bcbirthsummo.givenName'/><br>
                                 <input type="text" name="c_givenName" style="width: 100%" size="30"
-                                       maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_givenName", "")) %>"
-                                       @oscar.formDB/></td>
+                                       maxlength="30" value="${carlos:forHtmlAttribute(page.values['c_givenName'])}"/></td>
                         </tr>
                         <tr>
                             <td><fmt:message key='form.bcbirthsummo.address'/><br>
                                 <input type="text" name="c_address" style="width: 100%" size="50"
-                                       maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_address", "")) %>"
-                                       @oscar.formDB/> <input type="text" name="c_city"
+                                       maxlength="60" value="${carlos:forHtmlAttribute(page.values['c_address'])}"/> <input type="text" name="c_city"
                                                               style="width: 100%" size="50" maxlength="60"
-                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_city", "")) %>"
-                                                              @oscar.formDB/> <input
+                                                              value="${carlos:forHtmlAttribute(page.values['c_city'])}"/> <input
                                         type="text" name="c_province" size="18" maxlength="50"
-                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_province", "")) %>" @oscar.formDB/>
+                                        value="${carlos:forHtmlAttribute(page.values['c_province'])}"/>
                                 <input type="text" name="c_postal" size="7" maxlength="8"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_postal", "")) %>" @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['c_postal'])}"/>
                             </td>
                             <td valign="top"><fmt:message key='form.bcbirthsummo.phoneNumber'/><br>
                                 <input type="text" name="c_phone" style="width: 100%" size="60"
-                                       maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone", "")) %>"
-                                       @oscar.formDB/></td>
+                                       maxlength="60" value="${carlos:forHtmlAttribute(page.values['c_phone'])}"/></td>
                         </tr>
                         <tr>
                             <td><fmt:message key='form.bcbirthsummo.personalHealthNumber'/><br>
                                 <input type="text" name="c_phn" style="width: 100%" size="20"
-                                       maxlength="20" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phn", "")) %>"
-                                       @oscar.formDB/></td>
-                            <td><span class="small9"> <a href=#
-                                                         onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">PHYSICIAN
+                                       maxlength="20" value="${carlos:forHtmlAttribute(page.values['c_phn'])}"/></td>
+                            <td><span class="small9"> <a href="form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=${carlos:forUriComponent(page.demographicNo)}" data-on-click="bcPerinatal.popupFixed" data-popup-height="600" data-popup-width="300">PHYSICIAN
 					/ MIDWIFE NAME</a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"
-                                       maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phyMid", "")) %>"
-                                       @oscar.formDB/></td>
+                                       maxlength="60" value="${carlos:forHtmlAttribute(page.values['c_phyMid'])}"/></td>
                         </tr>
                     </table>
 
@@ -755,73 +255,61 @@
                         <tr>
                             <td width="45%" nowrap><span class="small9">
 					   
-					   <input type="checkbox" name="labNoLabour1" <%= props.getProperty("labNoLabour1", "") %>
-                              @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.noLabour'/> &nbsp;&nbsp; <br>
+					   <input type="checkbox" name="labNoLabour1" ${page.checked('labNoLabour1')}/> <fmt:message key='form.bcbirthsummo.noLabour'/> &nbsp;&nbsp; <br>
 					   
-					   <input type="checkbox" name="labSpontaneous1" <%= props.getProperty("labSpontaneous1", "") %>
-                              @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.spontaneous'/> &nbsp;&nbsp; <br>
+					   <input type="checkbox" name="labSpontaneous1" ${page.checked('labSpontaneous1')}/> <fmt:message key='form.bcbirthsummo.spontaneous'/> &nbsp;&nbsp; <br>
 						
-						<input type="checkbox" name="labAugmented1" <%= props.getProperty("labAugmented1", "") %>
-                               @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.augmented'/> &nbsp;&nbsp;
+						<input type="checkbox" name="labAugmented1" ${page.checked('labAugmented1')}/> <fmt:message key='form.bcbirthsummo.augmented'/> &nbsp;&nbsp;
 						
-						<input type="checkbox" name="labArm1" <%= props.getProperty("labArm1", "") %> @oscar.formDB
-                               dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.arm'/> &nbsp;&nbsp;
+						<input type="checkbox" name="labArm1" ${page.checked('labArm1')}/> <fmt:message key='form.bcbirthsummo.arm'/> &nbsp;&nbsp;
 						
-						<input type="checkbox" name="labOxytocin1" <%= props.getProperty("labOxytocin1", "") %>
-                               @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.oxytocin'/> &nbsp;&nbsp; </span>
+						<input type="checkbox" name="labOxytocin1" ${page.checked('labOxytocin1')}/> <fmt:message key='form.bcbirthsummo.oxytocin'/> &nbsp;&nbsp; </span>
 
-                                <input type="checkbox" name="labOtherChk1" <%= props.getProperty("labOtherChk1", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.other'/>
+                                <input type="checkbox" name="labOtherChk1" ${page.checked('labOtherChk1')}/> <fmt:message key='form.bcbirthsummo.other'/>
 
-                                <input type="text" name="labOther1" style="size=" 15" maxlength="40"
-                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labOther1", "")) %>" @oscar.formDB /> &nbsp;<fmt:message key='form.bcbirthsummo.indication'/>
+                                <input type="text" name="labOther1" size="15" maxlength="40"
+                                value="${carlos:forHtmlAttribute(page.values['labOther1'])}" /> &nbsp;<fmt:message key='form.bcbirthsummo.indication'/>
 
-                                <input type="text" name="labIndication1" style="size=" 20" maxlength="40"
-                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labIndication1", "")) %>" @oscar.formDB />
+                                <input type="text" name="labIndication1" size="20" maxlength="40"
+                                value="${carlos:forHtmlAttribute(page.values['labIndication1'])}" />
 
                             </td>
                         </tr>
                         <tr>
                             <td nowrap><span class="small8"> <input type="checkbox"
                                                                     name="labInduced2"
-                                    <%= props.getProperty("labInduced2", "") %> @oscar.formDB
-                                                                    dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.induced'/> &nbsp;&nbsp;
+                                    ${page.checked('labInduced2')}/> <fmt:message key='form.bcbirthsummo.induced'/> &nbsp;&nbsp;
 						
 						<input type="checkbox"
                                name="labFoley2"
-                                <%= props.getProperty("labFoley2", "") %> @oscar.formDB
-                               dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.foley'/> &nbsp;&nbsp;
+                                ${page.checked('labFoley2')}/> <fmt:message key='form.bcbirthsummo.foley'/> &nbsp;&nbsp;
 
 
 						<input type="checkbox"
                                name="labArm2"
-                                <%= props.getProperty("labArm2", "") %> @oscar.formDB
-                               dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.armColon'/> &nbsp;&nbsp;
+                                ${page.checked('labArm2')}/> <fmt:message key='form.bcbirthsummo.armColon'/> &nbsp;&nbsp;
 						
 												
 						<input
                                 type="checkbox" name="labOxytocin2"
-                                <%= props.getProperty("labOxytocin2", "") %> @oscar.formDB
-                                dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.oxytocin'/> &nbsp;&nbsp; </span>
+                                ${page.checked('labOxytocin2')}/> <fmt:message key='form.bcbirthsummo.oxytocin'/> &nbsp;&nbsp; </span>
 
                                 <input type="checkbox"
                                        name="labProstaglandin2"
-                                        <%= props.getProperty("labProstaglandin2", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.prostaglandinInserted'/>&nbsp;
+                                        ${page.checked('labProstaglandin2')}/> <fmt:message key='form.bcbirthsummo.prostaglandinInserted'/>&nbsp;
                                 <input type="text" name="labNumInserted" size="2" maxlength="2"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labNumInserted", "")) %>" @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['labNumInserted'])}"/>
 
                                 <input type="checkbox" name="labOtherChk2"
-                                        <%= props.getProperty("labOtherChk2", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> <span class="small9"> <fmt:message key='form.bcbirthsummo.other'/> </span>
-                                <input type="text" name="labOther2" style="size=" 15" maxlength="60"
-                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labOther2", "")) %>" @oscar.formDB />
+                                        ${page.checked('labOtherChk2')}/> <span class="small9"> <fmt:message key='form.bcbirthsummo.other'/> </span>
+                                <input type="text" name="labOther2" size="15" maxlength="60"
+                                value="${carlos:forHtmlAttribute(page.values['labOther2'])}" />
 
                                 <span class="small9"> &nbsp;<fmt:message key='form.bcbirthsummo.primaryIndication'/></span>
 
 
-                                <input type="text" name="labIndication2" style="size=" 50" maxlength="80"
-                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labIndication2", "")) %>" @oscar.formDB />
+                                <input type="text" name="labIndication2" size="50" maxlength="80"
+                                value="${carlos:forHtmlAttribute(page.values['labIndication2'])}" />
 
                             </td>
                         </tr>
@@ -841,50 +329,42 @@
                         <tr>
                             <td><span class="small9"> <B><fmt:message key='form.bcbirthsummo.liquor'/></B> <input
                                     type="checkbox" name="labAmnFluClear"
-                                    <%= props.getProperty("labAmnFluClear", "") %> @oscar.formDB
-                                    dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.clear'/> &nbsp;&nbsp;
+                                    ${page.checked('labAmnFluClear')}/> <fmt:message key='form.bcbirthsummo.clear'/> &nbsp;&nbsp;
 
 						<input type="checkbox"
                                name="labAmnFluMeco"
-                                <%= props.getProperty("labAmnFluMeco", "") %> @oscar.formDB
-                               dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.meconium'/> &nbsp;&nbsp;
+                                ${page.checked('labAmnFluMeco')}/> <fmt:message key='form.bcbirthsummo.meconium'/> &nbsp;&nbsp;
 						
 						<input type="checkbox"
                                name="labAmnFluBloody"
-                                <%= props.getProperty("labAmnFluBloody", "") %> @oscar.formDB
-                               dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.bloody'/> &nbsp;&nbsp;
+                                ${page.checked('labAmnFluBloody')}/> <fmt:message key='form.bcbirthsummo.bloody'/> &nbsp;&nbsp;
 
                             </td>
                         </tr>
                         <tr>
                             <td><span class="small9"> <fmt:message key='form.bcbirthsummo.fetalSurveillance'/>&nbsp;&nbsp;<input
                                     type="checkbox" name="labInterAusc"
-                                    <%= props.getProperty("labInterAusc", "") %> @oscar.formDB
-                                    dbType="tinyint(1)"/> INTERMITTENT AUSCULTATION &nbsp;&nbsp;
+                                    ${page.checked('labInterAusc')}/> INTERMITTENT AUSCULTATION &nbsp;&nbsp;
 						
 						<input
                                 type="checkbox" name="labExtEfm"
-                                <%= props.getProperty("labExtEfm", "") %> @oscar.formDB
-                                dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.externalEfm'/> &nbsp;&nbsp;
+                                ${page.checked('labExtEfm')}/> <fmt:message key='form.bcbirthsummo.externalEfm'/> &nbsp;&nbsp;
 						
 						<input
                                 type="checkbox" name="labIntEfm"
-                                <%= props.getProperty("labIntEfm", "") %> @oscar.formDB
-                                dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.internalEfm'/> &nbsp;&nbsp;
+                                ${page.checked('labIntEfm')}/> <fmt:message key='form.bcbirthsummo.internalEfm'/> &nbsp;&nbsp;
 
 						
 											
 						<input
                                 type="checkbox" name="labIupc"
-                                <%= props.getProperty("labIupc", "") %> @oscar.formDB
-                                dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.iupc'/> &nbsp;&nbsp;
+                                ${page.checked('labIupc')}/> <fmt:message key='form.bcbirthsummo.iupc'/> &nbsp;&nbsp;
 						
 						
 						<fmt:message key='form.bcbirthsummo.indicationForEfm'/>
 						<input type="text"
                                name="labIndicationEFM" size="20" maxlength="20"
-                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labIndicationEFM", "")) %>"
-                               @oscar.formDB/>
+                               value="${carlos:forHtmlAttribute(page.values['labIndicationEFM'])}"/>
 								
 						
 						<br>
@@ -892,17 +372,14 @@
 					
 						<input
                                 type="checkbox" name="labFetalBld"
-                                <%= props.getProperty("labFetalBld", "") %> @oscar.formDB
-                                dbType="tinyint(1)"/>FETAL BLOOD SAMPLING &nbsp;
+                                ${page.checked('labFetalBld')}/>FETAL BLOOD SAMPLING &nbsp;
 											
 					
 						LOWEST: pH <input type="text"
                                           name="labFetalBldPh" size="10" maxlength="10"
-                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labFetalBldPh", "")) %>"
-                                          @oscar.formDB/> Base Excess <input type="text" name="labFetalBldBe"
+                                          value="${carlos:forHtmlAttribute(page.values['labFetalBldPh'])}"/> Base Excess <input type="text" name="labFetalBldBe"
                                                                              size="10" maxlength="10"
-                                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labFetalBldBe", "")) %>"
-                                                                             @oscar.formDB/> </span></td>
+                                                                             value="${carlos:forHtmlAttribute(page.values['labFetalBldBe'])}"/> </span></td>
                         </tr>
                         <tr>
                             <table width="100%" border="1" cellspacing="0" cellpadding="0">
@@ -911,72 +388,53 @@
                                 <b><fmt:message key='form.bcbirthsummo.fetalPresentation'/></b>
 
                                     <input type="checkbox"
-                                           name="labCephalic" <%= props.getProperty("labCephalic", "") %> @oscar.formDB
-                                           dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.cephalic'/> &nbsp;
-                                    <input type="checkbox" name="labBreech" <%= props.getProperty("labBreech", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/>Breech &nbsp;
-                                    <input type="checkbox" name="labFrank" <%= props.getProperty("labFrank", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/>Frank &nbsp;
+                                           name="labCephalic" ${page.checked('labCephalic')}/> <fmt:message key='form.bcbirthsummo.cephalic'/> &nbsp;
+                                    <input type="checkbox" name="labBreech" ${page.checked('labBreech')}/>Breech &nbsp;
+                                    <input type="checkbox" name="labFrank" ${page.checked('labFrank')}/>Frank &nbsp;
                                     <br>
                                     <input type="checkbox"
-                                           name="labComplete" <%= props.getProperty("labComplete", "") %> @oscar.formDB
-                                           dbType="tinyint(1)"/>Complete &nbsp;
+                                           name="labComplete" ${page.checked('labComplete')}/>Complete &nbsp;
                                     <input type="checkbox"
-                                           name="labIncomplete" <%= props.getProperty("labIncomplete", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/>Incomplete &nbsp;
+                                           name="labIncomplete" ${page.checked('labIncomplete')}/>Incomplete &nbsp;
                                     <input type="checkbox"
-                                           name="labFootling" <%= props.getProperty("labFootling", "") %> @oscar.formDB
-                                           dbType="tinyint(1)"/>Footling &nbsp;
+                                           name="labFootling" ${page.checked('labFootling')}/>Footling &nbsp;
                                     <br>
                                     <fmt:message key='form.bcbirthsummo.otherPresentation'/> (<fmt:message key='form.bcbirthsummo.specify'/>) <input type="text" name="labOtherPresentation"
-                                                                         style="size=" 50" maxlength="80"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("labOtherPresentation", "")) %>" @oscar.formDB />
+                                                                         size="50" maxlength="80"
+                                    value="${carlos:forHtmlAttribute(page.values['labOtherPresentation'])}" />
                                 </td>
 
                                 <td width="33%">
                                     <b><fmt:message key='form.bcbirthsummo.analgesiaAnaesthesia'/></b><br>
                                     <input type="checkbox"
-                                           name="AnalgesiaNone" <%= props.getProperty("AnalgesiaNone", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.none'/> &nbsp;
+                                           name="AnalgesiaNone" ${page.checked('AnalgesiaNone')}/> <fmt:message key='form.bcbirthsummo.none'/> &nbsp;
                                     <input type="checkbox"
-                                           name="AnalgesiaOpioids" <%= props.getProperty("AnalgesiaOpioids", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.opioids'/> &nbsp;
+                                           name="AnalgesiaOpioids" ${page.checked('AnalgesiaOpioids')}/> <fmt:message key='form.bcbirthsummo.opioids'/> &nbsp;
                                     <input type="checkbox"
-                                           name="AnalgesiaEntonox" <%= props.getProperty("AnalgesiaEntonox", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.entonox'/> &nbsp;
+                                           name="AnalgesiaEntonox" ${page.checked('AnalgesiaEntonox')}/> <fmt:message key='form.bcbirthsummo.entonox'/> &nbsp;
                                     <br>
                                     <input type="checkbox"
-                                           name="AnalgesiaLocal" <%= props.getProperty("AnalgesiaLocal", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.local'/> &nbsp;
+                                           name="AnalgesiaLocal" ${page.checked('AnalgesiaLocal')}/> <fmt:message key='form.bcbirthsummo.local'/> &nbsp;
                                     <input type="checkbox"
-                                           name="AnalgesiaPudendal" <%= props.getProperty("AnalgesiaPudendal", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.pudendal'/> &nbsp;
+                                           name="AnalgesiaPudendal" ${page.checked('AnalgesiaPudendal')}/> <fmt:message key='form.bcbirthsummo.pudendal'/> &nbsp;
                                     <input type="checkbox"
-                                           name="AnalgesiaOther" <%= props.getProperty("AnalgesiaOther", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.other'/> &nbsp;
+                                           name="AnalgesiaOther" ${page.checked('AnalgesiaOther')}/> <fmt:message key='form.bcbirthsummo.other'/> &nbsp;
                                     <input type="text" name="AnalgesiaOthertext" size="10" maxlength="10"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AnalgesiaOthertext", "")) %>" @oscar.formDB/>
+                                           value="${carlos:forHtmlAttribute(page.values['AnalgesiaOthertext'])}"/>
 
                                     <br>
                                     <fmt:message key='form.bcbirthsummo.labour'/> <input type="checkbox"
-                                                  name="LabourEpidural" <%= props.getProperty("LabourEpidural", "") %>
-                                                  @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.epidural'/> &nbsp;
+                                                  name="LabourEpidural" ${page.checked('LabourEpidural')}/> <fmt:message key='form.bcbirthsummo.epidural'/> &nbsp;
                                     <input type="checkbox"
-                                           name="LabourSpinal" <%= props.getProperty("LabourSpinal", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.spinal'/> &nbsp;
+                                           name="LabourSpinal" ${page.checked('LabourSpinal')}/> <fmt:message key='form.bcbirthsummo.spinal'/> &nbsp;
                                     <input type="checkbox"
-                                           name="LabourCombined" <%= props.getProperty("LabourCombined", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.combined'/> &nbsp;
+                                           name="LabourCombined" ${page.checked('LabourCombined')}/> <fmt:message key='form.bcbirthsummo.combined'/> &nbsp;
                                     <br>
                                     CS <input type="checkbox"
-                                              name="CSEpidural" <%= props.getProperty("CSEpidural", "") %> @oscar.formDB
-                                              dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.epidural'/> &nbsp;
-                                    <input type="checkbox" name="CSSpinal" <%= props.getProperty("CSSpinal", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.spinal'/> &nbsp;
-                                    <input type="checkbox" name="CSCombined" <%= props.getProperty("CSCombined", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.combined'/> &nbsp;
-                                    <input type="checkbox" name="CSGeneral" <%= props.getProperty("CSGeneral", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.general'/> &nbsp;
+                                              name="CSEpidural" ${page.checked('CSEpidural')}/> <fmt:message key='form.bcbirthsummo.epidural'/> &nbsp;
+                                    <input type="checkbox" name="CSSpinal" ${page.checked('CSSpinal')}/> <fmt:message key='form.bcbirthsummo.spinal'/> &nbsp;
+                                    <input type="checkbox" name="CSCombined" ${page.checked('CSCombined')}/> <fmt:message key='form.bcbirthsummo.combined'/> &nbsp;
+                                    <input type="checkbox" name="CSGeneral" ${page.checked('CSGeneral')}/> <fmt:message key='form.bcbirthsummo.general'/> &nbsp;
                                 </td>
 
                                 <td width="33%">
@@ -984,22 +442,17 @@
                                     <b><fmt:message key='form.bcbirthsummo.prophylacticAntibiotics'/></b>
                                     <br>
                                     <input type="checkbox"
-                                           name="ProphylacticNone" <%= props.getProperty("ProphylacticNone", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.none'/> &nbsp;<br>
+                                           name="ProphylacticNone" ${page.checked('ProphylacticNone')}/> <fmt:message key='form.bcbirthsummo.none'/> &nbsp;<br>
                                     <input type="checkbox"
-                                           name="ProphylacticIntrapartum" <%= props.getProperty("ProphylacticIntrapartum", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.intrapartumDoses'/> &nbsp;
+                                           name="ProphylacticIntrapartum" ${page.checked('ProphylacticIntrapartum')}/> <fmt:message key='form.bcbirthsummo.intrapartumDoses'/> &nbsp;
                                     <input type="text" name="ProphylacticIntrapartumDoses" size="10" maxlength="10"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ProphylacticIntrapartumDoses", "")) %>"
-                                           @oscar.formDB/><br>
+                                           value="${carlos:forHtmlAttribute(page.values['ProphylacticIntrapartumDoses'])}"/><br>
                                     <input type="checkbox"
-                                           name="ProphylacticIntraoperative" <%= props.getProperty("ProphylacticIntraoperative", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.intraoperative'/> &nbsp;<br>
+                                           name="ProphylacticIntraoperative" ${page.checked('ProphylacticIntraoperative')}/> <fmt:message key='form.bcbirthsummo.intraoperative'/> &nbsp;<br>
                                     <input type="checkbox"
-                                           name="ProphylacticOther" <%= props.getProperty("ProphylacticOther", "") %>
-                                           @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.other'/> &nbsp;
+                                           name="ProphylacticOther" ${page.checked('ProphylacticOther')}/> <fmt:message key='form.bcbirthsummo.other'/> &nbsp;
                                     <input type="text" name="ProphylacticOtherText" size="10" maxlength="10"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ProphylacticOtherText", "")) %>" @oscar.formDB/>
+                                           value="${carlos:forHtmlAttribute(page.values['ProphylacticOtherText'])}"/>
                                 </td>
 
                         </tr>
@@ -1026,84 +479,64 @@
                             <td colspan="4" nowrap>
                                 <fmt:message key='form.bcbirthsummo.fetalPositionAtOnsetOfLabour'/>
                                 <input type="text" name="delFetalPosLab" size="30" maxlength="40"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delFetalPosLab", "")) %>" @oscar.formDB/> <br>
+                                       value="${carlos:forHtmlAttribute(page.values['delFetalPosLab'])}"/> <br>
                                 <fmt:message key='form.bcbirthsummo.fetalPositionAtDelivery'/>&nbsp;&nbsp;
-                                <input type="checkbox" name="delOA" <%= props.getProperty("delOA", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/>OA &nbsp;
-                                <input type="checkbox" name="delOP" <%= props.getProperty("delOP", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/>OP &nbsp;
-                                <input type="checkbox" name="delOther" <%= props.getProperty("delOther", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/><fmt:message key='form.bcbirthsummo.otherPresentation'/> &nbsp;
+                                <input type="checkbox" name="delOA" ${page.checked('delOA')}/>OA &nbsp;
+                                <input type="checkbox" name="delOP" ${page.checked('delOP')}/>OP &nbsp;
+                                <input type="checkbox" name="delOther" ${page.checked('delOther')}/><fmt:message key='form.bcbirthsummo.otherPresentation'/> &nbsp;
                                 <input type="text" name="delOtherText" size="20" maxlength="20"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delOtherText", "")) %>" @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['delOtherText'])}"/>
                                 <br>
-                                <input type="checkbox" name="delSvd" <%= props.getProperty("delSvd", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> SVD &nbsp;
+                                <input type="checkbox" name="delSvd" ${page.checked('delSvd')}/> SVD &nbsp;
                             </td>
                         </tr>
                         <tr>
                             <td colspan="4" nowrap>
                                 <fmt:message key='form.bcbirthsummo.vbacCandidate'/>&nbsp;&nbsp;
                                 <input type="checkbox"
-                                       name="delVBACCandidateNo" <%= props.getProperty("delVBACCandidateNo", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/><fmt:message key='global.no'/>&nbsp;
+                                       name="delVBACCandidateNo" ${page.checked('delVBACCandidateNo')}/><fmt:message key='global.no'/>&nbsp;
                                 <input type="checkbox"
-                                       name="delVBACCandidateYes" <%= props.getProperty("delVBACCandidateYes", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/><fmt:message key='global.yes'/>&nbsp;&nbsp;
+                                       name="delVBACCandidateYes" ${page.checked('delVBACCandidateYes')}/><fmt:message key='global.yes'/>&nbsp;&nbsp;
                                 <fmt:message key='form.bcbirthsummo.trailOfLabour'/>&nbsp;<input type="checkbox"
-                                                            name="delVBACCandidateElective" <%= props.getProperty("delVBACCandidateElective", "") %>
-                                                            @oscar.formDB dbType="tinyint(1)"/>&nbsp;<fmt:message key='form.bcbirthsummo.elective'/>&nbsp;&nbsp;&nbsp;
+                                                            name="delVBACCandidateElective" ${page.checked('delVBACCandidateElective')}/>&nbsp;<fmt:message key='form.bcbirthsummo.elective'/>&nbsp;&nbsp;&nbsp;
                                 <fmt:message key='form.bcbirthsummo.cs'/><input type="checkbox"
-                                         name="delVBACCandidateCS" <%= props.getProperty("delVBACCandidateCS", "") %>
-                                         @oscar.formDB dbType="tinyint(1)"/><br>
+                                         name="delVBACCandidateCS" ${page.checked('delVBACCandidateCS')}/><br>
                             </td>
                         </tr>
 
                         <tr>
                             <td width="25%" valign="top">
                                 <br>
-                                <input type="checkbox" name="delAssiDel" <%= props.getProperty("delAssiDel", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.assisted'/>
+                                <input type="checkbox" name="delAssiDel" ${page.checked('delAssiDel')}/> <fmt:message key='form.bcbirthsummo.assisted'/>
                             </td>
                             <td width="25%" valign="top">
                                 <br>
-                                <input type="checkbox" name="delVacuum" <%= props.getProperty("delVacuum", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.vacuum'/>
+                                <input type="checkbox" name="delVacuum" ${page.checked('delVacuum')}/> <fmt:message key='form.bcbirthsummo.vacuum'/>
                             </td>
                             <td width="25%" valign="top">
                                 <br>
                                 &nbsp;&nbsp;<fmt:message key='form.bcbirthsummo.forceps'/><br>
-                                <input type="checkbox" name="delOutlet" <%= props.getProperty("delOutlet", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Outlet <br>
-                                <input type="checkbox" name="delLow" <%= props.getProperty("delLow", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Low<br>
-                                <input type="checkbox" name="delMid" <%= props.getProperty("delMid", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Mid<br>
-                                <input type="checkbox" name="delRotation" <%= props.getProperty("delRotation", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Rotation<br>
+                                <input type="checkbox" name="delOutlet" ${page.checked('delOutlet')}/> Outlet <br>
+                                <input type="checkbox" name="delLow" ${page.checked('delLow')}/> Low<br>
+                                <input type="checkbox" name="delMid" ${page.checked('delMid')}/> Mid<br>
+                                <input type="checkbox" name="delRotation" ${page.checked('delRotation')}/> Rotation<br>
                             </td>
                             <td width="25%" valign="top">
                                 <br>
                                 &nbsp;&nbsp;Application<br>
-                                <input type="checkbox" name="delEasy" <%= props.getProperty("delEasy", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Easy <br>
-                                <input type="checkbox" name="delModDiff" <%= props.getProperty("delModDiff", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Mod. Difficult <br>
-                                <input type="checkbox" name="delDiff" <%= props.getProperty("delDiff", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> Difficult <br>
+                                <input type="checkbox" name="delEasy" ${page.checked('delEasy')}/> Easy <br>
+                                <input type="checkbox" name="delModDiff" ${page.checked('delModDiff')}/> Mod. Difficult <br>
+                                <input type="checkbox" name="delDiff" ${page.checked('delDiff')}/> Difficult <br>
 
                             </td>
                         </tr>
                         <tr>
                             <td colspan="4">
-                                <input type="checkbox" name="delCesSect" <%= props.getProperty("delCesSect", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.cesarean'/>
-                                <input type="checkbox" name="delPrim" <%= props.getProperty("delPrim", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.primary'/>
-                                <input type="checkbox" name="delRepeat" <%= props.getProperty("delRepeat", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.repeat'/>:
+                                <input type="checkbox" name="delCesSect" ${page.checked('delCesSect')}/> <fmt:message key='form.bcbirthsummo.cesarean'/>
+                                <input type="checkbox" name="delPrim" ${page.checked('delPrim')}/> <fmt:message key='form.bcbirthsummo.primary'/>
+                                <input type="checkbox" name="delRepeat" ${page.checked('delRepeat')}/> <fmt:message key='form.bcbirthsummo.repeat'/>:
                                 CS #<input type="text" name="delCesSectNo" size="6" maxlength="20"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delCesSectNo", "")) %>" @oscar.formDB/>
+                                           value="${carlos:forHtmlAttribute(page.values['delCesSectNo'])}"/>
                             </td>
                         </tr>
                         <tr>
@@ -1111,15 +544,11 @@
                                 <br>
                                 &nbsp;&nbsp;<fmt:message key='form.bcbirthsummo.primaryIndication'/> <input type="text" name="delPrimaryIndication" size="30"
                                                                        maxlength="40"
-                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delPrimaryIndication", "")) %>"
-                                                                       @oscar.formDB/><br>
+                                                                       value="${carlos:forHtmlAttribute(page.values['delPrimaryIndication'])}"/><br>
                                 &nbsp;&nbsp;<input type="checkbox"
-                                                   name="delElective" <%= props.getProperty("delElective", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.elective'/>
-                                <input type="checkbox" name="delUrgent" <%= props.getProperty("delUrgent", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.urgent'/>
-                                <input type="checkbox" name="delEmergent" <%= props.getProperty("delEmergent", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.emergent'/>
+                                                   name="delElective" ${page.checked('delElective')}/> <fmt:message key='form.bcbirthsummo.elective'/>
+                                <input type="checkbox" name="delUrgent" ${page.checked('delUrgent')}/> <fmt:message key='form.bcbirthsummo.urgent'/>
+                                <input type="checkbox" name="delEmergent" ${page.checked('delEmergent')}/> <fmt:message key='form.bcbirthsummo.emergent'/>
                             </td>
                         </tr>
 
@@ -1127,17 +556,17 @@
                             <td nowrap>
                                 <fmt:message key='form.bcbirthsummo.decisionAt'/>
                                 <input type="text" name="delDecisionDate" id="delDecisionDate" size="10" maxlength="10"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delDecisionDate", "")) %>" @oscar.formDB/><img
-                                    src="<%= request.getContextPath() %>/images/cal.gif" id="delDecisionDate_cal">
+                                       value="${carlos:forHtmlAttribute(page.values['delDecisionDate'])}"/><img
+                                    src="${pageContext.request.contextPath}/images/cal.gif" id="delDecisionDate_cal" alt="">
                             </td>
                             <td>
                                 <input type="text" name="delDecisionHrs" size="5" maxlength="5"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delDecisionHrs", "")) %>" @oscar.formDB/>hrs
+                                       value="${carlos:forHtmlAttribute(page.values['delDecisionHrs'])}"/>hrs
                             </td>
 
                             <td>
                                 <input type="text" name="delDecisionCM" size="5" maxlength="5"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delDecisionCM", "")) %>" @oscar.formDB/>cm
+                                       value="${carlos:forHtmlAttribute(page.values['delDecisionCM'])}"/>cm
                             </td>
                         </tr>
                         <tr>
@@ -1158,8 +587,7 @@
                             <td nowrap>
                                 <fmt:message key='form.bcbirthsummo.maternalPositionAtDelivery'/>:<br>
                                 <input type="text" name="delDecisionMaternalPosition" size="30" maxlength="30"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delDecisionMaternalPosition", "")) %>"
-                                       @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['delDecisionMaternalPosition'])}"/>
 
                             </td>
 
@@ -1177,15 +605,11 @@
                         <tr>
                             <td colspan="3" valign="top">
                                 <fmt:message key='form.bcbirthsummo.oxytocin'/>
-                                <input type="checkbox" name="delOxyNone" <%= props.getProperty("delOxyNone", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.none'/>
-                                <input type="checkbox" name="delOxyIM" <%= props.getProperty("delOxyIM", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.im'/>
-                                <input type="checkbox" name="delOxyIV" <%= props.getProperty("delOxyIV", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.iv'/>
+                                <input type="checkbox" name="delOxyNone" ${page.checked('delOxyNone')}/> <fmt:message key='form.bcbirthsummo.none'/>
+                                <input type="checkbox" name="delOxyIM" ${page.checked('delOxyIM')}/> <fmt:message key='form.bcbirthsummo.im'/>
+                                <input type="checkbox" name="delOxyIV" ${page.checked('delOxyIV')}/> <fmt:message key='form.bcbirthsummo.iv'/>
                                 <input type="checkbox"
-                                       name="delOxyInfusion" <%= props.getProperty("delOxyInfusion", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.infusion'/>
+                                       name="delOxyInfusion" ${page.checked('delOxyInfusion')}/> <fmt:message key='form.bcbirthsummo.infusion'/>
                             </td>
                         </tr>
                         <tr>
@@ -1201,31 +625,23 @@
                                         <td align="left" nowrap>
                                             <fmt:message key='form.bcbirthsummo.complete'/>
                                             <input type="checkbox"
-                                                   name="delPlaCompY" <%= props.getProperty("delPlaCompY", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/>
+                                                   name="delPlaCompY" ${page.checked('delPlaCompY')}/> <fmt:message key='global.yes'/>
                                             <input type="checkbox"
-                                                   name="delPlaCompN" <%= props.getProperty("delPlaCompN", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/> <br>
+                                                   name="delPlaCompN" ${page.checked('delPlaCompN')}/> <fmt:message key='global.no'/> <br>
                                             <input type="checkbox"
-                                                   name="delPlaMaternalEffort" <%= props.getProperty("delPlaMaternalEffort", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.maternalEffort'/> <br>
+                                                   name="delPlaMaternalEffort" ${page.checked('delPlaMaternalEffort')}/> <fmt:message key='form.bcbirthsummo.maternalEffort'/> <br>
                                             <input type="checkbox"
-                                                   name="delPlaControlledTraction" <%= props.getProperty("delPlaControlledTraction", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.controlledTraction'/> <br>
+                                                   name="delPlaControlledTraction" ${page.checked('delPlaControlledTraction')}/> <fmt:message key='form.bcbirthsummo.controlledTraction'/> <br>
                                             <input type="checkbox"
-                                                   name="delPlaManual" <%= props.getProperty("delPlaManual", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.manual'/> <br>
+                                                   name="delPlaManual" ${page.checked('delPlaManual')}/> <fmt:message key='form.bcbirthsummo.manual'/> <br>
                                             <input type="checkbox"
-                                                   name="delPlaOperative" <%= props.getProperty("delPlaOperative", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.operative'/> <br>
+                                                   name="delPlaOperative" ${page.checked('delPlaOperative')}/> <fmt:message key='form.bcbirthsummo.operative'/> <br>
 
                                             <fmt:message key='form.bcbirthsummo.sentToPathology'/>
                                             <input type="checkbox"
-                                                   name="delPlaPSPY" <%= props.getProperty("delPlaPSPY", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/>
+                                                   name="delPlaPSPY" ${page.checked('delPlaPSPY')}/> <fmt:message key='global.yes'/>
                                             <input type="checkbox"
-                                                   name="delPlaPSPN" <%= props.getProperty("delPlaPSPN", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/>
+                                                   name="delPlaPSPN" ${page.checked('delPlaPSPN')}/> <fmt:message key='global.no'/>
                                         </td>
                                     </tr>
                                 </table>
@@ -1243,30 +659,23 @@
                                         <td width="50%" align="left" nowrap>
                                             <fmt:message key='form.bcbirthsummo.cordVessels'/>
                                             <input type="checkbox"
-                                                   name="delCord2" <%= props.getProperty("delCord2", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> 2
+                                                   name="delCord2" ${page.checked('delCord2')}/> 2
                                             <input type="checkbox"
-                                                   name="delCord3" <%= props.getProperty("delCord3", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> 3 <br>
+                                                   name="delCord3" ${page.checked('delCord3')}/> 3 <br>
                                             <fmt:message key='form.bcbirthsummo.cordGasses'/>
                                             <input type="checkbox"
-                                                   name="delCordGassesYes" <%= props.getProperty("delCordGassesYes", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/> <br>
+                                                   name="delCordGassesYes" ${page.checked('delCordGassesYes')}/> <fmt:message key='global.yes'/> <br>
                                             <input type="checkbox"
-                                                   name="delCordGassesNo" <%= props.getProperty("delCordGassesNo", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/> <br>
+                                                   name="delCordGassesNo" ${page.checked('delCordGassesNo')}/> <fmt:message key='global.no'/> <br>
                                             <fmt:message key='form.bcbirthsummo.cordClamped'/>
                                             <input type="checkbox"
-                                                   name="delCordClampedEarly" <%= props.getProperty("delCordClampedEarly", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.earlyLessThan2Min'/><br>
+                                                   name="delCordClampedEarly" ${page.checked('delCordClampedEarly')}/> <fmt:message key='form.bcbirthsummo.earlyLessThan2Min'/><br>
                                             <input type="checkbox"
-                                                   name="delCordClampedLate" <%= props.getProperty("delCordClampedLate", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.lateMoreThan2Min'/><br>
+                                                   name="delCordClampedLate" ${page.checked('delCordClampedLate')}/> <fmt:message key='form.bcbirthsummo.lateMoreThan2Min'/><br>
                                             <fmt:message key='form.bcbirthsummo.abnormalitiesComplications'/>:<br>
                                             <input type="text" name="delCordAbormalitiesComplications" size="20"
                                                    maxlength="20"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delCordAbormalitiesComplications", "")) %>"
-                                                   @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delCordAbormalitiesComplications'])}"/>
 
                                         </td>
                                     </tr>
@@ -1284,44 +693,32 @@
                                     <tr>
                                         <td colspan="2">
                                             <input type="checkbox"
-                                                   name="delPerIntact" <%= props.getProperty("delPerIntact", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.intact'/> <br>
+                                                   name="delPerIntact" ${page.checked('delPerIntact')}/> <fmt:message key='form.bcbirthsummo.intact'/> <br>
                                             <input type="checkbox"
-                                                   name="delPerLaceration" <%= props.getProperty("delPerLaceration", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.laceration'/> <br>
+                                                   name="delPerLaceration" ${page.checked('delPerLaceration')}/> <fmt:message key='form.bcbirthsummo.laceration'/> <br>
                                             &nbsp;&nbsp;&nbsp;
                                             <input type="checkbox"
-                                                   name="delPer1" <%= props.getProperty("delPer1", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.first'/>
+                                                   name="delPer1" ${page.checked('delPer1')}/> <fmt:message key='form.bcbirthsummo.first'/>
                                             <input type="checkbox"
-                                                   name="delPer2" <%= props.getProperty("delPer2", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.second'/>
+                                                   name="delPer2" ${page.checked('delPer2')}/> <fmt:message key='form.bcbirthsummo.second'/>
                                             <input type="checkbox"
-                                                   name="delPer3" <%= props.getProperty("delPer3", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.third'/>
+                                                   name="delPer3" ${page.checked('delPer3')}/> <fmt:message key='form.bcbirthsummo.third'/>
                                             <input type="checkbox"
-                                                   name="delPer4" <%= props.getProperty("delPer4", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.fourth'/>
+                                                   name="delPer4" ${page.checked('delPer4')}/> <fmt:message key='form.bcbirthsummo.fourth'/>
                                             <br>
                                             <input type="checkbox"
-                                                   name="delPerEpisio" <%= props.getProperty("delPerEpisio", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.episiotomy'/>
+                                                   name="delPerEpisio" ${page.checked('delPerEpisio')}/> <fmt:message key='form.bcbirthsummo.episiotomy'/>
                                             <input type="checkbox"
-                                                   name="delPerMidline" <%= props.getProperty("delPerMidline", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.midline'/>
+                                                   name="delPerMidline" ${page.checked('delPerMidline')}/> <fmt:message key='form.bcbirthsummo.midline'/>
                                             <input type="checkbox"
-                                                   name="delPerMedio" <%= props.getProperty("delPerMedio", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.mediolateral'/>
+                                                   name="delPerMedio" ${page.checked('delPerMedio')}/> <fmt:message key='form.bcbirthsummo.mediolateral'/>
                                             <br>
                                             <input type="checkbox"
-                                                   name="delPerCerTear" <%= props.getProperty("delPerCerTear", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.cervicalTear'/> <br>
+                                                   name="delPerCerTear" ${page.checked('delPerCerTear')}/> <fmt:message key='form.bcbirthsummo.cervicalTear'/> <br>
                                             <input type="checkbox"
-                                                   name="delPerOthTrau" <%= props.getProperty("delPerOthTrau", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.otherTrauma'/>:
+                                                   name="delPerOthTrau" ${page.checked('delPerOthTrau')}/> <fmt:message key='form.bcbirthsummo.otherTrauma'/>:
                                             <input type="text" name="delPerOthTrauSpec" size="12" maxlength="60"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delPerOthTrauSpec", "")) %>"
-                                                   @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delPerOthTrauSpec'])}"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1333,14 +730,11 @@
                                         <td nowrap>
                                             <fmt:message key='form.bcbirthsummo.spongeCountCorrect'/>
                                             <input type="checkbox"
-                                                   name="delEstSpoY1"    <%= props.getProperty("delEstSpoY1", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/>
+                                                   name="delEstSpoY1"    ${page.checked('delEstSpoY1')}/> <fmt:message key='global.yes'/>
                                             <input type="checkbox"
-                                                   name="delEstSpoN1" <%= props.getProperty("delEstSpoN1", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/>
+                                                   name="delEstSpoN1" ${page.checked('delEstSpoN1')}/> <fmt:message key='global.no'/>
                                             <input type="text" name="delEstSpoInit1" size="10" maxlength="50"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delEstSpoInit1", "")) %>"
-                                                   @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delEstSpoInit1'])}"/>
                                         </td>
                                     </tr>
 
@@ -1349,14 +743,11 @@
                                         <td nowrap>
                                             <fmt:message key='form.bcbirthsummo.needleCountCorrect'/>
                                             <input type="checkbox"
-                                                   name="delEstSpoY2" <%= props.getProperty("delEstSpoY2", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/>
+                                                   name="delEstSpoY2" ${page.checked('delEstSpoY2')}/> <fmt:message key='global.yes'/>
                                             <input type="checkbox"
-                                                   name="delEstSpoN2" <%= props.getProperty("delEstSpoN2", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/>
+                                                   name="delEstSpoN2" ${page.checked('delEstSpoN2')}/> <fmt:message key='global.no'/>
                                             <input type="text" name="delEstSpoInit2" size="10" maxlength="50"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delEstSpoInit2", "")) %>"
-                                                   @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delEstSpoInit2'])}"/>
                                         </td>
                                     </tr>
 
@@ -1364,7 +755,7 @@
                                         <td colspan="2">
                                             <fmt:message key='form.bcbirthsummo.repairedBy'/>:
                                             <input type="text" name="delPerSutu" size="12" maxlength="60"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delPerSutu", "")) %>" @oscar.formDB/><fmt:message key='form.bcbirthsummo.mdRm'/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delPerSutu'])}"/><fmt:message key='form.bcbirthsummo.mdRm'/>
                                         </td>
                                     </tr>
                                 </table>
@@ -1380,35 +771,26 @@
                                     <tr>
                                         <td nowrap>
                                             <input type="checkbox"
-                                                   name="delEstBld1" <%= props.getProperty("delEstBld1", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> &lt;500 cc &nbsp;&nbsp;
+                                                   name="delEstBld1" ${page.checked('delEstBld1')}/> &lt;500 cc &nbsp;&nbsp;
                                             <input type="checkbox"
-                                                   name="delEstBld2" <%= props.getProperty("delEstBld2", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> &lt;500-1000 cc &nbsp;&nbsp;
+                                                   name="delEstBld2" ${page.checked('delEstBld2')}/> &lt;500-1000 cc &nbsp;&nbsp;
                                             <input type="checkbox"
-                                                   name="delEstBld3" <%= props.getProperty("delEstBld3", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> &gt;1000 cc <BR>
+                                                   name="delEstBld3" ${page.checked('delEstBld3')}/> &gt;1000 cc <BR>
                                             <fmt:message key='form.bcbirthsummo.interventionRequired'/>
                                             <input type="checkbox"
-                                                   name="delEstBldY" <%= props.getProperty("delEstBldY", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.yes'/>
+                                                   name="delEstBldY" ${page.checked('delEstBldY')}/> <fmt:message key='global.yes'/>
                                             <input type="checkbox"
-                                                   name="delEstBldN" <%= props.getProperty("delEstBldN", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='global.no'/>
+                                                   name="delEstBldN" ${page.checked('delEstBldN')}/> <fmt:message key='global.no'/>
                                             <br>
                                             <fmt:message key='form.bcbirthsummo.ifYes'/><br>
                                             <input type="checkbox"
-                                                   name="delEstBldMedication" <%= props.getProperty("delEstBldMedication", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.medication'/> <br>
+                                                   name="delEstBldMedication" ${page.checked('delEstBldMedication')}/> <fmt:message key='form.bcbirthsummo.medication'/> <br>
                                             <input type="checkbox"
-                                                   name="delEstBldBloodProducts" <%= props.getProperty("delEstBldBloodProducts", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.bloodProducts'/> <br>
+                                                   name="delEstBldBloodProducts" ${page.checked('delEstBldBloodProducts')}/> <fmt:message key='form.bcbirthsummo.bloodProducts'/> <br>
                                             <input type="checkbox"
-                                                   name="delEstBldOther" <%= props.getProperty("delEstBldOther", "") %>
-                                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.otherSpecify'/>:
+                                                   name="delEstBldOther" ${page.checked('delEstBldOther')}/> <fmt:message key='form.bcbirthsummo.otherSpecify'/>:
                                             <input type="text" name="delEstBldOtherSpec" size="15" maxlength="30"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("delEstBldOtherSpec", "")) %>"
-                                                   @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['delEstBldOtherSpec'])}"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -1449,61 +831,51 @@
                                         <td align="right"><fmt:message key='form.bcbirthsummo.membranesRuptured'/></td>
                                         <td><input type="text" name="birTimeHour1"
                                                    style="width: 100%" size="5" maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeHour1", "")) %>"
-                                                   @oscar.formDB dbType="time"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeHour1'])}"/></td>
                                         <td><input type="text" name="birTimeDate1" id="birTimeDate1"
                                                    size="10" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeDate1", "")) %>"
-                                                   @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                                                      id="birTimeDate1_cal"></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeDate1'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                                                      id="birTimeDate1_cal" alt=""></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.firstStage'/></td>
                                         <td><input type="text" name="birTimeHour2"
                                                    style="width: 100%" size="5" maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeHour2", "")) %>"
-                                                   @oscar.formDB dbType="time"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeHour2'])}"/></td>
                                         <td><input type="text" name="birTimeDate2" id="birTimeDate2"
                                                    size="10" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeDate2", "")) %>"
-                                                   @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                                                      id="birTimeDate2_cal"></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeDate2'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                                                      id="birTimeDate2_cal" alt=""></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.secondStage'/></td>
                                         <td><input type="text" name="birTimeHour3"
                                                    style="width: 100%" size="5" maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeHour3", "")) %>"
-                                                   @oscar.formDB dbType="time"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeHour3'])}"/></td>
                                         <td><input type="text" name="birTimeDate3" id="birTimeDate3"
                                                    size="10" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeDate3", "")) %>"
-                                                   @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                                                      id="birTimeDate3_cal"></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeDate3'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                                                      id="birTimeDate3_cal" alt=""></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.newbornDelivered'/></td>
                                         <td><input type="text" name="birTimeHour4"
                                                    style="width: 100%" size="5" maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeHour4", "")) %>"
-                                                   @oscar.formDB dbType="time"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeHour4'])}"/></td>
                                         <td><input type="text" name="birTimeDate4" id="birTimeDate4"
                                                    size="10" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeDate4", "")) %>"
-                                                   @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                                                      id="birTimeDate4_cal"></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeDate4'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                                                      id="birTimeDate4_cal" alt=""></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.placentaDelivered'/></td>
                                         <td><input type="text" name="birTimeHour5"
                                                    style="width: 100%" size="5" maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeHour5", "")) %>"
-                                                   @oscar.formDB dbType="time"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeHour5'])}"/></td>
                                         <td><input type="text" name="birTimeDate5" id="birTimeDate5"
                                                    size="10" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birTimeDate5", "")) %>"
-                                                   @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                                                                      id="birTimeDate5_cal"></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birTimeDate5'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                                                                      id="birTimeDate5_cal" alt=""></td>
                                     </tr>
                                 </table>
 
@@ -1523,32 +895,26 @@
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.firstStage'/></td>
                                         <td><input type="text" name="birDurHour1"
-                                                   onDblClick="calc1();" class="spe" size="2" maxlength="2"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurHour1", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   data-on-dblclick="bcPerinatal.calc1" class="spe" size="2" maxlength="2"
+                                                   value="${carlos:forHtmlAttribute(page.values['birDurHour1'])}"/></td>
                                         <td><input type="text" name="birDurMin1" size="2"
-                                                   maxlength="2" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurMin1", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   maxlength="2" value="${carlos:forHtmlAttribute(page.values['birDurMin1'])}"/></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.secondStage'/></td>
                                         <td><input type="text" name="birDurHour2"
-                                                   onDblClick="calc2();" class="spe" size="2" maxlength="2"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurHour2", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   data-on-dblclick="bcPerinatal.calc2" class="spe" size="2" maxlength="2"
+                                                   value="${carlos:forHtmlAttribute(page.values['birDurHour2'])}"/></td>
                                         <td><input type="text" name="birDurMin2" size="2"
-                                                   maxlength="2" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurMin2", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   maxlength="2" value="${carlos:forHtmlAttribute(page.values['birDurMin2'])}"/></td>
                                     </tr>
                                     <tr>
                                         <td align="right"><fmt:message key='form.bcbirthsummo.thirdStage'/></td>
                                         <td><input type="text" name="birDurHour3"
-                                                   onDblClick="calc3();" class="spe" size="2" maxlength="2"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurHour3", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   data-on-dblclick="bcPerinatal.calc3" class="spe" size="2" maxlength="2"
+                                                   value="${carlos:forHtmlAttribute(page.values['birDurHour3'])}"/></td>
                                         <td><input type="text" name="birDurMin3" size="2"
-                                                   maxlength="2" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurMin3", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   maxlength="2" value="${carlos:forHtmlAttribute(page.values['birDurMin3'])}"/></td>
                                     </tr>
                                     <tr>
                                         <td align="right" colspan="2" rowspan="2"><fmt:message key='form.bcbirthsummo.duration'/> <fmt:message key='form.bcbirthsummo.ofRupturedMembranes'/>
@@ -1557,10 +923,9 @@
                                     </tr>
                                     <tr>
                                         <td><input type="text" name="birDurRupHour"
-                                                   onDblClick="calcRup();" class="spe" style="width: 100%" size="5"
+                                                   data-on-dblclick="bcPerinatal.calcRup" class="spe" style="width: 100%" size="5"
                                                    maxlength="5"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDurRupHour", "")) %>"
-                                                   @oscar.formDB/> <input type="hidden" name="birDurRupMin"/></td>
+                                                   value="${carlos:forHtmlAttribute(page.values['birDurRupHour'])}"/> <input type="hidden" name="birDurRupMin"/></td>
                                     </tr>
                                 </table>
 
@@ -1574,33 +939,29 @@
                                     <tr>
                                         <td width="20%" rowspan="2" nowrap><input type="checkbox"
                                                                                   name="birMale"
-                                                <%= props.getProperty("birMale", "") %> @oscar.formDB
-                                                                                  dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.male'/><BR>
+                                                ${page.checked('birMale')}/> <fmt:message key='form.bcbirthsummo.male'/><BR>
                                             <input type="checkbox" name="birFemale"
-                                                    <%= props.getProperty("birFemale", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.female'/><BR>
+                                                    ${page.checked('birFemale')}/> <fmt:message key='form.bcbirthsummo.female'/><BR>
                                             <input type="checkbox" name="birAmbiguous"
-                                                    <%= props.getProperty("birAmbiguous", "") %> @oscar.formDB
-                                                   dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.undifferentiated'/>
+                                                    ${page.checked('birAmbiguous')}/> <fmt:message key='form.bcbirthsummo.undifferentiated'/>
                                         </td>
                                         <td width="33%" colspan="3"><fmt:message key='form.bcbirthsummo.apgar'/></td>
                                         <td width="10%" rowspan="2" nowrap><fmt:message key='form.bcbirthsummo.weightGrams'/><BR>
                                             <input type="text" name="birWeight" style="width: 100%" size="5"
-                                                   maxlength="6" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birWeight", "")) %>"
-                                                   @oscar.formDB/></td>
+                                                   maxlength="6" value="${carlos:forHtmlAttribute(page.values['birWeight'])}"/></td>
                                     </tr>
                                     <tr>
                                         <td width="10%"><fmt:message key='form.bcbirthsummo.at1Min'/><br>
                                             <input type="text" name="birApgar1" size="6" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birApgar1", "")) %>" @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['birApgar1'])}"/>
                                         </td>
                                         <td width="10%"><fmt:message key='form.bcbirthsummo.at5Min'/><br>
                                             <input type="text" name="birApgar5" size="6" maxlength="10"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birApgar5", "")) %>" @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['birApgar5'])}"/>
                                         </td>
                                         <td width="20%"><fmt:message key='form.bcbirthsummo.at10Min'/><br>
                                             <input type="text" name="birApgar10" size="10" maxlength="20"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birApgar10", "")) %>" @oscar.formDB/>
+                                                   value="${carlos:forHtmlAttribute(page.values['birApgar10'])}"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -1621,36 +982,30 @@
                             </td>
                             <td><input type="text" name="birDelBy" style="width: 100%"
                                        size="60" maxlength="80"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDelBy", "")) %>" @oscar.formDB/>
+                                       value="${carlos:forHtmlAttribute(page.values['birDelBy'])}"/>
                             </td>
                         </tr>
                         <tr>
                             <td></td>
                             <td><input type="checkbox" name="birDelMD"
-                                    <%= props.getProperty("birDelMD", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> MD &nbsp;&nbsp; <input type="checkbox"
+                                    ${page.checked('birDelMD')}/> MD &nbsp;&nbsp; <input type="checkbox"
                                                                                     name="birDelRM"
-                                    <%= props.getProperty("birDelRM", "") %> @oscar.formDB
-                                                                                    dbType="tinyint(1)"/> RM &nbsp;&nbsp;
+                                    ${page.checked('birDelRM')}/> RM &nbsp;&nbsp;
                                 <input type="checkbox"
                                        name="birDelRN"
-                                        <%= props.getProperty("birDelRN", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> RN &nbsp;&nbsp; <input type="checkbox"
+                                        ${page.checked('birDelRN')}/> RN &nbsp;&nbsp; <input type="checkbox"
                                                                                     name="birDelOther"
-                                        <%= props.getProperty("birDelOther", "") %> @oscar.formDB
-                                                                                    dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.otherSpecify'/>
+                                        ${page.checked('birDelOther')}/> <fmt:message key='form.bcbirthsummo.otherSpecify'/>
                                 <input type="text"
                                        name="birDelOtherSpec" size="6" maxlength="15"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birDelOtherSpec", "")) %>"
-                                       @oscar.formDB/></td>
+                                       value="${carlos:forHtmlAttribute(page.values['birDelOtherSpec'])}"/></td>
                         </tr>
                         <tr>
                             <td><fmt:message key='form.bcbirthsummo.mdRms'/><br>
                                 <fmt:message key='form.bcbirthsummo.present'/>
                             </td>
                             <td><textarea name="birMDPres" style="width: 100%" cols="30"
-                                          rows="3" @oscar.formDB
-                                          dbType="varchar(255)"><carlos:encode value='<%= props.getProperty("birMDPres", "") %>'/></textarea>
+                                          rows="3"><carlos:encode value="${page.values['birMDPres']}"/></textarea>
                             </td>
                         </tr>
                         <tr>
@@ -1658,8 +1013,7 @@
                                 <fmt:message key='form.bcbirthsummo.present'/>
                             </td>
                             <td><textarea name="birNurPres" style="width: 100%" cols="30"
-                                          rows="3" @oscar.formDB
-                                          dbType="varchar(255)"><carlos:encode value='<%= props.getProperty("birNurPres", "") %>'/></textarea>
+                                          rows="3"><carlos:encode value="${page.values['birNurPres']}"/></textarea>
                             </td>
                         </tr>
                         <tr>
@@ -1667,19 +1021,16 @@
                                 <fmt:message key='form.bcbirthsummo.present'/>
                             </td>
                             <td><textarea name="birOtherPres" style="width: 100%"
-                                          cols="30" rows="3" @oscar.formDB
-                                          dbType="varchar(255)"><carlos:encode value='<%= props.getProperty("birOtherPres", "") %>'/></textarea>
+                                          cols="30" rows="3"><carlos:encode value="${page.values['birOtherPres']}"/></textarea>
                             </td>
                         </tr>
                         <tr>
                             <td colspan="2" nowrap>
                                 <fmt:message key='form.bcbirthsummo.stillbirth'/>:
                                 <input type="checkbox"
-                                       name="delStillbirthAntepartum" <%= props.getProperty("delStillbirthAntepartum", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.antepartum'/>
+                                       name="delStillbirthAntepartum" ${page.checked('delStillbirthAntepartum')}/> <fmt:message key='form.bcbirthsummo.antepartum'/>
                                 <input type="checkbox"
-                                       name="delStillbirthIntrapartum" <%= props.getProperty("delStillbirthIntrapartum", "") %>
-                                       @oscar.formDB dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.intrapartum'/>
+                                       name="delStillbirthIntrapartum" ${page.checked('delStillbirthIntrapartum')}/> <fmt:message key='form.bcbirthsummo.intrapartum'/>
 
                             </td>
                         </tr>
@@ -1695,27 +1046,21 @@
             <tr>
                 <td width="60%"><B><fmt:message key='form.bcbirthsummo.commentsOnLabourAndBirth'/></B> <input
                         type="checkbox" name="comLabNormal"
-                        <%= props.getProperty("comLabNormal", "") %> @oscar.formDB
-                        dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.normal'/> &nbsp;&nbsp; <fmt:message key='form.bcbirthsummo.ifNotSpecify'/> <input
+                        ${page.checked('comLabNormal')}/> <fmt:message key='form.bcbirthsummo.normal'/> &nbsp;&nbsp; <fmt:message key='form.bcbirthsummo.ifNotSpecify'/> <input
                         type="text" name="comLabNormalSpec" size="10" maxlength="20"
-                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("comLabNormalSpec", "")) %>"
-                        @oscar.formDB/></td>
+                        value="${carlos:forHtmlAttribute(page.values['comLabNormalSpec'])}"/></td>
                 <td><fmt:message key='form.bcbirthsummo.placeOfBirth'/> <input type="checkbox" name="comLabPlaHosp"
-                        <%= props.getProperty("comLabPlaHosp", "") %> @oscar.formDB
-                                           dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.hospital'/> &nbsp;&nbsp; <input type="checkbox"
+                        ${page.checked('comLabPlaHosp')}/> <fmt:message key='form.bcbirthsummo.hospital'/> &nbsp;&nbsp; <input type="checkbox"
                                                                                               name="comLabPlaHome"
-                        <%= props.getProperty("comLabPlaHome", "") %> @oscar.formDB
-                                                                                              dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.home'/>
+                        ${page.checked('comLabPlaHome')}/> <fmt:message key='form.bcbirthsummo.home'/>
                     &nbsp;&nbsp; <input type="checkbox"
                                         name="comLabPlaTran"
-                            <%= props.getProperty("comLabPlaTran", "") %> @oscar.formDB
-                                        dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.other'/>
+                            ${page.checked('comLabPlaTran')}/> <fmt:message key='form.bcbirthsummo.other'/>
                     <input type="text" name="comLabPlaTranText" size="10" maxlength="20"
-                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("comLabPlaTranText", "")) %>" @oscar.formDB/></td>
+                           value="${carlos:forHtmlAttribute(page.values['comLabPlaTranText'])}"/></td>
             </tr>
             <tr>
-                <td colspan="2"><textarea name="comLabBirth" style="width: 100%" cols="100" rows="2" @oscar.formDB
-                                          dbType="text"><carlos:encode value='<%= props.getProperty("comLabBirth", "") %>'/></textarea>
+                <td colspan="2"><textarea name="comLabBirth" style="width: 100%" cols="100" rows="2"><carlos:encode value="${page.values['comLabBirth']}"/></textarea>
                 </td>
             </tr>
         </table>
@@ -1728,64 +1073,56 @@
 
                 <td colspan="2" nowrap><B><fmt:message key='form.bcbirthsummo.consultTo'/></B> <input type="text"
                                                                  name="consultTo" size="30" maxlength="120"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("consultTo", "")) %>"
-                                                                 @oscar.formDB/>
+                                                                 value="${carlos:forHtmlAttribute(page.values['consultTo'])}"/>
                     &nbsp; | <fmt:message key='form.bcbirthsummo.admission'/> <input type="text" name="admisDateTime"
                                               id="admisDateTime" size="12" maxlength="16"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("admisDateTime", "")) %>" @oscar.formDB/>
-                    <img src="<%= request.getContextPath() %>/images/cal.gif" id="admisDateTime_cal">
+                                              value="${carlos:forHtmlAttribute(page.values['admisDateTime'])}"/>
+                    <img src="${pageContext.request.contextPath}/images/cal.gif" id="admisDateTime_cal" alt="">
                 <td width="20%"><fmt:message key='form.bcbirthsummo.signature'/></td>
                 <td width="20%"><fmt:message key='form.bcbirthsummo.signature'/></td>
             </tr>
             <tr>
                 <td width="15%"><input type="checkbox" name="conObste"
-                        <%= props.getProperty("conObste", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.obstetrician'/>
+                        ${page.checked('conObste')}/> <fmt:message key='form.bcbirthsummo.obstetrician'/>
                 </td>
                 <td><input type="checkbox" name="conPedia"
-                        <%= props.getProperty("conPedia", "") %> @oscar.formDB
-                           dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.pediatrician'/> | <fmt:message key='form.bcbirthsummo.discharge'/> <input
+                        ${page.checked('conPedia')}/> <fmt:message key='form.bcbirthsummo.pediatrician'/> | <fmt:message key='form.bcbirthsummo.discharge'/> <input
                         type="text" name="dischargeDateTime" id="dischargeDateTime"
                         size="12" maxlength="16"
-                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dischargeDateTime", "")) %>"
-                        @oscar.formDB/> <img src="<%= request.getContextPath() %>/images/cal.gif"
-                                             id="dischargeDateTime_cal">
+                        value="${carlos:forHtmlAttribute(page.values['dischargeDateTime'])}"/> <img src="${pageContext.request.contextPath}/images/cal.gif"
+                                             id="dischargeDateTime_cal" alt="">
                     |
-                    <fmt:message key='form.bcbirthsummo.ppLos'/> <input type="text" name="ppLos" onDblClick="calcPPLOS();" class="spe" size="3" maxlength="3"
-                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ppLos", "")) %>" @oscar.formDB/> <fmt:message key='form.bcbirthsummo.hr'/>
+                    <fmt:message key='form.bcbirthsummo.ppLos'/> <input type="text" name="ppLos" data-on-dblclick="bcPerinatal.calcPPLOS" class="spe" size="3" maxlength="3"
+                                  value="${carlos:forHtmlAttribute(page.values['ppLos'])}"/> <fmt:message key='form.bcbirthsummo.hr'/>
                 </td>
                 <td><input type="text" name="conRmSignat" style="width: 100%"
                            size="30" maxlength="60"
-                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("conRmSignat", "")) %>" @oscar.formDB/>
+                           value="${carlos:forHtmlAttribute(page.values['conRmSignat'])}"/>
                 </td>
                 <td><input type="text" name="conMdSignat" style="width: 100%"
                            size="30" maxlength="60"
-                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("conMdSignat", "")) %>" @oscar.formDB/>
+                           value="${carlos:forHtmlAttribute(page.values['conMdSignat'])}"/>
                 </td>
             </tr>
             <tr>
                 <td><input type="checkbox" name="conFamPhy"
-                        <%= props.getProperty("conFamPhy", "") %> @oscar.formDB
-                           dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.familyPhysician'/>
+                        ${page.checked('conFamPhy')}/> <fmt:message key='form.bcbirthsummo.familyPhysician'/>
                 </td>
                 <td nowrap>
                     <table class="small8" width="100%" border="0" cellspacing="0"
                            cellpadding="0">
                         <tr>
                             <td nowrap><input type="checkbox" name="conOther"
-                                    <%= props.getProperty("conOther", "") %> @oscar.formDB
-                                              dbType="tinyint(1)"/> <fmt:message key='form.bcbirthsummo.other'/> <input type="text"
+                                    ${page.checked('conOther')}/> <fmt:message key='form.bcbirthsummo.other'/> <input type="text"
                                                                                   name="conOtherTxt" size="20"
                                                                                   maxlength="30"
-                                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("conOtherTxt", "")) %>"
-                                                                                  @oscar.formDB/>
+                                                                                  value="${carlos:forHtmlAttribute(page.values['conOtherTxt'])}"/>
                             </td>
                             <td align="right" nowrap><fmt:message key='form.bcbirthsummo.los'/> <input type="text"
-                                                                   name="conLos" onDblClick="calcLOS();" class="spe"
+                                                                   name="conLos" data-on-dblclick="bcPerinatal.calcLOS" class="spe"
                                                                    size="3"
                                                                    maxlength="3"
-                                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("conLos", "")) %>"
-                                                                   @oscar.formDB/> <fmt:message key='form.bcbirthsummo.hr'/>
+                                                                   value="${carlos:forHtmlAttribute(page.values['conLos'])}"/> <fmt:message key='form.bcbirthsummo.hr'/>
                             </td>
                         </tr>
                     </table>
@@ -1804,21 +1141,21 @@
             </tr>
         </table>
 
-        <table class="Head" class="hidePrint">
+                <table class="Head hidePrint">
             <tr>
                 <td align="left">
-                    <%
-                        if (!bView) {
-                    %> <input type="submit" value="<fmt:message key='global.save'/>"
-                              onclick="javascript:return onSave();"/> <input type="submit"
-                                                                             value="<fmt:message key='global.saveExit'/>"
-                                                                             onclick="javascript:return onSaveExit();"/> <%
-                    }
-                %> <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                          onclick="javascript:return onExit();"/> <input type="submit"
-                                                                         value="<fmt:message key='global.btnPrint'/>"
-                                                                         onclick="javascript:return onPrint();return false()"/>
+                    <c:if test="${!page.viewOnly}">
+                        <input type="submit" value="${carlos:forHtmlAttribute(btnSave)}"
+                               data-on-click="bcPerinatal.save"/>
+                        <input type="submit" value="${carlos:forHtmlAttribute(btnSaveExit)}"
+                               data-on-click="bcPerinatal.saveExit"/>
+                    </c:if>
+                    <input type="submit" value="${carlos:forHtmlAttribute(btnExit)}"
+                           data-on-click="bcPerinatal.exit"/>
+                    <input type="submit" value="${carlos:forHtmlAttribute(btnPrint)}"
+                           data-on-click="bcPerinatal.printPdf"/>
                 </td>
+
             </tr>
         </table>
 
@@ -1829,90 +1166,5 @@
     <br>
     <br>
     <br>
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "birTimeDate1",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "birTimeDate1_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "birTimeDate2",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "birTimeDate2_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "birTimeDate3",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "birTimeDate3_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "birTimeDate4",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "birTimeDate4_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "birTimeDate5",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "birTimeDate5_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "pg1_formDate",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "pg1_formDate_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "pg1_EDD",
-            ifFormat: "%d/%m/%Y",
-            showsTime: false,
-            button: "pg1_EDD_cal",
-            singleClick: true,
-            step: 1
-        });
-
-
-        Calendar.setup({
-            inputField: "delDecisionDate",
-            ifFormat: "%d/%m/%Y",
-            showsTime: true,
-            button: "delDecisionDate_cal",
-            singleClick: true,
-            step: 1
-        });
-
-        Calendar.setup({
-            inputField: "admisDateTime",
-            ifFormat: "%d/%m/%Y %H:%M",
-            showsTime: true,
-            button: "admisDateTime_cal",
-            singleClick: true,
-            step: 1
-        });
-        Calendar.setup({
-            inputField: "dischargeDateTime",
-            ifFormat: "%d/%m/%Y %H:%M",
-            showsTime: true,
-            button: "dischargeDateTime_cal",
-            singleClick: true,
-            step: 1
-        });
-    </script>
-    </body>
+</body>
 </html>

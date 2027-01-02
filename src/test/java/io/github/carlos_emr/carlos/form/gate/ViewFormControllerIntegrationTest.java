@@ -17,7 +17,20 @@ import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.AnnualAndLabReqFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2007FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2012FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2020FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcArClassicFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcNewbornFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcPerinatalOtherFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartBFormPageAssembler;
 import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
+import io.github.carlos_emr.carlos.form.web.MentalHealthFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RehabStudyPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RehabStudyPartBFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.junit.jupiter.api.DisplayName;
@@ -56,12 +69,26 @@ class ViewFormControllerIntegrationTest {
         RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
         FormViewVersionValidator versions = new FormViewVersionValidator(questionnaires,
                 mock(Growth0To36FormService.class), mock(ClinicalFormService.class));
+        FormPageViewModelAssembler pages = new FormPageViewModelAssembler(
+                questionnaires,
+                mock(AnnualAndLabReqFormPageAssembler.class),
+                mock(BcAr2007FormPageAssembler.class),
+                mock(BcAr2012FormPageAssembler.class),
+                mock(BcAr2020FormPageAssembler.class),
+                mock(BcArClassicFormPageAssembler.class),
+                mock(BcNewbornFormPageAssembler.class),
+                mock(BcPerinatalOtherFormPageAssembler.class),
+                mock(ClinicalPartAFormPageAssembler.class),
+                mock(ClinicalPartBFormPageAssembler.class),
+                mock(MentalHealthFormPageAssembler.class),
+                mock(RehabStudyPartAFormPageAssembler.class),
+                mock(RehabStudyPartBFormPageAssembler.class),
+                mock(RhAndGrowthFormPageAssembler.class));
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .file("WEB-INF/jsp/form/formannual.jsp", "<p>FAKE half a form</p><% if (true) throw new "
                         + failure + "(\"FAKE refusal\"); %>")
                 .controller(ViewFormController.class,
-                        () -> new ViewFormController(rights, versions, mock(RemovedForms.class),
-                                new FormPageViewModelAssembler(questionnaires)))
+                        () -> new ViewFormController(rights, versions, mock(RemovedForms.class), pages))
                 .grantRole("doctor", "_form", rights)
                 .start()) {
             JspRenderServer.RenderedPage page = server.open("/form/formannual").parameter("demographic_no", "123")

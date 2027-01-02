@@ -45,7 +45,7 @@ class RemovedFormsUnitTest {
         }
     };
     private final FormAudit audit = WebFixture.audit();
-    private final RemovedForms removed = new RemovedForms(site.registry, site, site.access(), audit);
+    private final RemovedForms removed = new RemovedForms(site.registry, site, site.access(), org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class), audit);
     private final Exchange exchange = Exchange.get("/form/fakegone", "demographic_no", "7");
 
     private FormExplanation explanation() {

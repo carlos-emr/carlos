@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -52,13 +53,15 @@ public class HistoryPageAssembler {
     private final RecordDirectory directory;
     private final FormAccess access;
     private final ProviderDao providers;
+    private final DemographicManager demographics;
 
-    public HistoryPageAssembler(FormHistory history, FormCatalog catalog, RecordDirectory directory, FormAccess access, ProviderDao providers) {
+    public HistoryPageAssembler(FormHistory history, FormCatalog catalog, RecordDirectory directory, FormAccess access, ProviderDao providers, DemographicManager demographics) {
         this.history = history;
         this.catalog = catalog;
         this.directory = directory;
         this.access = access;
         this.providers = providers;
+        this.demographics = demographics;
     }
 
     /**
@@ -75,7 +78,8 @@ public class HistoryPageAssembler {
         Map<String, String> releases = releases(shown);
         Map<String, String> authors = new HashMap<>();
         String url = FormUrls.address(FormUrls.HISTORY, form, null, patient, null);
-        return new HistoryPage(locale.toLanguageTag(), patient, name(user, patient, form, records),
+        String patientNameAge = FormExplanation.patientNameAge(demographics, user, patient);
+        return new HistoryPage(locale.toLanguageTag(), patient, patientNameAge, name(user, patient, form, records),
                 shown.stream().map(entry -> row(entry, patient, releases, authors.computeIfAbsent(entry.author() == null ? "" : entry.author(), this::author))).toList(),
                 found.problems().stream().map(problem -> new HistoryPage.Problem(problem.label(), problem.clinical())).toList(),
                 records.size(), page, pages, page == 1 ? null : FormUrls.add(url, "page", Integer.toString(page - 1)),

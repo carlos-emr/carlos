@@ -53,13 +53,16 @@ class FrmAlphaRenderingUnitTest {
 
     private String renderProperties(String fragment) {
         // <carlos:encode> without a context encodes as html content, as context="html" does (CarlosEncodeTag).
-        Pattern tags = Pattern.compile("<carlos:encode value='<%=\\s*props.getProperty\\(\"[^\"]+\",\\s*\"[^\"]*\"\\)\\s*%>'(?: context=\"(html|htmlAttribute)\")?/>");
+        Pattern tags = Pattern.compile(
+                "<carlos:encode value=\"\\$\\{page\\.valueOrDefault\\('[^']+',\\s*'[^']*'\\)\\}\"(?: context=\"(html|htmlAttribute)\")?/>");
         Matcher found = tags.matcher(fragment);
         StringBuffer result = new StringBuffer();
         while (found.find()) found.appendReplacement(result, Matcher.quoteReplacement("htmlAttribute".equals(found.group(1))
                 ? Encode.forHtmlAttribute(PAYLOAD) : Encode.forHtmlContent(PAYLOAD)));
         found.appendTail(result);
-        // Model the same stored value at a legacy unencoded expression to make this fail on original JSP markup.
-        return result.toString().replaceAll("<%=\\s*props.getProperty\\(\"[^\"]+\",\\s*\"[^\"]*\"\\)\\s*%>", Matcher.quoteReplacement(PAYLOAD));
+        // Model the same stored value at an unencoded expression to make this fail if encoding is dropped.
+        return result.toString()
+                .replaceAll("\\$\\{page\\.valueOrDefault\\('[^']+',\\s*'[^']*'\\)\\}", Matcher.quoteReplacement(PAYLOAD))
+                .replaceAll("<%=\\s*props\\.getProperty\\(\"[^\"]+\",\\s*\"[^\"]*\"\\)\\s*%>", Matcher.quoteReplacement(PAYLOAD));
     }
 }

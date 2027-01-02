@@ -103,8 +103,10 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
         assertThat(jsp).contains("/form/xmlUpload");
         assertThat(jsp).contains("enctype=\"multipart/form-data\"");
         assertThat(jsp).containsPattern("(?is)<form\\b[^>]*\\bmethod\\s*=\\s*['\"]post['\"]");
-        assertThat(jsp).contains("objectName=\"_admin,_admin.eform\" rights=\"w\"");
+        assertThat(jsp).doesNotContain("<security:oscarSec");
         assertThat(jsp).doesNotContain("objectName=\"_form\" rights=\"r\"");
+        assertThat(Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java"), StandardCharsets.UTF_8))
+                .contains("@RequiresPrivilege(value = {\"_admin.eform\", \"_admin\"}, level = SecurityInfoManager.WRITE)");
     }
 
     @Test
@@ -131,15 +133,18 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     @DisplayName("successful form XML imports should confirm completion before returning to Administration")
     void shouldConfirmSuccessfulImport_andReturnToAdministration() throws IOException {
         String jsp = Files.readString(FORM_XML_UPLOAD_SUCCESS_JSP, StandardCharsets.UTF_8);
+        String script = Files.readString(Path.of("src/main/webapp/js/form/carlosFormXmlUploadSuccess.js"), StandardCharsets.UTF_8);
 
         assertThat(PageRoutes.of("/form/xmlUpload").pages()).containsExactlyInAnyOrder(
                 "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp", "/WEB-INF/jsp/form/formXmlUpload.jsp");
         assertThat(jsp).contains("fmt:setBundle basename=\"oscarResources\"")
                 .contains("fmt:message key=\"form.xmlUploadSuccess.heading\"")
                 .contains("href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/administration\"")
-                .doesNotContain("http-equiv=\"refresh\"")
-                .contains("setTimeout(")
-                .contains("window.location.href = \"${carlos:forJavaScript(pageContext.request.contextPath)}/administration\"");
+                .contains("data-redirect-url=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/administration\"")
+                .contains("<carlos:script src=\"/js/form/carlosFormXmlUploadSuccess.js\" defer=\"defer\"/>")
+                .doesNotContain("http-equiv=\"refresh\"");
+        assertThat(script).contains("setTimeout(")
+                .contains("window.location.href = redirectUrl");
     }
 
     /** The page has an address below {@code /form/}, where every other address is a page of a form and asks for a patient. */

@@ -28,399 +28,67 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, java.util.*" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.util.EctFileUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmMentalHealthRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Mental Health Outcome</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="screen"
-              href="form/mhStyles.css">
-        <link rel="stylesheet" type="text/css" media="print" href="form/print.css">
-
-        <%
-            String formClass = "MentalHealth";
-            String formLink = "formmhoutcome.jsp";
-
-            int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-            int formId = Integer.parseInt(request.getParameter("formId"));
-            String provNo = (String) session.getAttribute("user");
-            FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-            java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-            if (formId == 0) {
-                props = ((FrmMentalHealthRecord) rec).getFormCustRecord(props, provNo);
-            }
-            EctFileUtil list = new EctFileUtil();
-            props.setProperty("c_lastVisited", "outcome");
-
-            String projecthome = oscarVariables.getProperty("project_home");
-            String path = "form/dataFiles";
-        %>
-
-
-        <script type="text/javascript" language="Javascript">
-            function popupFixedPage(vheight, vwidth, varpage) {
-                var page = "" + varpage;
-                windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-                var popup = window.open(page, "planner", windowprop);
-            }
-
-            var mainAction = "";
-            var mainTarget = "";
-
-            function getMainAction() {
-                mainAction = document.forms[0].action;
-                mainTarget = document.forms[0].target;
-            }
-
-            function onPrint() {
-                document.forms[0].submit.value = "print"; //printReferral
-                var ret = numvalidate();
-                if (ret === false) return false;
-                //if(ret==true) {
-                //ret = confirm("Do you wish to save this form and view the print preview?");
-                popupFixedPage(650, 850, '<%= request.getContextPath() %>/provider/notice.htm');
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formmhoutcomeprint";
-                document.forms[0].target = "planner";
-                HTMLFormElement.prototype.submit.call(document.forms[0]);
-                // Leave the form as Save expects to find it.
-                document.forms[0].action = mainAction;
-                document.forms[0].target = mainTarget;
-                return false;
-            }
-
-            function onSave() {
-                document.forms[0].submit.value = "save";
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-                document.forms[0].target = mainTarget;
-                var ret = checkAllDates();
-                if (ret == true) {
-                    ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-                }
-                return ret;
-            }
-
-            function onSaveExit() {
-                // Set, not left to the hidden default: after Print the field holds "print".
-                document.forms[0].submit.value = "exit";
-                var ret = checkAllDates();
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-                document.forms[0].target = mainTarget;
-                if (ret == true) {
-                    ret = confirm("Are you sure you wish to save this form and return to the encounter page?");
-                }
-                return ret;
-            }
-
-            function insert(fromName, num) {
-                switch (fromName) {
-                    case "o_sp":
-                        if (document.forms[0].o_sp1.value == "") {
-                            document.forms[0].o_sp1.value = num;
-                        } else if (document.forms[0].o_sp2.value == "") {
-                            document.forms[0].o_sp2.value = num;
-                        } else if (document.forms[0].o_sp3.value == "") {
-                            document.forms[0].o_sp3.value = num;
-                        }
-                        break;
-                    case "o_pe":
-                        if (document.forms[0].o_pe1.value == "") {
-                            document.forms[0].o_pe1.value = num;
-                        } else if (document.forms[0].o_pe2.value == "") {
-                            document.forms[0].o_pe2.value = num;
-                        } else if (document.forms[0].o_pe3.value == "") {
-                            document.forms[0].o_pe3.value = num;
-                        }
-                        break;
-                    case "o_d":
-                        if (document.forms[0].o_d1.value == "") {
-                            document.forms[0].o_d1.value = num;
-                        } else if (document.forms[0].o_d2.value == "") {
-                            document.forms[0].o_d2.value = num;
-                        } else if (document.forms[0].o_d3.value == "") {
-                            document.forms[0].o_d3.value = num;
-                        }
-                        break;
-                    case "o_pns":
-                        if (document.forms[0].o_pns1.value == "") {
-                            document.forms[0].o_pns1.value = num;
-                        } else if (document.forms[0].o_pns2.value == "") {
-                            document.forms[0].o_pns2.value = num;
-                        } else if (document.forms[0].o_pns3.value == "") {
-                            document.forms[0].o_pns3.value = num;
-                        }
-                        break;
-                    default:
-                        alert("case not covered");
-                        break;
-                }
-            }
-
-            function numvalidate() {
-                if (isNaN(document.forms[0].o_sp1.value)) {
-                    bringthToAttentionth(document.forms[0].o_sp1);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_sp2.value)) {
-                    bringthToAttentionth(document.forms[0].o_sp2);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_sp3.value)) {
-                    bringthToAttentionth(document.forms[0].o_sp3);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pe1.value)) {
-                    bringthToAttentionth(document.forms[0].o_pe1);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pe2.value)) {
-                    bringthToAttentionth(document.forms[0].o_pe2);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pe3.value)) {
-                    bringthToAttentionth(document.forms[0].o_pe3);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_d1.value)) {
-                    bringthToAttentionth(document.forms[0].o_d1);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_d2.value)) {
-                    bringthToAttentionth(document.forms[0].o_d2);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_d3.value)) {
-                    bringthToAttentionth(document.forms[0].o_d3);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pns1.value)) {
-                    bringthToAttentionth(document.forms[0].o_pns1);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pns2.value)) {
-                    bringthToAttentionth(document.forms[0].o_pns2);
-                    return false;
-                }
-                if (isNaN(document.forms[0].o_pns3.value)) {
-                    bringthToAttentionth(document.forms[0].o_pns3);
-                    return false;
-                }
-
-
-            }
-
-            function bringthToAttentionth(docItem) {
-                docItem.focus();
-                alert("This value must be numeric.");
-            }
-
-            /**
-             * DHTML date validation script. Courtesy of SmartWebby.com (http://www.smartwebby.com/dhtml/)
-             */
-// Declaring valid date character, minimum year and maximum year
-            var dtCh = "/";
-            var minYear = 1900;
-            var maxYear = 3100;
-
-            function isInteger(s) {
-                var i;
-                for (i = 0; i < s.length; i++) {
-                    // Check that current character is number.
-                    var c = s.charAt(i);
-                    if (((c < "0") || (c > "9"))) return false;
-                }
-                // All characters are numbers.
-                return true;
-            }
-
-            function stripCharsInBag(s, bag) {
-                var i;
-                var returnString = "";
-                // Search through string's characters one by one.
-                // If character is not in bag, append to returnString.
-                for (i = 0; i < s.length; i++) {
-                    var c = s.charAt(i);
-                    if (bag.indexOf(c) == -1) returnString += c;
-                }
-                return returnString;
-            }
-
-            function daysInFebruary(year) {
-                // February has 29 days in any year evenly divisible by four,
-                // EXCEPT for centurial years which are not also divisible by 400.
-                return (((year % 4 == 0) && ((!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28);
-            }
-
-            function DaysArray(n) {
-                for (var i = 1; i <= n; i++) {
-                    this[i] = 31
-                    if (i == 4 || i == 6 || i == 9 || i == 11) {
-                        this[i] = 30
-                    }
-                    if (i == 2) {
-                        this[i] = 29
-                    }
-                }
-                return this
-            }
-
-            function isDate(dtStr) {
-                var daysInMonth = DaysArray(12)
-                var pos1 = dtStr.indexOf(dtCh)
-                var pos2 = dtStr.indexOf(dtCh, pos1 + 1)
-                var strMonth = dtStr.substring(0, pos1)
-                var strDay = dtStr.substring(pos1 + 1, pos2)
-                var strYear = dtStr.substring(pos2 + 1)
-                strYr = strYear
-                if (strDay.charAt(0) == "0" && strDay.length > 1) strDay = strDay.substring(1)
-                if (strMonth.charAt(0) == "0" && strMonth.length > 1) strMonth = strMonth.substring(1)
-                for (var i = 1; i <= 3; i++) {
-                    if (strYr.charAt(0) == "0" && strYr.length > 1) strYr = strYr.substring(1)
-                }
-                month = parseInt(strMonth)
-                day = parseInt(strDay)
-                year = parseInt(strYr)
-                if (pos1 == -1 || pos2 == -1) {
-                    return "format"
-                }
-                if (month < 1 || month > 12) {
-                    return "month"
-                }
-                if (day < 1 || day > 31 || (month == 2 && day > daysInFebruary(year)) || day > daysInMonth[month]) {
-                    return "day"
-                }
-                if (strYear.length != 4 || year == 0 || year < minYear || year > maxYear) {
-                    return "year"
-                }
-                if (dtStr.indexOf(dtCh, pos2 + 1) != -1 || isInteger(stripCharsInBag(dtStr, dtCh)) == false) {
-                    return "date"
-                }
-                return true
-            }
-
-
-            function checkTypeIn(obj) {
-                if (!checkTypeNum(obj.value)) {
-                    alert("<fmt:message key='global.msgTypeANumber'/>");
-                }
-            }
-
-            function valDate(dateBox) {
-                try {
-                    var dateString = dateBox.value;
-                    if (dateString == "") {
-                        //            alert('dateString'+dateString);
-                        return true;
-                    }
-                    var dt = dateString.split('/');
-                    var y = dt[0];
-                    var m = dt[1];
-                    var d = dt[2];
-                    var orderString = m + '/' + d + '/' + y;
-                    var pass = isDate(orderString);
-
-                    if (pass != true) {
-                        alert('Invalid ' + pass + ' in field Termination Date');
-                        dateBox.focus();
-                        return false;
-                    }
-                } catch (ex) {
-                    alert('<fmt:message key='global.msgInvalidDatePrefix'/>' + dateBox.name);
-                    dateBox.focus();
-                    return false;
-                }
-                return true;
-            }
-
-            function checkAllDates() {
-                var b = true;
-                if (valDate(document.forms[0].o_formDate) == false) {
-                    b = false;
-                }
-                return b;
-            }
-        </script>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/mhStyles.css" media="screen"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosMentalHealthForm.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosMhOutcomePrint.js" defer="defer"/>
     </head>
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="getMainAction()">
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" onsubmit="return numvalidate()">
+
+    <body>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="mental-health-form"
+          data-on-submit="mentalHealth.validate"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
 
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="ID"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('ID', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.providerNoParam}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="MentalHealth"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="c_lastVisited"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_lastVisited", "Referral")) %>"/>
+               value="<carlos:encode value="${page.lastVisited}" context="htmlAttribute"/>"/>
         <input type="hidden" name="submit" value="exit"/>
 
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
-                <td align="left"><input type="submit" value="<fmt:message key='global.save'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                       value="<fmt:message key='global.saveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
-                    <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <input type="submit" value="<fmt:message key='global.btnPrint'/>"
-                           onclick="javascript:return onPrint();"/></td>
-                <td align="right"><a
-                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Referral</a>
-                    &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
+                <td align="left">
+                    <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="mentalHealth.save"/>
+                    <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="mentalHealth.saveExit"/>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="mentalHealth.exit"/>
+                    <input type="submit" value="<fmt:message key='global.btnPrint'/>" data-on-click="mentalHealth.print"/>
+                </td>
+                <td align="right">
+                    <a href="${pageContext.request.contextPath}/form/formmhreferral?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.provNo)}">Referral</a>
+                    &nbsp;|&nbsp;
+                    <a href="${pageContext.request.contextPath}/form/formmhassessment?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.provNo)}">Assessment</a>
                     &nbsp;|&nbsp; Outcome
                 </td>
             </tr>
         </table>
 
-        <table cellpadding="1" cellspacing="0" class="mainTable"
-               bgcolor="#FFF8DC">
+        <table cellpadding="1" cellspacing="0" class="mainTable" bgcolor="#FFF8DC">
             <tr>
-                <th align="center"><big>MENTAL HEALTH OUTCOME</big><br>
-                    <br>
-                </th>
+                <th align="center"><big>MENTAL HEALTH OUTCOME</big><br/><br/></th>
             </tr>
             <tr>
                 <td colspan="4">
@@ -429,199 +97,171 @@
                             <td width="50%" rowspan="5">&nbsp;</td>
                             <td>Name:</td>
                             <td align="right"><input type="text" name="c_pName" size="40"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) %>" readonly="true"/>
-                            </td>
+                                                     value="<carlos:encode value="${page.values.c_pName}" context="htmlAttribute"/>"
+                                                     readonly="readonly"/></td>
                         </tr>
                         <tr>
                             <td>Sex:</td>
                             <td align="right"><input type="text" name="c_sex" size="40"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_sex", "")) %>" readonly="true"/>
+                                                     value="<carlos:encode value="${page.values.c_sex}" context="htmlAttribute"/>"
+                                                     readonly="readonly"/></td>
+                        </tr>
+                        <tr>
+                            <td>Address:</td>
+                            <td align="right"><input type="text" name="c_address" size="40"
+                                                     value="<carlos:encode value="${page.values.c_address}" context="htmlAttribute"/>"
+                                                     readonly="readonly"/></td>
+                        </tr>
+                        <tr>
+                            <td>Home Phone:</td>
+                            <td align="right"><input type="text" name="c_homePhone" size="40"
+                                                     value="<carlos:encode value="${page.values.c_homePhone}" context="htmlAttribute"/>"
+                                                     readonly="readonly"/></td>
+                        </tr>
+                        <tr>
+                            <td>Birth Date <small>(yyyy/mm/dd)</small>:</td>
+                            <td align="right"><input type="text" name="c_birthDate" size="40"
+                                                     value="<carlos:encode value="${page.values.c_birthDate}" context="htmlAttribute"/>"
+                                                     readonly="readonly"/></td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+            <tr>
+                <td>
+                    <table class="TableWithBorder" cellpadding="2" cellspacing="0" width="100%">
+                        <tr>
+                            <td>Referral Date<small>(yyyy/mm/dd)</small>:</td>
+                            <td align="left"><input type="text" name="c_referralDate"
+                                                    value="<carlos:encode value="${page.values.c_referralDate}" context="htmlAttribute"/>"
+                                                    readonly="readonly"/></td>
+                            <td>Referred By:</td>
+                            <td align="left"><input type="text" name="c_referredBy"
+                                                    value="<carlos:encode value="${page.values.c_referredBy}" context="htmlAttribute"/>"
+                                                    readonly="readonly"/></td>
+                            <td>Number of Visits:</td>
+                            <td align="left"><input type="text" name="o_numVisits"
+                                                    value="<carlos:encode value="${page.values.o_numVisits}" context="htmlAttribute"/>"/></td>
+                        </tr>
+                        <tr>
+                            <td>Termination Date<small>(yyyy/mm/dd)</small>:</td>
+                            <td align="left"><input type="text" name="o_formDate"
+                                                    value="<carlos:encode value="${page.values.o_formDate}" context="htmlAttribute"/>"/></td>
+                            <td>HSO Specialist:</td>
+                            <td align="left"><input type="text" name="o_specialist"
+                                                    value="<carlos:encode value="${page.values.o_specialist}" context="htmlAttribute"/>"/></td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+            <tr>
+                <td colspan="4">
+                    <table border="1" cellpadding="2" cellspacing="0" width="100%">
+                        <tr>
+                            <td class="mhList" valign="top">Services Provided:<br/><br/>
+                                &nbsp; 1. <input type="text" name="o_sp1"
+                                                 value="<carlos:encode value="${page.values.o_sp1}" context="htmlAttribute"/>"
+                                                 size="2"/> &nbsp;
+                                2. <input type="text" name="o_sp2"
+                                          value="<carlos:encode value="${page.values.o_sp2}" context="htmlAttribute"/>"
+                                          size="2"/> &nbsp;
+                                3. <input type="text" name="o_sp3"
+                                          value="<carlos:encode value="${page.values.o_sp3}" context="htmlAttribute"/>"
+                                          size="2"/><br/><br/>
+                                <c:forEach items="${page.options.o_sp}" var="item">
+                                    <a href="#" class="mhlink" data-on-click="mentalHealth.insert" data-group="o_sp"
+                                       data-num="${carlos:forHtmlAttribute(item.number)}"><carlos:encode value="${item.number}"/>.
+                                        <carlos:encode value="${item.label}"/></a><br/>
+                                </c:forEach>
+                                &nbsp;<input type="text" name="o_spOther"
+                                             value="<carlos:encode value="${page.values.o_spOther}" context="htmlAttribute"/>"/>
+                            </td>
+                            <td class="mhList" valign="top">Problems Encountered:<br/><br/>
+                                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1. <input type="text" name="o_pe1"
+                                                                         value="<carlos:encode value="${page.values.o_pe1}" context="htmlAttribute"/>"
+                                                                         size="2"/> &nbsp;
+                                2. <input type="text" name="o_pe2"
+                                          value="<carlos:encode value="${page.values.o_pe2}" context="htmlAttribute"/>"
+                                          size="2"/> &nbsp;
+                                3. <input type="text" name="o_pe3"
+                                          value="<carlos:encode value="${page.values.o_pe3}" context="htmlAttribute"/>"
+                                          size="2"/><br/><br/>
+                                <c:forEach items="${page.options.o_pe}" var="item">
+                                    <a href="#" class="mhlink" data-on-click="mentalHealth.insert" data-group="o_pe"
+                                       data-num="${carlos:forHtmlAttribute(item.number)}"><carlos:encode value="${item.number}"/>.
+                                        <carlos:encode value="${item.label}"/></a><br/>
+                                </c:forEach>
+                                &nbsp;<input type="text" name="o_peOther"
+                                             value="<carlos:encode value="${page.values.o_peOther}" context="htmlAttribute"/>"/>
+                            </td>
+                            <td class="mhList" valign="top">Disposition:<br/><br/>
+                                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1. <input type="text" name="o_d1"
+                                                                         value="<carlos:encode value="${page.values.o_d1}" context="htmlAttribute"/>"
+                                                                         size="2"/> &nbsp;
+                                2. <input type="text" name="o_d2"
+                                          value="<carlos:encode value="${page.values.o_d2}" context="htmlAttribute"/>"
+                                          size="2"/> &nbsp;
+                                3. <input type="text" name="o_d3"
+                                          value="<carlos:encode value="${page.values.o_d3}" context="htmlAttribute"/>"
+                                          size="2"/><br/><br/>
+                                <c:forEach items="${page.options.o_d}" var="item">
+                                    <a href="#" class="mhlink" data-on-click="mentalHealth.insert" data-group="o_d"
+                                       data-num="${carlos:forHtmlAttribute(item.number)}"><carlos:encode value="${item.number}"/>.
+                                        <carlos:encode value="${item.label}"/></a><br/>
+                                </c:forEach>
+                                &nbsp;<input type="text" name="o_dOther"
+                                             value="<carlos:encode value="${page.values.o_dOther}" context="htmlAttribute"/>"/>
+                            </td>
+                            <td class="mhList" valign="top">Patient Not Seen:<br/><br/>
+                                &nbsp; 1. <input type="text" name="o_pns1"
+                                                 value="<carlos:encode value="${page.values.o_pns1}" context="htmlAttribute"/>"
+                                                 size="2"/> &nbsp;
+                                2. <input type="text" name="o_pns2"
+                                          value="<carlos:encode value="${page.values.o_pns2}" context="htmlAttribute"/>"
+                                          size="2"/> &nbsp;
+                                3. <input type="text" name="o_pns3"
+                                          value="<carlos:encode value="${page.values.o_pns3}" context="htmlAttribute"/>"
+                                          size="2"/><br/><br/>
+                                <c:forEach items="${page.options.o_pns}" var="item">
+                                    <a href="#" class="mhlink" data-on-click="mentalHealth.insert" data-group="o_pns"
+                                       data-num="${carlos:forHtmlAttribute(item.number)}"><carlos:encode value="${item.number}"/>.
+                                        <carlos:encode value="${item.label}"/></a><br/>
+                                </c:forEach>
+                                &nbsp;<input type="text" name="o_pnsOther"
+                                             value="<carlos:encode value="${page.values.o_pnsOther}" context="htmlAttribute"/>"/>
                             </td>
                         </tr>
-            </tr>
-            <td>Address:</td>
-            <td align="right"><input type="text" name="c_address" size="40"
-                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_address", "")) %>" readonly="true"/></td>
-            </tr>
-            <tr>
-                <td>Home Phone:</td>
-                <td align="right"><input type="text" name="c_homePhone"
-                                         size="40" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_homePhone", "")) %>"
-                                         readonly="true"/></td>
-            </tr>
-            <tr>
-                <td>Birth Date <small>(yyyy/mm/dd)</small>:</td>
-                <td align="right"><input type="text" name="c_birthDate"
-                                         size="40" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>"
-                                         readonly="true"/></td>
+                        <tr>
+                            <td class="mhSelect"><br/></td>
+                            <td class="mhSelect"><br/></td>
+                            <td class="mhSelect"><br/></td>
+                            <td class="mhSelect"><br/></td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="mhList" valign="top">Assessment Comments:<br/>
+                                <textarea class="mhOutTextarea" name="o_outComments"><carlos:encode value="${page.values.o_outComments}"/></textarea>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
             </tr>
         </table>
-        </td>
-        </tr>
-        <tr>
-            <td>
-                <table class="TableWithBorder" cellpadding="2" cellspacing="0"
-                       width="100%">
-                    <tr>
-                        <td>Referral Date<small>(yyyy/mm/dd)</small>:</td>
-                        <td align="left"><input type="text" name="c_referralDate"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_referralDate", "")) %>"
-                                                readonly="true"/></td>
-                        <td>Referred By:</td>
-                        <td align="left"><input type="text" name="c_referredBy"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_referredBy", "")) %>"
-                                                readonly="true"/></td>
-                        <td>Number of Visits:</td>
-                        <td align="left"><input type="text" name="o_numVisits"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_numVisits", "")) %>"/></td>
-                    </tr>
-                    <tr>
-                        <td>Termination Date<small>(yyyy/mm/dd)</small>:</td>
-                        <td align="left"><input type="text" name="o_formDate"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_formDate", "")) %>"/></td>
-                        <td>HSO Specialist:</td>
-                        <td align="left"><input type="text" name="o_specialist"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_specialist", "")) %>"/></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td colspan="4">
-                <table border="1" cellpadding="2" cellspacing="0" width="100%">
-                    <tr>
-                        <td class="mhList" valign="top">Services Provided:<br>
-                            <br>
-                            &nbsp; 1. <input type="text" name="o_sp1"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_sp1", "")) %>" size="2"/> &nbsp;
-                            2. <input type="text" name="o_sp2"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_sp2", "")) %>" size="2"/> &nbsp;
-                            3. <input type="text" name="o_sp3"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_sp3", "")) %>" size="2"/> <br>
-                            <br>
-                            <% String[] sp = list.loadData("mhOutcome/ServicesProvided.txt", projecthome, path);
-                                for (int i = 0; i < sp.length; i++) {
-                                    if (sp[i] != null) {
-                            %> <a
-                                    href="javascript: function myFunction() {return false; }"
-                                    class="mhlink" onclick="javascript:insert('o_sp', <%=i+1%>);"><%=i + 1%>.
-                                <%= SafeEncode.forHtmlContent(sp[i]) %>
-                            </a><br>
-                            <%
-                                    }
-                                }
-                            %> &nbsp;<input type="text" name="o_spOther"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_spOther", "")) %>"/></td>
-                        <td class="mhList" valign="top">Problems Encountered:<br>
-                            <br>
-                            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1. <input type="text" name="o_pe1"
-                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pe1", "")) %>"
-                                                                     size="2"/> &nbsp;
-                            2. <input type="text" name="o_pe2"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pe2", "")) %>" size="2"/> &nbsp;
-                            3. <input type="text" name="o_pe3"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pe3", "")) %>" size="2"/> <br>
-                            <br>
-                            <% String[] pe = list.loadData("mhOutcome/ProblemsEncountered.txt", projecthome, path);
-                                for (int i = 0; i < pe.length; i++) {
-                                    if (pe[i] != null) {
-                            %> <a
-                                    href="javascript: function myFunction() {return false; }"
-                                    class="mhlink" onclick="javascript:insert('o_pe', <%=i+1%>);"><%=i + 1%>.
-                                <%= SafeEncode.forHtmlContent(pe[i]) %>
-                            </a><br>
-                            <%
-                                    }
-                                }
-                            %> &nbsp;<input type="text" name="o_peOther"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_peOther", "")) %>"/></td>
-                        <td class="mhList" valign="top">Disposition:<br>
-                            <br>
-                            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1. <input type="text" name="o_d1"
-                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_d1", "")) %>"
-                                                                     size="2"/> &nbsp; 2.
-                            <input type="text" name="o_d2"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_d2", "")) %>" size="2"/> &nbsp; 3.
-                            <input type="text" name="o_d3"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_d3", "")) %>" size="2"/> <br>
-                            <br>
-                            <% String[] d = list.loadData("mhOutcome/Disposition.txt", projecthome, path);
-                                for (int i = 0; i < d.length; i++) {
-                                    if (d[i] != null) {
-                            %> <a
-                                    href="javascript: function myFunction() {return false; }"
-                                    class="mhlink" onclick="javascript:insert('o_d', <%=i+1%>);"><%=i + 1%>.
-                                <%= SafeEncode.forHtmlContent(d[i]) %>
-                            </a><br>
-                            <%
-                                    }
-                                }
-                            %> &nbsp;<input type="text" name="o_dOther"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_dOther", "")) %>"/></td>
-                        <td class="mhList" valign="top">Patient Not Seen:<br>
-                            <br>
-                            &nbsp; 1. <input typns="text" name="o_pns1"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pns1", "")) %>" size="2"/> &nbsp;
-                            2. <input typns="text" name="o_pns2"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pns2", "")) %>" size="2"/> &nbsp;
-                            3. <input typns="text" name="o_pns3"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pns3", "")) %>" size="2"/> <br>
-                            <br>
-                            <% String[] pns = list.loadData("mhOutcome/PatientNotSeen.txt", projecthome, path);
-                                for (int i = 0; i < pns.length; i++) {
-                                    if (pns[i] != null) {
-                            %> <a
-                                    href="javascript: function myFunction() {return false; }"
-                                    class="mhlink" onclick="javascript:insert('o_pns', <%=i+1%>);"><%=i + 1%>.
-                                <%= SafeEncode.forHtmlContent(pns[i]) %>
-                            </a><br>
-                            <%
-                                    }
-                                }
-                            %> &nbsp;<input type="text" name="o_pnsOther"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("o_pnsOther", "")) %>"/></td>
-                    </tr>
-                    <tr>
-                        <td class="mhSelect"><br>
-                        </td>
-                        <td class="mhSelect"><br>
-                        </td>
-                        <td class="mhSelect"><br>
-                        </td>
-                        <td class="mhSelect"><br>
-                        </td>
-                    </tr>
-                    <tr>
-
-                        <td colspan="4" class="mhList" valign="top">Assessment
-                            Comments:<br>
-                            <textarea class="mhOutTextarea"
-                                      name="o_outComments"><%= SafeEncode.forHtmlContent(props.getProperty("o_outComments", "")) %></textarea>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        </table>
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
-                <td align="left"><input type="submit" value="<fmt:message key='global.save'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                       value="<fmt:message key='global.saveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
-                    <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <input type="submit" value="<fmt:message key='global.btnPrint'/>"
-                           onclick="javascript:return onPrint();"/></td>
-                <td align="right"><a
-                        href="<%= request.getContextPath() %>/form/formmhreferral?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Referral</a>
-                    &nbsp;|&nbsp; <a
-                            href="<%= request.getContextPath() %>/form/formmhassessment?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%= SafeEncode.forUriComponent(provNo) %>">Assessment</a>
+                <td align="left">
+                    <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="mentalHealth.save"/>
+                    <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="mentalHealth.saveExit"/>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="mentalHealth.exit"/>
+                    <input type="submit" value="<fmt:message key='global.btnPrint'/>" data-on-click="mentalHealth.print"/>
+                </td>
+                <td align="right">
+                    <a href="${pageContext.request.contextPath}/form/formmhreferral?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.provNo)}">Referral</a>
+                    &nbsp;|&nbsp;
+                    <a href="${pageContext.request.contextPath}/form/formmhassessment?demographic_no=${carlos:forUriComponent(page.demographicNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.provNo)}">Assessment</a>
                     &nbsp;|&nbsp; Outcome
                 </td>
             </tr>
         </table>
-
     </form>
     </body>
 </html>

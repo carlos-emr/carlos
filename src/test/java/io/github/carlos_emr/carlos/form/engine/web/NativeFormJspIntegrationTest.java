@@ -93,7 +93,7 @@ class NativeFormJspIntegrationTest {
         OpenedForm opened = WebFixture.opened(plan, record);
         FormPage page = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class)).page(opened, "/carlos", "edit");
 
-        Document html = render(FORM, new FormPage(HOSTILE, "fr-CA", page.patient(), true, HOSTILE, page.json(), ""));
+        Document html = render(FORM, new FormPage(HOSTILE, "fr-CA", page.patient(), "FAKE-<b>Last</b>, FAKE-First F 40 years", true, HOSTILE, page.json(), ""));
 
         assertThat(html.select("script:not([src])")).hasSize(1);
         var data = html.selectFirst("script#native-form-data");
@@ -128,7 +128,7 @@ class NativeFormJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldPrintTheLineOfThePatient_unlessThePageNamesThePatientItself(boolean isPrinted) throws Exception {
-        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, isPrinted, "FAKE", "{}", "");
+        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, "FAKE-<b>Last</b>, FAKE-First F 40 years", isPrinted, "FAKE", "{}", "");
 
         var line = render(FORM, page).selectFirst("#native-form-patient");
 
@@ -140,7 +140,7 @@ class NativeFormJspIntegrationTest {
     void shouldSayWhatIsWrongAndWhereToGo_withoutTheRuntime() throws Exception {
         var links = List.of(new FormExplanation.Link("FAKE <i>list</i>", "/form/nativeHistory?form=a%26b&demographic_no=12"));
 
-        Document html = render(UNAVAILABLE, new FormExplanation(503, "en", "FAKE title", HOSTILE, "FAKE text <u>x</u>", WebFixture.PATIENT, links));
+        Document html = render(UNAVAILABLE, new FormExplanation(503, "en", "FAKE title", HOSTILE, "FAKE text <u>x</u>", WebFixture.PATIENT, "FAKE-<b>Last</b>, FAKE-First F 40 years", links));
 
         assertThat(html.selectFirst("h1").text()).isEqualTo("FAKE title");
         assertThat(html.selectFirst("#form-name").text()).startsWith("</script><img src=x");

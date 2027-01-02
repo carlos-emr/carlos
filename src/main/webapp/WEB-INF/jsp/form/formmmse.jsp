@@ -28,111 +28,57 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="form.mmse.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" href="form/mmseStyle.css"/>
-        <link rel="stylesheet" type="text/css" media="print" href="form/print.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/mmseStyle.css"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosClinicalPartB.js" defer="defer"/>
     </head>
-
-    <%
-        String formClass = "MMSE";
-        String formLink = "formmmse.jsp";
-
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        int provNo = Integer.parseInt((String) session.getAttribute("user"));
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-    %>
-
-    <script type="text/javascript" language="Javascript">
-        function onPrint() {
-            window.print();
-        }
-
-        function onSave() {
-            document.forms[0].submit.value = "save";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            var ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-
-            return ret;
-        }
-
-        function onSaveExit() {
-            document.forms[0].submit.value = "exit";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            var ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-
-            return ret;
-        }
-
-
-        function popup(link) {
-            windowprops = "height=700, width=960,location=no,"
-                + "scrollbars=yes, menubars=no, toolbars=no, resizable=no, top=0, left=0 titlebar=yes";
-            window.open(link, "_blank", windowprops);
-        }
-    </script>
-
-
     <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <fmt:message key="global.msgWannaSave" var="msgWannaSave"/>
+    <fmt:message key="global.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgNotSave" var="msgNotSave"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="clinicalPartB"
+          data-msg-wanna-save="${carlos:forHtmlAttribute(msgWannaSave)}"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-not-save="${carlos:forHtmlAttribute(msgNotSave)}">
 
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
         <input type="hidden" name="ID"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('ID', '0'))}"/>
         <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(page.provNo)}"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
+               value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
+        <input type="hidden" name="form_class" value="MMSE"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
         <input type="hidden" name="provNo"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(page.provNo)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table class="Head" class="hidePrint">
             <tr>
                 <td nowrap="true"><input type="submit" value="<fmt:message key='global.save'/>"
-                                         onclick="javascript:return onSave();"/> <input type="submit"
+                                         data-on-click="clinicalPartB.save"/> <input type="submit"
                                                                                         value="<fmt:message key='global.saveExit'/>"
-                                                                                        onclick="javascript:return onSaveExit();"/>
+                                                                                        data-on-click="clinicalPartB.saveExit"/>
                     <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
+                            type="submit" value="<fmt:message key="global.btnExit"/>" data-on-click="clinicalPartB.exit"/>
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
-                           onclick="javascript:return onPrint();"/></td>
+                           data-on-click="clinicalPartB.print"/></td>
             </tr>
         </table>
 
@@ -147,16 +93,16 @@
                     <table width="80%">
                         <tr>
                             <td><fmt:message key="form.mmse.label.name"/>: <input type="hidden" name="pName"
-                                             value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= props.getProperty("pName", "") %>' context="html"/>
+                                             value="${carlos:forHtmlAttribute(page.values['pName'])}"/> ${carlos:forHtmlContent(page.values['pName'])}
                             </td>
                             <td><fmt:message key="form.mmse.label.age"/>: <input type="hidden" name="age"
-                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("age", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("age", ""))%>
+                                            value="${carlos:forHtmlAttribute(page.values['age'])}"/> ${carlos:forHtmlContent(page.values['age'])}
                             </td>
                             <td><fmt:message key="form.mmse.label.sex"/>: <input type="hidden" name="sex"
-                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("sex", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("sex", ""))%>
+                                            value="${carlos:forHtmlAttribute(page.values['sex'])}"/> ${carlos:forHtmlContent(page.values['sex'])}
                             </td>
                             <td><fmt:message key="form.mmse.label.date"/>: <input type="hidden" size="10" name="formDate"
-                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("formDate", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("formDate", ""))%>
+                                             value="${carlos:forHtmlAttribute(page.values['formDate'])}"/> ${carlos:forHtmlContent(page.values['formDate'])}
                             </td>
                         </tr>
                     </table>
@@ -168,10 +114,10 @@
             </tr>
             <tr>
                 <td align="center"><textarea name="diagnosis"
-                                             style="height: 75px; width: 95%"><%=SafeEncode.forHtmlContent(props.getProperty("diagnosis", ""))%></textarea>
+                                             style="height: 75px; width: 95%">${carlos:forHtmlContent(page.values['diagnosis'])}</textarea>
                 </td>
                 <td align="center"><textarea name="meds"
-                                             style="height: 75px; width: 95%"><%=SafeEncode.forHtmlContent(props.getProperty("meds", ""))%></textarea>
+                                             style="height: 75px; width: 95%">${carlos:forHtmlContent(page.values['meds'])}</textarea>
                 </td>
             </tr>
             <tr>
@@ -187,14 +133,14 @@
                                     </tr>
                                     <tr>
                                         <td class="score"><input type="text" size="1" name="o_date"
-                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("o_date", ""))%>"/></td>
+                                                                 value="${carlos:forHtmlAttribute(page.values['o_date'])}"/></td>
                                         <td class="score">5</td>
                                         <td><fmt:message key="form.mmse.label.name"/>: year, season, month, date, day<br>
                                             <i>("What is the year...?")</i></td>
                                     </tr>
                                     <tr>
                                         <td class="score"><input type="text" size="1" name="o_place"
-                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("o_place", ""))%>"/></td>
+                                                                 value="${carlos:forHtmlAttribute(page.values['o_place'])}"/></td>
                                         <td class="score">5</td>
                                         <td><fmt:message key="form.mmse.label.name"/>: country, province, city, hospital, floor<br>
                                             <i>("Where are we? What country...?")</i></td>
@@ -207,7 +153,7 @@
                                     <tr>
                                         <td class="score"><input type="text" size="1"
                                                                  name="r_objects"
-                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("r_objects", ""))%>"/></td>
+                                                                 value="${carlos:forHtmlAttribute(page.values['r_objects'])}"/></td>
                                         <td class="score">3</td>
                                         <td><fmt:message key="form.mmse.nameThreeObjects"/><br>
                                             <fmt:message key="form.mmse.registrationInstructions"/><br>
@@ -223,7 +169,7 @@
                                     <tr>
                                         <td class="score"><input type="text" size="1"
                                                                  name="a_serial"
-                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("a_serial", ""))%>"/></td>
+                                                                 value="${carlos:forHtmlAttribute(page.values['a_serial'])}"/></td>
                             </td>
                             <td class="score">5</td>
                             <td><fmt:message key="form.mmse.serial7s"/><br>
@@ -240,7 +186,7 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="re_name"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("re_name", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['re_name'])}"/></td>
                             <td class="score">3</td>
                             <td><fmt:message key="form.mmse.recallThreeObjects"/><br>
                                 Score 1 pt. for each right answer.
@@ -253,20 +199,20 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_name"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_name", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['l_name'])}"/></td>
                             <td class="score">2</td>
                             <td><fmt:message key="form.mmse.label.name"/>: PENCIL, WATCH</td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1"
-                                                     name="l_repeat" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_repeat", ""))%>"/>
+                                                     name="l_repeat" value="${carlos:forHtmlAttribute(page.values['l_repeat'])}"/>
                             </td>
                             <td class="score">1</td>
                             <td>Repeat: <i>"NO IFS AND OR BUTS"</i></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1"
-                                                     name="l_follow" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_follow", ""))%>"/>
+                                                     name="l_follow" value="${carlos:forHtmlAttribute(page.values['l_follow'])}"/>
                             </td>
                             <td class="score">3</td>
                             <td><fmt:message key="form.mmse.threeStageCommand"/><br>
@@ -275,25 +221,25 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_read"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_read", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['l_read'])}"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.closeYourEyes"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_write"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_write", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['l_write'])}"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.writeSentence"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_copy"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_copy", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['l_copy'])}"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.copyDesign"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="total"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("total", ""))%>"/></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['total'])}"/></td>
                             <td class="score"><b>30</b></td>
                             <td><b>TOTAL</b></td>
                         </tr>
@@ -310,13 +256,13 @@
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="lc_alert"
-                                                <%=props.getProperty("lc_alert", "")%> /></td>
+                                                ${page.checked('lc_alert')} /></td>
                                         <td><input type="checkbox" name="lc_drowsy"
-                                                <%=props.getProperty("lc_drowsy", "")%> /></td>
+                                                ${page.checked('lc_drowsy')} /></td>
                                         <td><input type="checkbox" name="lc_stupor"
-                                                <%=props.getProperty("lc_stupor", "")%> /></td>
+                                                ${page.checked('lc_stupor')} /></td>
                                         <td><input type="checkbox" name="lc_coma"
-                                                <%=props.getProperty("lc_coma", "")%> /></td>
+                                                ${page.checked('lc_coma')} /></td>
                                     </tr>
                                 </table>
                             </td>
@@ -328,18 +274,18 @@
                                 <table>
                                     <tr>
                                         <td><input type="checkbox" name="i_dementia"
-                                                <%=props.getProperty("i_dementia", "")%> /></td>
+                                                ${page.checked('i_dementia')} /></td>
                                         <td width="25%">0 - 14</td>
                                         <td>Dementia</td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="i_depression"
-                                                <%=props.getProperty("i_depression", "")%> /></td>
+                                                ${page.checked('i_depression')} /></td>
                                         <td>15 - 23</td>
                                         <td><fmt:message key="form.mmse.depressionCognitiveLoss"/></td>
                                     </tr>
                                     <td><input type="checkbox" name="i_normal"
-                                            <%=props.getProperty("i_normal", "")%> /></td>
+                                            ${page.checked('i_normal')} /></td>
                                     <td>24 - 30</td>
                                     <td>Normal</td>
                         </tr>
@@ -432,13 +378,13 @@
         <table class="Head" class="hidePrint">
             <tr>
                 <td nowrap="true"><input type="submit" value="<fmt:message key='global.save'/>"
-                                         onclick="javascript:return onSave();"/> <input type="submit"
+                                         data-on-click="clinicalPartB.save"/> <input type="submit"
                                                                                         value="<fmt:message key='global.saveExit'/>"
-                                                                                        onclick="javascript:return onSaveExit();"/>
+                                                                                        data-on-click="clinicalPartB.saveExit"/>
                     <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
+                            type="submit" value="<fmt:message key="global.btnExit"/>" data-on-click="clinicalPartB.exit"/>
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
-                           onclick="javascript:return onPrint();"/></td>
+                           data-on-click="clinicalPartB.print"/></td>
             </tr>
         </table>
 

@@ -28,91 +28,40 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-<%
-    String user = (String) session.getAttribute("user");
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + user;
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, java.util.Properties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmBCAR2020Record" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
 
 
-<%
-    String formClass = "BCAR2020";
-    Integer pageNo = 2;
-    String formLink = "formBCAR2020pg2.jsp";
-
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    String provNo = (String) session.getAttribute("user");
-    String providerNo = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : loggedInInfo.getLoggedInProviderNo();
-    String appointment = request.getParameter("appointmentNo") != null ? request.getParameter("appointmentNo") : "";
-
-    FrmBCAR2020Record rec = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(formClass);
-    Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId, pageNo);
-
-    // The setting fills the box only while no hospital is stored. An earlier version of this page wrote a missing setting as the
-    // word "null" into the record: that is not the name of a hospital.
-    String referralHospital = props.getProperty("t_plannedBirthReferralHospital", "");
-    if (referralHospital.isEmpty()) {
-        referralHospital = CarlosProperties.getInstance().getProperty("BCAR_hospital", "");
-    } else if ("null".equals(referralHospital)) {
-        referralHospital = "";
-    }
-%>
-<!DOCTYPE HTML>
-<html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.formBCAR2020pg2.title"/></title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript"
-                src="<%=request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js" integrity="sha384-uKUxKad/g1pxGBGZNBDg4xZrNpozJgTottyqSYy+IWJxSXkIp8SxQMc4gB+9vKA9"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
+        <carlos:stylesheet media="all" href="/share/calendar/calendar.css" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/formBCAR2020.css"/>
 
-        <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"
-                type="text/javascript"></script>
-
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%=request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/css/formBCAR2020.css">
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <fmt:message key="global.javascript.calendar" var="calendarTexts"/>
+        <carlos:script src="/share/calendar/lang/${calendarTexts}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/js/jquery.are-you-sure.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/formBCAR2020Record.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcar2020Page.js" defer="defer"/>
 
         <!-- Field Naming Scheme throughout BCAR2020
                 c_XXXX Is a checkbox field
@@ -120,68 +69,20 @@
                 t_XXXX Is a textbox field containing text
                 s_XXXX Is a drop down field (select field)
         -->
-
-        <script type="text/javascript">
-            $(document).ready(function () {
-                init(2);
-
-                // Set values in drop downs
-                $("select[name='s_investigationsABO']").val('<carlos:encode value='<%= props.getProperty("s_investigationsABO", "UN") %>' context="javaScriptBlock"/>');
-                $("select[name='s_investigationsRhFactor']").val('<carlos:encode value='<%= props.getProperty("s_investigationsRhFactor", "UN") %>' context="javaScriptBlock"/>');
-
-                $('form').areYouSure({'addRemoveFieldsMarksDirty': true});
-            });
-
-            /*
-            * JQuery dirty form check
-            */
-            $(function () {
-
-                //dirty form enable/disable save button.
-                $("form").find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-
-                $('form').on('dirty.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').attr('disabled', true);
-                });
-
-                $('form').on('clean.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-                });
-
-            });
-
-            /*
-             * reload the are you sure form check. Usually after a
-             * javascript is run.
-             */
-            const recheckForm = function () {
-                $('form').trigger('checkform.areYouSure');
-            }
-        </script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
     </head>
 
-    <body bgproperties="fixed">
+<body bgproperties="fixed">
     <div id="maincontent">
         <div id="content_bar" class="innertube">
-            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post">
-                <input type="hidden" id="demographicNo" name="demographicNo" value="<%=demoNo%>"/>
-                <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
-                <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
-                <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>
+            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post" data-start="bcar2020" data-settings="${carlos:forJsonAttribute(page.settings)}">
+                <input type="hidden" id="demographicNo" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                <input type="hidden" id="formId" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+                <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
+                <input type="hidden" id="user" name="provNo" value="${carlos:forHtmlAttribute(page.provNo)}"/>
 
-                <input type="hidden" name="forwardTo" value="<%=pageNo%>"/>
-                <input type="hidden" name="pageNo" value="<%=pageNo%>"/>
-                <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
+                <input type="hidden" name="forwardTo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="pageNo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
 
                 <input type="hidden" id="printPg1" name="printPg1" value=""/>
                 <input type="hidden" id="printPg2" name="printPg2" value=""/>
@@ -194,12 +95,11 @@
                 <table class="sectionHeader hidePrint">
                     <tr>
                         <td align="left" rowspan="2" width="58%" style="padding:10px !important;">
-                            <input type="submit" class="btn btn-primary" value="<fmt:message key="global.save"/>" onclick="return onSave();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key='global.saveExit'/>"
-                                   onclick="return onSaveExit();"/>
+                            <input type="submit" class="btn btn-primary" data-bcar-button="save" data-on-click="bcar2020.save" value="<fmt:message key='global.save'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-bcar-button="save-exit" data-on-click="bcar2020.save-exit" value="<fmt:message key='global.saveExit'/>"/>
 
-                            <input type="submit" class="btn btn-danger" value="<fmt:message key="global.btnExit"/>" onclick="window.close();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key="global.btnPrint"/>" onclick="return onPrint();"/>
+                            <input type="submit" class="btn btn-danger" data-bcar-button="exit" data-on-click="bcar2020.exit" value="<fmt:message key='global.btnExit'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-on-click="bcar2020.print" value="<fmt:message key='global.btnPrint'/>"/>
                             <span style="display:none"><input id="printBtn" type="submit" value="PrintIt"/></span>
 
                         </td>
@@ -209,22 +109,22 @@
                             </b>
                         </td>
                         <td align="right" width="37%">
-                            <a href="javascript:void(0);" onclick="return onPageChange('1');"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="1"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
                             |
                             <b>
-                                <a href="javascript:void(0);" onclick="return onPageChange('2');"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
+                                <a href="#" data-on-click="bcar2020.page-change" data-page-no="2"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
                             </b>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('3');"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="3"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
                         </td>
                     </tr>
                     <tr>
                         <td align="right">
-                            <a href="javascript:void(0);" onclick="return onPageChange('6');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="6" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('4');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="4" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage1"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('5');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage2"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="5" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage2"/></a>
                         </td>
                     </tr>
                 </table>
@@ -256,22 +156,22 @@
                                 <tr>
                                     <td style="border-right: 1px solid black;">
                                         <input type="text" name="t_plannedBirthAt20Wks" size="15" maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_plannedBirthAt20Wks", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_plannedBirthAt20Wks'])}"/>
                                         <input type="checkbox"
-                                               name="c_plannedBirthAt20WksCopyHospital" <carlos:encode value='<%= props.getProperty("c_plannedBirthAt20WksCopyHospital", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_plannedBirthAt20WksCopyHospital" ${page.checked('c_plannedBirthAt20WksCopyHospital')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.copyToHospital"/>
                                     </td>
                                     <td style="border-left: 1px solid black;border-right: 1px solid black;">
                                         <input type="text" name="t_plannedBirthAt36Wks" size="15" maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_plannedBirthAt36Wks", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_plannedBirthAt36Wks'])}"/>
                                         <input type="checkbox"
-                                               name="c_plannedBirthAt36WksCopyHospital" <carlos:encode value='<%= props.getProperty("c_plannedBirthAt36WksCopyHospital", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_plannedBirthAt36WksCopyHospital" ${page.checked('c_plannedBirthAt36WksCopyHospital')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.copyToHospital"/>
                                     </td>
                                     <td style="border-left: 1px solid black;border-right: 1px solid black;">
                                         <input type="text" name="t_plannedBirthReferralHospital" class="text-style"
                                                size="60" maxlength="150"
-                                               value="<carlos:encode value='<%= referralHospital %>' context="htmlAttribute"/>"/>
+                                               value="${carlos:forHtmlAttribute(page.referralHospital)}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -281,14 +181,14 @@
                                             class="sub-text">(dd/mm/yyyy)</span>
                                         <input type="text" id="d_confirmedEDD" name="d_confirmedEDD"
                                                title="Section 12 - Confirmed EDD" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_confirmedEDD", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_confirmedEDD_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_confirmedEDD'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_confirmedEDD_cal">
                                         <fmt:message key="form.formBCAR2020pg2.label.by"/>
                                         <input type="checkbox"
-                                               name="c_confirmedEDDUS" <carlos:encode value='<%= props.getProperty("c_confirmedEDDUS", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_confirmedEDDUS" ${page.checked('c_confirmedEDDUS')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.us"/>
                                         <input type="checkbox"
-                                               name="c_confirmedEDDIVF" <carlos:encode value='<%= props.getProperty("c_confirmedEDDIVF", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_confirmedEDDIVF" ${page.checked('c_confirmedEDDIVF')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.ivf"/>
                                     </td>
                                 </tr>
@@ -333,22 +233,22 @@
                                         1.
                                         <input type="text" id="d_investigationsAntibody1"
                                                name="d_investigationsAntibody1" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_investigationsAntibody1", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_investigationsAntibody1_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_investigationsAntibody1'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_investigationsAntibody1_cal">
                                         <input type="text" name="t_investigationsAntibody1" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsAntibody1", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsAntibody1'])}"/>
                                     </td>
                                     <td>
                                         1.
                                         <input type="text" id="d_investigationsRhIgDate1"
                                                name="d_investigationsRhIgDate1" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_investigationsRhIgDate1", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_investigationsRhIgDate1_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_investigationsRhIgDate1'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_investigationsRhIgDate1_cal">
                                     </td>
                                     <td>
                                         T1
                                         <input type="text" name="t_investigationsHemoglobinT1" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsHemoglobinT1", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsHemoglobinT1'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -372,22 +272,22 @@
                                         2.
                                         <input type="text" id="d_investigationsAntibody2"
                                                name="d_investigationsAntibody2" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_investigationsAntibody2", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_investigationsAntibody2_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_investigationsAntibody2'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_investigationsAntibody2_cal">
                                         <input type="text" name="t_investigationsAntibody2" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsAntibody2", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsAntibody2'])}"/>
                                     </td>
                                     <td>
                                         2.
                                         <input type="text" id="d_investigationsRhIgDate2"
                                                name="d_investigationsRhIgDate2" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_investigationsRhIgDate2", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_investigationsRhIgDate2_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_investigationsRhIgDate2'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_investigationsRhIgDate2_cal">
                                     </td>
                                     <td>
                                         T3
                                         <input type="text" name="t_investigationsHemoglobinT3" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsHemoglobinT3", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsHemoglobinT3'])}"/>
                                     </td>
                                 </tr>
                             </table>
@@ -416,12 +316,12 @@
                                     </td>
                                     <td width="10%">
                                         <input type="checkbox"
-                                               name="c_investigationsRubellaImm" <carlos:encode value='<%= props.getProperty("c_investigationsRubellaImm", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsRubellaImm" ${page.checked('c_investigationsRubellaImm')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.yes"/>
                                     </td>
                                     <td width="10%">
                                         <input type="checkbox"
-                                               name="c_investigationsRubellaNonImm" <carlos:encode value='<%= props.getProperty("c_investigationsRubellaNonImm", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsRubellaNonImm" ${page.checked('c_investigationsRubellaNonImm')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.no"/>
                                     </td>
                                     <td width="32%">
@@ -432,12 +332,12 @@
 											</span>
                                             <input type="text" name="t_investigationsRubellaValue" size="10"
                                                    maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsRubellaValue", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsRubellaValue'])}"/>
                                         </div>
                                     </td>
                                     <td width="31%">
                                         <input type="checkbox"
-                                               name="c_investigationsRubellaPPVaccine" <carlos:encode value='<%= props.getProperty("c_investigationsRubellaPPVaccine", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsRubellaPPVaccine" ${page.checked('c_investigationsRubellaPPVaccine')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.postpartumVaccineRequired"/>
                                     </td>
                                 </tr>
@@ -447,24 +347,24 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHIVNeg" <carlos:encode value='<%= props.getProperty("c_investigationsHIVNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHIVNeg" ${page.checked('c_investigationsHIVNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.no"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHIVPos" <carlos:encode value='<%= props.getProperty("c_investigationsHIVPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHIVPos" ${page.checked('c_investigationsHIVPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.yes"/>
                                     </td>
                                     <td>
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsHIVComment" class="text-style"
                                                    size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsHIVComment", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsHIVComment'])}"/>
                                         </div>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHIVT3Repeat" <carlos:encode value='<%= props.getProperty("c_investigationsHIVT3Repeat", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHIVT3Repeat" ${page.checked('c_investigationsHIVT3Repeat')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.t3RepeatHighRisk"/>
                                     </td>
                                 </tr>
@@ -474,19 +374,19 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsSyphilisNR" <carlos:encode value='<%= props.getProperty("c_investigationsSyphilisNR", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsSyphilisNR" ${page.checked('c_investigationsSyphilisNR')} />
                                         N/R
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsSyphilisR" <carlos:encode value='<%= props.getProperty("c_investigationsSyphilisR", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsSyphilisR" ${page.checked('c_investigationsSyphilisR')} />
                                         R
                                     </td>
                                     <td colspan="2">
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsSyphilisComment" class="text-style"
                                                    size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsSyphilisComment", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsSyphilisComment'])}"/>
                                         </div>
                                     </td>
                                 </tr>
@@ -496,12 +396,12 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgNR" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgNR", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgNR" ${page.checked('c_investigationsHBsAgNR')} />
                                         N/R
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgR" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgR", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgR" ${page.checked('c_investigationsHBsAgR')} />
                                         R
                                     </td>
                                     <td>
@@ -510,23 +410,23 @@
                                             <span class="sub-text">(IU/mL)</span>
                                             <input type="text" name="t_investigationsHBsAgHBV" class="text-style"
                                                    size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsHBsAgHBV", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsHBsAgHBV'])}"/>
                                         </div>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgPartner" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgPartner", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgPartner" ${page.checked('c_investigationsHBsAgPartner')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.partnerHouseholdContact"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgAntiViral" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgAntiViral", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgAntiViral" ${page.checked('c_investigationsHBsAgAntiViral')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.antiviralTherapyRequired"/>
                                         <br/>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgNewbornVaccine" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgNewbornVaccine", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgNewbornVaccine" ${page.checked('c_investigationsHBsAgNewbornVaccine')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.newbornVaccineRequired"/>
                                         <br/>
                                         <input type="checkbox"
-                                               name="c_investigationsHBsAgNewbornHBIg" <carlos:encode value='<%= props.getProperty("c_investigationsHBsAgNewbornHBIg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsHBsAgNewbornHBIg" ${page.checked('c_investigationsHBsAgNewbornHBIg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.newbornHbIgRequired"/>
                                         <br/>
                                     </td>
@@ -537,24 +437,24 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGonorrheaNeg" <carlos:encode value='<%= props.getProperty("c_investigationsGonorrheaNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGonorrheaNeg" ${page.checked('c_investigationsGonorrheaNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGonorrheaPos" <carlos:encode value='<%= props.getProperty("c_investigationsGonorrheaPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGonorrheaPos" ${page.checked('c_investigationsGonorrheaPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsGonorrheaComment"
                                                    class="text-style" size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsGonorrheaComment", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsGonorrheaComment'])}"/>
                                         </div>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGonorrheaT3Repeat" <carlos:encode value='<%= props.getProperty("c_investigationsGonorrheaT3Repeat", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGonorrheaT3Repeat" ${page.checked('c_investigationsGonorrheaT3Repeat')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.t3RepeatPos"/>
                                     </td>
                                 </tr>
@@ -564,24 +464,24 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsChlamydiaNeg" <carlos:encode value='<%= props.getProperty("c_investigationsChlamydiaNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsChlamydiaNeg" ${page.checked('c_investigationsChlamydiaNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsChlamydiaPos" <carlos:encode value='<%= props.getProperty("c_investigationsChlamydiaPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsChlamydiaPos" ${page.checked('c_investigationsChlamydiaPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsChlamydiaComment"
                                                    class="text-style" size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsChlamydiaComment", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsChlamydiaComment'])}"/>
                                         </div>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsChlamydiaT3Repeat" <carlos:encode value='<%= props.getProperty("c_investigationsChlamydiaT3Repeat", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsChlamydiaT3Repeat" ${page.checked('c_investigationsChlamydiaT3Repeat')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.t3RepeatPos"/>
                                     </td>
                                 </tr>
@@ -591,12 +491,12 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsUrineNeg" <carlos:encode value='<%= props.getProperty("c_investigationsUrineNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsUrineNeg" ${page.checked('c_investigationsUrineNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsUrinePos" <carlos:encode value='<%= props.getProperty("c_investigationsUrinePos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsUrinePos" ${page.checked('c_investigationsUrinePos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
@@ -604,14 +504,14 @@
                                             <fmt:message key="form.formBCAR2020pg2.label.culture"/>
                                             <input type="text" name="t_investigationsUrineCulture" class="text-style"
                                                    size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsUrineCulture", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsUrineCulture'])}"/>
                                         </div>
                                     </td>
                                     <td>
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsUrineComment" class="text-style"
                                                    size="10" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsUrineComment", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsUrineComment'])}"/>
                                         </div>
                                     </td>
                                 </tr>
@@ -626,16 +526,16 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMTestDeclined" <carlos:encode value='<%= props.getProperty("c_investigationsGDMTestDeclined", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMTestDeclined" ${page.checked('c_investigationsGDMTestDeclined')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.gdmTestDeclined"/>
                                     </td>
                                     <td rowspan="2" valign="top">
                                         <input type="checkbox"
-                                               name="c_investigationsGDMDietControlled" <carlos:encode value='<%= props.getProperty("c_investigationsGDMDietControlled", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMDietControlled" ${page.checked('c_investigationsGDMDietControlled')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.dietControlled"/>
                                         <br/>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMInsulinReqd" <carlos:encode value='<%= props.getProperty("c_investigationsGDMInsulinReqd", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMInsulinReqd" ${page.checked('c_investigationsGDMInsulinReqd')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.insulinRequired"/>
                                     </td>
                                 </tr>
@@ -646,12 +546,12 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMGCTNeg" <carlos:encode value='<%= props.getProperty("c_investigationsGDMGCTNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMGCTNeg" ${page.checked('c_investigationsGDMGCTNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMGCTPos" <carlos:encode value='<%= props.getProperty("c_investigationsGDMGCTPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMGCTPos" ${page.checked('c_investigationsGDMGCTPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
@@ -659,7 +559,7 @@
                                         <span class="sub-text">(mmol/L)</span>
                                         @1hr
                                         <input type="text" name="t_investigationsGDMGCT1hr" size="6" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsGDMGCT1hr", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsGDMGCT1hr'])}"/>
                                     </td>
                                 </tr>
                                 <tr class="noBorderTopBottom">
@@ -669,12 +569,12 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMGTTNeg" <carlos:encode value='<%= props.getProperty("c_investigationsGDMGTTNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMGTTNeg" ${page.checked('c_investigationsGDMGTTNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGDMGTTPos" <carlos:encode value='<%= props.getProperty("c_investigationsGDMGTTPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGDMGTTPos" ${page.checked('c_investigationsGDMGTTPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
@@ -682,15 +582,15 @@
                                         <span class="sub-text">(mmol/L)</span>
                                         @1hr
                                         <input type="text" name="t_investigationsGDMGTT1hr" size="6" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsGDMGTT1hr", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsGDMGTT1hr'])}"/>
                                     </td>
                                     <td>
                                         @2hr
                                         <input type="text" name="t_investigationsGDMGTT2hr" size="6" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsGDMGTT2hr", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsGDMGTT2hr'])}"/>
                                         @3hr
                                         <input type="text" name="t_investigationsGDMGTT3hr" size="6" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsGDMGTT3hr", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_investigationsGDMGTT3hr'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -700,12 +600,12 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGBSNeg" <carlos:encode value='<%= props.getProperty("c_investigationsGBSNeg", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGBSNeg" ${page.checked('c_investigationsGBSNeg')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.neg"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGBSPos" <carlos:encode value='<%= props.getProperty("c_investigationsGBSPos", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGBSPos" ${page.checked('c_investigationsGBSPos')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.pos"/>
                                     </td>
                                     <td>
@@ -713,12 +613,12 @@
                                         <span class="sub-text">(dd/mm/yyyy)</span>
                                         <input type="text" id="d_investigationsGBSDate" name="d_investigationsGBSDate"
                                                size="8" maxlength="20"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_investigationsGBSDate", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_investigationsGBSDate_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_investigationsGBSDate'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_investigationsGBSDate_cal">
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_investigationsGBSCopyHospital" <carlos:encode value='<%= props.getProperty("c_investigationsGBSCopyHospital", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_investigationsGBSCopyHospital" ${page.checked('c_investigationsGBSCopyHospital')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.copyToHospital"/>
                                     </td>
                                 </tr>
@@ -727,7 +627,7 @@
                                         <fmt:message key="form.formBCAR2020pg2.label.otherExample"/>
                                         <div class="divFlex">
                                             <input type="text" name="t_investigationsOther" size="60" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_investigationsOther", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_investigationsOther'])}"/>
                                         </div>
                                     </td>
                                 </tr>
@@ -741,7 +641,7 @@
                                     </td>
                                     <td colspan="2">
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticDeclined" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticDeclined", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticDeclined" ${page.checked('c_prenatalGeneticDeclined')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.declined"/>
                                     </td>
                                     <td style="border-left: 1px solid black;">
@@ -751,56 +651,56 @@
                                 <tr>
                                     <td width="18%">
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticSIPS" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticSIPS", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticSIPS" ${page.checked('c_prenatalGeneticSIPS')} />
                                         SIPS
                                     </td>
                                     <td width="20%">
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticIPS" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticIPS", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticIPS" ${page.checked('c_prenatalGeneticIPS')} />
                                         IPS
                                     </td>
                                     <td width="20">
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticQuad" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticQuad", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticQuad" ${page.checked('c_prenatalGeneticQuad')} />
                                         Quad
                                     </td>
                                     <td width="10%">
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticCVS" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticCVS", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticCVS" ${page.checked('c_prenatalGeneticCVS')} />
                                         CVS
                                     </td>
                                     <td width="32%" style="border-left: 1px solid black;" rowspan="2">
                                         <div class="divFlex">
                                             <textarea id="t_prenatalGeneticResults" name="t_prenatalGeneticResults"
                                                       style="width: 100%; height:40px;" size="30"
-                                                      maxlength="200"><%= UtilMisc.htmlEscape(props.getProperty("t_prenatalGeneticResults", "")) %></textarea>
+                                                      maxlength="200">${carlos:forHtmlContent(page.values['t_prenatalGeneticResults'])}</textarea>
                                         </div>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticNIPTMSP" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticNIPTMSP", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticNIPTMSP" ${page.checked('c_prenatalGeneticNIPTMSP')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.niptMsp"/>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticNIPTSelf" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticNIPTSelf", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticNIPTSelf" ${page.checked('c_prenatalGeneticNIPTSelf')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.niptSelfPay"/>
                                     </td>
                                     <td>
                                         <div class="divFlex">
                                             <input type="checkbox"
-                                                   name="c_prenatalGeneticOther" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticOther", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                   name="c_prenatalGeneticOther" ${page.checked('c_prenatalGeneticOther')} />
                                             <fmt:message key="form.formBCAR2020pg2.label.other"/>
                                             <input type="text" name="t_prenatalGeneticOtherDetails" size="10"
                                                    maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_prenatalGeneticOtherDetails", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_prenatalGeneticOtherDetails'])}"/>
                                         </div>
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_prenatalGeneticAmnio" <carlos:encode value='<%= props.getProperty("c_prenatalGeneticAmnio", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_prenatalGeneticAmnio" ${page.checked('c_prenatalGeneticAmnio')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.amnio"/>
                                     </td>
                                 </tr>
@@ -814,7 +714,7 @@
                                     </td>
                                     <td width="39%">
                                         <input type="checkbox"
-                                               name="c_edinburgDeclined" <carlos:encode value='<%= props.getProperty("c_edinburgDeclined", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_edinburgDeclined" ${page.checked('c_edinburgDeclined')} />
                                         <fmt:message key="form.formBCAR2020pg2.label.declined"/>
                                     </td>
                                 </tr>
@@ -824,14 +724,14 @@
                                         <span class="sub-text">(dd/mm/yyyy)</span>
                                         <input type="text" id="d_edinburgDate" name="d_edinburgDate"
                                                title="<fmt:message key='form.formBCAR2020pg2.title.edinburghDate'/>" size="10" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("d_edinburgDate", "")) %>"/>
-                                        <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_edinburgDate_cal">
+                                               value="${carlos:forHtmlAttribute(page.values['d_edinburgDate'])}"/>
+                                        <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_edinburgDate_cal">
                                         <fmt:message key="form.formBCAR2020pg2.label.ga"/>
                                         <span class="sub-text">(wks/days)</span>
                                         <input type="text" name="t_edinburgGA" title="<fmt:message key='form.formBCAR2020pg2.title.edinburghGA'/>"
                                                class="calcField" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_edinburgGA", "")) %>"
-                                               onDblClick="getGAByFieldDate('t_edinburgGA', 'd_confirmedEDD', 'd_edinburgDate')"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_edinburgGA'])}"
+                                               data-on-dblclick="bcar2020.calc-ga" data-result="t_edinburgGA" data-edd="d_confirmedEDD" data-comparison="d_edinburgDate"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -840,21 +740,21 @@
                                             <div>
                                                 <fmt:message key="form.formBCAR2020pg2.label.totalScore"/>
                                                 <input type="text" name="t_edinburgTotalScore" size="6" maxlength="150"
-                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_edinburgTotalScore", "")) %>"/>
+                                                       value="${carlos:forHtmlAttribute(page.values['t_edinburgTotalScore'])}"/>
                                             </div>
                                             <div>
                                                 <fmt:message key="form.formBCAR2020pg2.label.anxietySubscore"/>
                                                 <span class="sub-text">(questions 3-5)</span>
                                                 <input type="text" name="t_edinburgAnxietySubscore" size="6"
                                                        maxlength="150"
-                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_edinburgAnxietySubscore", "")) %>"/>
+                                                       value="${carlos:forHtmlAttribute(page.values['t_edinburgAnxietySubscore'])}"/>
                                             </div>
                                             <div>
                                                 <fmt:message key="form.formBCAR2020pg2.label.selfHarmSubscore"/>
                                                 <span class="sub-text">(question 10)</span>
                                                 <input type="text" name="t_edinburgSelfharmSubscore" size="6"
                                                        maxlength="150"
-                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_edinburgSelfharmSubscore", "")) %>"/>
+                                                       value="${carlos:forHtmlAttribute(page.values['t_edinburgSelfharmSubscore'])}"/>
                                             </div>
                                         </div>
                                     </td>
@@ -864,7 +764,7 @@
                                         <div class="divFlex">
                                                 <fmt:message key="form.formBCAR2020pg2.label.followUp"/>
                                             <input type="text" name="t_edinburgFollowup" size="20" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("t_edinburgFollowup", "")) %>"/>
+                                                   value="${carlos:forHtmlAttribute(page.values['t_edinburgFollowup'])}"/>
                                         </div>
                                     </td>
                                 </tr>
@@ -879,7 +779,7 @@
                                         <fmt:message key="form.formBCAR2020pg2.label.surname"/><br/>
                                         <input type="text" name="t_patientSurname" class="text-style" size="30"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientSurname", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientSurname'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -887,7 +787,7 @@
                                         <fmt:message key="form.formBCAR2020pg2.label.givenName"/><br/>
                                         <input type="text" name="t_patientGivenName" class="text-style" size="30"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientGivenName", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientGivenName'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -897,7 +797,7 @@
                                         <fmt:message key="form.formBCAR2020pg2.label.addressNumberStreetName"/><br/>
                                         <input type="text" name="t_patientAddress" class="text-style" size="60"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientAddress", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientAddress'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -905,19 +805,19 @@
                                         <fmt:message key="form.formBCAR2020pg2.label.city"/><br/>
                                         <input type="text" name="t_patientCity" class="text-style" size="60"
                                                maxlength="50"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientCity", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientCity'])}"/>
                                     </td>
                                     <td width="25%">
                                         <fmt:message key="form.formBCAR2020pg2.label.province"/><br/>
                                         <input type="text" name="t_patientProvince" class="text-style" size="60"
                                                maxlength="80"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientProvince", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientProvince'])}"/>
                                     </td>
                                     <td width="25%">
                                         <fmt:message key="form.formBCAR2020pg2.label.postalCode"/><br/>
                                         <input type="text" name="t_patientPostal" class="text-style" size="60"
                                                maxlength="10"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPostal", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientPostal'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -938,17 +838,17 @@
                                                 <td>
                                                     <input type="text" name="t_patientPhone" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhone", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhone'])}"/>
                                                 </td>
                                                 <td>
                                                     <input type="text" name="t_patientPhoneWork" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhoneWork", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhoneWork'])}"/>
                                                 </td>
                                                 <td>
                                                     <input type="text" name="t_patientPhoneCell" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhoneCell", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhoneCell'])}"/>
                                                 </td>
                                             </tr>
                                         </table>
@@ -959,7 +859,7 @@
                                         <fmt:message key="form.formBCAR2020pg1.label.personalHealthNumber"/><br/>
                                         <input type="text" name="t_patientHIN" class="text-style" size="60"
                                                maxlength="10"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientHIN", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientHIN'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -994,20 +894,20 @@
                                         <div class="div-center" style="margin-top:1px;">
                                             <input type="text" id="d_imagingDate1" name="d_imagingDate1"
                                                    title="<fmt:message key='form.formBCAR2020pg2.title.usImagingDate'/>" size="9" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("d_imagingDate1", "")) %>"/>
-                                            <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_imagingDate1_cal">
+                                                   value="${carlos:forHtmlAttribute(page.values['d_imagingDate1'])}"/>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_imagingDate1_cal">
                                         </div>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingGA1" title="<fmt:message key='form.formBCAR2020pg2.title.usImagingGA'/>"
                                                class="calcField" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingGA1", "")) %>"
-                                               onDblClick="getGAByFieldDate('t_imagingGA1', 'd_confirmedEDD', 'd_imagingDate1')"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingGA1'])}"
+                                               data-on-dblclick="bcar2020.calc-ga" data-result="t_imagingGA1" data-edd="d_confirmedEDD" data-comparison="d_imagingDate1"/>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingComments1" class="text-style" size="60"
                                                maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingComments1", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingComments1'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1015,20 +915,20 @@
                                         <div class="div-center" style="margin-top:1px;">
                                             <input type="text" id="d_imagingDate2" name="d_imagingDate2"
                                                    title="<fmt:message key='form.formBCAR2020pg2.title.usImagingDate'/>" size="9" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("d_imagingDate2", "")) %>"/>
-                                            <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_imagingDate2_cal">
+                                                   value="${carlos:forHtmlAttribute(page.values['d_imagingDate2'])}"/>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_imagingDate2_cal">
                                         </div>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingGA2" title="<fmt:message key='form.formBCAR2020pg2.title.usImagingGA'/>"
                                                class="calcField" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingGA2", "")) %>"
-                                               onDblClick="getGAByFieldDate('t_imagingGA2', 'd_confirmedEDD', 'd_imagingDate2')"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingGA2'])}"
+                                               data-on-dblclick="bcar2020.calc-ga" data-result="t_imagingGA2" data-edd="d_confirmedEDD" data-comparison="d_imagingDate2"/>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingComments2" class="text-style" size="60"
                                                maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingComments2", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingComments2'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1036,20 +936,20 @@
                                         <div class="div-center" style="margin-top:1px;">
                                             <input type="text" id="d_imagingDate3" name="d_imagingDate3"
                                                    title="<fmt:message key='form.formBCAR2020pg2.title.usImagingDate'/>" size="9" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("d_imagingDate3", "")) %>"/>
-                                            <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_imagingDate3_cal">
+                                                   value="${carlos:forHtmlAttribute(page.values['d_imagingDate3'])}"/>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_imagingDate3_cal">
                                         </div>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingGA3" title="<fmt:message key='form.formBCAR2020pg2.title.usImagingGA'/>"
                                                class="calcField" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingGA3", "")) %>"
-                                               onDblClick="getGAByFieldDate('t_imagingGA3', 'd_confirmedEDD', 'd_imagingDate3')"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingGA3'])}"
+                                               data-on-dblclick="bcar2020.calc-ga" data-result="t_imagingGA3" data-edd="d_confirmedEDD" data-comparison="d_imagingDate3"/>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingComments3" class="text-style" size="60"
                                                maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingComments3", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingComments3'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1057,20 +957,20 @@
                                         <div class="div-center" style="margin-top:1px;">
                                             <input type="text" id="d_imagingDate4" name="d_imagingDate4"
                                                    title="<fmt:message key='form.formBCAR2020pg2.title.usImagingDate'/>" size="9" maxlength="150"
-                                                   value="<%= UtilMisc.htmlEscape(props.getProperty("d_imagingDate4", "")) %>"/>
-                                            <img src="<%= request.getContextPath() %>/images/cal.gif" id="d_imagingDate4_cal">
+                                                   value="${carlos:forHtmlAttribute(page.values['d_imagingDate4'])}"/>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="d_imagingDate4_cal">
                                         </div>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingGA4" title="<fmt:message key='form.formBCAR2020pg2.title.usImagingGA'/>"
                                                class="calcField" size="8" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingGA4", "")) %>"
-                                               onDblClick="getGAByFieldDate('t_imagingGA4', 'd_confirmedEDD', 'd_imagingDate4')"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingGA4'])}"
+                                               data-on-dblclick="bcar2020.calc-ga" data-result="t_imagingGA4" data-edd="d_confirmedEDD" data-comparison="d_imagingDate4"/>
                                     </td>
                                     <td>
                                         <input type="text" name="t_imagingComments4" class="text-style" size="60"
                                                maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_imagingComments4", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_imagingComments4'])}"/>
                                     </td>
                                 </tr>
                             </table>
@@ -1088,13 +988,13 @@
                                     </td>
                                     <td width="60%">
                                         <input type="checkbox"
-                                               name="c_considerationsPregnancySingleton" <carlos:encode value='<%= props.getProperty("c_considerationsPregnancySingleton", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsPregnancySingleton" ${page.checked('c_considerationsPregnancySingleton')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.singleton"/>
                                         <input type="checkbox"
-                                               name="c_considerationsPregnancyTwin" <carlos:encode value='<%= props.getProperty("c_considerationsPregnancyTwin", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsPregnancyTwin" ${page.checked('c_considerationsPregnancyTwin')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.twin"/>
                                         <input type="checkbox"
-                                               name="c_considerationsPregnancyMultiple" <carlos:encode value='<%= props.getProperty("c_considerationsPregnancyMultiple", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsPregnancyMultiple" ${page.checked('c_considerationsPregnancyMultiple')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.multiple"/>
                                     </td>
                                 </tr>
@@ -1104,13 +1004,13 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACEligNo" <carlos:encode value='<%= props.getProperty("c_considerationsVBACEligNo", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACEligNo" ${page.checked('c_considerationsVBACEligNo')} />
                                         <fmt:message key="global.no"/>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACEligYes" <carlos:encode value='<%= props.getProperty("c_considerationsVBACEligYes", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACEligYes" ${page.checked('c_considerationsVBACEligYes')} />
                                         <fmt:message key="global.yes"/>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACEligNA" <carlos:encode value='<%= props.getProperty("c_considerationsVBACEligNA", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACEligNA" ${page.checked('c_considerationsVBACEligNA')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.na"/>
                                     </td>
                                 </tr>
@@ -1120,13 +1020,13 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACPlanNo" <carlos:encode value='<%= props.getProperty("c_considerationsVBACPlanNo", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACPlanNo" ${page.checked('c_considerationsVBACPlanNo')} />
                                         <fmt:message key="global.no"/>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACPlanYes" <carlos:encode value='<%= props.getProperty("c_considerationsVBACPlanYes", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACPlanYes" ${page.checked('c_considerationsVBACPlanYes')} />
                                         <fmt:message key="global.yes"/>
                                         <input type="checkbox"
-                                               name="c_considerationsVBACPlanNA" <carlos:encode value='<%= props.getProperty("c_considerationsVBACPlanNA", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsVBACPlanNA" ${page.checked('c_considerationsVBACPlanNA')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.na"/>
                                     </td>
                                 </tr>
@@ -1136,13 +1036,13 @@
                                     </td>
                                     <td>
                                         <input type="checkbox"
-                                               name="c_considerationsBreastfeedNo" <carlos:encode value='<%= props.getProperty("c_considerationsBreastfeedNo", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsBreastfeedNo" ${page.checked('c_considerationsBreastfeedNo')} />
                                         <fmt:message key="global.no"/>
                                         <input type="checkbox"
-                                               name="c_considerationsBreastfeedYes" <carlos:encode value='<%= props.getProperty("c_considerationsBreastfeedYes", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsBreastfeedYes" ${page.checked('c_considerationsBreastfeedYes')} />
                                         <fmt:message key="global.yes"/>
                                         <input type="checkbox"
-                                               name="c_considerationsBreastfeedUN" <carlos:encode value='<%= props.getProperty("c_considerationsBreastfeedUN", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_considerationsBreastfeedUN" ${page.checked('c_considerationsBreastfeedUN')} />
                                         <fmt:message key="form.formBCAR2020pg2.option.undecided"/>
                                     </td>
                                 </tr>
@@ -1153,7 +1053,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsLifestyle" class="text-style" size="60"
                                                maxlength="39"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsLifestyle", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsLifestyle'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1163,7 +1063,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsPregnancy" class="text-style" size="60"
                                                maxlength="48"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsPregnancy", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsPregnancy'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1173,7 +1073,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsLabour" class="text-style" size="60"
                                                maxlength="45"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsLabour", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsLabour'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1183,7 +1083,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsBreastfeeding" class="text-style"
                                                size="60" maxlength="48"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsBreastfeeding", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsBreastfeeding'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1193,7 +1093,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsPostpartum" class="text-style"
                                                size="60" maxlength="48"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsPostpartum", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsPostpartum'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1203,7 +1103,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsContraception" class="text-style"
                                                size="60" maxlength="41"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsContraception", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsContraception'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -1213,7 +1113,7 @@
                                     <td>
                                         <input type="text" name="t_considerationsNewborn" class="text-style" size="60"
                                                maxlength="48"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_considerationsNewborn", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_considerationsNewborn'])}"/>
                                     </td>
                                 </tr>
                             </table>
@@ -1279,21 +1179,50 @@
                             <fmt:message key="form.formBCAR2020pg2.label.initials"/>
                         </th>
                     </tr>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "1")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "2")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "3")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "4")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "5")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "6")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "7")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "8")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "9")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "10")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "11")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "12")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "13")%>
-                    <%=((FrmBCAR2020Record) rec).createPrenatalVisitRow(props, "14")%>
+                    <c:forEach items="${page.visitRows}" var="row">
                     <tr>
+                        <td>
+                            <div class="div-center">
+                                <input type="text" id="d_prenatalVisitDate${carlos:forHtmlAttribute(row.number)}" name="d_prenatalVisitDate${carlos:forHtmlAttribute(row.number)}" title="17. Prenatal Visit Line ${carlos:forHtmlAttribute(row.number)} - Visit Date" size="9" maxlength="150" value="${carlos:forHtmlAttribute(row.date)}"/>
+                                <img src="images/cal.gif" id="d_prenatalVisitDate${carlos:forHtmlAttribute(row.number)}_cal">
+                            </div>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitGA${carlos:forHtmlAttribute(row.number)}" title="17. Prenatal Visit Line ${carlos:forHtmlAttribute(row.number)} - GA" class="calcField" size="8" maxlength="150" value="${carlos:forHtmlAttribute(row.ga)}" data-on-dblclick="bcar2020.calc-ga" data-result="t_prenatalVisitGA${carlos:forHtmlAttribute(row.number)}" data-edd="d_confirmedEDD" data-comparison="d_prenatalVisitDate${carlos:forHtmlAttribute(row.number)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitBP${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.bp)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitUrine${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.urine)}"/>
+                        </td>
+                        <td>
+                            <input type="text" title="Enter a value in pounds(lbs) then double click to convert to kilograms(kg)" name="t_prenatalVisitWt${carlos:forHtmlAttribute(row.number)}" class="calcField" size="10" maxlength="150" data-on-dblclick="bcar2020.wt-to-metric" value="${carlos:forHtmlAttribute(row.wt)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitFundus${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.fundus)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitFHR${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.fhr)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitFM${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.fm)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitPosition${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.position)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitComments${carlos:forHtmlAttribute(row.number)}" class="text-style" size="30" maxlength="150" value="${carlos:forHtmlAttribute(row.comments)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitNextVisit${carlos:forHtmlAttribute(row.number)}" class="text-style" size="10" maxlength="150" value="${carlos:forHtmlAttribute(row.nextVisit)}"/>
+                        </td>
+                        <td>
+                            <input type="text" name="t_prenatalVisitInitials${carlos:forHtmlAttribute(row.number)}" class="text-style" size="3" maxlength="150" value="${carlos:forHtmlAttribute(row.initials)}"/>
+                        </td>
+                    </tr>
+                    </c:forEach>
+<tr>
                         <td colspan="12" class="div-center">
                             <i><fmt:message key="form.formBCAR2020pg2.msg.additionalVisitsOnNextPage"/></i>
                         </td>
@@ -1312,7 +1241,7 @@
                                 1.
                                 <span class="sub-text"><fmt:message key="form.formBCAR2020pg2.label.name"/></span>
                                 <input type="text" name="t_signOffsName1" class="text-style" size="30" maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsName1", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsName1'])}"/>
                             </div>
                         </td>
                         <td width="40%">
@@ -1320,22 +1249,22 @@
                                 <span class="sub-text"><fmt:message key="form.formBCAR2020pg2.label.signature"/></span>
                                 <input type="text" name="t_signOffsSignature1" class="text-style" size="30"
                                        maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsSignature1", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsSignature1'])}"/>
                             </div>
                         </td>
                         <td width="6%">
                             <input type="checkbox"
-                                   name="c_signOffsMD1" <carlos:encode value='<%= props.getProperty("c_signOffsMD1", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsMD1" ${page.checked('c_signOffsMD1')} />
                             <fmt:message key="form.formBCAR2020pg2.label.md"/>
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsRM1" <carlos:encode value='<%= props.getProperty("c_signOffsRM1", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsRM1" ${page.checked('c_signOffsRM1')} />
                             <fmt:message key="form.formBCAR2020pg2.label.rm"/>
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsNP1" <carlos:encode value='<%= props.getProperty("c_signOffsNP1", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsNP1" ${page.checked('c_signOffsNP1')} />
                             <fmt:message key="form.formBCAR2020pg2.label.np"/>
                         </td>
                     </tr>
@@ -1345,7 +1274,7 @@
                                 2.
                                 <span class="sub-text"><fmt:message key="form.formBCAR2020pg2.label.name"/></span>
                                 <input type="text" name="t_signOffsName2" class="text-style" size="30" maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsName2", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsName2'])}"/>
                             </div>
                         </td>
                         <td width="40%">
@@ -1353,22 +1282,22 @@
                                 <span class="sub-text"><fmt:message key="form.formBCAR2020pg2.label.signature"/></span>
                                 <input type="text" name="t_signOffsSignature2" class="text-style" size="30"
                                        maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsSignature2", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsSignature2'])}"/>
                             </div>
                         </td>
                         <td width="6%">
                             <input type="checkbox"
-                                   name="c_signOffsMD2" <carlos:encode value='<%= props.getProperty("c_signOffsMD2", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsMD2" ${page.checked('c_signOffsMD2')} />
                             <fmt:message key="form.formBCAR2020pg2.label.md"/>
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsRM2" <carlos:encode value='<%= props.getProperty("c_signOffsRM2", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsRM2" ${page.checked('c_signOffsRM2')} />
                             <fmt:message key="form.formBCAR2020pg2.label.rm"/>
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsNP2" <carlos:encode value='<%= props.getProperty("c_signOffsNP2", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsNP2" ${page.checked('c_signOffsNP2')} />
                             <fmt:message key="form.formBCAR2020pg2.label.np"/>
                         </td>
                     </tr>
@@ -1378,7 +1307,7 @@
                                 3.
                                 <span class="sub-text">(name)</span>
                                 <input type="text" name="t_signOffsName3" class="text-style" size="30" maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsName3", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsName3'])}"/>
                             </div>
                         </td>
                         <td width="40%">
@@ -1386,22 +1315,22 @@
                                 <span class="sub-text">(signature)</span>
                                 <input type="text" name="t_signOffsSignature3" class="text-style" size="30"
                                        maxlength="150"
-                                       value="<%= UtilMisc.htmlEscape(props.getProperty("t_signOffsSignature3", "")) %>"/>
+                                       value="${carlos:forHtmlAttribute(page.values['t_signOffsSignature3'])}"/>
                             </div>
                         </td>
                         <td width="6%">
                             <input type="checkbox"
-                                   name="c_signOffsMD3" <carlos:encode value='<%= props.getProperty("c_signOffsMD3", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsMD3" ${page.checked('c_signOffsMD3')} />
                             MD
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsRM3" <carlos:encode value='<%= props.getProperty("c_signOffsRM3", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsRM3" ${page.checked('c_signOffsRM3')} />
                             RM
                         </td>
                         <td width="7%">
                             <input type="checkbox"
-                                   name="c_signOffsNP3" <carlos:encode value='<%= props.getProperty("c_signOffsNP3", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                   name="c_signOffsNP3" ${page.checked('c_signOffsNP3')} />
                             NP
                         </td>
                     </tr>
@@ -1414,7 +1343,7 @@
         <p class="validateTips"></p>
         <p><fmt:message key="form.formBCAR2020pg3.msg.saveBeforePrint"/></p>
         <div>
-            <input type="checkbox" onclick="return printSelectAll();" id="print_all"
+            <input type="checkbox" data-on-click="bcar2020.print-select-all" id="print_all"
                    class="text ui-widget-content ui-corner-all"/>
             <label for="print_all" class="small10"><fmt:message key="form.formBCAR2020pg3.label.selectAll"/></label>
         </div>

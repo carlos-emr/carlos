@@ -88,7 +88,7 @@ class NativeFormListsJspIntegrationTest {
     }
 
     private static HistoryPage history(String language, List<HistoryPage.Row> rows, List<HistoryPage.Problem> problems, int page, int pages, String confidentiality) {
-        return new HistoryPage(language, WebFixture.PATIENT, HOSTILE, rows, problems, rows.size(), page, pages, page > 1 ? "/form/nativeHistory?a=1&page=1" : null,
+        return new HistoryPage(language, WebFixture.PATIENT, "FAKE-Last, FAKE-First F 40 years", HOSTILE, rows, problems, rows.size(), page, pages, page > 1 ? "/form/nativeHistory?a=1&page=1" : null,
                 page < pages ? "/form/nativeHistory?a=1&page=3" : null, "/encounter/ViewFormlist?demographic_no=12", confidentiality);
     }
 

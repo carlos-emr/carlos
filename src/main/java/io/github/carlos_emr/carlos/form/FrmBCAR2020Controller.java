@@ -38,9 +38,16 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
+import io.github.carlos_emr.carlos.form.web.BcAr2020FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import org.springframework.ui.Model;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -55,37 +62,59 @@ public class FrmBCAR2020Controller {
     private final FormBCAR2020Dao bcar2020Dao;
     private final BCAR2020FormSaveService formSaveService;
     private final SecurityInfoManager securityInfoManager;
+    private final BcAr2020FormPageAssembler pageAssembler;
 
     /**
-     * Creates the controller with its BC-AR DAO, transactional save service, and security manager.
+     * Creates the controller with its BC-AR DAO, transactional save service, security manager, and page assembler.
      *
      * @param bcar2020Dao FormBCAR2020Dao DAO used to verify record ownership before printing
      * @param formSaveService BCAR2020FormSaveService transactional service persisting new form revisions
      * @param securityInfoManager SecurityInfoManager manager checking {@code _form} and {@code _demographic} rights
+     * @param pageAssembler BcAr2020FormPageAssembler service preparing the immutable page view model
      */
     public FrmBCAR2020Controller(FormBCAR2020Dao bcar2020Dao, BCAR2020FormSaveService formSaveService,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager, BcAr2020FormPageAssembler pageAssembler) {
         this.bcar2020Dao = bcar2020Dao;
         this.formSaveService = formSaveService;
         this.securityInfoManager = securityInfoManager;
+        this.pageAssembler = pageAssembler;
     }
 
     /**
      * Opens page 1 of BC-AR 2020 after verifying form read access and patient record access.
      *
-     * @param request HttpServletRequest request carrying {@code demographic_no}
+     * @param user LoggedInInfo authenticated user context
+     * @param model Model view model receiving the assembled {@code page} attribute
+     * @param request HttpServletRequest request carrying {@code demographic_no} and optional {@code formId}
      * @return String logical view name {@code form/formBCAR2020pg1}
      */
     @GetMapping(value = "/form/BCAR2020", params = {"method!=save", "method!=saveAndExit", "method!=print"})
     @RequiresSignIn("checks _form and _demographic for the patient")
-    public String openPage(HttpServletRequest request) {
+    public String openPage(LoggedInInfo user, Model model, HttpServletRequest request) {
         String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(
                 request.getParameter("demographic_no"));
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo actor = user != null ? user : LoggedInInfo.getLoggedInInfoFromSession(request);
         if (patient == null || !securityInfoManager.hasPrivilege(actor, "_form", "r", patient)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, Integer.valueOf(patient))) {
             throw new SecurityException("BC-AR access denied");
         }
+        int demographicNo = Integer.parseInt(patient);
+        int formId = FormPageAssemblerSupport.parseFormId(request.getParameter("formId"));
+        HttpSession session = request.getSession(false);
+        String currentProgramId = session != null && session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID) instanceof String s ? s : null;
+        String userRole = session != null && session.getAttribute("userrole") instanceof String r ? r : null;
+        FormPageRequest pageRequest = new FormPageRequest(
+                actor,
+                "formBCAR2020pg1",
+                demographicNo,
+                formId,
+                "1".equals(request.getParameter("view")),
+                request.getContextPath(),
+                LocaleUtils.resolveBundleLocale(request),
+                FormPageAssemblerSupport.extractRequestParameters(request),
+                currentProgramId,
+                userRole);
+        pageAssembler.resolve(pageRequest).ifPresent(resolution -> model.addAttribute("page", resolution.pageModel()));
         return "form/formBCAR2020pg1";
     }
 

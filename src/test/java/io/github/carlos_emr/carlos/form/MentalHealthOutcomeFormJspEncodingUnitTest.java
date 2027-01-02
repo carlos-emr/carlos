@@ -4,7 +4,7 @@
  *
  * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -43,10 +43,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * The Mental Health Outcome form must write every saved value back into its input exactly.
  *
  * <p>The form reopens a saved record by writing each stored value into an input's
- * {@code value="..."} attribute. Written raw, a value containing a double quote (a specialist
- * named {@code Dr. "Sam" Lee}, say) ended the attribute early: the input showed a cut-down value
- * and the rest of the text spilled into the page. Every stored value is now written through the
- * attribute encoder, so the browser shows and resubmits exactly what was saved.</p>
+ * {@code value="..."} attribute through the attribute encoder, so the browser shows and
+ * resubmits exactly what was saved.</p>
  *
  * @since 2026-10-15
  */
@@ -56,11 +54,11 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 class MentalHealthOutcomeFormJspEncodingUnitTest {
 
     private static final Path FORM_JSP = Path.of("src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp");
-    /** Any expression output on the page; group 1 is the expression. */
-    private static final Pattern EXPRESSION = Pattern.compile("<%=(.*?)%>", Pattern.DOTALL);
-    /** A stored value written into a value attribute; group 1 is the opening quote, group 2 the encoder. */
-    private static final Pattern STORED_VALUE_ATTRIBUTE =
-            Pattern.compile("value=(\"?)<%=\\s*(?:SafeEncode\\.(\\w+)\\()?props\\.getProperty\\(");
+    /** Any EL expression output on the page; group 1 is the expression. */
+    private static final Pattern EL_EXPRESSION = Pattern.compile("\\$\\{(.*?)}", Pattern.DOTALL);
+    /** An input value attribute reading a stored form value or lastVisited (encoded or raw). */
+    private static final Pattern STORED_VALUE_ATTRIBUTE = Pattern.compile(
+            "(?<!<carlos:encode\\s)value=(?:(\")<carlos:encode\\s+value=\"\\$\\{(?:page\\.values\\.|page\\.lastVisited)[^\"]*}\"\\s+context=\"([^\"]+)\"/>\"|([^\\s>]*\\$\\{(?:page\\.values\\.|page\\.lastVisited)[^\\s>]*))");
 
     private static String jsp() throws IOException {
         return Files.readString(FORM_JSP, StandardCharsets.UTF_8);
@@ -69,11 +67,12 @@ class MentalHealthOutcomeFormJspEncodingUnitTest {
     @Test
     @DisplayName("should write every stored value through an encoder")
     void shouldEncodeEveryStoredValue_onFormPage() throws IOException {
+        String withoutEncoded = jsp().replaceAll("<carlos:encode\\b[^>]*/>", "");
         List<String> raw = new ArrayList<>();
-        Matcher expression = EXPRESSION.matcher(jsp());
+        Matcher expression = EL_EXPRESSION.matcher(withoutEncoded);
         while (expression.find()) {
             String code = expression.group(1).trim();
-            if (code.contains("props.getProperty(") && !code.startsWith("SafeEncode.")) {
+            if (code.contains("page.values") || code.contains("page.lastVisited")) {
                 raw.add(code);
             }
         }
@@ -89,7 +88,7 @@ class MentalHealthOutcomeFormJspEncodingUnitTest {
         while (attribute.find()) {
             count++;
             assertThat(attribute.group(1)).as("quoted value attribute at %d", attribute.start()).isEqualTo("\"");
-            assertThat(attribute.group(2)).as("encoder at %d", attribute.start()).isEqualTo("forHtmlAttribute");
+            assertThat(attribute.group(2)).as("encoder context at %d", attribute.start()).isEqualTo("htmlAttribute");
         }
 
         // The readonly patient details, the visit fields, the catalogue codes and their "Other"

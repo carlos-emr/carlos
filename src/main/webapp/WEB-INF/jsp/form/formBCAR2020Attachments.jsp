@@ -28,210 +28,61 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-<%
-    String user = (String) session.getAttribute("user");
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + user;
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import=" io.github.carlos_emr.carlos.form.*, java.util.Properties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmBCAR2020Record" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String formClass = "BCAR2020";
-    Integer pageNo = 6;
-    String formLink = "formBCAR2020Attachments.jsp";
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    String provNo = (String) session.getAttribute("user");
-    String providerNo = loggedInInfo.getLoggedInProviderNo();
-    UserProperty preference = SpringUtils.getBean(UserPropertyDAO.class)
-            .getProp(providerNo, UserProperty.CONSULTATION_REQ_PASTE_FMT);
-    String pasteFormat = preference == null ? null : preference.getValue();
-    request.setAttribute("clinicalSingleLine", pasteFormat == null || "single".equalsIgnoreCase(pasteFormat));
-    String appointment = request.getParameter("appointmentNo") != null ? request.getParameter("appointmentNo") : "";
 
-    FrmBCAR2020Record rec = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(formClass);
-    Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId, pageNo);
 
-%>
-<!DOCTYPE HTML>
-<html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
         <title><fmt:message key="form.BCAR2020Attachments.title"/></title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript"
-                src="<%=request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js" integrity="sha384-uKUxKad/g1pxGBGZNBDg4xZrNpozJgTottyqSYy+IWJxSXkIp8SxQMc4gB+9vKA9"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
+        <carlos:stylesheet media="all" href="/share/calendar/calendar.css" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/formBCAR2020.css"/>
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
-        <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"
-                type="text/javascript"></script>
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/css/formBCAR2020.css">
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <fmt:message key="global.javascript.calendar" var="calendarTexts"/>
+        <carlos:script src="/share/calendar/lang/${calendarTexts}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/js/jquery.are-you-sure.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/formBCAR2020Record.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcar2020Page.js" defer="defer"/>
 
         <!-- Field Naming Scheme throughout BCAR2020
-        c_XXXX Is a checkbox field
-        d_XXXX Is a textbox field containing a date
-        t_XXXX Is a textbox field containing text
-        s_XXXX Is a drop down field (select field)
-        mt_XXXX Is a text blob (multiline text field that can store lots of text/data)
+                c_XXXX Is a checkbox field
+                d_XXXX Is a textbox field containing a date
+                t_XXXX Is a textbox field containing text
+                s_XXXX Is a drop down field (select field)
+                mt_XXXX Is a text blob (multiline text field that can store lots of text/data)
         -->
-
-        <script type="text/javascript">
-            $(document).ready(function () {
-                init(6);
-
-                // Buttons that get the Clinical Data
-                $(".clinicalData").click(function () {
-                    var data = new Object();
-                    var target = "#" + this.id.split("|")[1];
-                    data.demographicNo = document.getElementById('demographicNo').value;
-                    // The id is "fetch", the kind of data and the field: fetchAllergies|mt_attAllergies
-                    getClinicalData(this.id.split("|")[0].slice("fetch".length), data, target)
-                });
-
-                $('form').areYouSure({'addRemoveFieldsMarksDirty': true});
-            });
-
-            /*
-            * JQuery dirty form check
-            */
-            $(function () {
-
-                //dirty form enable/disable save button.
-                $("form").find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-
-                $('form').on('dirty.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').attr('disabled', true);
-                });
-
-                $('form').on('clean.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-                });
-
-            });
-
-            /*
-             * reload the are you sure form check. Usually after a
-             * javascript is run.
-             */
-            const recheckForm = function () {
-                $('form').trigger('checkform.areYouSure');
-            }
-
-            const clinicalDataAddresses = {
-                Medications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataMedications",
-                LongTermMedications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataLongTermMedications",
-                Allergies: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataAllergies",
-                RiskFactors: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataRiskFactors",
-                IssueNote: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote"
-            };
-
-            function getClinicalData(kind, data, target) {
-                const field = $(target)[0];
-                const expected = data.issueType || kind;
-                const unavailable = () => window.alert('Chart information could not be imported. Check your access and try again.');
-                $.ajax({
-                    method: "POST",
-                    url: clinicalDataAddresses[kind],
-                    data: data,
-                    dataType: 'JSON',
-                    timeout: 60000,
-                    error: unavailable,
-                    success: function (result) {
-                        if (!field || field.disabled || field.readOnly || !result || result.noteType !== expected ||
-                                typeof result.note !== 'string') return unavailable();
-                        let note = result.note.replace(/\r\n?/g, '\n');
-                        if (!note.trim()) return window.alert('No matching chart information was found.');
-                        if (data.issueType && document.getElementById('demographicNo').dataset.singleLine === 'true')
-                            note = note.replace(/[ \n]+/g, ' ').replace(/^ /, '');
-                        const existing = field.value;
-                        const separator = existing && !existing.endsWith('\n') ? '\n' : '';
-                        const combined = existing + separator + note;
-                        // A standard form POST transmits textarea line breaks as CRLF.
-                        if (new TextEncoder().encode(combined.replace(/\n/g, '\r\n')).length > 65535)
-                            return window.alert('The chart text would exceed the field size. No changes were made.');
-                        field.value = combined;
-                        $(field).trigger('change');
-                        field.scrollTop = field.scrollHeight;
-                        field.focus();
-                    }
-                });
-            }
-
-            function importFromEnct(section, field) {
-                const sections = {
-                    MedicalHistory: 'MEDHISTORY', ongoingConcerns: 'CONCERNS', FamilyHistory: 'FAMHISTORY',
-                    SocialHistory: 'SOCHISTORY', OtherMeds: 'OMEDS', Reminders: 'REMINDERS'
-                };
-                getClinicalData('IssueNote', {issueType: sections[section],
-                    demographicNo: document.getElementById('demographicNo').value}, field);
-            }
-        </script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
     </head>
 
-    <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
+<body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
     <div id="maincontent">
         <div id="content_bar" class="innertube">
-            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post">
-                <input type="hidden" id="demographicNo" name="demographicNo" data-single-line="${clinicalSingleLine}" value="<%=demoNo%>"/>
-                <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
-                <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
-                <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>
+            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post" data-start="bcar2020" data-settings="${carlos:forJsonAttribute(page.settings)}">
+                <input type="hidden" id="demographicNo" name="demographicNo" data-single-line="${carlos:forHtmlAttribute(page.clinicalSingleLine)}" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                <input type="hidden" id="formId" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+                <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
+                <input type="hidden" id="user" name="provNo" value="${carlos:forHtmlAttribute(page.provNo)}"/>
 
-                <input type="hidden" name="forwardTo" value="<%=pageNo%>"/>
-                <input type="hidden" name="pageNo" value="<%=pageNo%>"/>
-                <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
+                <input type="hidden" name="forwardTo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="pageNo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
 
                 <input type="hidden" id="printPg1" name="printPg1" value=""/>
                 <input type="hidden" id="printPg2" name="printPg2" value=""/>
@@ -244,12 +95,11 @@
                 <table class="sectionHeader hidePrint">
                     <tr>
                         <td align="left" rowspan="2" width="58%" style="padding:10px !important;">
-                            <input type="submit" class="btn btn-primary" value="<fmt:message key="global.save"/>" onclick="return onSave();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key='global.saveExit'/>"
-                                   onclick="return onSaveExit();"/>
+                            <input type="submit" class="btn btn-primary" data-bcar-button="save" data-on-click="bcar2020.save" value="<fmt:message key='global.save'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-bcar-button="save-exit" data-on-click="bcar2020.save-exit" value="<fmt:message key='global.saveExit'/>"/>
 
-                            <input type="submit" class="btn btn-danger" value="<fmt:message key="global.btnExit"/>" onclick="window.close();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key="global.btnPrint"/>" onclick="return onPrint();"/>
+                            <input type="submit" class="btn btn-danger" data-bcar-button="exit" data-on-click="bcar2020.exit" value="<fmt:message key='global.btnExit'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-on-click="bcar2020.print" value="<fmt:message key='global.btnPrint'/>"/>
                             <span style="display:none"><input id="printBtn" type="submit" value="PrintIt"/></span>
 
                         </td>
@@ -259,23 +109,23 @@
                             </b>
                         </td>
                         <td align="right" width="37%">
-                            <a href="javascript:void(0);" onclick="return onPageChange('1');"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="1"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('2');"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="2"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('3');"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="3"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
                         </td>
                     </tr>
                     <tr>
                         <td align="right">
                             <b>
-                                <a href="javascript:void(0);" onclick="return onPageChange('6');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
+                                <a href="#" data-on-click="bcar2020.page-change" data-page-no="6" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
                             </b>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('4');" class="small10">Reference
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="4" class="small10">Reference
                                 Page 1</a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('5');" class="small10">Reference
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="5" class="small10">Reference
                                 Page 2</a>
                         </td>
                     </tr>
@@ -310,7 +160,7 @@
                                         <fmt:message key="form.BCAR2020Attachments.label.surname"/><br/>
                                         <input type="text" name="t_patientSurname" style="width: 100%" size="30"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientSurname", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientSurname'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -318,7 +168,7 @@
                                         <fmt:message key="form.BCAR2020Attachments.label.givenName"/><br/>
                                         <input type="text" name="t_patientGivenName" style="width: 100%" size="30"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientGivenName", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientGivenName'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -328,7 +178,7 @@
                                         <fmt:message key="form.BCAR2020Attachments.label.address"/><br/>
                                         <input type="text" name="t_patientAddress" style="width: 100%" size="60"
                                                maxlength="100"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientAddress", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientAddress'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -336,19 +186,19 @@
                                         <fmt:message key="form.BCAR2020Attachments.label.city"/><br/>
                                         <input type="text" name="t_patientCity" style="width: 100%" size="60"
                                                maxlength="50"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientCity", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientCity'])}"/>
                                     </td>
                                     <td width="25%">
                                         <fmt:message key="form.BCAR2020Attachments.label.province"/><br/>
                                         <input type="text" name="t_patientProvince" style="width: 100%" size="60"
                                                maxlength="80"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientProvince", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientProvince'])}"/>
                                     </td>
                                     <td width="25%">
                                         <fmt:message key="form.BCAR2020Attachments.label.postalCode"/><br/>
                                         <input type="text" name="t_patientPostal" style="width: 100%" size="60"
                                                maxlength="10"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPostal", "")) %>"/>
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientPostal'])}"/>
                                     </td>
                                 </tr>
                                 <tr>
@@ -369,17 +219,17 @@
                                                 <td>
                                                     <input type="text" name="t_patientPhone" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhone", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhone'])}"/>
                                                 </td>
                                                 <td>
                                                     <input type="text" name="t_patientPhoneWork" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhoneWork", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhoneWork'])}"/>
                                                 </td>
                                                 <td>
                                                     <input type="text" name="t_patientPhoneCell" style="width: 100%"
                                                            size="60" maxlength="15"
-                                                           value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientPhoneCell", "")) %>"/>
+                                                           value="${carlos:forHtmlAttribute(page.values['t_patientPhoneCell'])}"/>
                                                 </td>
                                             </tr>
                                         </table>
@@ -390,7 +240,7 @@
                                         <fmt:message key="form.BCAR2020Attachments.label.personalHealthNumber"/><br/>
                                         <input type="text" name="t_patientHIN" style="width: 100%" size="60"
                                                maxlength="10"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_patientHIN", "")) %>"
+                                               value="${carlos:forHtmlAttribute(page.values['t_patientHIN'])}"
                                                title="This field is readonly, please update the master demographic"
                                                readonly/>
                                     </td>
@@ -405,7 +255,7 @@
                                     <td valign="top">
                                         <!-- Medications -->
                                         <input type="checkbox"
-                                               name="c_attMedications" <carlos:encode value='<%= props.getProperty("c_attMedications", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_attMedications" ${page.checked('c_attMedications')} />
 
                                         <span class="title"><fmt:message key="form.BCAR2020Attachments.label.medications"/></span>
                                         <p><fmt:message key="form.BCAR2020Attachments.msg.medications"/></p>
@@ -415,11 +265,11 @@
                                                class="btn btn-sm clinicalData" value="<fmt:message key='form.BCAR2020Attachments.button.longTermMedications'/>"/>&nbsp;
                                         <input id="fetchOtherMeds" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportOtherMeds'/>"
-                                               onclick="importFromEnct('OtherMeds',document.forms[0].mt_attMedications);"/>
+                                               data-on-click="bcar2020.import-enct" data-section="OtherMeds" data-target="mt_attMedications"/>
                                         <br/>
                                         <textarea name="mt_attMedications" id="mt_attMedications"
                                                   style="width: 100%; height:180px;" size="30"
-                                                  title="<fmt:message key='form.BCAR2020Attachments.label.medications'/>"><%= UtilMisc.htmlEscape(props.getProperty("mt_attMedications", "")) %></textarea>
+                                                  title="<fmt:message key='form.BCAR2020Attachments.label.medications'/>">${carlos:forHtmlContent(page.values['mt_attMedications'])}</textarea>
                                     </td>
                                 </tr>
                             </table>
@@ -428,7 +278,7 @@
                                     <td valign="top">
                                         <!-- Allergies -->
                                         <input type="checkbox"
-                                               name="c_attAllergies" <carlos:encode value='<%= props.getProperty("c_attAllergies", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_attAllergies" ${page.checked('c_attAllergies')} />
 
                                         <span class="title"><fmt:message key="form.BCAR2020Attachments.label.allergies"/></span>
                                         <p><fmt:message key="form.BCAR2020Attachments.msg.allergies"/></p>
@@ -437,7 +287,7 @@
                                         <br/>
                                         <textarea name="mt_attAllergies" id="mt_attAllergies"
                                                   style="width: 100%; height:180px;" size="30"
-                                                  title="<fmt:message key='form.BCAR2020Attachments.label.allergies'/>"><%= UtilMisc.htmlEscape(props.getProperty("mt_attAllergies", "")) %></textarea>
+                                                  title="<fmt:message key='form.BCAR2020Attachments.label.allergies'/>">${carlos:forHtmlContent(page.values['mt_attAllergies'])}</textarea>
                                     </td>
                                 </tr>
                             </table>
@@ -446,31 +296,31 @@
                                     <td valign="top">
                                         <!-- Additional Information -->
                                         <input type="checkbox"
-                                               name="c_attAdditionalInfo" <carlos:encode value='<%= props.getProperty("c_attAdditionalInfo", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                               name="c_attAdditionalInfo" ${page.checked('c_attAdditionalInfo')} />
 
                                         <span class="title"><fmt:message key="form.BCAR2020Attachments.heading.additionalInformation"/></span>
                                         <p><fmt:message key="form.BCAR2020Attachments.msg.pullFromEChart"/></p>
                                         <input id="fetchAddInfoSocHistory" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportSocHistory'/>"
-                                               onclick="importFromEnct('SocialHistory',document.forms[0].mt_attAdditionalInfo);"/>&nbsp;
+                                               data-on-click="bcar2020.import-enct" data-section="SocialHistory" data-target="mt_attAdditionalInfo"/>&nbsp;
                                         <input id="fetchAddInfoFamHistory" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportFamHistory'/>"
-                                               onclick="importFromEnct('FamilyHistory',document.forms[0].mt_attAdditionalInfo);"/>&nbsp;
+                                               data-on-click="bcar2020.import-enct" data-section="FamilyHistory" data-target="mt_attAdditionalInfo"/>&nbsp;
                                         <input id="fetchAddInfoMedHistory" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportMedHistory'/>"
-                                               onclick="importFromEnct('MedicalHistory',document.forms[0].mt_attAdditionalInfo);"/>&nbsp;
+                                               data-on-click="bcar2020.import-enct" data-section="MedicalHistory" data-target="mt_attAdditionalInfo"/>&nbsp;
                                         <input id="fetchAddInfoConcerns" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportConcerns'/>"
-                                               onclick="importFromEnct('ongoingConcerns',document.forms[0].mt_attAdditionalInfo);"/>&nbsp;
+                                               data-on-click="bcar2020.import-enct" data-section="ongoingConcerns" data-target="mt_attAdditionalInfo"/>&nbsp;
                                         <input id="fetchAddInfoReminders" type="button" class="btn btn-sm"
                                                value="<fmt:message key='encounter.oscarConsultationRequest.ConsultationFormRequest.btnImportReminders'/>"
-                                               onclick="importFromEnct('Reminders',document.forms[0].mt_attAdditionalInfo);"/>&nbsp;
+                                               data-on-click="bcar2020.import-enct" data-section="Reminders" data-target="mt_attAdditionalInfo"/>&nbsp;
                                         <input id="fetchRiskFactors|mt_attAdditionalInfo" type="button"
                                                class="btn btn-sm clinicalData" value="<fmt:message key='form.BCAR2020Attachments.button.riskFactors'/>"/>&nbsp;
                                         <br/>
                                         <textarea name="mt_attAdditionalInfo" id="mt_attAdditionalInfo"
                                                   style="width: 100%; height:180px;" size="30"
-                                                  title="<fmt:message key='form.BCAR2020Attachments.heading.additionalInformation'/>"><%= UtilMisc.htmlEscape(props.getProperty("mt_attAdditionalInfo", "")) %></textarea>
+                                                  title="<fmt:message key='form.BCAR2020Attachments.heading.additionalInformation'/>">${carlos:forHtmlContent(page.values['mt_attAdditionalInfo'])}</textarea>
                                     </td>
                                 </tr>
                             </table>
@@ -500,7 +350,7 @@
         <p><fmt:message key="form.BCAR2020Attachments.msg.rememberSaveBeforePrint"/></p>
 
         <div>
-            <input type="checkbox" onclick="return printSelectAll();" id="print_all"
+            <input type="checkbox" data-on-click="bcar2020.print-select-all" id="print_all"
                    class="text ui-widget-content ui-corner-all"/>
             <label for="print_all" class="small10"><fmt:message key="form.formBCAR2020pg3.label.selectAll"/></label>
         </div>

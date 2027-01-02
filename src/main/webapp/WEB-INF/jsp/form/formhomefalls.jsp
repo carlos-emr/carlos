@@ -29,161 +29,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String formClass = "HomeFalls";
-    String formLink = "formhomefalls.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.homeFalls.stable.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/questionnaire.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 18, 20, 21, 22, 23, 24, 25, 27, 28, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 49, 50, 52, 53, 55, 56, 58, 59, 60, 61, 63, 64, 65, 66, 68);
-        var allNumericField = null;
-        var allMatch = null;
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = new Array(6, 7, 8, 9, 10, 11, 12, 14);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(6, 14, 4, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage2() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage3() {
-            var checkboxes = new Array(15, 17, 18, 20, 21, 22, 23, 24, 25, 27);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(15, 27, 5, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage3() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'block';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage4() {
-            var checkboxes = new Array(28, 30, 31, 33, 34, 36, 37, 38, 39, 40, 41, 42);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(28, 42, 6, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'block';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage4() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'block';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage5() {
-            var checkboxes = new Array(43, 44, 45, 46, 47, 49, 50, 52, 53, 55);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(43, 55, 5, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'block';
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page5').style.display == 'block') {
-                if (isFormCompleted(56, 68, 5, 0) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(6, 14, 4, 0) == true && isFormCompleted(15, 27, 5, 0) == true && isFormCompleted(28, 42, 6, 0) == true && isFormCompleted(43, 55, 5, 0) == true && isFormCompleted(56, 68, 5, 0) == true)
-                    return true;
-            }
-
-            return false;
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -192,14 +63,14 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="questionnaire" data-parts='[{"answers": [["floor1Y","floor1N"],["floor2Y","floor2N"],["floor3Y","floor3N"],["floor4Y","floor4NA"]],"end": "floor4NA"},{"answers": [["furniture5Y","furniture5NA"],["furniture6Y","furniture6NA"],["lighting7Y","lighting7N"],["lighting8Y","lighting8N"],["lighting9Y","lighting9NA"]],"end": "lighting9NA"},{"answers": [["bathroom10Y","bathroom10NA"],["bathroom11Y","bathroom11NA"],["bathroom12Y","bathroom12NA"],["bathroom13Y","bathroom13N"],["bathroom14Y","bathroom14N"],["bathroom15Y","bathroom15N"]],"end": "bathroom15N"},{"answers": [["storage16Y","storage16N"],["storage17Y","storage17N"],["stairway18Y","stairway18NA"],["stairway19Y","stairway19NA"],["stairway20Y","stairway20NA"]],"end": "stairway20NA"},{"answers": [["stairway21Y","stairway21NA"],["stairway22Y","stairway22N"],["mobility23Y","mobility23NA"],["mobility24Y","mobility24N"],["mobility25Y","mobility25NA"]],"end": "mobility25NA"}]'>
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="HomeFalls"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
@@ -230,7 +101,7 @@
                                                 <tr>
                                                     <td valign="top" width="15%"><font
                                                             style="font-weight: bold"><fmt:message key="form.homeFalls.definitionLabel"/></font></td>
-                                                    <td valign="top" width="85%"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.definitionText' : 'form.homeFalls.stable.definitionText'}"/></td>
+                                                    <td valign="top" width="85%"><fmt:message key="${page.formId gt 0 ? 'form.homeFalls.unmarked.definitionText' : 'form.homeFalls.stable.definitionText'}"/></td>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -253,11 +124,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor1Y" <%= props.getProperty("floor1Y", "") %> />
+                                                               name="floor1Y" ${page.checked('floor1Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor1N" <%= props.getProperty("floor1N", "") %> />
+                                                               name="floor1N" ${page.checked('floor1N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -276,11 +147,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor2Y" <%= props.getProperty("floor2Y", "") %> />
+                                                               name="floor2Y" ${page.checked('floor2Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor2N" <%= props.getProperty("floor2N", "") %> />
+                                                               name="floor2N" ${page.checked('floor2N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -299,11 +170,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor3Y" <%= props.getProperty("floor3Y", "") %> />
+                                                               name="floor3Y" ${page.checked('floor3Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor3N" <%= props.getProperty("floor3N", "") %> />
+                                                               name="floor3N" ${page.checked('floor3N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -322,15 +193,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor4Y" <%= props.getProperty("floor4Y", "") %> />
+                                                               name="floor4Y" ${page.checked('floor4Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="floor4N" <%= props.getProperty("floor4N", "") %> />
+                                                               name="floor4N" ${page.checked('floor4N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="floor4NA" <%= props.getProperty("floor4NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="floor4NA" ${page.checked('floor4NA')} /><fmt:message key="global.na"/>
                                             (there are no mats in the house)
                                         </td>
                                     </tr>
@@ -348,7 +219,7 @@
                         </tr>
                         <tr class="subject">
                             <td></td>
-                            <td align="right"><a href="javascript: goToPage2();"><fmt:message key="form.homeFalls.nextPage"/> >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="questionnaire.next"><fmt:message key="form.homeFalls.nextPage"/> >></button></td>
                         </tr>
                     </table>
 
@@ -375,15 +246,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="furniture5Y" <%= props.getProperty("furniture5Y", "") %> />
+                                                               name="furniture5Y" ${page.checked('furniture5Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="furniture5N" <%= props.getProperty("furniture5N", "") %> />
+                                                               name="furniture5N" ${page.checked('furniture5N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="furniture5NA" <%= props.getProperty("furniture5NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="furniture5NA" ${page.checked('furniture5NA')} /><fmt:message key="global.na"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -400,15 +271,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="furniture6Y" <%= props.getProperty("furniture6Y", "") %> />
+                                                               name="furniture6Y" ${page.checked('furniture6Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="furniture6N" <%= props.getProperty("furniture6N", "") %> />
+                                                               name="furniture6N" ${page.checked('furniture6N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="furniture6NA" <%= props.getProperty("furniture6NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="furniture6NA" ${page.checked('furniture6NA')} /><fmt:message key="global.na"/>
                                             (person uses wheelchair constantly)
                                         </td>
                                     </tr>
@@ -432,11 +303,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting7Y" <%= props.getProperty("lighting7Y", "") %> />
+                                                               name="lighting7Y" ${page.checked('lighting7Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting7N" <%= props.getProperty("lighting7N", "") %> />
+                                                               name="lighting7N" ${page.checked('lighting7N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -455,18 +326,18 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting8Y" <%= props.getProperty("lighting8Y", "") %> />
+                                                               name="lighting8Y" ${page.checked('lighting8Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting8N" <%= props.getProperty("lighting8N", "") %> />
+                                                               name="lighting8N" ${page.checked('lighting8N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
                                     </tr>
                                     <tr>
                                         <th scope="col" class="question" width="5%">9.</th>
-                                        <th scope="col" class="question" colspan="3"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
+                                        <th scope="col" class="question" colspan="3"><fmt:message key="${page.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
                                         </th>
                                     </tr>
                                     <tr>
@@ -478,18 +349,18 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting9Y" <%= props.getProperty("lighting9Y", "") %> />
+                                                               name="lighting9Y" ${page.checked('lighting9Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="lighting9N" <%= props.getProperty("lighting9N", "") %> />
+                                                               name="lighting9N" ${page.checked('lighting9N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%">
                                             <table width="100%">
                                                 <tr>
                                                     <td width="3%"><input type="checkbox" class="checkbox"
-                                                                          name="lighting9NA" <%= props.getProperty("lighting9NA", "") %> />
+                                                                          name="lighting9NA" ${page.checked('lighting9NA')} />
                                                     </td>
                                                     <td width="97%"><fmt:message key="global.na"/> (no outside path, step or entrance =
                                                         access door opens straight onto public footpath)
@@ -511,9 +382,9 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><<
-                                <fmt:message key="form.homeFalls.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage3();"><fmt:message key="form.homeFalls.nextPage"/> >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="questionnaire.previous"><<
+                                <fmt:message key="form.homeFalls.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="questionnaire.next"><fmt:message key="form.homeFalls.nextPage"/> >></button></td>
                         </tr>
                     </table>
 
@@ -540,15 +411,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom10Y" <%= props.getProperty("bathroom10Y", "") %> />
+                                                               name="bathroom10Y" ${page.checked('bathroom10Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom10N" <%= props.getProperty("bathroom10N", "") %> />
+                                                               name="bathroom10N" ${page.checked('bathroom10N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom10NA" <%= props.getProperty("bathroom10NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="bathroom10NA" ${page.checked('bathroom10NA')} /><fmt:message key="global.na"/>
                                             (person uses commode constantly)
                                         </td>
                                     </tr>
@@ -566,15 +437,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom11Y" <%= props.getProperty("bathroom11Y", "") %> />
+                                                               name="bathroom11Y" ${page.checked('bathroom11Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom11N" <%= props.getProperty("bathroom11N", "") %> />
+                                                               name="bathroom11N" ${page.checked('bathroom11N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom11NA" <%= props.getProperty("bathroom11NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="bathroom11NA" ${page.checked('bathroom11NA')} /><fmt:message key="global.na"/>
                                             (no bath in the home, or bath never used)
                                         </td>
                                     </tr>
@@ -593,15 +464,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom12Y" <%= props.getProperty("bathroom12Y", "") %> />
+                                                               name="bathroom12Y" ${page.checked('bathroom12Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom12N" <%= props.getProperty("bathroom12N", "") %> />
+                                                               name="bathroom12N" ${page.checked('bathroom12N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom12NA" <%= props.getProperty("bathroom12NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="bathroom12NA" ${page.checked('bathroom12NA')} /><fmt:message key="global.na"/>
                                             <fmt:message key="form.homeFalls.naShowerRecess"/>
                                         </td>
                                     </tr>
@@ -619,11 +490,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom13Y" <%= props.getProperty("bathroom13Y", "") %> />
+                                                               name="bathroom13Y" ${page.checked('bathroom13Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom13N" <%= props.getProperty("bathroom13N", "") %> />
+                                                               name="bathroom13N" ${page.checked('bathroom13N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -642,11 +513,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom14Y" <%= props.getProperty("bathroom14Y", "") %> />
+                                                               name="bathroom14Y" ${page.checked('bathroom14Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom14N" <%= props.getProperty("bathroom14N", "") %> />
+                                                               name="bathroom14N" ${page.checked('bathroom14N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -665,11 +536,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom15Y" <%= props.getProperty("bathroom15Y", "") %> />
+                                                               name="bathroom15Y" ${page.checked('bathroom15Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="bathroom15N" <%= props.getProperty("bathroom15N", "") %> />
+                                                               name="bathroom15N" ${page.checked('bathroom15N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -687,9 +558,9 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage2();"><<
-                                <fmt:message key="form.homeFalls.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage4();"><fmt:message key="form.homeFalls.nextPage"/> >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="questionnaire.previous"><<
+                                <fmt:message key="form.homeFalls.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="questionnaire.next"><fmt:message key="form.homeFalls.nextPage"/> >></button></td>
                         </tr>
                     </table>
 
@@ -716,11 +587,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="storage16Y" <%= props.getProperty("storage16Y", "") %> />
+                                                               name="storage16Y" ${page.checked('storage16Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="storage16N" <%= props.getProperty("storage16N", "") %> />
+                                                               name="storage16N" ${page.checked('storage16N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -739,11 +610,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="storage17Y" <%= props.getProperty("storage17Y", "") %> />
+                                                               name="storage17Y" ${page.checked('storage17Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="storage17N" <%= props.getProperty("storage17N", "") %> />
+                                                               name="storage17N" ${page.checked('storage17N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -768,15 +639,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway18Y" <%= props.getProperty("stairway18Y", "") %> />
+                                                               name="stairway18Y" ${page.checked('stairway18Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway18N" <%= props.getProperty("stairway18N", "") %> />
+                                                               name="stairway18N" ${page.checked('stairway18N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="stairway18NA" <%= props.getProperty("stairway18NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="stairway18NA" ${page.checked('stairway18NA')} /><fmt:message key="global.na"/>
                                             (no steps or stairs exist inside the home)
                                         </td>
                                     </tr>
@@ -794,15 +665,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway19Y" <%= props.getProperty("stairway19Y", "") %> />
+                                                               name="stairway19Y" ${page.checked('stairway19Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway19N" <%= props.getProperty("stairway19N", "") %> />
+                                                               name="stairway19N" ${page.checked('stairway19N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="stairway19NA" <%= props.getProperty("stairway19NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="stairway19NA" ${page.checked('stairway19NA')} /><fmt:message key="global.na"/>
                                             (no steps or stairs exist outside the home)
                                         </td>
                                     </tr>
@@ -820,15 +691,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway20Y" <%= props.getProperty("stairway20Y", "") %> />
+                                                               name="stairway20Y" ${page.checked('stairway20Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway20N" <%= props.getProperty("stairway20N", "") %> />
+                                                               name="stairway20N" ${page.checked('stairway20N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="stairway20NA" <%= props.getProperty("stairway20NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="stairway20NA" ${page.checked('stairway20NA')} /><fmt:message key="global.na"/>
                                             (no steps or stairs exist)
                                         </td>
                                     </tr>
@@ -845,9 +716,9 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage3();"><<
-                                <fmt:message key="form.homeFalls.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage5();"><fmt:message key="form.homeFalls.nextPage"/> >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="questionnaire.previous"><<
+                                <fmt:message key="form.homeFalls.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="questionnaire.next"><fmt:message key="form.homeFalls.nextPage"/> >></button></td>
                         </tr>
                     </table>
 
@@ -874,15 +745,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway21Y" <%= props.getProperty("stairway21Y", "") %> />
+                                                               name="stairway21Y" ${page.checked('stairway21Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway21N" <%= props.getProperty("stairway21N", "") %> />
+                                                               name="stairway21N" ${page.checked('stairway21N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="stairway21NA" <%= props.getProperty("stairway21NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="stairway21NA" ${page.checked('stairway21NA')} /><fmt:message key="global.na"/>
                                             (no steps or stairs exist)
                                         </td>
                                     </tr>
@@ -900,11 +771,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway22Y" <%= props.getProperty("stairway22Y", "") %> />
+                                                               name="stairway22Y" ${page.checked('stairway22Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="stairway22N" <%= props.getProperty("stairway22N", "") %> />
+                                                               name="stairway22N" ${page.checked('stairway22N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -929,15 +800,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility23Y" <%= props.getProperty("mobility23Y", "") %> />
+                                                               name="mobility23Y" ${page.checked('mobility23Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility23N" <%= props.getProperty("mobility23N", "") %> />
+                                                               name="mobility23N" ${page.checked('mobility23N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="mobility23NA" <%= props.getProperty("mobility23NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="mobility23NA" ${page.checked('mobility23NA')} /><fmt:message key="global.na"/>
                                             (no garden, path or yard exists)
                                         </td>
                                     </tr>
@@ -955,11 +826,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility24Y" <%= props.getProperty("mobility24Y", "") %> />
+                                                               name="mobility24Y" ${page.checked('mobility24Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility24N" <%= props.getProperty("mobility24N", "") %> />
+                                                               name="mobility24N" ${page.checked('mobility24N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"></td>
@@ -977,15 +848,15 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility25Y" <%= props.getProperty("mobility25Y", "") %> />
+                                                               name="mobility25Y" ${page.checked('mobility25Y')} />
                                             <fmt:message key="global.yes"/>
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="mobility25N" <%= props.getProperty("mobility25N", "") %> />
+                                                               name="mobility25N" ${page.checked('mobility25N')} />
                                             <fmt:message key="global.no"/>
                                         </td>
                                         <td width="75%"><input type="checkbox" class="checkbox"
-                                                               name="mobility25NA" <%= props.getProperty("mobility25NA", "") %> /><fmt:message key="global.na"/>
+                                                               name="mobility25NA" ${page.checked('mobility25NA')} /><fmt:message key="global.na"/>
                                             (there are no pets/animals)
                                         </td>
                                     </tr>
@@ -1002,8 +873,8 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage4();"><<
-                                <fmt:message key="form.homeFalls.previousPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="questionnaire.previous"><<
+                                <fmt:message key="form.homeFalls.previousPage"/></button></td>
                             <td align="right"></td>
                         </tr>
                     </table>
@@ -1011,25 +882,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint" height="5%">
+                    <table class="Head hidePrint" height="5%">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave();"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="questionnaire.save"/> <input type="submit"
                                                                                           value="<fmt:message key='global.saveExit'/>"
-                                                                                          onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                          data-on-click="questionnaire.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="questionnaire.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right"><fmt:message key="form.homeFalls.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right"><fmt:message key="form.homeFalls.studyId"/>: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>

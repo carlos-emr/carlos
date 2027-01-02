@@ -29,114 +29,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String formClass = "SatisfactionScale";
-    String formLink = "formSatisfactionScale.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Patient Satisfaction Questionnaire (PSQ-18, revised)</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 7, 8, 9, 10, 12);
-        var allNumericField = null;
-        var allMatch = null;
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = choiceFormat;
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(6, 9, 2, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-            }
-        }
-
-
-        function backToPage2() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage3() {
-            if (isFormCompleted(15, 23, 0, 9) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-            }
-        }
-
-
-        function checkBeforeSave() {
-            if (document.getElementById('page3').style.display == 'block') {
-                if (isFormCompleted(24, 32, 0, 9) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(15, 23, 0, 9) == true && isFormCompleted(6, 9, 2, 0) == true && isFormCompleted(24, 32, 0, 9) == true)
-                    return true;
-            }
-            return false;
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -145,14 +63,14 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"choiceFormat":[["believe1Y","believe1N"],["receive2Y","receive2N"],["receiveOT3Y","receiveB3Y"]],"pages":[{"answers":[["believe1Y","believe1N"],["receive2Y","receive2N"],["receiveOT3Y","receiveB3Y"]],"checks":[{"start":"believe1Y","end":"receive2N","minCheck":2,"minText":0}]},{"checks":[{"start":"explaining1","end":"toolong9","minCheck":0,"minText":9}]},{"checks":[{"start":"businesslike10","end":"abletogetrehabilitation18","minCheck":0,"minText":9}],"saveChecksCurrent":true}]}'>
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="SatisfactionScale"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
@@ -213,11 +131,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="believe1Y" <%= props.getProperty("believe1Y", "") %> />
+                                                               name="believe1Y" ${page.checked('believe1Y')} />
                                             Yes
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="believe1N" <%= props.getProperty("believe1N", "") %> />
+                                                               name="believe1N" ${page.checked('believe1N')} />
                                             No
                                         </td>
                                         <td width="75%"></td>
@@ -231,11 +149,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="receive2Y" <%= props.getProperty("receive2Y", "") %> />
+                                                               name="receive2Y" ${page.checked('receive2Y')} />
                                             Yes
                                         </td>
                                         <td width="10%"><input type="checkbox" class="checkbox"
-                                                               name="receive2N" <%= props.getProperty("receive2N", "") %> />
+                                                               name="receive2N" ${page.checked('receive2N')} />
                                             No
                                         </td>
                                         <td width="75%"></td>
@@ -248,23 +166,23 @@
                                     </tr>
 
                                     <tr bgcolor="white">
-                                        <td width="5%">&nbsp;</dh>
+                                        <td width="5%">&nbsp;</td>
                                         <td colspan="3"><input type="checkbox" class="checkbox"
-                                                               name="receiveOT3Y" <%= props.getProperty("receiveOT3Y", "") %> />
+                                                               name="receiveOT3Y" ${page.checked('receiveOT3Y')} />
                                             Occupational therapy
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
-                                        <td width="5%">&nbsp;</dh>
+                                        <td width="5%">&nbsp;</td>
                                         <td colspan="3"><input type="checkbox" class="checkbox"
-                                                               name="receiveP3Y" <%= props.getProperty("receiveP3Y", "") %> />
+                                                               name="receiveP3Y" ${page.checked('receiveP3Y')} />
                                             Physiotherapy
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
-                                        <td width="5%">&nbsp;</dh>
+                                        <td width="5%">&nbsp;</td>
                                         <td colspan="3"><input type="checkbox" class="checkbox"
-                                                               name="receiveB3Y" <%= props.getProperty("receiveB3Y", "") %> />
+                                                               name="receiveB3Y" ${page.checked('receiveB3Y')} />
                                             Both occupational therapy and physiotherapy
                                         </td>
                                     </tr>
@@ -276,18 +194,18 @@
                                         </th>
                                     </tr>
                                     <tr bgcolor="white">
-                                        <td width="5%">&nbsp;</dh>
+                                        <td width="5%">&nbsp;</td>
                                         <td colspan="3"><input type="text" name="otTreats4" size="5"
                                                                maxLength="2"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("otTreats4", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.otTreats4}" context="htmlAttribute"/>"/>
                                             Occupational therapy
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
-                                        <td width="5%">&nbsp;</dh>
+                                        <td width="5%">&nbsp;</td>
                                         <td colspan="3"><input type="text" name="ptTreats4" size="5"
                                                                maxLength="2"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ptTreats4", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.ptTreats4}" context="htmlAttribute"/>"/>
                                             Physiotherapy
                                         </td>
                                     </tr>
@@ -306,8 +224,8 @@
                         </tr>
                         <tr class="subject">
                             <td></td>
-                            <td align="right"><a href="javascript: goToPage2();">Next
-                                Page >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
 
@@ -389,7 +307,7 @@
                                         </td>
                                         <td valign="top" align="center" width="5%"><input
                                                 type="text" name="explaining1" size="5" maxLength="2"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("explaining1", "")) %>"/></td>
+                                                value="<carlos:encode value="${page.values.explaining1}" context="htmlAttribute"/>"/></td>
                                     </tr>
 
                                     <tr bgcolor="white">
@@ -401,7 +319,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="everythingNeeded2" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("everythingNeeded2", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.everythingNeeded2}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -413,7 +331,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="perfect3" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("perfect3", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.perfect3}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -426,7 +344,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="wonder4" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("wonder4", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.wonder4}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -437,7 +355,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="confident5" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("confident5", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.confident5}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -449,7 +367,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="careful6" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("careful6", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.careful6}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -461,7 +379,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="afford7" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("afford7", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.afford7}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -473,7 +391,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="easyaccess8" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("easyaccess8", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.easyaccess8}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -485,7 +403,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="toolong9" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("toolong9", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.toolong9}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -504,10 +422,10 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><<
-                                Previous Page</a></td>
-                            <td align="right"><a href="javascript: goToPage3();">Next
-                                Page >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
 
@@ -571,7 +489,7 @@
                                         </td>
                                         <td valign="top" align="center" width="5%"><input
                                                 type="text" name="businesslike10" size="5" maxLength="2"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("businesslike10", "")) %>"/></td>
+                                                value="<carlos:encode value="${page.values.businesslike10}" context="htmlAttribute"/>"/></td>
                                     </tr>
 
                                     <tr bgcolor="white">
@@ -582,7 +500,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="veryfriendly11" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("veryfriendly11", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.veryfriendly11}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -595,7 +513,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="hurrytoomuch12" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("hurrytoomuch12", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.hurrytoomuch12}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -606,7 +524,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="ignore13" size="5" maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ignore13", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.ignore13}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -618,7 +536,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="doubtability14" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doubtability14", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.doubtability14}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -630,7 +548,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="plentyoftime15" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plentyoftime15", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.plentyoftime15}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -642,7 +560,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="hardtogetanappointment16" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("hardtogetanappointment16", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.hardtogetanappointment16}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -654,7 +572,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="dissatisfied17" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dissatisfied17", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.dissatisfied17}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
 
@@ -666,7 +584,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="abletogetrehabilitation18" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("abletogetrehabilitation18", "")) %>"/>
+                                                                               value="<carlos:encode value="${page.values.abletogetrehabilitation18}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <!--27-->
@@ -683,8 +601,8 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage2();"><<
-                                Previous Page</a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
                             <td align="right">&nbsp;</td>
                         </tr>
                     </table>
@@ -694,25 +612,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint" height="5%">
+                    <table class="Head hidePrint" height="5%">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript:if(checkBeforeSave()==true) return onSave(); else return false;"/>
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/>
                                 <input type="submit" value="<fmt:message key='global.saveExit'/>"
-                                       onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                       data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right">Study ID: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>

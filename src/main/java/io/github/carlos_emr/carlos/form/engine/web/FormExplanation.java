@@ -19,7 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,8 +42,9 @@ import org.springframework.ui.Model;
  *
  * @param form name of the form as the clinic knows it, null when unknown
  * @param patient chart whose name may be shown, 0 when access to it was not checked
+ * @param patientNameAge formatted patient name, sex and age banner text, empty when omitted or inaccessible
  */
-public record FormExplanation(int status, String language, String title, String form, String text, int patient, List<Link> links) {
+public record FormExplanation(int status, String language, String title, String form, String text, int patient, String patientNameAge, List<Link> links) {
     private static final String PAGE = "form/engine/unavailable";
     /** Request attribute with this record. */
     static final String ATTRIBUTE = "page";
@@ -62,7 +67,28 @@ public record FormExplanation(int status, String language, String title, String 
     }
 
     public FormExplanation {
+        patientNameAge = patientNameAge == null ? "" : patientNameAge;
         links = List.copyOf(links);
+    }
+
+    public FormExplanation(int status, String language, String title, String form, String text, int patient, List<Link> links) {
+        this(status, language, title, form, text, patient, "", links);
+    }
+
+    FormExplanation withPatientNameAge(String nameAge) {
+        return new FormExplanation(status, language, title, form, text, patient, nameAge, links);
+    }
+
+    /** Formats the patient banner matching DemographicNameAgeTag without static bean lookups. */
+    static String patientNameAge(DemographicManager demographics, LoggedInInfo user, int patient) {
+        if (demographics == null || user == null || patient <= 0) return "";
+        Demographic demographic = demographics.getDemographic(user, patient);
+        if (demographic == null) return "";
+        Locale locale = user.getLocale() != null ? user.getLocale() : Locale.getDefault();
+        String age = UtilDateUtilities.calcAge(
+                UtilDateUtilities.calcDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth()),
+                locale);
+        return demographic.getLastName() + ", " + demographic.getFirstName() + " " + demographic.getSex() + " " + (age == null ? "" : age);
     }
 
     /**
@@ -78,13 +104,13 @@ public record FormExplanation(int status, String language, String title, String 
             links.add(new Link(texts.getString("form.engine.page.forms"), FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null)));
         }
         return new FormExplanation(reason.status, chosen.toLanguageTag(), texts.getString("form.engine.page." + reason.key + ".title"), form,
-                sentence == null ? texts.getString("form.engine.page." + reason.key + ".text") : sentence, patient, links);
+                sentence == null ? texts.getString("form.engine.page." + reason.key + ".text") : sentence, patient, "", links);
     }
 
     /** The old window of a form that the engine now shows. It leads to the same form in the current version. */
     static FormExplanation outdated(Locale locale, String form, String url) {
         FormExplanation page = of(Reason.OUTDATED, locale, form, null, null, 0);
-        return new FormExplanation(page.status, page.language, page.title, form, page.text, 0,
+        return new FormExplanation(page.status, page.language, page.title, form, page.text, 0, "",
                 List.of(new Link(PageTexts.bundle(known(locale)).getString("form.engine.page.reopen"), url)));
     }
 

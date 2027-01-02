@@ -23,6 +23,10 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.service.RhImmuneGlobulinPersister;
 import io.github.carlos_emr.carlos.form.service.RhImmuneGlobulinPersister.SavedForm;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RhImmuneGlobulinPageViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -43,6 +47,8 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,14 +74,18 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final RhImmuneGlobulinPersister pregnancies = mock(RhImmuneGlobulinPersister.class);
+    private final RhAndGrowthFormPageAssembler assembler = mock(RhAndGrowthFormPageAssembler.class);
+    private final RhImmuneGlobulinPageViewModel pageModel = new RhImmuneGlobulinPageViewModel(
+            "formRhImmuneGlobulin.jsp", 32, false, PATIENT, Map.of(), false, "", null, "", "", "", "", List.of(), "", null);
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
     @BeforeEach
     void open() {
         when(rights.hasPrivilege(any(), eq("_form"), eq("w"), isNull())).thenReturn(true);
+        when(assembler.resolve(any())).thenReturn(Optional.of(FormPageResolution.ofModel(pageModel)));
         pages = PageServletFixture.with(rights, RhImmuneGlobulinController.class,
-                () -> new RhImmuneGlobulinController(pregnancies));
+                () -> new RhImmuneGlobulinController(pregnancies, assembler));
     }
 
     @AfterEach
@@ -94,6 +104,7 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldShowTheStoredVersion_afterASave() throws Exception {
         ArgumentCaptor<RhImmuneGlobulinForm> sent = ArgumentCaptor.forClass(RhImmuneGlobulinForm.class);
+        ArgumentCaptor<FormPageRequest> assembled = ArgumentCaptor.forClass(FormPageRequest.class);
         when(pregnancies.saveForm(eq("999998"), eq(PATIENT), sent.capture())).thenReturn(new SavedForm(32, "2"));
 
         MockHttpServletResponse response = send("POST", FORM, "demographic_no", PATIENT, "workflowId", "17", "state", "2",
@@ -103,6 +114,11 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
         assertThat(request.getAttribute("savedRhFormId")).isEqualTo("32");
+        assertThat(request.getAttribute("page")).isSameAs(pageModel);
+        verify(assembler).resolve(assembled.capture());
+        assertThat(assembled.getValue().view()).isEqualTo("formRhImmuneGlobulin");
+        assertThat(assembled.getValue().formId()).isEqualTo(32);
+        assertThat(assembled.getValue().demographicNo()).isEqualTo(770001);
         assertThat(sent.getValue().columns()).containsOnly(entry("demographic_no", PATIENT), entry("workflowId", "17"),
                 entry("state", "2"), entry("edd", "2027-01-01"), entry("comments", "FAKE comment, with a comma"),
                 entry("obsHisMisAbortionYes", "on"));
@@ -112,10 +128,15 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowTheForm_afterAChangeOfTheWorkflow() throws Exception {
+        ArgumentCaptor<FormPageRequest> assembled = ArgumentCaptor.forClass(FormPageRequest.class);
         MockHttpServletResponse response = send("POST", WORKFLOW, "demographic_no", PATIENT, "workflowId", "17",
                 "state", "2", "end_date", "2027-01-01", "motherABO", "AB", "motherRHtype", "NEG");
 
         assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(request.getAttribute("page")).isSameAs(pageModel);
+        verify(assembler).resolve(assembled.capture());
+        assertThat(assembled.getValue().view()).isEqualTo("formRhImmuneGlobulin");
+        assertThat(assembled.getValue().formId()).isZero();
         verify(pregnancies).saveWorkflow("999998", PATIENT,
                 new RhWorkflowForm(PATIENT, "17", "2", "2027-01-01", "AB", "NEG"));
     }

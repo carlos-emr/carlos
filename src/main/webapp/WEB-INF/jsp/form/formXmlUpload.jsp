@@ -54,38 +54,18 @@
  * @since 2026-08-05
  */
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.eform");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
         <title><fmt:message key="admin.admin.btnImportFormData"/></title>
         <style>
             .css-tooltip {
@@ -119,7 +99,7 @@
                 display: block;
             }
         </style>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
     </head>
 
     <body>
@@ -143,7 +123,7 @@
 
             <input type="file" name="file1" value="">
             <span class="css-tooltip" tabindex="0" aria-describedby="upload-warning-tooltip">
-                <img border="0" src="<%= request.getContextPath() %>/images/icon_alertsml.gif" alt="Warning"/>
+                <img border="0" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icon_alertsml.gif" alt="Warning"/>
                 <span id="upload-warning-tooltip" class="tooltip-text" role="tooltip"><fmt:message key="global.uploadWarningBody"/></span>
             </span>
 

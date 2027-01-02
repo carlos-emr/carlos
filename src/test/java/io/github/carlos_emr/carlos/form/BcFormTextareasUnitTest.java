@@ -61,7 +61,12 @@ class BcFormTextareasUnitTest {
     /** How a textarea shows a stored value: encoded, directly between the start tag and the end tag. */
     private static final Pattern EXACT = Pattern.compile(
             ">(?:<carlos:encode value='<%= props\\.getProperty\\(\"[^\"]+\", \"[^\"]*\"\\) %>'/>"
-                    + "|<%= UtilMisc\\.htmlEscape\\(props\\.getProperty\\(\"[^\"]+\", \"[^\"]*\"\\)\\) %>)</textarea>$");
+                    + "|<%= UtilMisc\\.htmlEscape\\(props\\.getProperty\\(\"[^\"]+\", \"[^\"]*\"\\)\\) %>"
+                    + "|<carlos:encode value=\"\\$\\{page\\.(?:val\\('[^']+'\\)|values\\['[^']+'\\]|values\\.[A-Za-z0-9_]+)\\}\"(?:\\s+context=\"html(?:Content)?\")?/>"
+                    + "|\\$\\{carlos:forHtmlContent\\(page\\.(?:val\\('[^']+'\\)|values\\['[^']+'\\]|values\\.[A-Za-z0-9_]+)\\)\\})</textarea>$");
+
+    private static final Pattern STORED_VALUE_REF = Pattern.compile(
+            "props\\.getProperty\\(|page\\.(?:val\\(|values[\\[.])");
 
     static Stream<String> bcFormPages() throws IOException {
         try (Stream<Path> files = Files.list(FORM_DIR)) {
@@ -76,7 +81,7 @@ class BcFormTextareasUnitTest {
         Matcher matcher = TEXTAREA.matcher(Files.readString(FORM_DIR.resolve(page), StandardCharsets.UTF_8));
         List<String> textareas = new ArrayList<>();
         while (matcher.find()) {
-            if (matcher.group().contains("props.getProperty(")) {
+            if (STORED_VALUE_REF.matcher(matcher.group()).find()) {
                 textareas.add(matcher.group());
             }
         }
@@ -95,14 +100,14 @@ class BcFormTextareasUnitTest {
 
     @Test
     void shouldFindTheFiftyNineTextareasItWasWrittenFor_onTheBcFormPages() throws IOException {
-        int encodedByTag = 0;
+        int encoded = 0;
         for (String page : bcFormPages().toList()) {
             for (String textarea : storedValueTextareas(page)) {
-                if (textarea.contains("<carlos:encode value='<%= props.getProperty(")) {
-                    encodedByTag++;
+                if (EXACT.matcher(textarea).find()) {
+                    encoded++;
                 }
             }
         }
-        assertThat(encodedByTag).as("textareas that show their stored text through <carlos:encode>").isGreaterThanOrEqualTo(59);
+        assertThat(encoded).as("textareas that show their stored text through <carlos:encode> or carlos:forHtml*").isGreaterThanOrEqualTo(59);
     }
 }

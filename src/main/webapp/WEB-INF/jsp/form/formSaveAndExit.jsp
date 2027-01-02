@@ -29,43 +29,25 @@
 
 --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
+        <meta charset="UTF-8">
         <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js"></script>
+        <carlos:script src="/form/form-completion.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosFormSaveAndExit.js" defer="defer"/>
         <title></title>
     </head>
-    <body>
+    <body data-start="form.saveAndExit" data-demographic-no="${carlos:forHtmlAttribute(requestScope.demographicNo)}" data-diagnosis-vt="${carlos:forHtmlAttribute(requestScope.diagnosisVT)}">
         <div id="encounterFormRecovery" hidden>
             <label for="encounterFormReference"><fmt:message key="encounter.formSaved.copyReference"/></label>
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
-        <script>
-            // Wait for the logout listener appended by LogoutBroadcastFilter before closing the popup.
-            const savedEncounter = encounterTarget(window);
-            document.addEventListener("DOMContentLoaded", function () {
-                completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                    "${carlos:forJavaScript(requestScope.diagnosisVT)}", savedEncounter);
-            }, {once: true});
-        </script>
     </body>
 </html>

@@ -52,11 +52,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormCatalogPagesJspRegressionTest {
 
     private static final Path FORM_JSPS = Path.of("src/main/webapp/WEB-INF/jsp/form");
+    private static final Path FORM_WEB = Path.of("src/main/java/io/github/carlos_emr/carlos/form/web");
     /** The page a form's Save redirects back to, posted as the hidden {@code form_link}. */
-    private static final Pattern FORM_LINK = Pattern.compile("String formLink = \"([^\"]+)\"");
+    private static final Pattern FORM_LINK = Pattern.compile(
+            "<input\\s+type=\"hidden\"\\s+name=\"form_link\"\\s+value=\"(?:<carlos:encode\\s+value=\"([^\"]+)\"[^>]*/>|([^\"]+))\"|String formLink = \"([^\"]+)\"");
+    private static final Pattern ASSEMBLER_JSP_LINK = Pattern.compile("\"(form[A-Za-z0-9_]+\\.jsp)\"");
 
     private static String read(String page) throws IOException {
         return Files.readString(FORM_JSPS.resolve(page), StandardCharsets.UTF_8);
+    }
+
+    private static String readAssembler(String name) throws IOException {
+        return Files.readString(FORM_WEB.resolve(name), StandardCharsets.UTF_8);
     }
 
     @Test
@@ -70,8 +77,24 @@ class FormCatalogPagesJspRegressionTest {
                 Matcher link = FORM_LINK.matcher(Files.readString(page, StandardCharsets.UTF_8));
                 while (link.find()) {
                     links++;
-                    if (!Files.isRegularFile(FORM_JSPS.resolve(link.group(1)))) {
-                        missing.add(FORM_JSPS.relativize(page) + " -> " + link.group(1));
+                    String target = link.group(1) != null ? link.group(1)
+                            : (link.group(2) != null ? link.group(2) : link.group(3));
+                    if (target.contains("page.link")) {
+                        if (!Files.isRegularFile(page)) {
+                            missing.add(FORM_JSPS.relativize(page) + " -> " + target);
+                        }
+                    } else if (!Files.isRegularFile(FORM_JSPS.resolve(target))) {
+                        missing.add(FORM_JSPS.relativize(page) + " -> " + target);
+                    }
+                }
+            }
+        }
+        try (Stream<Path> assemblers = Files.list(FORM_WEB)) {
+            for (Path assembler : (Iterable<Path>) assemblers.filter(path -> path.toString().endsWith(".java"))::iterator) {
+                Matcher target = ASSEMBLER_JSP_LINK.matcher(Files.readString(assembler, StandardCharsets.UTF_8));
+                while (target.find()) {
+                    if (!Files.isRegularFile(FORM_JSPS.resolve(target.group(1)))) {
+                        missing.add(FORM_WEB.relativize(assembler) + " -> " + target.group(1));
                     }
                 }
             }
@@ -85,14 +108,25 @@ class FormCatalogPagesJspRegressionTest {
             "formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
     @DisplayName("should keep the session provider's leading zeros for clinical form lookups")
     void shouldRetainProviderIdentifier_whenReadingSessionUser(String page) throws IOException {
-        assertThat(read(page)).contains("String provNo = (String) session.getAttribute(\"user\");")
-                .doesNotContain("Integer.parseInt(provNo)", "<%=provNo%>");
+        assertThat(read(page)).doesNotContain("Integer.parseInt(provNo)", "<%=provNo%>");
+        String assembler = switch (page) {
+            case "formConsultant.jsp" -> readAssembler("ClinicalPartAFormPageAssembler.java");
+            case "formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp" ->
+                    readAssembler("MentalHealthFormPageAssembler.java");
+            default -> readAssembler("RhAndGrowthFormPageAssembler.java");
+        };
+        assertThat(assembler).contains("getLoggedInProviderNo()").doesNotContain("Integer.parseInt(provNo)");
     }
 
     @Test
     @DisplayName("should return CESD to its own page after Save")
     void shouldReturnToCesdPage_afterSave() throws IOException {
-        assertThat(read("formCESD.jsp")).contains("String formLink = \"formCESD.jsp\"").doesNotContain("formCDSD");
+        assertThat(read("formCESD.jsp"))
+                .contains("<input type=\"hidden\" name=\"form_link\" value=\"${carlos:forHtmlAttribute(page.link)}\"/>")
+                .doesNotContain("formCDSD");
+        assertThat(readAssembler("RehabStudyPartAFormPageAssembler.java"))
+                .contains("\"formCESD\"", "new FormPageViewModel(view + \".jsp\"")
+                .doesNotContain("formCDSD");
     }
 
     @Test
@@ -101,11 +135,10 @@ class FormCatalogPagesJspRegressionTest {
         // The page never opened before FrmAlphaRecord existed (issue #4590); once it does, a stored value with a quote,
         // < or </textarea> must come back as typed rather than end the attribute or the box.
         String source = read("formalpha.jsp");
-        assertThat(source).doesNotContainPattern("value=\"<%=\\s*props\\.getProperty");
-        assertThat(source).doesNotContainPattern("><%=\\s*props\\.getProperty\\([^)]*\\)\\s*%></textarea>");
+        assertThat(source).doesNotContain("props.getProperty");
         assertThat(source).contains(
-                "><carlos:encode value='<%= props.getProperty(\"socialSupport\", \"\") %>'/></textarea>",
-                "value=\"<carlos:encode value='<%= props.getProperty(\"other1Name\", \"\") %>' context=\"htmlAttribute\"/>\"");
+                "><carlos:encode value=\"${page.valueOrDefault('socialSupport', '')}\"/></textarea>",
+                "value=\"<carlos:encode value=\"${page.valueOrDefault('other1Name', '')}\" context=\"htmlAttribute\"/>\"");
     }
 
     @Test

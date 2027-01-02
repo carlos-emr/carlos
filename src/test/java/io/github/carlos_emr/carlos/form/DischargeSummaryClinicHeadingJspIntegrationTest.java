@@ -13,16 +13,26 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormDischargeSummary;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 
 import org.junit.jupiter.api.AfterAll;
@@ -53,6 +63,7 @@ class DischargeSummaryClinicHeadingJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final ClinicDAO clinics = mock(ClinicDAO.class);
+    private static RhAndGrowthFormPageAssembler assembler;
     private static JspRenderServer server;
 
     @BeforeAll
@@ -69,6 +80,17 @@ class DischargeSummaryClinicHeadingJspIntegrationTest {
                 forms, demographics, mock(SecurityInfoManager.class), clinics, mock(ProviderDataDao.class),
                 mock(ProfessionalSpecialistDao.class), mock(DemographicDao.class), mock(ProgramDao.class),
                 mock(AdmissionDao.class), mock(AllergyDao.class), mock(CaseManagementIssueDAO.class), mock(DrugDao.class));
+        assembler = new RhAndGrowthFormPageAssembler(
+                mock(WorkFlowDao.class),
+                mock(DemographicDao.class),
+                mock(MeasurementDao.class),
+                mock(ProviderDataDao.class),
+                mock(PreventionDao.class),
+                mock(PreventionExtDao.class),
+                mock(PartialDateDao.class),
+                mock(Growth0To36FormService.class),
+                service,
+                clinics);
         server = JspRenderServer.builder(directory).jsp(FORM, PRINT).grantRole("doctor", "x")
                 .bean(ClinicalFormService.class, service).bean(ClinicDAO.class, clinics)
                 .bean(DemographicManager.class, demographics)
@@ -116,9 +138,15 @@ class DischargeSummaryClinicHeadingJspIntegrationTest {
 
     /** What the reader sees: the text of the page and the values of its fields. */
     private static String open(String page) throws Exception {
+        String view = FORM.equals(page) ? "formDischargeSummary" : "formDischargeSummaryPrint";
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var model = assembler.resolve(new FormPageRequest(
+                user, view, 1001, 7, false, "", Locale.ENGLISH, Map.of(), null, "doctor")).orElseThrow().pageModel();
         var document = server.request(page).parameter("demographic_no", "1001").parameter("formId", "7").render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
+            request.setAttribute("page", model);
         }).assertOk().document();
         return document.body().text() + " " + document.select("input").eachAttr("value");
     }

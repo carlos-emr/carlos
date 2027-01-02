@@ -55,8 +55,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormPageLinksUnitTest {
 
     private static final Path FORM_JSPS = Path.of("src/main/webapp/WEB-INF/jsp/form");
-    /** The base every legacy form page writes, in its three spellings: the context root. */
-    private static final Pattern CONTEXT_ROOT_BASE = Pattern.compile("<base href=[^>]*getContextPath\\(\\)\\s*\\+\\s*\"/\"");
+    /** The base every legacy form page writes (scriptlet or EL): the context root. */
+    private static final Pattern CONTEXT_ROOT_BASE = Pattern.compile(
+            "<base href=[^>]*(?:getContextPath\\(\\)\\s*\\+\\s*\"/\"|pageContext\\.request\\.contextPath\\)?\\}?/)");
     /**
      * A quoted address that starts with a form page's name, with a query or on its own ({@code 'formX?…'} or
      * {@code 'formX'}): written relative to the base, without form/. Only names of real form pages count, so a quoted

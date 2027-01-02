@@ -21,8 +21,23 @@ import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.AnnualAndLabReqFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2007FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2012FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2020FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcArClassicFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcNewbornFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcPerinatalOtherFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartBFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
 import io.github.carlos_emr.carlos.form.web.FormPageViewModel;
 import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
+import io.github.carlos_emr.carlos.form.web.MentalHealthFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RehabStudyPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RehabStudyPartBFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,6 +61,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -76,6 +92,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     private final RemovedForms removedForms = mock(RemovedForms.class);
     private final RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
     private final ClinicalFormService clinicalForms = mock(ClinicalFormService.class);
+    private final AnnualAndLabReqFormPageAssembler annualAndLabReq = mock(AnnualAndLabReqFormPageAssembler.class);
     /** The pages that CARLOS is packaged with here. */
     private final Set<String> packaged = new HashSet<>(Set.of("formannual"));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -91,7 +108,21 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(true);
         controller = newController(ViewFormController.class,
                 new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms),
-                new FormPageViewModelAssembler(questionnaires));
+                new FormPageViewModelAssembler(
+                        questionnaires,
+                        annualAndLabReq,
+                        mock(BcAr2007FormPageAssembler.class),
+                        mock(BcAr2012FormPageAssembler.class),
+                        mock(BcAr2020FormPageAssembler.class),
+                        mock(BcArClassicFormPageAssembler.class),
+                        mock(BcNewbornFormPageAssembler.class),
+                        mock(BcPerinatalOtherFormPageAssembler.class),
+                        mock(ClinicalPartAFormPageAssembler.class),
+                        mock(ClinicalPartBFormPageAssembler.class),
+                        mock(MentalHealthFormPageAssembler.class),
+                        mock(RehabStudyPartAFormPageAssembler.class),
+                        mock(RehabStudyPartBFormPageAssembler.class),
+                        mock(RhAndGrowthFormPageAssembler.class)));
         open("formannual");
     }
 
@@ -131,10 +162,24 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldGiveNoModel_forAPageThatReadsItsRecordItself() throws Exception {
+    void shouldLeaveModelEmpty_whenFamilyAssemblerReturnsEmpty() throws Exception {
+        when(annualAndLabReq.resolve(any(FormPageRequest.class))).thenReturn(Optional.empty());
+
         assertThat(show()).isEqualTo("form/formannual");
 
         assertThat(model.asMap()).isEmpty();
+        verify(annualAndLabReq).resolve(any(FormPageRequest.class));
+    }
+
+    @Test
+    void shouldUseDispatchedViewAndBindPageModel_whenAssemblerResolvesTargetView() throws Exception {
+        Object fakeModel = new Object();
+        when(annualAndLabReq.resolve(any(FormPageRequest.class)))
+                .thenReturn(Optional.of(FormPageResolution.ofView("form/formannualfemale", fakeModel)));
+
+        assertThat(show()).isEqualTo("form/formannualfemale");
+
+        assertThat(model.getAttribute("page")).isSameAs(fakeModel);
     }
 
     @ParameterizedTest

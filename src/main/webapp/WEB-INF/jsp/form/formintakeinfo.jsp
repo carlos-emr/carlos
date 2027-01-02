@@ -29,179 +29,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String formClass = "IntakeInfo";
-    String formLink = "formintakeinfo.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.IntakeInfo.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-
-        var choiceFormat = new Array(11, 15, 16, 22, 24, 26, 37, 45, 46, 53, 54, 56, 62, 63, 66, 67, 70, 71, 72, 73, 74, 77, 78, 81, 82, 85, 86, 89, 90, 93, 94, 97, 98, 101, 102, 105, 106, 109, 110, 113, 114, 117, 118, 121, 122, 125, 126, 129, 130, 133, 134, 137, 138, 141, 142, 145, 146, 149, 150, 153);
-        var allNumericField = new Array(23, 57, 58, 59, 60, 64, 68, 154, 155);
-        var allMatch = null;
-        var msg2 = "Are you sure that there are more than 5 people living in your household?"
-        var a2 = new Array(0, 5, 23);
-        var allInputs2 = new Array(a2);
-        var a3 = new Array(0, 50, 57, 58, 59, 60);
-        var msg3 = "Are you sure that you work more than 50 hours for any of the listed activity?"
-        var allInputs3 = new Array(a3);
-
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-
-        }
-
-        function goToPage2() {
-            //check page 1
-            var checkboxes = new Array(11, 15, 16, 22, 24, 26);
-            if (oneFieldIsNumeric(0, '23') == true && is1CheckboxChecked(0, checkboxes) == true && confirmRange(0, allInputs2, msg2) == true && isFormCompleted(11, 36, 5, 1) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage2() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage3() {
-            //check page 2
-            var checkboxes = new Array(37, 45, 46, 53, 54, 56);
-            var numericFields = new Array(57, 58, 59, 60);
-
-            if (allAreNumeric(0, numericFields) == true && is1CheckboxChecked(0, checkboxes) == true && confirmRange(0, allInputs3, msg3) == true && isFormCompleted(37, 60, 3, 4) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage3() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'block';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage4() {
-            //check page 3
-            var checkboxes = new Array(62, 63, 66, 67, 70, 71, 72, 73, 74, 77, 78, 81, 82, 85);
-            numericFields = new Array(64, 68);
-            if (allAreNumeric(0, numericFields) == true && is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(61, 61, 0, 1) == true && isFormCompleted(62, 85, 7, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'block';
-                document.getElementById('page5').style.display = 'none';
-            }
-        }
-
-        function backToPage4() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'block';
-            document.getElementById('page5').style.display = 'none';
-        }
-
-        function goToPage5() {
-            var checkboxes = new Array(86, 89, 90, 93, 94, 97, 98, 101, 102, 105, 106, 109, 110, 113, 114, 117, 118, 121);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(86, 121, 9, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'block';
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page1').style.display == 'block') {
-                if (confirmRange(0, allInputs2, msg2) == true && isFormCompleted(11, 36, 5, 1) == true)
-                    return true;
-            } else if (document.getElementById('page2').style.display == 'block' && confirmRange(0, allInputs3, msg3) == true && isFormCompleted(37, 60, 3, 4) == true) {
-                return true;
-            } else if (document.getElementById('page5').style.display == 'block' && isFormCompleted(122, 155, 8, 2) == true) {
-                return true;
-            } else {
-                if (isFormCompleted(11, 36, 5, 1) == true && isFormCompleted(37, 60, 3, 4) == true && isFormCompleted(61, 61, 0, 1) == true && isFormCompleted(62, 85, 7, 0) == true && isFormCompleted(86, 121, 9, 0) == true && isFormCompleted(122, 155, 8, 2) == true)
-                    return true;
-            }
-            return false;
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -210,17 +63,15 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"choiceFormat":[["accommodationHouse","accommodationLTC"],["maritalStMarried","maritalStDivorced"],["helpY","helpN"],["eduNoSchool","eduCompletedSec"],["incomeBelow10","incomeRefusedToAns"],["financialDifficult","financialComfortable"],["smkY","smkN"],["didSmkY","didSmkN"],["alcoholY","alcoholN"],["more12DrinksY","more12DrinksN"],["heartAttackY","heartAttackDoNotKnow"],["anginaY","anginaDoNotKnow"],["heartFailureY","heartFailureDoNotKnow"],["highBPY","highBPDoNotKnow"],["otherHeartDiseaseY","otherHeartDiseaseDoNotKnow"],["diabetesY","diabetesDoNotKnow"],["arthritisY","arthritisDoNotKnow"],["strokeY","strokeDoNotKnow"],["cancerY","cancerDoNotKnow"],["brokenHipY","brokenHipDoNotKnow"],["parkinsonY","parkinsonDoNotKnow"],["lungDiseaseY","lungDiseaseDoNotKnow"],["hearingPbY","hearingPbDoNotKnow"],["visionPbY","visionPbDoNotKnow"],["osteoporosisY","osteoporosisDoNotKnow"],["fibromyalgiaY","fibromyalgiaDoNotKnow"],["multiplesclerosisY","multiplesclerosisDoNotKnow"],["asthmaY","asthmaDoNotKnow"],["backpainY","backpainDoNotKnow"],["weightY","weightDoNotKnow"]],"allNumericField":["nbpplInHousehold","ActPaidWk","ActUnpaidWk","ActVolunteering","ActCaregiving","nbCigarettes","didNbCigarettes","weight","height"],"pages":[{"singleNumeric":["nbpplInHousehold"],"answers":[["accommodationHouse","accommodationLTC"],["maritalStMarried","maritalStDivorced"],["helpY","helpN"]],"confirmRanges":[{"min":0,"max":5,"fields":["nbpplInHousehold"],"message":"Are you sure that there are more than 5 people living in your household?"}],"checks":[{"start":"accommodationHouse","end":"otherSupportNeighbour","minCheck":5,"minText":1}],"saveChecksCurrent":true},{"numericFields":["ActPaidWk","ActUnpaidWk","ActVolunteering","ActCaregiving"],"answers":[["eduNoSchool","eduCompletedSec"],["incomeBelow10","incomeRefusedToAns"],["financialDifficult","financialComfortable"]],"confirmRanges":[{"min":0,"max":50,"fields":["ActPaidWk","ActUnpaidWk","ActVolunteering","ActCaregiving"],"message":"Are you sure that you work more than 50 hours for any of the listed activity?"}],"checks":[{"start":"eduNoSchool","end":"ActCaregiving","minCheck":3,"minText":4}],"saveChecksCurrent":true},{"numericFields":["nbCigarettes","didNbCigarettes"],"answers":[["smkY","smkN"],["didSmkY","didSmkN"],["alcoholY","alcoholN"],["more12DrinksY","more12DrinksN"],["heartAttackY","heartAttackDoNotKnow"],["anginaY","anginaDoNotKnow"],["heartFailureY","heartFailureDoNotKnow"]],"checks":[{"start":"anyHealthPb","end":"anyHealthPb","minCheck":0,"minText":1},{"start":"smkY","end":"heartFailureDoNotKnow","minCheck":7,"minText":0}]},{"answers":[["highBPY","highBPDoNotKnow"],["otherHeartDiseaseY","otherHeartDiseaseDoNotKnow"],["diabetesY","diabetesDoNotKnow"],["arthritisY","arthritisDoNotKnow"],["strokeY","strokeDoNotKnow"],["cancerY","cancerDoNotKnow"],["brokenHipY","brokenHipDoNotKnow"],["parkinsonY","parkinsonDoNotKnow"],["lungDiseaseY","lungDiseaseDoNotKnow"]],"checks":[{"start":"highBPY","end":"lungDiseaseDoNotKnow","minCheck":9,"minText":0}]},{"checks":[{"start":"hearingPbY","end":"height","minCheck":8,"minText":2}],"saveChecksCurrent":true}]}'>
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <!--input type="hidden" name="provider_no" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="provNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
-        <input type="hidden" name="submit" value="exit"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="IntakeInfo"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+<input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
                height="710px">
@@ -247,25 +98,25 @@
                                     <tr>
                                         <th class="question">Sex:</th>
                                         <td><input type="text" name="sex" readonly="true"
-                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("sex",""))%>"/></td>
+                                                   value="<carlos:encode value="${page.values.sex}" context="htmlAttribute"/>"/></td>
                                         <th class="question">Date of Birth:</th>
                                         <td><input type="text" name="dob" readonly="true"
-                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("dob",""))%>"/></td>
+                                                   value="<carlos:encode value="${page.values.dob}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <th class="question">Phone Number:</th>
                                         <td><input type="text" name="phone" readonly="true"
-                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("phone",""))%>"/></td>
+                                                   value="<carlos:encode value="${page.values.phone}" context="htmlAttribute"/>"/></td>
                                         <th class="question">Contact Number:</th>
                                         <td><input type="text" name="contact"
-                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contact",""))%>"/></td>
+                                                   value="<carlos:encode value="${page.values.contact}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <th colspan="3" class="question">What ethno-cultural group
                                             do you most identify with:
                                         </th>
                                         <td><input type="text" name="ethnoCulturalGr"
-                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ethnoCulturalGr",""))%>"</td>
+                                                   value="<carlos:encode value="${page.values.ethnoCulturalGr}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                 </table>
                             </td>
@@ -285,27 +136,27 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="accommodationHouse"
-                                                <%= props.getProperty("accommodationHouse", "") %> /></td>
+                                                ${page.checked('accommodationHouse')} /></td>
                                         <td width="45%">House</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="accommodationApt"
-                                                <%= props.getProperty("accommodationApt", "") %> /></td>
+                                                ${page.checked('accommodationApt')} /></td>
                                         <td width="45%">Apartment</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="accommodationSen"
-                                                <%= props.getProperty("accommodationSen", "") %> /></td>
+                                                ${page.checked('accommodationSen')} /></td>
                                         <td width="45%">Senior's Home</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="accommodationNur"
-                                                <%= props.getProperty("accommodationNur", "") %> /></td>
+                                                ${page.checked('accommodationNur')} /></td>
                                         <td width="45%">Nursing Home</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="accommodationLTC"
-                                                <%= props.getProperty("accommodationLTC", "") %> /></td>
+                                                ${page.checked('accommodationLTC')} /></td>
                                         <td width="45%">Long Term Care</td>
                                         <td width="5%"></td>
                                         <td width="45%"></td>
@@ -317,39 +168,39 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="maritalStMarried"
-                                                <%= props.getProperty("maritalStMarried", "") %> /></td>
+                                                ${page.checked('maritalStMarried')} /></td>
                                         <td>Married (once)</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="maritalStWidowed"
-                                                <%= props.getProperty("maritalStWidowed", "") %> /></td>
+                                                ${page.checked('maritalStWidowed')} /></td>
                                         <td>Widowed</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="maritalStLivingTogether"
-                                                <%= props.getProperty("maritalStLivingTogether", "") %> /></td>
+                                                ${page.checked('maritalStLivingTogether')} /></td>
                                         <td width="45%">Living together/common-law</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="maritalStRemarried"
-                                                <%= props.getProperty("maritalStRemarried", "") %> /></td>
+                                                ${page.checked('maritalStRemarried')} /></td>
                                         <td width="45%">Remarried (2 or more marriages)</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="maritalStSeparated"
-                                                <%= props.getProperty("maritalStSeparated", "") %> /></td>
+                                                ${page.checked('maritalStSeparated')} /></td>
                                         <td width="45%">Seperated</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="maritalStNeverMarried"
-                                                <%= props.getProperty("maritalStNeverMarried", "") %> /></td>
+                                                ${page.checked('maritalStNeverMarried')} /></td>
                                         <td width="45%">Never married</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="maritalStDivorced"
-                                                <%= props.getProperty("maritalStDivorced", "") %> /></td>
+                                                ${page.checked('maritalStDivorced')} /></td>
                                         <td width="45%">Divorced/Annulled</td>
                                         <td></td>
                                         <td></td>
@@ -359,7 +210,7 @@
                                         </th>
                                         <td colspan="2"><input type="text" name="nbpplInHousehold"
                                                                style="background-color: #FFFFFF"
-                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("nbpplInHousehold", ""))%>"/>
+                                                               value="<carlos:encode value="${page.values.nbpplInHousehold}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -369,17 +220,17 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="helpY"
-                                                <%= props.getProperty("helpY", "") %> /></td>
+                                                ${page.checked('helpY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="helpNoNeed"
-                                                <%= props.getProperty("helpNoNeed", "") %> /></td>
+                                                ${page.checked('helpNoNeed')} /></td>
                                         <td>I do not need help</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="helpN"
-                                                <%= props.getProperty("helpN", "") %> /></td>
+                                                ${page.checked('helpN')} /></td>
                                         <td width="45%">No</td>
                                         <td width="5%" align="right"></td>
                                         <td width="45%"></td>
@@ -392,31 +243,31 @@
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="helpRelationshipSpouse"
-                                                <%= props.getProperty("helpRelationshipSpouse", "") %> /></td>
+                                                ${page.checked('helpRelationshipSpouse')} /></td>
                                         <td>Spouse</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="helpRelationshipChildren"
-                                                <%= props.getProperty("helpRelationshipChildren", "") %> /></td>
+                                                ${page.checked('helpRelationshipChildren')} /></td>
                                         <td>Children</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="helpRelationshipSibling"
-                                                <%= props.getProperty("helpRelationshipSibling", "") %> /></td>
+                                                ${page.checked('helpRelationshipSibling')} /></td>
                                         <td>Sibling</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="helpRelationshipGChildren"
-                                                <%= props.getProperty("helpRelationshipGChildren", "") %> /></td>
+                                                ${page.checked('helpRelationshipGChildren')} /></td>
                                         <td>Grandchildren/Extened Family</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="helpRelationshipFriend"
-                                                <%= props.getProperty("helpRelationshipFriend", "") %> /></td>
+                                                ${page.checked('helpRelationshipFriend')} /></td>
                                         <td>Friend</td>
                                         <td width="5%" align="right"></td>
                                         <td></td>
@@ -428,29 +279,29 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="otherSupportFriends"
-                                                <%= props.getProperty("otherSupportFriends", "") %> /></td>
+                                                ${page.checked('otherSupportFriends')} /></td>
                                         <td>Friends</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="otherSupportChildren"
-                                                <%= props.getProperty("otherSupportChildren", "") %> /></td>
+                                                ${page.checked('otherSupportChildren')} /></td>
                                         <td>Children</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="otherSupportSiblings"
-                                                <%= props.getProperty("otherSupportSiblings", "") %> /></td>
+                                                ${page.checked('otherSupportSiblings')} /></td>
                                         <td>Siblings</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="otherSupportGChildren"
-                                                <%= props.getProperty("otherSupportGChildren", "") %> /></td>
+                                                ${page.checked('otherSupportGChildren')} /></td>
                                         <td>Grandchildren/Extened Family</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="otherSupportNeighbour"
-                                                <%= props.getProperty("otherSupportNeighbour", "") %> /></td>
+                                                ${page.checked('otherSupportNeighbour')} /></td>
                                         <td>Neighbour</td>
                                         <td width="5%" align="right"></td>
                                         <td></td>
@@ -460,8 +311,8 @@
                         </tr>
                         <tr class="subject">
                             <td></td>
-                            <td align="right"><a href="javascript: goToPage2();">Next
-                                Page >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
 
@@ -487,12 +338,12 @@
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduNoSchool"
-                                                            <%= props.getProperty("eduNoSchool", "") %> /></td>
+                                                            ${page.checked('eduNoSchool')} /></td>
                                                     <td width="25%">No School</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduSomeCommunity"
-                                                            <%= props.getProperty("eduSomeCommunity", "") %> /></td>
+                                                            ${page.checked('eduSomeCommunity')} /></td>
                                                     <td width="65%">Some community or technical college,
                                                         nurses' training
                                                     </td>
@@ -501,12 +352,12 @@
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduSomeElementary"
-                                                            <%= props.getProperty("eduSomeElementary", "") %> /></td>
+                                                            ${page.checked('eduSomeElementary')} /></td>
                                                     <td width="25%">Some elementary</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduCompletedCommunity"
-                                                            <%= props.getProperty("eduCompletedCommunity", "") %> />
+                                                            ${page.checked('eduCompletedCommunity')} />
                                                     </td>
                                                     <td width="65%">Completed community or technical college,
                                                         nurses' training
@@ -516,32 +367,32 @@
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduCompletedElementary"
-                                                            <%= props.getProperty("eduCompletedElementary", "") %> />
+                                                            ${page.checked('eduCompletedElementary')} />
                                                     </td>
                                                     <td width="25%">Completed elementary</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduSomeUni"
-                                                            <%= props.getProperty("eduSomeUni", "") %> /></td>
+                                                            ${page.checked('eduSomeUni')} /></td>
                                                     <td width="65%">Some university or teacher's college</td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduSomeSec"
-                                                            <%= props.getProperty("eduSomeSec", "") %> /></td>
+                                                            ${page.checked('eduSomeSec')} /></td>
                                                     <td width="25%">Some secondary</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduCompletedUni"
-                                                            <%= props.getProperty("eduCompletedUni", "") %> /></td>
+                                                            ${page.checked('eduCompletedUni')} /></td>
                                                     <td width="65%">Completed university or teacher's college</td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="eduCompletedSec"
-                                                            <%= props.getProperty("eduCompletedSec", "") %> /></td>
+                                                            ${page.checked('eduCompletedSec')} /></td>
                                                     <td width="25%">Completed secondary</td>
                                                     <td width="5%" align="right"></td>
                                                     <td width="65%"></td>
@@ -565,48 +416,48 @@
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="incomeBelow10"
-                                                            <%= props.getProperty("incomeBelow10", "") %> /></td>
+                                                            ${page.checked('incomeBelow10')} /></td>
                                                     <td width="45%">Below $10,000</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="income40To50"
-                                                            <%= props.getProperty("income40To50", "") %> /></td>
+                                                            ${page.checked('income40To50')} /></td>
                                                     <td width="45%">$40,000 - $50,000</td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="income10To20"
-                                                            <%= props.getProperty("income10To20", "") %> /></td>
+                                                            ${page.checked('income10To20')} /></td>
                                                     <td width="45%">$10,000 - $20,000</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="incomeOver50"
-                                                            <%= props.getProperty("incomeOver50", "") %> /></td>
+                                                            ${page.checked('incomeOver50')} /></td>
                                                     <td width="45%">Over $50,000</td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="income20To30"
-                                                            <%= props.getProperty("income20To30", "") %> /></td>
+                                                            ${page.checked('income20To30')} /></td>
                                                     <td width="45%">$20,000 - $30,000</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="incomeDoNotKnow"
-                                                            <%= props.getProperty("incomeDoNotKnow", "") %> /></td>
+                                                            ${page.checked('incomeDoNotKnow')} /></td>
                                                     <td width="45%"><fmt:message key="global.dontKnow"/></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="income30To40"
-                                                            <%= props.getProperty("income30To40", "") %> /></td>
+                                                            ${page.checked('income30To40')} /></td>
                                                     <td width="45%">$30,000 - $40,000</td>
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="incomeRefusedToAns"
-                                                            <%= props.getProperty("incomeRefusedToAns", "") %> /></td>
+                                                            ${page.checked('incomeRefusedToAns')} /></td>
                                                     <td width="45%"><fmt:message key="form.intakeInfo.refusedToAnswer"/></td>
                                                 </tr>
                                                 <tr>
@@ -617,21 +468,21 @@
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="financialDifficult"
-                                                            <%= props.getProperty("financialDifficult", "") %> /></td>
+                                                            ${page.checked('financialDifficult')} /></td>
                                                     <td colspan="3"><fmt:message key="form.intakeInfo.financialDifficulty"/></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="financialEnough"
-                                                            <%= props.getProperty("financialEnough", "") %> /></td>
+                                                            ${page.checked('financialEnough')} /></td>
                                                     <td colspan="3"><fmt:message key="form.intakeInfo.financialEnough"/></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td width="5%" align="right"><input type="checkbox"
                                                                                         class="checkbox"
                                                                                         name="financialComfortable"
-                                                            <%= props.getProperty("financialComfortable", "") %> /></td>
+                                                            ${page.checked('financialComfortable')} /></td>
                                                     <td colspan="3"><fmt:message key="form.intakeInfo.financialComfortable"/></td>
                                                 </tr>
                                             </table>
@@ -660,14 +511,14 @@
                                                 <tr bgcolor="white">
                                                     <td>Paid work</td>
                                                     <td align="center"><input type="text" name="ActPaidWk"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActPaidWk", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.ActPaidWk}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td>Unpaid work</td>
                                                     <td align="center"><input type="text" name="ActUnpaidWk"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActUnpaidWk", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.ActUnpaidWk}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
@@ -675,14 +526,14 @@
                                                     <td>Volunteering</td>
                                                     <td align="center"><input type="text"
                                                                               name="ActVolunteering"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActVolunteering", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.ActVolunteering}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td>Caregiving</td>
                                                     <td align="center"><input type="text" name="ActCaregiving"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActCaregiving", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.ActCaregiving}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
@@ -693,8 +544,8 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><fmt:message key="global.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage3();"><fmt:message key="global.nextPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><fmt:message key="global.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next"><fmt:message key="global.nextPage"/></button></td>
                         </tr>
                     </table>
 
@@ -714,7 +565,7 @@
                                     <tr bgcolor="white">
                                         <td colspan="4"><input type="text" name="anyHealthPb"
                                                                size="100"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("anyHealthPb", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.anyHealthPb}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -723,9 +574,9 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="smkY"
-                                                <%= props.getProperty("smkY", "") %> /><br>
+                                                ${page.checked('smkY')} /><br>
                                             <input type="checkbox" class="checkbox" name="smkN"
-                                                    <%= props.getProperty("smkN", "") %> /></td>
+                                                    ${page.checked('smkN')} /></td>
                                         <td width="15%"><fmt:message key="global.yes"/><br>
                                             <fmt:message key="global.no"/>
                                         </td>
@@ -734,13 +585,13 @@
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.cigarettesPerDay"/></td>
                                                     <td><input type="text" name="nbCigarettes"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nbCigarettes", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.nbCigarettes}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.smokedHowLong"/></td>
                                                     <td><input type="text" name="howLongSmk"
-                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("howLongSmk",""))%>"/></td>
+                                                               value="<carlos:encode value="${page.values.howLongSmk}" context="htmlAttribute"/>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -752,9 +603,9 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="didSmkY"
-                                                <%= props.getProperty("didSmkY", "") %> /><br>
+                                                ${page.checked('didSmkY')} /><br>
                                             <input type="checkbox" class="checkbox" name="didSmkN"
-                                                    <%= props.getProperty("didSmkN", "") %> /></td>
+                                                    ${page.checked('didSmkN')} /></td>
                                         <td width="15%"><fmt:message key="global.yes"/><br>
                                             <fmt:message key="global.no"/>
                                         </td>
@@ -763,13 +614,13 @@
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.cigarettesPerDay"/></td>
                                                     <td><input type="text" name="didNbCigarettes"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("didNbCigarettes", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.didNbCigarettes}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.smokedHowLong"/></td>
                                                     <td><input type="text" name="didHowLongSmk"
-                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("didHowLongSmk",""))%>"/></td>
+                                                               value="<carlos:encode value="${page.values.didHowLongSmk}" context="htmlAttribute"/>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -781,7 +632,7 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="alcoholY"
-                                                <%= props.getProperty("alcoholY", "") %> /></td>
+                                                ${page.checked('alcoholY')} /></td>
                                         <td><fmt:message key="global.yes"/></td>
                                         <td></td>
                                         <td></td>
@@ -789,7 +640,7 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="alcoholN"
-                                                <%= props.getProperty("alcoholN", "") %> /></td>
+                                                ${page.checked('alcoholN')} /></td>
                                         <td><fmt:message key="global.no"/></td>
                                         <td></td>
                                         <td></td>
@@ -801,7 +652,7 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="more12DrinksY"
-                                                <%= props.getProperty("more12DrinksY", "") %> /></td>
+                                                ${page.checked('more12DrinksY')} /></td>
                                         <td><fmt:message key="global.yes"/></td>
                                         <td></td>
                                         <td></td>
@@ -809,7 +660,7 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="more12DrinksN"
-                                                <%= props.getProperty("more12DrinksN", "") %> /></td>
+                                                ${page.checked('more12DrinksN')} /></td>
                                         <td><fmt:message key="global.no"/></td>
                                         <td></td>
                                         <td></td>
@@ -830,21 +681,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartAttackY"
-                                                <%= props.getProperty("heartAttackY", "") %> /></td>
+                                                ${page.checked('heartAttackY')} /></td>
                                         <td><fmt:message key="global.yes"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartAttackRefused"
-                                                <%= props.getProperty("heartAttackRefused", "") %> /></td>
+                                                ${page.checked('heartAttackRefused')} /></td>
                                         <td><fmt:message key="global.refused"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartAttackN"
-                                                <%= props.getProperty("heartAttackN", "") %> /></td>
+                                                ${page.checked('heartAttackN')} /></td>
                                         <td><fmt:message key="global.no"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartAttackDoNotKnow"
-                                                <%= props.getProperty("heartAttackDoNotKnow", "") %> /></td>
+                                                ${page.checked('heartAttackDoNotKnow')} /></td>
                                         <td><fmt:message key="global.dontKnow"/></td>
                                     </tr>
                                     <tr>
@@ -855,21 +706,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="anginaY"
-                                                <%= props.getProperty("anginaY", "") %> /></td>
+                                                ${page.checked('anginaY')} /></td>
                                         <td><fmt:message key="global.yes"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="anginaRefused"
-                                                <%= props.getProperty("anginaRefused", "") %> /></td>
+                                                ${page.checked('anginaRefused')} /></td>
                                         <td><fmt:message key="global.refused"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="anginaN"
-                                                <%= props.getProperty("anginaN", "") %> /></td>
+                                                ${page.checked('anginaN')} /></td>
                                         <td><fmt:message key="global.no"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="anginaDoNotKnow"
-                                                <%= props.getProperty("anginaDoNotKnow", "") %> /></td>
+                                                ${page.checked('anginaDoNotKnow')} /></td>
                                         <td><fmt:message key="global.dontKnow"/></td>
                                     </tr>
                                     <tr>
@@ -880,30 +731,30 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartFailureY"
-                                                <%= props.getProperty("heartFailureY", "") %> /></td>
+                                                ${page.checked('heartFailureY')} /></td>
                                         <td><fmt:message key="global.yes"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartFailureRefused"
-                                                <%= props.getProperty("heartFailureRefused", "") %> /></td>
+                                                ${page.checked('heartFailureRefused')} /></td>
                                         <td><fmt:message key="global.refused"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="heartFailureN"
-                                                <%= props.getProperty("heartFailureN", "") %> /></td>
+                                                ${page.checked('heartFailureN')} /></td>
                                         <td><fmt:message key="global.no"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="heartFailureDoNotKnow"
-                                                <%= props.getProperty("heartFailureDoNotKnow", "") %> /></td>
+                                                ${page.checked('heartFailureDoNotKnow')} /></td>
                                         <td><fmt:message key="global.dontKnow"/></td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage2();"><fmt:message key="global.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage4();"><fmt:message key="global.nextPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><fmt:message key="global.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next"><fmt:message key="global.nextPage"/></button></td>
                         </tr>
                     </table>
 
@@ -925,21 +776,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="highBPY"
-                                                <%= props.getProperty("highBPY", "") %> /></td>
+                                                ${page.checked('highBPY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="highBPRefused"
-                                                <%= props.getProperty("highBPRefused", "") %> /></td>
+                                                ${page.checked('highBPRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="highBPN"
-                                                <%= props.getProperty("highBPN", "") %> /></td>
+                                                ${page.checked('highBPN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="highBPDoNotKnow"
-                                                <%= props.getProperty("highBPDoNotKnow", "") %> /></td>
+                                                ${page.checked('highBPDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -951,23 +802,23 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="otherHeartDiseaseY"
-                                                <%= props.getProperty("otherHeartDiseaseY", "") %> /></td>
+                                                ${page.checked('otherHeartDiseaseY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="otherHeartDiseaseRefused"
-                                                <%= props.getProperty("otherHeartDiseaseRefused", "") %> /></td>
+                                                ${page.checked('otherHeartDiseaseRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="otherHeartDiseaseN"
-                                                <%= props.getProperty("otherHeartDiseaseN", "") %> /></td>
+                                                ${page.checked('otherHeartDiseaseN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="otherHeartDiseaseDoNotKnow"
-                                                <%= props.getProperty("otherHeartDiseaseDoNotKnow", "") %> /></td>
+                                                ${page.checked('otherHeartDiseaseDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -979,21 +830,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="diabetesY"
-                                                <%= props.getProperty("diabetesY", "") %> /></td>
+                                                ${page.checked('diabetesY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="diabetesRefused"
-                                                <%= props.getProperty("diabetesRefused", "") %> /></td>
+                                                ${page.checked('diabetesRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="diabetesN"
-                                                <%= props.getProperty("diabetesN", "") %> /></td>
+                                                ${page.checked('diabetesN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="diabetesDoNotKnow"
-                                                <%= props.getProperty("diabetesDoNotKnow", "") %> /></td>
+                                                ${page.checked('diabetesDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1005,21 +856,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="arthritisY"
-                                                <%= props.getProperty("arthritisY", "") %> /></td>
+                                                ${page.checked('arthritisY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="arthritisRefused"
-                                                <%= props.getProperty("arthritisRefused", "") %> /></td>
+                                                ${page.checked('arthritisRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="arthritisN"
-                                                <%= props.getProperty("arthritisN", "") %> /></td>
+                                                ${page.checked('arthritisN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="arthritisDoNotKnow"
-                                                <%= props.getProperty("arthritisDoNotKnow", "") %> /></td>
+                                                ${page.checked('arthritisDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1031,21 +882,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="strokeY"
-                                                <%= props.getProperty("strokeY", "") %> /></td>
+                                                ${page.checked('strokeY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="strokeRefused"
-                                                <%= props.getProperty("strokeRefused", "") %> /></td>
+                                                ${page.checked('strokeRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="strokeN"
-                                                <%= props.getProperty("strokeN", "") %> /></td>
+                                                ${page.checked('strokeN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="strokeDoNotKnow"
-                                                <%= props.getProperty("strokeDoNotKnow", "") %> /></td>
+                                                ${page.checked('strokeDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1057,21 +908,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="cancerY"
-                                                <%= props.getProperty("cancerY", "") %> /></td>
+                                                ${page.checked('cancerY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="cancerRefused"
-                                                <%= props.getProperty("cancerRefused", "") %> /></td>
+                                                ${page.checked('cancerRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="cancerN"
-                                                <%= props.getProperty("cancerN", "") %> /></td>
+                                                ${page.checked('cancerN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="cancerDoNotKnow"
-                                                <%= props.getProperty("cancerDoNotKnow", "") %> /></td>
+                                                ${page.checked('cancerDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1083,21 +934,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="brokenHipY"
-                                                <%= props.getProperty("brokenHipY", "") %> /></td>
+                                                ${page.checked('brokenHipY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="brokenHipRefused"
-                                                <%= props.getProperty("brokenHipRefused", "") %> /></td>
+                                                ${page.checked('brokenHipRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="brokenHipN"
-                                                <%= props.getProperty("brokenHipN", "") %> /></td>
+                                                ${page.checked('brokenHipN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="brokenHipDoNotKnow"
-                                                <%= props.getProperty("brokenHipDoNotKnow", "") %> /></td>
+                                                ${page.checked('brokenHipDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1109,21 +960,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="parkinsonY"
-                                                <%= props.getProperty("parkinsonY", "") %> /></td>
+                                                ${page.checked('parkinsonY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="parkinsonRefused"
-                                                <%= props.getProperty("parkinsonRefused", "") %> /></td>
+                                                ${page.checked('parkinsonRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="parkinsonN"
-                                                <%= props.getProperty("parkinsonN", "") %> /></td>
+                                                ${page.checked('parkinsonN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="parkinsonDoNotKnow"
-                                                <%= props.getProperty("parkinsonDoNotKnow", "") %> /></td>
+                                                ${page.checked('parkinsonDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1136,29 +987,29 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="lungDiseaseY"
-                                                <%= props.getProperty("lungDiseaseY", "") %> /></td>
+                                                ${page.checked('lungDiseaseY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="lungDiseaseRefused"
-                                                <%= props.getProperty("lungDiseaseRefused", "") %> /></td>
+                                                ${page.checked('lungDiseaseRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="lungDiseaseN"
-                                                <%= props.getProperty("lungDiseaseN", "") %> /></td>
+                                                ${page.checked('lungDiseaseN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="lungDiseaseDoNotKnow"
-                                                <%= props.getProperty("lungDiseaseDoNotKnow", "") %> /></td>
+                                                ${page.checked('lungDiseaseDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage3();"><fmt:message key="global.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage5();"><fmt:message key="global.nextPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><fmt:message key="global.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next"><fmt:message key="global.nextPage"/></button></td>
                         </tr>
                     </table>
 
@@ -1180,21 +1031,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="hearingPbY"
-                                                <%= props.getProperty("hearingPbY", "") %> /></td>
+                                                ${page.checked('hearingPbY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="hearingPbRefused"
-                                                <%= props.getProperty("hearingPbRefused", "") %> /></td>
+                                                ${page.checked('hearingPbRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="hearingPbN"
-                                                <%= props.getProperty("hearingPbN", "") %> /></td>
+                                                ${page.checked('hearingPbN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="hearingPbDoNotKnow"
-                                                <%= props.getProperty("hearingPbDoNotKnow", "") %> /></td>
+                                                ${page.checked('hearingPbDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1206,21 +1057,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="visionPbY"
-                                                <%= props.getProperty("visionPbY", "") %> /></td>
+                                                ${page.checked('visionPbY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="visionPbRefused"
-                                                <%= props.getProperty("visionPbRefused", "") %> /></td>
+                                                ${page.checked('visionPbRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="visionPbN"
-                                                <%= props.getProperty("visionPbN", "") %> /></td>
+                                                ${page.checked('visionPbN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="visionPbDoNotKnow"
-                                                <%= props.getProperty("visionPbDoNotKnow", "") %> /></td>
+                                                ${page.checked('visionPbDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1232,22 +1083,22 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="osteoporosisY"
-                                                <%= props.getProperty("osteoporosisY", "") %> /></td>
+                                                ${page.checked('osteoporosisY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="osteoporosisRefused"
-                                                <%= props.getProperty("osteoporosisRefused", "") %> /></td>
+                                                ${page.checked('osteoporosisRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="osteoporosisN"
-                                                <%= props.getProperty("osteoporosisN", "") %> /></td>
+                                                ${page.checked('osteoporosisN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="osteoporosisDoNotKnow"
-                                                <%= props.getProperty("osteoporosisDoNotKnow", "") %> /></td>
+                                                ${page.checked('osteoporosisDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1259,22 +1110,22 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="fibromyalgiaY"
-                                                <%= props.getProperty("fibromyalgiaY", "") %> /></td>
+                                                ${page.checked('fibromyalgiaY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="fibromyalgiaRefused"
-                                                <%= props.getProperty("fibromyalgiaRefused", "") %> /></td>
+                                                ${page.checked('fibromyalgiaRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="fibromyalgiaN"
-                                                <%= props.getProperty("fibromyalgiaN", "") %> /></td>
+                                                ${page.checked('fibromyalgiaN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="fibromyalgiaDoNotKnow"
-                                                <%= props.getProperty("fibromyalgiaDoNotKnow", "") %> /></td>
+                                                ${page.checked('fibromyalgiaDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1286,23 +1137,23 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="multiplesclerosisY"
-                                                <%= props.getProperty("multiplesclerosisY", "") %> /></td>
+                                                ${page.checked('multiplesclerosisY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="multiplesclerosisRefused"
-                                                <%= props.getProperty("multiplesclerosisRefused", "") %> /></td>
+                                                ${page.checked('multiplesclerosisRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="multiplesclerosisN"
-                                                <%= props.getProperty("multiplesclerosisN", "") %> /></td>
+                                                ${page.checked('multiplesclerosisN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox"
                                                                             name="multiplesclerosisDoNotKnow"
-                                                <%= props.getProperty("multiplesclerosisDoNotKnow", "") %> /></td>
+                                                ${page.checked('multiplesclerosisDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1314,21 +1165,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="asthmaY"
-                                                <%= props.getProperty("asthmaY", "") %> /></td>
+                                                ${page.checked('asthmaY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="asthmaRefused"
-                                                <%= props.getProperty("asthmaRefused", "") %> /></td>
+                                                ${page.checked('asthmaRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="asthmaN"
-                                                <%= props.getProperty("asthmaN", "") %> /></td>
+                                                ${page.checked('asthmaN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="asthmaDoNotKnow"
-                                                <%= props.getProperty("asthmaDoNotKnow", "") %> /></td>
+                                                ${page.checked('asthmaDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1340,21 +1191,21 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="backpainY"
-                                                <%= props.getProperty("backpainY", "") %> /></td>
+                                                ${page.checked('backpainY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="backpainRefused"
-                                                <%= props.getProperty("backpainRefused", "") %> /></td>
+                                                ${page.checked('backpainRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="backpainN"
-                                                <%= props.getProperty("backpainN", "") %> /></td>
+                                                ${page.checked('backpainN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="backpainDoNotKnow"
-                                                <%= props.getProperty("backpainDoNotKnow", "") %> /></td>
+                                                ${page.checked('backpainDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr>
@@ -1366,39 +1217,39 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="weightY"
-                                                <%= props.getProperty("weightY", "") %> /></td>
+                                                ${page.checked('weightY')} /></td>
                                         <td>Yes</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="weightRefused"
-                                                <%= props.getProperty("weightRefused", "") %> /></td>
+                                                ${page.checked('weightRefused')} /></td>
                                         <td>Refused</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="weightN"
-                                                <%= props.getProperty("weightN", "") %> /></td>
+                                                ${page.checked('weightN')} /></td>
                                         <td>No</td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="weightDoNotKnow"
-                                                <%= props.getProperty("weightDoNotKnow", "") %> /></td>
+                                                ${page.checked('weightDoNotKnow')} /></td>
                                         <td>Don't Know</td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td>Weight: <input type="text" size="10" name="weight"
-                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight", "")) %>"/> Kg
+                                                           value="<carlos:encode value="${page.values.weight}" context="htmlAttribute"/>"/> Kg
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td>Height: <input type="text" size="10" name="height"
-                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("height", "")) %>"/> meter
+                                                           value="<carlos:encode value="${page.values.height}" context="htmlAttribute"/>"/> meter
                                         </td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage4();"><<
-                                Previous Page</a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
                             <td>&nbsp;</td>
                         </tr>
                     </table>
@@ -1406,25 +1257,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint">
+                    <table class="Head hidePrint">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave()"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/> <input type="submit"
                                                                                          value="<fmt:message key='global.saveExit'/>"
-                                                                                         onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                         data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right">Study ID: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>

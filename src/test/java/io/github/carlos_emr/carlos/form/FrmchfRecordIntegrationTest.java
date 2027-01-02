@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -18,6 +19,9 @@ import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.model.clinical.FormChf;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -130,6 +134,8 @@ class FrmchfRecordIntegrationTest {
             assertThat(clean.getProperty(FrmchfRecord.CHART_SEX_PROPERTY)).isEqualTo("M");
         }
 
+        ClinicalPartAFormPageAssembler chfAssembler = new ClinicalPartAFormPageAssembler(
+                clinicalService, mock(DemographicDao.class), mock(ProviderDao.class));
         try (var server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/form/formchf.jsp")
                 .grantRole("doctor", "x")
@@ -141,7 +147,21 @@ class FrmchfRecordIntegrationTest {
             var corruptedPage = server.request("/WEB-INF/jsp/form/formchf.jsp")
                     .parameter("demographic_no", "42")
                     .parameter("formId", "7")
-                    .render(FrmchfRecordIntegrationTest::signIn)
+                    .render(request -> {
+                        signIn(request);
+                        FormPageRequest formRequest = new FormPageRequest(
+                                LoggedInInfo.getLoggedInInfoFromSession(request),
+                                "formchf",
+                                42,
+                                7,
+                                false,
+                                JspRenderServer.CONTEXT_PATH,
+                                request.getLocale(),
+                                FormPageAssemblerSupport.extractRequestParameters(request),
+                                null,
+                                "doctor");
+                        request.setAttribute("page", chfAssembler.resolve(formRequest).orElseThrow().pageModel());
+                    })
                     .assertOk()
                     .document();
             assertThat(corruptedPage.select("[data-chf-sex-discrepancy=true]")).hasSize(1);
@@ -152,7 +172,21 @@ class FrmchfRecordIntegrationTest {
             var cleanPage = server.request("/WEB-INF/jsp/form/formchf.jsp")
                     .parameter("demographic_no", "42")
                     .parameter("formId", "8")
-                    .render(FrmchfRecordIntegrationTest::signIn)
+                    .render(request -> {
+                        signIn(request);
+                        FormPageRequest formRequest = new FormPageRequest(
+                                LoggedInInfo.getLoggedInInfoFromSession(request),
+                                "formchf",
+                                42,
+                                8,
+                                false,
+                                JspRenderServer.CONTEXT_PATH,
+                                request.getLocale(),
+                                FormPageAssemblerSupport.extractRequestParameters(request),
+                                null,
+                                "doctor");
+                        request.setAttribute("page", chfAssembler.resolve(formRequest).orElseThrow().pageModel());
+                    })
                     .assertOk()
                     .document();
             assertThat(cleanPage.select("[data-chf-sex-discrepancy=true]")).isEmpty();

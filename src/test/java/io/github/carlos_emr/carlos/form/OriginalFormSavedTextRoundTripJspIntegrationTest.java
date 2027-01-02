@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -19,14 +20,31 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
+import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.web.AnnualAndLabReqFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2007FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcNewbornFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcPerinatalOtherFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartBFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -39,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.jsoup.nodes.Document;
@@ -66,6 +85,14 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
     @TempDir
     static Path directory;
 
+    private record RenderFixture(JspRenderServer server, Function<FormPageRequest, FormPageResolution> assembler)
+            implements AutoCloseable {
+        @Override
+        public void close() throws Exception {
+            server.close();
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "formannualfemale.jsp,     Annual,           head currentConcerns",
@@ -87,15 +114,15 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
                      .managedClasses(type.entity()).property("hibernate.connection.datasource", database.source)
                      .createEntityManagerFactory()).orElse(null);
              var manager = factory == null ? null : factory.createEntityManager();
-             var server = server(database, manager)) {
+             var fixture = fixture(database, manager)) {
             var record = new FrmRecordFactory().factory(form);
-            var typed = typed(open(server, page, 0), textColumns(database, table));
+            var typed = typed(open(fixture, page, 0), textColumns(database, table));
             assertThat(typed).as("the text boxes of %s", page).containsKeys(boxes.split(" "));
 
             int first = save(database, table, record, manager, 0, typed);
             assertThat(stored(database, table, first, typed)).as("the record after the first save").isEqualTo(typed);
 
-            var shown = shown(open(server, page, first), typed);
+            var shown = shown(open(fixture, page, first), typed);
             assertThat(shown).as("the boxes of the reopened page").isEqualTo(typed);
 
             int second = save(database, table, record, manager, first, shown);
@@ -103,7 +130,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         }
     }
 
-    private static JspRenderServer server(BcFormTables database, EntityManager manager) throws Exception {
+    private static RenderFixture fixture(BcFormTables database, EntityManager manager) throws Exception {
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), anyInt())).thenReturn(patient());
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
@@ -123,7 +150,11 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         var originals = mock(OriginalFormTable.class);
         var clinics = mock(ClinicDAO.class);
         var allergies = mock(AllergyDao.class);
-        var server = JspRenderServer.builder(directory)
+        var providerDataDao = mock(ProviderDataDao.class);
+        var demographicDao = mock(DemographicDao.class);
+        var programDao = mock(ProgramDao.class);
+        var providerDao = mock(ProviderDao.class);
+        var builder = JspRenderServer.builder(directory)
                 .grantRole("doctor", "x", security)
                 .bean(FormHistory.class, mock(FormHistory.class))
                 .bean(OriginalFormTable.class, originals)
@@ -135,15 +166,39 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(FormGrowth0To36Dao.class, mock(FormGrowth0To36Dao.class))
                 .bean(PropertyDao.class, settings);
+        ClinicalFormService clinicalService = null;
         if (manager != null) {
             var dao = new ClinicalFormDao();
             ReflectionTestUtils.setField(dao, "entityManager", manager);
             ReflectionTestUtils.setField(dao, "originals", originals);
-            server.bean(ClinicalFormService.class, new ClinicalFormService(dao, demographics, security, clinics,
-                    mock(ProviderDataDao.class), mock(ProfessionalSpecialistDao.class), mock(DemographicDao.class),
-                    mock(ProgramDao.class), mock(AdmissionDao.class), allergies, mock(CaseManagementIssueDAO.class), mock(DrugDao.class)));
+            clinicalService = new ClinicalFormService(dao, demographics, security, clinics,
+                    providerDataDao, mock(ProfessionalSpecialistDao.class), demographicDao,
+                    programDao, mock(AdmissionDao.class), allergies, mock(CaseManagementIssueDAO.class), mock(DrugDao.class));
+            builder.bean(ClinicalFormService.class, clinicalService);
         }
-        return server.start();
+        ClinicalFormService resolvedClinicalService = clinicalService == null ? mock(ClinicalFormService.class) : clinicalService;
+        var annualAndLabReq = new AnnualAndLabReqFormPageAssembler(
+                resolvedClinicalService, demographics, mock(FrmLabReqPreSetDao.class), providerDao, clinics, programDao, mock(UserPropertyDAO.class));
+        var rhAndGrowth = new RhAndGrowthFormPageAssembler(
+                mock(WorkFlowDao.class), demographicDao, mock(MeasurementDao.class), providerDataDao,
+                mock(PreventionDao.class), mock(PreventionExtDao.class), mock(PartialDateDao.class),
+                mock(Growth0To36FormService.class), resolvedClinicalService, clinics);
+        var clinicalPartA = new ClinicalPartAFormPageAssembler(resolvedClinicalService, demographicDao, providerDao);
+        var clinicalPartB = new ClinicalPartBFormPageAssembler(resolvedClinicalService, settings, providerDao);
+        var bcAr2007 = new BcAr2007FormPageAssembler(settings);
+        var bcNewborn = new BcNewbornFormPageAssembler(settings);
+        var bcPerinatalOther = new BcPerinatalOtherFormPageAssembler(resolvedClinicalService, settings);
+        Function<FormPageRequest, FormPageResolution> assembler = request -> switch (request.view()) {
+            case "formannualfemale", "formannualmaleV2" -> annualAndLabReq.resolve(request).orElseThrow();
+            case "formDischargeSummary" -> rhAndGrowth.resolve(request).orElseThrow();
+            case "formchf", "formadfv2" -> clinicalPartA.resolve(request).orElseThrow();
+            case "formmmse", "formperimenopausal", "formpalliativecare" -> clinicalPartB.resolve(request).orElseThrow();
+            case "formbcar2007pg1" -> bcAr2007.resolve(request).orElseThrow();
+            case "formbcnewbornpg1" -> bcNewborn.resolve(request).orElseThrow();
+            case "formbcbirthsummo2008" -> bcPerinatalOther.resolve(request).orElseThrow();
+            default -> throw new IllegalStateException("No assembler registered for " + request.view());
+        };
+        return new RenderFixture(builder.start(), assembler);
     }
 
     private static Demographic patient() {
@@ -170,9 +225,25 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         return login;
     }
 
-    private static Document open(JspRenderServer server, String page, int record) throws Exception {
-        return server.request(PAGES + page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(record))
-                .parameter("provider_no", "999998").render(OriginalFormSavedTextRoundTripJspIntegrationTest::signIn).assertOk().document();
+    private static Document open(RenderFixture fixture, String page, int record) throws Exception {
+        String viewName = page.substring(0, page.length() - ".jsp".length());
+        return fixture.server().request(PAGES + page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(record))
+                .parameter("provider_no", "999998")
+                .render(request -> {
+                    signIn(request);
+                    FormPageRequest formRequest = new FormPageRequest(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            viewName,
+                            PATIENT,
+                            record,
+                            false,
+                            JspRenderServer.CONTEXT_PATH,
+                            request.getLocale(),
+                            FormPageAssemblerSupport.extractRequestParameters(request),
+                            null,
+                            "doctor");
+                    request.setAttribute("page", fixture.assembler().apply(formRequest).pageModel());
+                }).assertOk().document();
     }
 
     /** @return the length of every text column by its name */

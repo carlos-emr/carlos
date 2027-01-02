@@ -4,7 +4,7 @@
  *
  * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -40,11 +40,9 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 /**
  * The Mental Health Outcome print view must keep the line breaks typed into Comments.
  *
- * <p>Comments is the form's only textarea. The print view wrote it into an ordinary table cell,
- * where HTML collapses newlines, so a comment of several paragraphs printed as one block. The
- * value is now written into an element whose class sets {@code white-space: pre-wrap} for screen
- * and print alike, still encoded exactly once. Newlines are kept by the encoder and shown by the
- * style, so nothing is converted to {@code <br>} and no encoded text is touched again.</p>
+ * <p>Comments is the form's only textarea. The value is written into an element whose class sets
+ * {@code white-space: pre-wrap} for screen and print alike, encoded exactly once with no line-break
+ * rewriting.</p>
  *
  * @since 2026-10-15
  */
@@ -54,8 +52,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 class MentalHealthOutcomePrintCommentsJspRegressionTest {
 
     private static final Path PRINT_JSP = Path.of("src/main/webapp/WEB-INF/jsp/form/formmhoutcomeprint.jsp");
-    private static final String ENCODED_COMMENTS =
-            "<%= SafeEncode.forHtmlContent(props.getProperty(\"o_outComments\", \"\")) %>";
+    private static final String ENCODED_COMMENTS = "<carlos:encode value=\"${page.values.o_outComments}\"/>";
 
     private static String jsp() throws IOException {
         return Files.readString(PRINT_JSP, StandardCharsets.UTF_8);
@@ -94,7 +91,7 @@ class MentalHealthOutcomePrintCommentsJspRegressionTest {
 
         assertThat(jsp.split(Pattern.quote("o_outComments"), -1)).as("one use of the value").hasSize(2);
         assertThat(line).contains(ENCODED_COMMENTS).doesNotContain("replace").doesNotContain("<br");
-        assertThat(line.split(Pattern.quote("SafeEncode."), -1)).as("one encoder call").hasSize(2);
+        assertThat(line.split(Pattern.quote("<carlos:encode"), -1)).as("one encoder call").hasSize(2);
     }
 
     @Test

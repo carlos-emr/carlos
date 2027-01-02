@@ -28,89 +28,45 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key='encounter.formFemaleAnnualPrint.title'/></title>
-
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/annualStyle.css">
-        <link rel="stylesheet" type="text/css" media="print" href="${pageContext.request.contextPath}/form/print.css">
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/annualStyle.css"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosAnnualForm.js" defer="defer"/>
     </head>
 
-    <%
-        String formClass = "Annual";
-
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        int provNo = Integer.parseInt((String) session.getAttribute("user"));
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-    %>
-
-    <script type="text/javascript" language="Javascript">
-        function onPrint() {
-            window.print();
-            return true;
-        }
-
-        function onClose() {
-            //window.location="formAnnual.jsp?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>";
-            //return true;
-            window.close();
-        }
-    </script>
-
-    <BODY class="printAnnual" topmargin="0" leftmargin="0" rightmargin="0">
+    <body class="printAnnual" style="margin: 0">
 
     <input type="hidden" name="demographic_no"
-           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+           value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
     <input type="hidden" name="ID"
-           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+           value="<carlos:encode value="${page.values.getOrDefault('ID', '0')}" context="htmlAttribute"/>"/>
     <input type="hidden" name="provider_no"
-           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+           value="<carlos:encode value="${page.provNo}" context="htmlAttribute"/>"/>
     <input type="hidden" name="formCreated"
-           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
+           value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
     <input type="hidden" name="formEdited"
-           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formEdited", "")) %>"/>
+           value="<carlos:encode value="${page.values.formEdited}" context="htmlAttribute"/>"/>
     <input type="hidden" name="provNo"
-           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+           value="<carlos:encode value="${page.provNo}" context="htmlAttribute"/>"/>
 
     <table class="Header">
         <tr>
             <td align="left"><input type="button" value="<fmt:message key='global.btnPrint'/>"
-                                    onclick="javascript:return onPrint();"/> <input type="button"
+                                    data-on-click="annual.print-direct"/> <input type="button"
                                                                                     value="Close"
-                                                                                    onclick="javascript:return onClose();"/>
+                                                                                    data-on-click="annual.close"/>
             </td>
         </tr>
     </table>
@@ -119,12 +75,12 @@
         <tr>
             <td><big><i><b><fmt:message key='encounter.formFemaleAnnualPrint.msgAnnualFemaleHealthReview'/></b></i></big>
             </td>
-            <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgName'/>:</b> <%= SafeEncode.forHtml(props.getProperty("pName", "")) %>
+            <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgName'/>:</b> <carlos:encode value="${page.values.pName}" context="html"/>
             </td>
-            <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgAge'/>:</b> <%= SafeEncode.forHtml(props.getProperty("age", "")) %>
+            <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgAge'/>:</b> <carlos:encode value="${page.values.age}" context="html"/>
             </td>
             <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgDate'/></b><small>(yyyy/mm/dd)</small>:
-                <%= SafeEncode.forHtml(props.getProperty("formDate", "")) %>
+                <carlos:encode value="${page.values.formDate}" context="html"/>
             </td>
         </tr>
     </table>
@@ -137,13 +93,13 @@
                     </tr>
                     <tr>
                         <td valign="top" width="30%"
-                            style="height: 480px;"><%= SafeEncode.forHtml(props.getProperty("currentConcerns", "")) %>
+                            style="height: 480px;"><carlos:encode value="${page.values.currentConcerns}" context="html"/>
                         </td>
                     </tr>
                     <tr>
                         <td align="center"><fmt:message key='encounter.formFemaleAnnualPrint.msgSeeChart'/><br>
-                            <%= checkMarks(props.getProperty("currentConcernsNo", "")) %> &nbsp;<fmt:message key='encounter.formFemaleAnnualPrint.msgNo'/>&nbsp;&nbsp;&nbsp;
-                            <%= checkMarks(props.getProperty("currentConcernsYes", "")) %>
+                            ${carlos:forHtmlContent(page.checkMark('currentConcernsNo'))} &nbsp;<fmt:message key='encounter.formFemaleAnnualPrint.msgNo'/>&nbsp;&nbsp;&nbsp;
+                            ${carlos:forHtmlContent(page.checkMark('currentConcernsYes'))}
                             &nbsp;<fmt:message key='encounter.formFemaleAnnualPrint.msgyes'/></td>
                     </tr>
                 </table>
@@ -159,93 +115,93 @@
                         <td colspan="2"><b><fmt:message key='encounter.formFemaleAnnualPrint.msgAbN'/></b></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("headN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('headN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("headAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('headAbN'))}
                         </td>
                         <td align="left" nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgHeadNeck'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("head", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.head}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("respN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('respN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("respAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('respAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgResp'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("resp", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.resp}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("cardioN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('cardioN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("cardioAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('cardioAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgCardio'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("cardio", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.cardio}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("giN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('giN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("giAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('giAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgGI'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("gi", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.gi}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("guN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('guN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("guAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('guAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgGU'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("gu", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.gu}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("skinN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('skinN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("skinAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('skinAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgSkin'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("skin", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.skin}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("mskN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('mskN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("mskAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('mskAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.MSK'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("msk", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.msk}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("endocrinN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('endocrinN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("endocrinAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('endocrinAbN'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgEndocrin'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("endocrin", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.endocrin}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("otherN", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('otherN'))}
                         </td>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("otherAbN", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('otherAbN'))}
                         </td>
                         <td valign="top"><fmt:message key='encounter.formFemaleAnnualPrint.msgOther'/>:
                         </td>
-                        <td style="text-align: left;"><%= SafeEncode.forHtml(props.getProperty("other", "")) %>
+                        <td style="text-align: left;"><carlos:encode value="${page.values.other}" context="html"/>
                         </td>
                     </tr>
 
@@ -258,26 +214,26 @@
                     <tr>
                         <td>&nbsp;</td>
                         <td>&nbsp;</td>
-                        <td style="white-space: nowrap;"><fmt:message key='encounter.formFemaleAnnualPrint.msgGTPAL'/>&nbsp; <%= checkMarks(props.getProperty("noGtpalRevisions", "")) %>
-                            <fmt:message key='encounter.formFemaleAnnualPrint.msgNo'/> <%= checkMarks(props.getProperty("yesGtpalRevisions", "")) %>
+                        <td style="white-space: nowrap;"><fmt:message key='encounter.formFemaleAnnualPrint.msgGTPAL'/>&nbsp; ${carlos:forHtmlContent(page.checkMark('noGtpalRevisions'))}
+                            <fmt:message key='encounter.formFemaleAnnualPrint.msgNo'/> ${carlos:forHtmlContent(page.checkMark('yesGtpalRevisions'))}
                             <fmt:message key='encounter.formFemaleAnnualPrint.msgyes'/><br>
-                            <%= checkMarks(props.getProperty("frontSheet", "")) %> <fmt:message key='encounter.formFemaleAnnualPrint.msgFrontSheet'/></td>
+                            ${carlos:forHtmlContent(page.checkMark('frontSheet'))} <fmt:message key='encounter.formFemaleAnnualPrint.msgFrontSheet'/></td>
                     </tr>
                     <tr>
                         <td>&nbsp;</td>
                         <td>&nbsp;</td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgLMP'/><small>(yyyy/mm/dd)</small>:
-                            <%= SafeEncode.forHtml(props.getProperty("lmp", "")) %><br>
-                            <fmt:message key='encounter.formFemaleAnnualPrint.msgMenopause'/>: <%= SafeEncode.forHtml(props.getProperty("menopause", "")) %>
+                            <carlos:encode value="${page.values.lmp}" context="html"/><br>
+                            <fmt:message key='encounter.formFemaleAnnualPrint.msgMenopause'/>: <carlos:encode value="${page.values.menopause}" context="html"/>
                             /<fmt:message key='encounter.formFemaleAnnualPrint.msgMenopauseUnit'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("papSmearsN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('papSmearsN'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("papSmearsAbN", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('papSmearsAbN'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgPreviousPaoSmears'/>:
-                            <%= SafeEncode.forHtml(props.getProperty("papSmears", "")) %>
+                            <carlos:encode value="${page.values.papSmears}" context="html"/>
                         </td>
                     </tr>
                 </table>
@@ -294,29 +250,29 @@
                     </tr>
                     <tr>
                         <td>&nbsp;</td>
-                        <td><%= checkMarks(props.getProperty("drugs", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('drugs'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgDrugs'/></td>
                         <td>&nbsp;</td>
-                        <td style="text-align: right;"><%= checkMarks(props.getProperty("medSheet", "")) %>
+                        <td style="text-align: right;">${carlos:forHtmlContent(page.checkMark('medSheet'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgMedSheet'/></td>
                     </tr>
                     <tr>
                         <td>&nbsp;</td>
-                        <td><%= checkMarks(props.getProperty("allergies", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('allergies'))}
                         </td>
                         <td colspan="2" nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgAllergies'/></td>
-                        <td style="text-align: right;"><%= checkMarks(props.getProperty("frontSheet1", "")) %>
+                        <td style="text-align: right;">${carlos:forHtmlContent(page.checkMark('frontSheet1'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgFrontSheet'/></td>
                     </tr>
                     <tr>
                         <td>&nbsp;</td>
-                        <td><%= checkMarks(props.getProperty("familyHistory", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('familyHistory'))}
                         </td>
                         <td colspan="2"><fmt:message key='encounter.formFemaleAnnualPrint.msgFamilyHist'/></td>
-                        <td style="text-align: right;"><%= checkMarks(props.getProperty("frontSheet2", "")) %>
+                        <td style="text-align: right;">${carlos:forHtmlContent(page.checkMark('frontSheet2'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgFrontSheet'/></td>
                     </tr>
@@ -338,122 +294,122 @@
                         <td>&nbsp;</td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("smokingNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('smokingNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("smokingYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('smokingYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgSmoking'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("smoking", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.smoking}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("alcoholNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('alcoholNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("alcoholYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('alcoholYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgAlcohol'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("alcohol", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.alcohol}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("otcNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('otcNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("otcYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('otcYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgIllicitDrugs'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("otc", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.otc}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("exerciseNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('exerciseNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("exerciseYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('exerciseYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgExercise'/></td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("exercise", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.exercise}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("nutritionNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('nutritionNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("nutritionYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('nutritionYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgNutrition'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("nutrition", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.nutrition}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("dentalNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('dentalNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("dentalYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('dentalYes'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgDentalHygiene'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("dental", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.dental}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("relationshipNo", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('relationshipNo'))}
                         </td>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("relationshipYes", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('relationshipYes'))}
                         </td>
                         <td valign="top"><fmt:message key='encounter.formFemaleAnnualPrint.msgRelationshipIssues'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("relationship", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.relationship}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("sexualityNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('sexualityNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("sexualityYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('sexualityYes'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgSexualityRisks'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("sexuality", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.sexuality}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("occupationalNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('occupationalNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("occupationalYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('occupationalYes'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgOccupationalRisks'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("occupational", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.occupational}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("drivingNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('drivingNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("drivingYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('drivingYes'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgDrivingSafety'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("driving", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.driving}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("travelNo", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('travelNo'))}
                         </td>
-                        <td><%= checkMarks(props.getProperty("travelYes", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('travelYes'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgForeignTravel'/>:
                         </td>
-                        <td style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("travel", "")) %>
+                        <td style="text-align: right;"><carlos:encode value="${page.values.travel}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("otherNo", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('otherNo'))}
                         </td>
-                        <td style="vertical-align: top;"><%= checkMarks(props.getProperty("otherYes", "")) %>
+                        <td style="vertical-align: top;">${carlos:forHtmlContent(page.checkMark('otherYes'))}
                         </td>
                         <td nowrap="true" valign="top"><fmt:message key='encounter.formFemaleAnnualPrint.msgOther'/>:
                         </td>
-                        <td rowspan="3" style="text-align: right;"><%= SafeEncode.forHtml(props.getProperty("otherLifestyle", "")) %>
+                        <td rowspan="3" style="text-align: right;"><carlos:encode value="${page.values.otherLifestyle}" context="html"/>
                         </td>
                     </tr>
                 </table>
@@ -467,50 +423,50 @@
                         <td>&nbsp;</td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("mammogram", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('mammogram'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgMammogram'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("breast", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('breast'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgBreastSelfTest'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("pap", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('pap'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgPapSmear'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("femaleImmunization", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('femaleImmunization'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgImmunization'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("precontraceptive", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('precontraceptive'))}
                         </td>
                         <td nowrap="true"><fmt:message key='encounter.formFemaleAnnualPrint.msgprecontraceptive'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("femaleCardiac", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('femaleCardiac'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgCardiacRisk'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("osteoporosis", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('osteoporosis'))}
                         </td>
                         <td><fmt:message key='encounter.formFemaleAnnualPrint.msgOsteoporosis'/></td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("femaleOther1c", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('femaleOther1c'))}
                         </td>
-                        <td><%= SafeEncode.forHtml(props.getProperty("femaleOther1", "")) %>
+                        <td><carlos:encode value="${page.values.femaleOther1}" context="html"/>
                         </td>
                     </tr>
                     <tr>
-                        <td><%= checkMarks(props.getProperty("femaleOther2c", "")) %>
+                        <td>${carlos:forHtmlContent(page.checkMark('femaleOther2c'))}
                         </td>
-                        <td><%= SafeEncode.forHtml(props.getProperty("femaleOther2", "")) %>
+                        <td><carlos:encode value="${page.values.femaleOther2}" context="html"/>
                         </td>
                     </tr>
                 </table>
@@ -523,27 +479,27 @@
         </tr>
         <tr>
             <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgVitals'/>: </b></td>
-            <td><fmt:message key='encounter.formFemaleAnnualPrint.msgBP'/>: <%= SafeEncode.forHtml(props.getProperty("bprTop", "")) %>/
-                <%= SafeEncode.forHtml(props.getProperty("bprBottom", "")) %> <fmt:message key='encounter.formFemaleAnnualPrint.msgR'/></td>
+            <td><fmt:message key='encounter.formFemaleAnnualPrint.msgBP'/>: <carlos:encode value="${page.values.bprTop}" context="html"/>/
+                <carlos:encode value="${page.values.bprBottom}" context="html"/> <fmt:message key='encounter.formFemaleAnnualPrint.msgR'/></td>
             <td align="right"><fmt:message key='encounter.formFemaleAnnualPrint.msgPulse'/>:
             </td>
-            <td><%= SafeEncode.forHtml(props.getProperty("pulse", "")) %> <fmt:message key='encounter.formFemaleAnnualPrint.msgPulseUnit'/></td>
+            <td><carlos:encode value="${page.values.pulse}" context="html"/> <fmt:message key='encounter.formFemaleAnnualPrint.msgPulseUnit'/></td>
             <td align="right"><fmt:message key='encounter.formFemaleAnnualPrint.msgHeight'/>:
             </td>
-            <td><%= SafeEncode.forHtml(props.getProperty("height", "")) %> <fmt:message key='encounter.formFemaleAnnualPrint.msgHeightUnit'/></td>
-            <td style="text-align: right;"><fmt:message key='encounter.formFemaleAnnualPrint.msgWeight'/>: <%= SafeEncode.forHtml(props.getProperty("weight", "")) %>
+            <td><carlos:encode value="${page.values.height}" context="html"/> <fmt:message key='encounter.formFemaleAnnualPrint.msgHeightUnit'/></td>
+            <td style="text-align: right;"><fmt:message key='encounter.formFemaleAnnualPrint.msgWeight'/>: <carlos:encode value="${page.values.weight}" context="html"/>
                 <fmt:message key='encounter.formFemaleAnnualPrint.msgWeightUnit'/></td>
         <tr>
             <td>&nbsp;</td>
-            <td><fmt:message key='encounter.formFemaleAnnualPrint.msgBP'/>: <%= SafeEncode.forHtml(props.getProperty("bplTop", "")) %>/
-                <%= SafeEncode.forHtml(props.getProperty("bplBottom", "")) %> <fmt:message key='encounter.formFemaleAnnualPrint.msgL'/></td>
+            <td><fmt:message key='encounter.formFemaleAnnualPrint.msgBP'/>: <carlos:encode value="${page.values.bplTop}" context="html"/>/
+                <carlos:encode value="${page.values.bplBottom}" context="html"/> <fmt:message key='encounter.formFemaleAnnualPrint.msgL'/></td>
             <td align="right"><fmt:message key='encounter.formFemaleAnnualPrint.msgRhythm'/>:
             </td>
-            <td><%= SafeEncode.forHtml(props.getProperty("rhythm", "")) %>
+            <td><carlos:encode value="${page.values.rhythm}" context="html"/>
             </td>
             <td align="right"><fmt:message key='encounter.formFemaleAnnualPrint.msgUrineDipstick'/>:
             </td>
-            <td><%= SafeEncode.forHtml(props.getProperty("urine", "")) %>
+            <td><carlos:encode value="${page.values.urine}" context="html"/>
             </td>
         </tr>
     </table>
@@ -555,7 +511,7 @@
                         <td><b> <fmt:message key='encounter.formFemaleAnnualPrint.msgPhysicalSigns'/>: </b></td>
                     </tr>
                     <tr>
-                        <td class="physicalSigns"><%= SafeEncode.forHtml(props.getProperty("physicalSigns", "")) %>
+                        <td class="physicalSigns"><carlos:encode value="${page.values.physicalSigns}" context="html"/>
                         </td>
                     </tr>
                 </table>
@@ -570,7 +526,7 @@
                         <td><b><fmt:message key='encounter.formFemaleAnnualPrint.msgAssessment'/></b></td>
                     </tr>
                     <tr>
-                        <td style="text-align: center;" class="assessmentPlan"><%= SafeEncode.forHtml(props.getProperty("assessment", "")) %>
+                        <td style="text-align: center;" class="assessmentPlan"><carlos:encode value="${page.values.assessment}" context="html"/>
                         </td>
                     </tr>
                 </table>
@@ -581,14 +537,14 @@
                         <td align="center"><b><fmt:message key='encounter.formFemaleAnnualPrint.msgPlan'/></b></td>
                     </tr>
                     <tr>
-                        <td style="text-align: center;" class="assessmentPlan"><%= SafeEncode.forHtml(props.getProperty("plan", "")) %>
+                        <td style="text-align: center;" class="assessmentPlan"><carlos:encode value="${page.values.plan}" context="html"/>
                         </td>
                     </tr>
                 </table>
             </td>
         </tr>
         <tr>
-            <td colspan="2" style="text-align: right;"><fmt:message key='encounter.formFemaleAnnualPrint.msgSignature'/>: <%= SafeEncode.forHtml(props.getProperty("signature", "")) %>
+            <td colspan="2" style="text-align: right;"><fmt:message key='encounter.formFemaleAnnualPrint.msgSignature'/>: <carlos:encode value="${page.values.signature}" context="html"/>
             </td>
         </tr>
     </table>
@@ -597,9 +553,9 @@
     <table class="Header">
         <tr>
             <td align="left"><input type="button" value="<fmt:message key='global.btnPrint'/>"
-                                    onclick="javascript:return onPrint();"/> <input type="button"
+                                    data-on-click="annual.print-direct"/> <input type="button"
                                                                                     value="Close"
-                                                                                    onclick="javascript:return onClose();"/>
+                                                                                    data-on-click="annual.close"/>
             </td>
         </tr>
     </table>
@@ -607,10 +563,3 @@
 
     </body>
 </html>
-
-<%!
-/** A box, with a tick when the answer is on. */
-String checkMarks(String val) {
-    return val.equalsIgnoreCase("checked='checked'") ? "&#9745;" : "&#9744;";
-}
-%>

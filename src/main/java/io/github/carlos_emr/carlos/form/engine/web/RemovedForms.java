@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.catalog.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -51,12 +52,14 @@ public class RemovedForms {
     private final EncounterFormDao registry;
     private final RecordDirectory directory;
     private final FormAccess access;
+    private final DemographicManager demographics;
     private final FormAudit audit;
 
-    public RemovedForms(EncounterFormDao registry, RecordDirectory directory, FormAccess access, FormAudit audit) {
+    public RemovedForms(EncounterFormDao registry, RecordDirectory directory, FormAccess access, DemographicManager demographics, FormAudit audit) {
         this.registry = registry;
         this.directory = directory;
         this.access = access;
+        this.demographics = demographics;
         this.audit = audit;
     }
 
@@ -149,8 +152,10 @@ public class RemovedForms {
         int patient = patient(request);
         audit(request, user, source);
         HandlerProblem problem = missing(label).in(locale, label);
-        FormExplanation.of(FormExplanation.Reason.UNAVAILABLE, locale, label, problem.clinical(), source,
-                patient > 0 && access.chart(user, patient).readable(Registration.FORM) ? patient : 0).show(request, response);
+        int visiblePatient = patient > 0 && access.chart(user, patient).readable(Registration.FORM) ? patient : 0;
+        String nameAge = visiblePatient > 0 ? FormExplanation.patientNameAge(demographics, user, visiblePatient) : "";
+        FormExplanation.of(FormExplanation.Reason.UNAVAILABLE, locale, label, problem.clinical(), source, visiblePatient)
+                .withPatientNameAge(nameAge).show(request, response);
     }
 
     private static int patient(HttpServletRequest request) {

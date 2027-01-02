@@ -29,7 +29,7 @@
 
 --%>
 
-<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 
 <%-- 
 	Author: Dennis Warren 
@@ -42,107 +42,21 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName2$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="colcamex.formBPMH.title"/></title>
-        <link rel="stylesheet" type="text/css" media="screen"
-              href="${ pageContext.request.contextPath }/form/pharmaForms/index.css"/>
-        <link rel="stylesheet" type="text/css" media="screen"
-              href="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-        <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/healthCareTeam.css"/>
-        <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js"></script>
-        <script type="text/javascript">
-
-            function popUpData(data) {
-                if (data) {
-                    location.reload();
-                }
-            }
-
-            jQuery(document).ready(function ($) {
-                const rows = document.getElementById('bpmhMedicationRows');
-                const add = document.getElementById('bpmhAddReportedMedication');
-                if (add) {
-                    const maxReportedRows = 256;
-                    function reportedNames() {
-                        return rows.querySelectorAll('input[name="bpmhReportedMedication"]:not([type="hidden"])');
-                    }
-                    function clearRowLimitValidity() {
-                        for (const flagged of rows.querySelectorAll('[data-bpmh-limit-invalid]')) {
-                            if (typeof flagged.setCustomValidity === 'function') flagged.setCustomValidity('');
-                            flagged.removeAttribute('data-bpmh-limit-invalid');
-                        }
-                    }
-                    function syncAddAvailability() {
-                        clearRowLimitValidity();
-                        add.disabled = reportedNames().length >= maxReportedRows;
-                    }
-                    rows.addEventListener('click', function (event) {
-                        const remove = event.target.closest('[data-remove-reported-medication]');
-                        if (remove) {
-                            remove.closest('tr').remove();
-                            syncAddAvailability();
-                        }
-                    });
-                    add.addEventListener('click', function () {
-                        if (reportedNames().length >= maxReportedRows) {
-                            syncAddAvailability();
-                            return;
-                        }
-                        const row = document.getElementById('bpmhReportedMedicationTemplate').content.cloneNode(true);
-                        const name = row.querySelector('[name="bpmhReportedMedication"]');
-                        rows.append(row);
-                        syncAddAvailability();
-                        name.focus();
-                    });
-                    const bpmhForm = rows.closest ? rows.closest('form') : null;
-                    if (bpmhForm) {
-                        bpmhForm.addEventListener('submit', function (event) {
-                            clearRowLimitValidity();
-                            const excess = reportedNames()[maxReportedRows];
-                            if (excess) {
-                                event.preventDefault();
-                                excess.setAttribute('data-bpmh-limit-invalid', 'true');
-                                excess.setCustomValidity(rows.dataset.rowLimitMessage);
-                                excess.reportValidity();
-                            }
-                        });
-                    }
-                    syncAddAvailability();
-                }
-                $("#editFamilyDr").click(function () {
-                    var familyDrContactId = $("#familyDrContactId").val();
-                    var demographicNo = '${ bpmh.demographic.demographicNo }';
-                    var source = "${ pageContext.request.contextPath }/demographic/ViewManageHealthCareTeam?" +
-                        "demographicNo=" + demographicNo +
-                        "&view=detached" +
-                        "&element=providerId";
-                    var windowspecs = "width=700,height=400,left=-1000,top=-1000, scrollbars=yes, resizable=yes";
-                    window.open(source, "manageHealthCareTeam", windowspecs);
-                })
-            })
-        </script>
-
+        <carlos:stylesheet href="/form/pharmaForms/index.css" media="screen"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css" media="screen"/>
+        <carlos:stylesheet href="/css/healthCareTeam.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBpmhForm.js" defer="defer"/>
     </head>
 
     <body id="formBPMH">
@@ -214,10 +128,8 @@
                                 &#40;<fmt:message key="colcamex.formBPMH.error.unknown"/>&#41;
                             </c:otherwise>
                         </c:choose>
-
-								
-					</c:if>
 				</span>
+					</c:if>
 
 
                 <c:if test="${not empty bpmh.formDateFormatted}">
@@ -331,7 +243,10 @@
                     <c:if test="${bpmh.formId == 0}">
                         <c:if test="${not empty bpmh.familyDrContactId}">
                             <td class="columnTitle" style="text-align:center;background-color:#CCC;border-top:#ccc thin solid;">
-                                <input type="button" id="editFamilyDr" value="edit"/>
+                                <input type="button" id="editFamilyDr" value="edit"
+                                       data-on-click="form.bpmh.editFamilyDr"
+                                       data-demographic-no="${carlos:forHtmlAttribute(bpmh.demographic.demographicNo)}"
+                                       data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
                             </td>
                         </c:if>
                     </c:if>
@@ -376,7 +291,7 @@
                     </td>
                 </tr>
                 <fmt:message key="colcamex.formBPMH.reported.rowLimit" var="bpmhRowLimitMessage"/>
-                <tbody id="bpmhMedicationRows" data-row-limit-message="${carlos:forHtmlAttribute(bpmhRowLimitMessage)}">
+                <tbody id="bpmhMedicationRows" data-start="form.bpmh" data-row-limit-message="${carlos:forHtmlAttribute(bpmhRowLimitMessage)}">
                 <c:forEach var="drugs" items="${bpmh.drugs}" varStatus="status">
                     <tr>
                         <td id="drugWhat${status.index}">
@@ -414,17 +329,19 @@
                                 <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.unconfirmedDispenseUnit"/></strong></div>
                             </c:if>
                             <c:if test="${not empty drugs.conflictingWrittenQuantity}">
-                                <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.dispenseConflict">
-                                    <fmt:param value="${carlos:forHtml(drugs.conflictingWrittenQuantity)}"/>
-                                    <fmt:param value="${carlos:forHtml(drugs.conflictingChartQuantity)}"/>
-                                </fmt:message></strong></div>
+                                <fmt:message key="colcamex.formBPMH.review.dispenseConflict" var="dispenseConflictMsg">
+                                    <fmt:param value="${drugs.conflictingWrittenQuantity}"/>
+                                    <fmt:param value="${drugs.conflictingChartQuantity}"/>
+                                </fmt:message>
+                                <div role="note"><strong><carlos:encode value="${dispenseConflictMsg}"/></strong></div>
                             </c:if>
                             <c:set var="writtenRepeats" value="${drugs.conflictingWrittenRepeats}"/>
                             <c:if test="${not empty writtenRepeats}">
-                                <div role="note"><strong><fmt:message key="colcamex.formBPMH.review.repeatConflict">
-                                    <fmt:param value="${carlos:forHtml(writtenRepeats)}"/>
-                                    <fmt:param value="${carlos:forHtml(drugs.repeat)}"/>
-                                </fmt:message></strong></div>
+                                <fmt:message key="colcamex.formBPMH.review.repeatConflict" var="repeatConflictMsg">
+                                    <fmt:param value="${writtenRepeats}"/>
+                                    <fmt:param value="${drugs.repeat}"/>
+                                </fmt:message>
+                                <div role="note"><strong><carlos:encode value="${repeatConflictMsg}"/></strong></div>
                             </c:if>
                             <c:choose>
                                 <c:when test="${not empty drugs.how}">
@@ -434,10 +351,12 @@
                                     <div><fmt:message key="colcamex.formBPMH.review.directionsUnconfirmed"/></div>
                                     <small><c:choose>
                                         <c:when test="${not empty drugs.recordedMinimumOnly}">
-                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMinimumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.minimumOnly" var="minimumOnlyMsg"><fmt:param value="${drugs.recordedMinimumOnly}"/></fmt:message>
+                                            <carlos:encode value="${minimumOnlyMsg}"/>
                                         </c:when>
                                         <c:otherwise>
-                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly"><fmt:param value="${carlos:forHtml(drugs.recordedMaximumOnly)}"/></fmt:message>
+                                            <fmt:message key="colcamex.formBPMH.review.maximumOnly" var="maximumOnlyMsg"><fmt:param value="${drugs.recordedMaximumOnly}"/></fmt:message>
+                                            <carlos:encode value="${maximumOnlyMsg}"/>
                                         </c:otherwise>
                                     </c:choose></small>
                                 </c:when>

@@ -28,123 +28,50 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page language="java" %>
-<%@ page
-        import="io.github.carlos_emr.carlos.form.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<html>
-    <% response.setHeader("Cache-Control", "no-cache");%>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="form.PositionHazard.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="print" href="<%= request.getContextPath() %>/form/print.css">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/formTicks.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosPositionHazardForm.js" defer="defer"/>
     </head>
-
-    <%
-        String formClass = "PositionHazard";
-        String formLink = "formPositionHazard.jsp";
-
-        boolean readOnly = false;
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-        if (request.getParameter("readOnly") != null) {
-            readOnly = true;
-        }
-
-        request.removeAttribute("submit");
-    %>
-
-
-    <script type="text/javascript" language="Javascript">
-        var temp;
-        temp = "";
-
-        function onPrintPDF() {
-            var form = document.forms[0];
-            var action = form.action;
-            var target = form.target;
-            form.action = "${pageContext.request.contextPath}/form/createpdf?__title=Position+Hazard&__cfgfile=PositionHazardPrint_pg1&__cfgfile=PositionHazardPrint_pg2&__template=PositionHazardForm";
-            form.target = "_blank";
-            // The hidden input named "submit" shadows the form's own submit() method.
-            HTMLFormElement.prototype.submit.call(form);
-            // Leave the form as Save expects to find it.
-            form.action = action;
-            form.target = target;
-            return false;
-        }
-
-        function onSave() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            document.forms[0].target = "_self";
-            document.forms[0].submit.value = "save";
-            return true;
-        }
-
-        function onSaveExit() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            document.forms[0].target = "_self";
-            document.forms[0].submit.value = "exit";
-
-            ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-            return ret;
-        }
-
-    </script>
-
-
     <body style="page: doublepage; page-break-after: right">
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
-        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+    <fmt:message key="global.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgNotSave" var="msgNotSave"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-not-save="${carlos:forHtmlAttribute(msgNotSave)}">
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
+        <input type="hidden" name="form_class" value="PositionHazard"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
         <input type="hidden" name="ID"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('ID', '0'))}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table class="Head" class="hidePrint">
             <tr>
                 <td nowrap="true">
-                    <% if (!readOnly) { %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                                  onclick="javascript:return onSave();"/> <input type="submit"
+                    <c:if test="${not page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                                  data-on-click="positionHazard.save"/> <input type="submit"
                                                                                                  value="<fmt:message key='global.saveExit'/>"
-                                                                                                 onclick="javascript:return onSaveExit();"/> <% } %>
+                                                                                                 data-on-click="positionHazard.saveExit"/> </c:if>
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="button" value="Print Pdf" onclick="onPrintPDF();"/>
+                           data-on-click="positionHazard.exit"/> <input type="button" value="Print Pdf" data-on-click="positionHazard.printPdf"/>
                 </td>
             </tr>
         </table>
@@ -171,43 +98,43 @@
                 <td style="width:350px;padding:10px">
                     <label for="staffName">Name:</label>
                     <input type="text" style="width:300px; font-family:courier;" name="staffName"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffName", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffName'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:350px;padding:10px">
                     <label for="staffPosition">Position:</label>
                     <input type="text" style="width:300px; font-family:courier" name="staffPosition"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffPosition", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffPosition'])}"/>
                 </td>
                 <td style="width:350px;padding:10px">
                     <label for="staffDept">Department:</label>
                     <input type="text" style="width:300px; font-family:courier" name="staffDept"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffDept", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffDept'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:350px;padding:10px">
                     <label for="staffFaculty">Faculty/School:</label>
                     <input type="text" style="width:300px;font-family:courier" name="staffFaculty"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffFaculty", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffFaculty'])}"/>
                 </td>
                 <td style="width:350px;padding:10px">
                     <label for="staffJobSite">Job site/Location:</label>
                     <input type="text" style="width:300px;font-family:courier" name="staffJobSite"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffJobSite", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffJobSite'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:350px;padding:10px">
                     <label for="staffPhone">Phone:</label>
                     <input type="text" style="width:300px; font-family:courier" name="staffPhone"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffPhone", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffPhone'])}"/>
                 </td>
                 <td style="width:350px;padding:10px">
                     <label for="staffEmail">Email:</label>
                     <input type="text" style="width:300px; font-family:courier" name="staffEmail"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("staffEmail", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['staffEmail'])}"/>
                 </td>
             </tr>
         </table>
@@ -222,15 +149,15 @@
             <tr>
                 <td style="width:233px;padding:10px">
                     <label for="NewHire">New Hire:</label>
-                    <input type="checkbox" name="NewHire" <%=props.getProperty("NewHire", "")%>/>
+                    <input type="checkbox" name="NewHire" ${page.checked('NewHire')}/>
                 </td>
                 <td style="width:233px;padding:10px">
                     <label for="JobReclassify">Job Reclassification:</label>
-                    <input type="checkbox" name="JobReclassify" <%=props.getProperty("JobReclassify", "")%>/>
+                    <input type="checkbox" name="JobReclassify" ${page.checked('JobReclassify')}/>
                 </td>
                 <td style="width:233px;padding:10px">
                     <label for="ProcedureChange">Change in procedures:</label>
-                    <input type="checkbox" name="ProcedureChange" <%=props.getProperty("ProcedureChange", "")%>/>
+                    <input type="checkbox" name="ProcedureChange" ${page.checked('ProcedureChange')}/>
                 </td>
             </tr>
         </table>
@@ -242,26 +169,26 @@
                 <td style="width:350px;padding:10px">
                     <label for="supervisorName">Chair/Supervisor:</label><br/>
                     <input type="text" style="width:300px;font-family:courier" name="supervisorName"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("supervisorName", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['supervisorName'])}"/>
                 </td>
 
                 <td style="width:350px;padding:10px">
                     <label for="supervisorCampusAddress">Campus Address:</label><br/>
                     <input type="text" style="width:300px;font-family:courier" name="supervisorCampusAddress"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("supervisorCampusAddress", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['supervisorCampusAddress'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:350px;padding:10px">
                     <label for="supervisorEmail">Email Address:</label><br/>
                     <input type="text" style="width:300px;font-family:courier" name="supervisorEmail"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("supervisorEmail", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['supervisorEmail'])}"/>
                 </td>
 
                 <td style="width:350px;padding:10px">
                     <label for="supervisorPhone">Phone:</label><br/>
                     <input type="text" style="width:300px;font-family:courier" name="supervisorPhone"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("supervisorPhone", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['supervisorPhone'])}"/>
                 </td>
             </tr>
         </table>
@@ -284,7 +211,7 @@
                 <td colspan="3"><b>H</b>=Hourly <b>D</b>=Daily <b>W</b>=Weekly <b>O</b>=Other(<input type="text"
                                                                                                      style="width: 200px; font-family:courier; font-size:12px"
                                                                                                      name="OtherCode"
-                                                                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("OtherCode", ""))%>"/>)
+                                                                                                     value="${carlos:forHtmlAttribute(page.values['OtherCode'])}"/>)
                     <b>X</b>=Not Selected
                 </td>
             </tr>
@@ -311,31 +238,31 @@
                             <label for="Acrylonitrile">Acrylonitrile:</label>
                             <input type="text" maxlength="1" name="Acrylonitrile"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Acrylonitrile", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Acrylonitrile'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Asbestos">Asbestos:</label>
                             <input type="text" maxlength="1" name="Asbestos"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Asbestos", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Asbestos'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="EthyleneOxide">Ethylene Oxide:</label>
                             <input type="text" maxlength="1" name="EthyleneOxide"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("EthyleneOxide", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['EthyleneOxide'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Lead">Lead:</label>
                             <input type="text" maxlength="1" name="Lead"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Lead", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Lead'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Silica">Silica:</label>
                             <input type="text" maxlength="1" name="Silica"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Silica", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Silica'])}"/>
                         </td>
                     </tr>
                     <tr>
@@ -343,31 +270,31 @@
                             <label for="">Arsenic:</label>
                             <input type="text" maxlength="1" name="Arsenic"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Arsenic", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Arsenic'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Benzene">Benzene:</label>
                             <input type="text" maxlength="1" name="Benzene"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Benzene", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Benzene'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Isocyanates">Isocyanates:</label>
                             <input type="text" maxlength="1" name="Isocyanates"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Isocyanates", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Isocyanates'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="Mercury">Mercury:</label>
                             <input type="text" maxlength="1" name="Mercury"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Mercury", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['Mercury'])}"/>
                         </td>
                         <td style="width:140px;padding:5px">
                             <label for="VinylChloride">Vinyl Chloride:</label>
                             <input type="text" maxlength="1" name="VinylChloride"
                                    style="width:16px;font-family:courier;font-size:12px;"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("VinylChloride", ""))%>"/>
+                                   value="${carlos:forHtmlAttribute(page.values['VinylChloride'])}"/>
                         </td>
                     </tr>
                 </table>
@@ -385,14 +312,14 @@
                 <td style="width:600px;padding:10px">
                     <label for="ProcedureName">Procedure Name:</label>
                     <input type="text" name="ProcedureName" style="font-family:courier;font-size:12px;width:600px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ProcedureName", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ProcedureName'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:600px;padding:10px">
                     <label for="SubstanceForm">Designated Form of Substance:</label>
                     <input type="text" name="SubstanceForm" style="font-family:courier;font-size:12px;width:600px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("SubstanceForm",""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['SubstanceForm'])}"/>
                 </td>
             </tr>
         </table>
@@ -405,13 +332,13 @@
                     <label for="CompressedGases">Compressed Gases:</label>
                     <input type="text" maxlength="1" name="CompressedGases"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("CompressedGases", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['CompressedGases'])}"/>
                 </td>
                 <td style="width:400px;padding:5px">
                     <label for="MaterialsSeriousEffects">Materials Causing Immediate and Serious Toxic Effects:</label>
                     <input type="text" maxlength="1" name="MaterialsSeriousEffects"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("MaterialsSeriousEffects", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['MaterialsSeriousEffects'])}"/>
                 </td>
             </tr>
             <tr>
@@ -419,13 +346,13 @@
                     <label for="ReactiveMaterials">Reactive Materials:</label>
                     <input type="text" maxlength="1" name="ReactiveMaterials"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ReactiveMaterials", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ReactiveMaterials'])}"/>
                 </td>
                 <td style="width:400px;padding:5px">
                     <label for="FlammableCombustible">Flammable and Combustible Materials:</label>
                     <input type="text" maxlength="1" name="FlammableCombustible"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("FlammableCombustible", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['FlammableCombustible'])}"/>
                 </td>
             </tr>
             <tr>
@@ -433,13 +360,13 @@
                     <label for="CorrosiveMaterials">Corrosive Material:</label>
                     <input type="text" maxlength="1" name="CorrosiveMaterials"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("CorrosiveMaterials", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['CorrosiveMaterials'])}"/>
                 </td>
                 <td style="width:400px;padding:5px">
                     <label for="MaterialsOtherToxicEffects">Other Toxic Effects:</label>
                     <input type="text" maxlength="1" name="MaterialsOtherToxicEffects"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("MaterialsOtherToxicEffects", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['MaterialsOtherToxicEffects'])}"/>
                 </td>
             </tr>
             <tr>
@@ -447,13 +374,13 @@
                     <label for="OxidizingMaterials">Oxidizing Material:</label>
                     <input type="text" maxlength="1" name="OxidizingMaterials"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("OxidizingMaterials", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['OxidizingMaterials'])}"/>
                 </td>
                 <td style="width:400px;padding:5px">
                     <label for="AgricultureChemicals">Agricultural Chemicals:</label>
                     <input type="text" maxlength="1" name="AgricultureChemicals"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("AgricultureChemicals", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['AgricultureChemicals'])}"/>
                 </td>
             </tr>
         </table>
@@ -464,14 +391,14 @@
                 <td style="width:600px;padding:10px">
                     <label for="ChemicalNames">Name of chemicals:</label>
                     <input type="text" name="ChemicalNames" style="font-family:courier;font-size:12px;width:600px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ChemicalNames", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ChemicalNames'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:600px;padding:10px">
                     <label for="ChemicalHowItsUsed">How chemical is used:</label>
                     <input type="text" name="ChemicalHowItsUsed" style="font-family:courier;font-size:12px;width:600px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ChemicalHowItsUsed", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ChemicalHowItsUsed'])}"/>
                 </td>
             </tr>
         </table>
@@ -495,19 +422,19 @@
                     <label for="ContainmentLevel1">Containment Level 1:</label>
                     <input type="text" maxlength="1" name="ContainmentLevel1"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ContainmentLevel1", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ContainmentLevel1'])}"/>
                 </td>
                 <td style="padding:10px;width:225px">
                     <label for="ContainmentLevel2">Containment Level 2:</label>
                     <input type="text" maxlength="1" name="ContainmentLevel2"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ContainmentLevel2", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ContainmentLevel2'])}"/>
                 </td>
                 <td style="padding:10px;width:225px">
                     <label for="ContainmentLevel3">Containment Level 3:</label>
                     <input type="text" maxlength="1" name="ContainmentLevel3"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ContainmentLevel3", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ContainmentLevel3'])}"/>
                 </td>
             </tr>
         </table>
@@ -524,26 +451,26 @@
                     <label for="AnimalCareFacility">Animal Care Facility:</label>
                     <input type="text" maxlength="1" name="AnimalCareFacility"
                            style="width:16px;font-family:courier;font-size:14px; "
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("AnimalCareFacility", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['AnimalCareFacility'])}"/>
                 </td>
                 <td style="width:220px">
                     <label for="SheepContainmentUnit">Sheep Containment Unit:</label>
                     <input type="text" maxlength="1" name="SheepContainmentUnit"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("SheepContainmentUnit", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['SheepContainmentUnit'])}"/>
                 </td>
 
                 <td style="width:230px">
                     <label for="NonHumanPrimate">Non-human Primate Unit:</label>
                     <input type="text" maxlength="1" name="NonHumanPrimate"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("NonHumanPrimate", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['NonHumanPrimate'])}"/>
                 </td>
                 <td style="width:190px">
                     <label for="ContainmentLevel3Area">Containment Area 3:</label>
                     <input type="text" maxlength="1" name="ContainmentLevel3Area"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ContainmentLevel3Area", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ContainmentLevel3Area'])}"/>
                 </td>
             </tr>
         </table>
@@ -559,13 +486,13 @@
                     <label for="PrimaryCulture">Primary Culture:</label>
                     <input type="text" maxlength="1" name="PrimaryCulture"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("PrimaryCulture", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['PrimaryCulture'])}"/>
                 </td>
                 <td style="padding:10px;width:300px">
                     <label for="Primates">Primates:</label>
                     <input type="text" maxlength="1" name="Primates"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Primates", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Primates'])}"/>
                 </td>
             </tr>
             <tr>
@@ -573,13 +500,13 @@
                     <label for="Cadavers">Cadavers (unfixed):</label>
                     <input type="text" maxlength="1" name="Cadavers"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Cadavers", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Cadavers'])}"/>
                 </td>
                 <td style="padding:10px;width:300px">
                     <label for="DogsCats">Dogs or Cats:</label>
                     <input type="text" maxlength="1" name="DogsCats"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("DogsCats", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['DogsCats'])}"/>
                 </td>
             </tr>
             <tr>
@@ -587,12 +514,12 @@
                     <label for="BloodProducts">Blood or Blood Products:</label>
                     <input type="text" maxlength="1" name="BloodProducts"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("BloodProducts", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['BloodProducts'])}"/>
                 </td>
                 <td style="padding:10px;width:300px">
                     <label for="Sheep">Sheep:</label>
                     <input type="text" maxlength="1" name="Sheep" style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Sheep", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Sheep'])}"/>
                 </td>
             </tr>
             <tr>
@@ -600,13 +527,13 @@
                     <label for="PrimaryPatientCare">Primary Patient Care:</label>
                     <input type="text" maxlength="1" name="PrimaryPatientCare"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("PrimaryPatientCare", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['PrimaryPatientCare'])}"/>
                 </td>
                 <td style="padding:10px;width:300px">
                     <label for="WildMammals">Wild Mammals:</label>
                     <input type="text" maxlength="1" name="WildMammals"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("WildMammals", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['WildMammals'])}"/>
                 </td>
             </tr>
             <tr>
@@ -614,13 +541,13 @@
                     <label for="OtherHumanBiohazard">Other Human Biohazard:</label><br/>
                     <input type="text" name="OtherHumanBiohazard"
                            style="width:300px;font-family:courier;font-size:12px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("OtherHumanBiohazard", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['OtherHumanBiohazard'])}"/>
                 </td>
                 <td style="padding:10px;width:300px">
                     <label for="Rodents">Rodents:</label>
                     <input type="text" maxlength="1" name="Rodents"
                            style="width:16px;font-family:courier;font-size:14px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Rodents", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Rodents'])}"/>
                 </td>
             </tr>
 
@@ -630,7 +557,7 @@
                     <label for="OtherAnimalBiohazard">Other Animal Biohazard:</label><br/>
                     <input type="text" name="OtherAnimalBiohazard"
                            style="width:300px;font-family:courier;font-size:12px;"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("OtherAnimalBiohazard", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['OtherAnimalBiohazard'])}"/>
                 </td>
             </tr>
 
@@ -641,14 +568,14 @@
                 <td style="width:600px;padding:10px">
                     <label for="OtherBiohazard">Other Biohazard:</label>
                     <input type="text" name="OtherBiohazard" style="width:600px;font-family:courier;font-size:12px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("OtherBiohazard", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['OtherBiohazard'])}"/>
                 </td>
             </tr>
             <tr>
                 <td style="width:600px;padding:10px">
                     <label for="PathogenicParisites">Name of pathogenic parasites, bacteria or viruses:</label>
                     <input type="text" name="PathogenicParasites" style="width:600px;font-family:courier;font-size:12px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("PathogenicParasites", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['PathogenicParasites'])}"/>
                 </td>
             </tr>
         </table>
@@ -663,19 +590,19 @@
                     <label for="UltravioletEmitter">Ultraviolet Emitter:</label>
                     <input type="text" maxlength="1" name="UltravioletEmitter"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("UltravioletEmitter", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['UltravioletEmitter'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="RadioactiveSubstance">Radioactive Substance:</label>
                     <input type="text" maxlength="1" name="RadioactiveSubstance"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("RadioactiveSubstance", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['RadioactiveSubstance'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="Ultrasound">Ultrasound:</label>
                     <input type="text" maxlength="1" name="Ultrasound"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Ultrasound", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Ultrasound'])}"/>
                 </td>
             </tr>
             <tr>
@@ -683,19 +610,19 @@
                     <label for="InfraredEmitter">Infrared Emitter:</label>
                     <input type="text" maxlength="1" name="InfraredEmitter"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("InfraredEmitter", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['InfraredEmitter'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="MicrowaveEmittingDevice">Microwave Emitting Devices:</label>
                     <input type="text" maxlength="1" name="MicrowaveEmittingDevice"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("MicrowaveEmittingDevice", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['MicrowaveEmittingDevice'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="Infrasound">Infrasound:</label>
                     <input type="text" maxlength="1" name="Infrasound"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Infrasound", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Infrasound'])}"/>
                 </td>
             </tr>
             <tr>
@@ -703,18 +630,18 @@
                     <label for="Irradiators">Irradiators:</label>
                     <input type="text" maxlength="1" name="Irradiators"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Irradiators", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Irradiators'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="XrayEmittingDevice">X-ray Emitting Devices:</label>
                     <input type="text" maxlength="1" name="XrayEmittingDevice"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("XrayEmittingDevice", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['XrayEmittingDevice'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="Gamma">Gamma:</label>
                     <input type="text" maxlength="1" name="Gamma" style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Gamma", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Gamma'])}"/>
                 </td>
             </tr>
             <tr>
@@ -722,18 +649,18 @@
                     <label for="Laser3B">Laser 3B:</label>
                     <input type="text" maxlength="1" name="Laser3B"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Laser3B", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Laser3B'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="Laser4">Laser 4:</label>
                     <input type="text" maxlength="1" name="Laser4" style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Laser4", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Laser4'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="MagneticField">Magnetic Field:</label>
                     <input type="text" maxlength="1" name="MagneticField"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("MagneticField", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['MagneticField'])}"/>
                 </td>
             </tr>
             <tr>
@@ -741,19 +668,19 @@
                     <label for="Vibration">Vibration:</label>
                     <input type="text" maxlength="1" name="Vibration"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Vibration", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Vibration'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="RadioFrequency">Radiofrequency:</label>
                     <input type="text" maxlength="1" name="RadioFrequency"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("RadioFrequency", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['RadioFrequency'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="HighNoiseLevels">High Noise Levels (>85dB):</label>
                     <input type="text" maxlength="1" name="HighNoiseLevels"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("HighNoiseLevels", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['HighNoiseLevels'])}"/>
                 </td>
             </tr>
             <tr>
@@ -761,13 +688,13 @@
                     <label for="ExtremeHeat">Extreme Heat:</label>
                     <input type="text" maxlength="1" name="ExtremeHeat"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ExtremeHeat", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ExtremeHeat'])}"/>
                 </td>
                 <td style="width:225px;padding:5px">
                     <label for="ExtremeCold">Extreme Cold:</label>
                     <input type="text" maxlength="1" name="ExtremeCold"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ExtremeCold", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ExtremeCold'])}"/>
                 </td>
             </tr>
 
@@ -783,7 +710,7 @@
                 <td style="width:600px; padding:10px">
                     <label for="Nanotechnology">Type/materials used:</label><br/>
                     <textarea style="width:600px;font-size:12px" name="Nanotechnology" cols="85"
-                              rows="3"><%=SafeEncode.forHtmlContent(props.getProperty("Nanotechnology", ""))%></textarea>
+                              rows="3">${carlos:forHtmlContent(page.values['Nanotechnology'])}</textarea>
                 </td>
             </tr>
         </table>
@@ -798,25 +725,25 @@
                     <label for="Driving">Driving:</label>
                     <input type="text" maxlength="1" name="Driving"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Driving", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Driving'])}"/>
                 </td>
                 <td style="padding:5px; width:210px">
                     <label for="HighVoltage">High Voltage Equipment:</label>
                     <input type="text" maxlength="1" name="HighVoltage"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("HighVoltage", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['HighVoltage'])}"/>
                 </td>
                 <td style="padding:5px; width:210px">
                     <label for="ConfinedSpaceEntry">Confined Space Entry:</label>
                     <input type="text" maxlength="1" name="ConfinedSpaceEntry"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ConfinedSpaceEntry", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ConfinedSpaceEntry'])}"/>
                 </td>
                 <td style="padding:5px; width:190px">
                     <label for="Heights">Heights:</label>
                     <input type="text" maxlength="1" name="Heights"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("Heights", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['Heights'])}"/>
                 </td>
             </tr>
         </table>
@@ -831,19 +758,19 @@
                     <label for="ComputerWork">Computer Work:</label>
                     <input type="text" maxlength="1" name="ComputerWork"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ComputerWork", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['ComputerWork'])}"/>
                 </td>
                 <td style="width:100px; padding:10px">
                     <label for="RepetitiveWork">Repetitive Work:</label>
                     <input type="text" maxlength="1" name="RepetitiveWork"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("RepetitiveWork", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['RepetitiveWork'])}"/>
                 </td>
                 <td style="width:100px; padding:10px">
                     <label for="AwkwardPositions">Awkward Positions:</label>
                     <input type="text" maxlength="1" name="AwkwardPositions"
                            style="width:16px;font-family:courier;font-size:14px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("AwkwardPositions", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['AwkwardPositions'])}"/>
                 </td>
             </tr>
         </table>
@@ -855,7 +782,7 @@
                     <label style="font-weight:bold" for="AdditionalNotes">Additional Notes or other hazards not
                         included:</label><br/>
                     <textarea name="AdditionalNotes" style="font-family:courier; font-size:12px;width:600px" cols="85"
-                              rows="3"><%=SafeEncode.forHtmlContent(props.getProperty("AdditionalNotes", ""))%></textarea>
+                              rows="3">${carlos:forHtmlContent(page.values['AdditionalNotes'])}</textarea>
                 </td>
             </tr>
         </table>
@@ -869,35 +796,35 @@
             <tr>
                 <td style="width:250px;padding:5px">
                     <label for="WHIMS">W.H.I.M.S:</label>
-                    <input type="checkbox" name="WHIMS" <%=props.getProperty("WHIMS", "")%>/>
+                    <input type="checkbox" name="WHIMS" ${page.checked('WHIMS')}/>
                 </td>
                 <td style="width:250px;padding:5px">
                     <label for="RadiationSafety">Radiation Safety Training:</label>
-                    <input type="checkbox" name="RadiationSafety" <%=props.getProperty("RadiationSafety", "")%>/>
+                    <input type="checkbox" name="RadiationSafety" ${page.checked('RadiationSafety')}/>
                 </td>
                 <td style="width:250px;padding:5px">
                     <label for="XrayTraining">X-ray Training:</label>
-                    <input type="checkbox" name="XrayTraining" <%=props.getProperty("XrayTraining", "")%>/>
+                    <input type="checkbox" name="XrayTraining" ${page.checked('XrayTraining')}/>
                 </td>
             </tr>
             <tr>
                 <td style="width:250px;padding:5px">
                     <label for="BiosafetyTraining">Biosafety Training:</label>
-                    <input type="checkbox" name="BiosafetyTraining" <%=props.getProperty("BiosafetyTraining", "")%>/>
+                    <input type="checkbox" name="BiosafetyTraining" ${page.checked('BiosafetyTraining')}/>
                 </td>
                 <td style="width:250px;padding:5px">
                     <label for="EmployeeSafety">Employee Safety Orientation:</label>
-                    <input type="checkbox" name="EmployeeSafety" <%=props.getProperty("EmployeeSafety", "")%>/>
+                    <input type="checkbox" name="EmployeeSafety" ${page.checked('EmployeeSafety')}/>
                 </td>
                 <td style="width:250px;padding:5px">
                     <label for="AnimalHandling">Animal Handling Workshop:</label>
-                    <input type="checkbox" name="AnimalHandling" <%=props.getProperty("AnimalHandling", "")%>/>
+                    <input type="checkbox" name="AnimalHandling" ${page.checked('AnimalHandling')}/>
                 </td>
             </tr>
             <tr>
                 <td colspan="3" style="padding:5px">
                     <label for="WasteManagement">Laboratory & Environment/Waste Management Safety Workshop:</label>
-                    <input type="checkbox" name="WasteManagement" <%=props.getProperty("WasteManagement", "")%>/>
+                    <input type="checkbox" name="WasteManagement" ${page.checked('WasteManagement')}/>
                 </td>
             </tr>
         </table>
@@ -909,7 +836,7 @@
                 <td style="width:600px;padding:10px">
                     <label style="font-weight:bold" for="FormCompleted">Form Completed By:</label>
                     <input type="text" name="FormCompletedBy" style="width:600px;font-family:courier;font-size:12px"
-                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("FormCompletedBy", ""))%>"/>
+                           value="${carlos:forHtmlAttribute(page.values['FormCompletedBy'])}"/>
                 </td>
             </tr>
         </table>
@@ -917,12 +844,12 @@
         <table class="Head" class="hidePrint">
             <tr>
                 <td nowrap="true">
-                    <% if (!readOnly) { %>
-                    <input type="submit" value="<fmt:message key="global.save"/>" onclick="javascript:return onSave();"/>
-                    <input type="submit" value="<fmt:message key="global.saveExit"/>" onclick="javascript:return onSaveExit();"/>
-                    <% } %>
-                    <input type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <input type="button" value="Print Pdf" onclick="onPrintPDF();"/>
+                    <c:if test="${not page.viewOnly}">
+                    <input type="submit" value="<fmt:message key="global.save"/>" data-on-click="positionHazard.save"/>
+                    <input type="submit" value="<fmt:message key="global.saveExit"/>" data-on-click="positionHazard.saveExit"/>
+                    </c:if>
+                    <input type="submit" value="<fmt:message key="global.btnExit"/>" data-on-click="positionHazard.exit"/>
+                    <input type="button" value="Print Pdf" data-on-click="positionHazard.printPdf"/>
                 </td>
             </tr>
         </table>

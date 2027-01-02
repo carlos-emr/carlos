@@ -28,94 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String formClass = "GripStrength";
-    String formLink = "formgripstrength.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.gripStrength.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-
-        var choiceFormat = null;
-        var allNumericField = new Array(6, 7, 8, 9, 10, 11, 12, 13);
-        var allMatch = null;
-
-        var action = "/<%=project_home%>/form/SaveForm";
-        var domValues = new Array(6, 8, 10);
-        var nonDomValues = new Array(7, 9, 11);
-        var domResult = 12;
-        var nonDomResult = 13;
-
-        function calScore(values, result) {
-            var score = 0;
-            for (var i = 0; i < values.length; i++) {
-                var item = values[i];
-                score = score + eval(document.forms[0].elements[item].value);
-            }
-            document.forms[0].elements[result].value = score / (values.length);
-        }
-
-        function checkBeforeSave() {
-            if (isFormCompleted(6, 13, 0, 8) == true)
-                return true;
-
-            return false;
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -124,17 +62,15 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"allNumericField":["dom1","nonDom1","dom2","nonDom2","dom3","nonDom3","domAvg","nonDomAvg"],"checks":[{"start":"dom1","end":"nonDomAvg","minCheck":0,"minText":8}]}'>
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <!--input type="hidden" name="provider_no" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="provNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
-        <input type="hidden" name="submit" value="exit"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="GripStrength"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+<input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
                height="710px">
@@ -166,38 +102,38 @@
                                     </tr>
                                     <tr>
                                         <td bgcolor="white" align="center">1 = <input type="text"
-                                                                                      onchange="javascript: calScore(domValues, domResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="dom"
                                                                                       name="dom1"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom1", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.dom1}" context="htmlAttribute"/>"/>
                                         </td>
                                         <td bgcolor="white" align="center">1 = <input type="text"
-                                                                                      onchange="javascript: calScore(nonDomValues, nonDomResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="nonDom"
                                                                                       name="nonDom1"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom1", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.nonDom1}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td bgcolor="white" align="center">2 = <input type="text"
-                                                                                      onchange="javascript: calScore(domValues, domResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="dom"
                                                                                       name="dom2"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom2", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.dom2}" context="htmlAttribute"/>"/>
                                         </td>
                                         <td bgcolor="white" align="center">2 = <input type="text"
-                                                                                      onchange="javascript: calScore(nonDomValues, nonDomResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="nonDom"
                                                                                       name="nonDom2"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom2", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.nonDom2}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td bgcolor="white" align="center">3 = <input type="text"
-                                                                                      onchange="javascript: calScore(domValues, domResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="dom"
                                                                                       name="dom3"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom3", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.dom3}" context="htmlAttribute"/>"/>
                                         </td>
                                         <td bgcolor="white" align="center">3 = <input type="text"
-                                                                                      onchange="javascript: calScore(nonDomValues, nonDomResult);"
+                                                                                      data-on-change="rehab-part-a.grip-avg" data-group="nonDom"
                                                                                       name="nonDom3"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom3", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.nonDom3}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -206,10 +142,10 @@
                                     <tr>
                                         <td bgcolor="white" align="center"><fmt:message key="form.gripStrength.average"/> = <input
                                                 type="text" readonly="true" name="domAvg"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("domAvg", "")) %>"/></td>
+                                                value="<carlos:encode value="${page.values.domAvg}" context="htmlAttribute"/>"/></td>
                                         <td bgcolor="white" align="center"><fmt:message key="form.gripStrength.average"/> = <input
                                                 type="text" readonly="true" name="nonDomAvg"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDomAvg", "")) %>"/></td>
+                                                value="<carlos:encode value="${page.values.nonDomAvg}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                 </table>
                             </td>
@@ -219,25 +155,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint">
+                    <table class="Head hidePrint">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave();"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/> <input type="submit"
                                                                                           value="<fmt:message key='global.saveExit'/>"
-                                                                                          onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                          data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right"><fmt:message key="form.gripStrength.studyId"/> <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right"><fmt:message key="form.gripStrength.studyId"/> <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>

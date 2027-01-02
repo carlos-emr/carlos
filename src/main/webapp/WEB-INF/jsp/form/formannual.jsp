@@ -28,39 +28,23 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.encounter.data.EctPatientData" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-<%
-    String demoNo = request.getParameter("demographic_no");
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    //int provNo = Integer.parseInt(request.getParameter("provNo"));
-
-    EctPatientData.Patient p = new EctPatientData().getPatient(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo);
-    String s = p.getSex();
-
-    if (true) {
-        out.clearBuffer();
-        if (s.equals("F"))
-            request.getRequestDispatcher("/WEB-INF/jsp/form/formannualfemale.jsp?demographic_no=" + demoNo + "&formId=" + formId).include(request, response); // request.getParameter("form_link") + "?demographic_no=" + request.getParameter("demographic_no") ); //+ "&study_no=" + request.getParameter("study_no") ); //forward request&response to the target page "&formId=" + request.getParameter("formId") +
-        else
-            request.getRequestDispatcher("/WEB-INF/jsp/form/formannualmale.jsp?demographic_no=" + demoNo + "&formId=" + formId).include(request, response);
-
-        return;
-    }
-%>
+<%--
+  Dispatcher placeholder for the Annual Health Review form.
+  AnnualAndLabReqFormPageAssembler resolves the patient's sex and renders either
+  form/formannualfemale or form/formannualmale directly.
+  @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title>Forwarding</title>
+</head>
+<body>
+<p>Forwarding to Annual Health Review.</p>
+</body>
+</html>

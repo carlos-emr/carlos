@@ -12,8 +12,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
@@ -21,6 +23,15 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
+import io.github.carlos_emr.carlos.form.web.BcAr2007FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2012FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcAr2020FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcArClassicFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcNewbornFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcPerinatalOtherFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,29 +81,44 @@ class OriginalBcFormPagesJspIntegrationTest {
     static Path directory;
     private static BcFormTables database;
     private static JspRenderServer server;
+    private static BcArClassicFormPageAssembler bcArClassicAssembler;
+    private static BcAr2007FormPageAssembler bcAr2007Assembler;
+    private static BcAr2012FormPageAssembler bcAr2012Assembler;
+    private static BcAr2020FormPageAssembler bcAr2020Assembler;
+    private static BcNewbornFormPageAssembler bcNewbornAssembler;
+    private static BcPerinatalOtherFormPageAssembler bcPerinatalOtherAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
         database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn2008", "formBCNewBorn", "formBCBirthSumMo2008");
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
+        var demographicExt = mock(DemographicExtDao.class);
         var settings = mock(PropertyDao.class);
         when(settings.findByName("resource")).thenReturn(List.of());
         var record2020 = new FormBCAR2020();
         record2020.setDemographicNo(PATIENT);
         var records2020 = mock(FormBCAR2020Dao.class);
         when(records2020.find(RECORD)).thenReturn(record2020);
+        var texts2020 = mock(FormBCAR2020TextDao.class);
+        bcArClassicAssembler = new BcArClassicFormPageAssembler(mock(ProviderDao.class), settings);
+        bcAr2007Assembler = new BcAr2007FormPageAssembler(settings);
+        bcAr2012Assembler = new BcAr2012FormPageAssembler(settings);
+        bcAr2020Assembler = new BcAr2020FormPageAssembler(
+                records2020, ANSWERS_2020, texts2020, demographics, demographicExt, mock(UserPropertyDAO.class));
+        bcNewbornAssembler = new BcNewbornFormPageAssembler(settings);
+        bcPerinatalOtherAssembler = new BcPerinatalOtherFormPageAssembler(mock(ClinicalFormService.class), settings);
         server = JspRenderServer.builder(directory)
                 .jsp(BCAR_2003, BCAR_2007, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008,
                         NEWBORN_2008_INFANT, NEWBORN_1, NEWBORN_2, NEWBORN_3, BIRTH_SUMMARY_2008)
                 .grantRole("doctor", "x")
                 .bean(DataSource.class, database.source)
                 .bean(DemographicManager.class, demographics)
-                .bean(DemographicExtDao.class, mock(DemographicExtDao.class))
+                .bean(DemographicExtDao.class, demographicExt)
                 .bean(PropertyDao.class, settings)
                 .bean(FormBCAR2020Dao.class, records2020)
                 .bean(FormBCAR2020DataDao.class, ANSWERS_2020)
-                .bean(FormBCAR2020TextDao.class, mock(FormBCAR2020TextDao.class))
+                .bean(FormBCAR2020TextDao.class, texts2020)
                 .start();
     }
 
@@ -124,8 +150,40 @@ class OriginalBcFormPagesJspIntegrationTest {
     }
 
     private static Document open(String page, int record, String view) throws Exception {
+        String viewName = page.substring(PAGES.length(), page.length() - ".jsp".length());
         return server.request(page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(record))
-                .parameter("provider_no", "999998").parameter("view", view).render(OriginalBcFormPagesJspIntegrationTest::signIn).assertOk().document();
+                .parameter("provider_no", "999998").parameter("view", view)
+                .render(request -> {
+                    signIn(request);
+                    FormPageRequest formRequest = new FormPageRequest(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            viewName,
+                            PATIENT,
+                            record,
+                            "1".equals(view),
+                            JspRenderServer.CONTEXT_PATH,
+                            request.getLocale(),
+                            FormPageAssemblerSupport.extractRequestParameters(request),
+                            null,
+                            "doctor");
+                    request.setAttribute("page", assemble(formRequest).pageModel());
+                }).assertOk().document();
+    }
+
+    private static FormPageResolution assemble(FormPageRequest request) {
+        return switch (request.view()) {
+            case "formbcarpg1" -> bcArClassicAssembler.resolve(request).orElseThrow();
+            case "formbcar2007pg1", "formbcar2007pg2", "formbcar2007pg3" ->
+                    bcAr2007Assembler.resolve(request).orElseThrow();
+            case "formbcar2012pg1", "formbcar2012pg2", "formbcar2012pg3" ->
+                    bcAr2012Assembler.resolve(request).orElseThrow();
+            case "formBCAR2020pg2" -> bcAr2020Assembler.resolve(request).orElseThrow();
+            case "formBCNewBorn2008pg1", "formBCNewBorn2008pg3",
+                    "formbcnewbornpg1", "formbcnewbornpg2", "formbcnewbornpg3" ->
+                    bcNewbornAssembler.resolve(request).orElseThrow();
+            case "formbcbirthsummo2008" -> bcPerinatalOtherAssembler.resolve(request).orElseThrow();
+            default -> throw new IllegalStateException("No assembler registered for " + request.view());
+        };
     }
 
     private static void signIn(HttpServletRequest request) {
@@ -171,7 +229,9 @@ class OriginalBcFormPagesJspIntegrationTest {
             BIRTH_SUMMARY_2008 + ",  formBCBirthSumMo2008"})
     void shouldNameTheSynchronizeLink_whenThePatientHasAnotherNameNow(String page, String table) throws Exception {
         store(table, "c_surname", "FAKE-FORMER");
-        assertThat(open(page, RECORD).select("a[onclick^=syncDemo]").eachText()).containsExactly("Synchronize");
+        assertThat(open(page, RECORD)
+                .select("a[data-action=\"sync-demo\"], a[data-on-click=\"bcNewborn.syncDemo\"], a[data-on-click=\"bcPerinatal.syncDemo\"]")
+                .eachText()).containsExactly("Synchronize");
     }
 
     /** The heading of a page that is open for reading only. */
@@ -246,7 +306,7 @@ class OriginalBcFormPagesJspIntegrationTest {
     void shouldTakeEveryTypeOfTheList_inTheBoxOfEachBirth() throws Exception {
         Document html = open(BCAR_2012, 0);
 
-        var offered = html.select("#Delidiv a[onclick^=insertBox1]").stream().map(link -> link.attr("onclick").replaceFirst("^insertBox1\\('([^']*)'.*", "$1")).toList();
+        var offered = html.select("#Delidiv a[data-on-click=\"bcar2012.insert-box\"]").eachAttr("data-value");
         assertThat(offered).contains("Vacuum and Forceps", "Forceps Trial and C-section");
         var boxes = html.select("input[name^=pg1_deliType]");
         assertThat(boxes).hasSize(5);

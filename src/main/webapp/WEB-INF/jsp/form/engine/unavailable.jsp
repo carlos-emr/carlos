@@ -28,7 +28,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(page.language())}">
 <head>
@@ -39,7 +39,7 @@
 </head>
 <body>
 <main class="container py-4">
-    <c:if test="${page.patient() gt 0}"><p class="fw-bold"><oscar:nameage demographicNo="${page.patient()}"/></p></c:if>
+    <c:if test="${page.patient() gt 0}"><p class="fw-bold"><carlos:encode value="${page.patientNameAge()}"/></p></c:if>
     <h1 class="h3"><carlos:encode value="${page.title()}"/></h1>
     <c:if test="${not empty page.form()}"><p class="fs-5" id="form-name"><carlos:encode value="${page.form()}"/></p></c:if>
     <p class="alert alert-warning" role="alert"><carlos:encode value="${page.text()}"/></p>

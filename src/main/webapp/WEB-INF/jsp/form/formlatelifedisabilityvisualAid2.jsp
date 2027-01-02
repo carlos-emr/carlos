@@ -28,37 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.lateLifeFDI.disability.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartB.js" defer="defer"/>
     </head>
 
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(640,768)">
+    <body style="margin: 0" data-start="rehabPartB.visualAid" data-resize="640x768">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -100,11 +88,11 @@
                                                 </td>
                                             </tr>
                                             <tr bgcolor="white" height="80px">
-                                                <td align="center" valign="center" width="10%"><fmt:message key="form.lateLifeFDI.disability.noLimitations"/></td>
-                                                <td align="center" valign="center" width="20%"><fmt:message key="form.lateLifeFDI.disability.slightLimitations"/></td>
-                                                <td align="center" valign="center" width="25%"><fmt:message key="form.lateLifeFDI.disability.moderateLimitations"/></td>
-                                                <td align="center" valign="center" width="31%"><fmt:message key="form.lateLifeFDI.disability.heavyLimitations"/></td>
-                                                <td align="center" valign="center" width="34%"><fmt:message key="form.lateLifeFDI.disability.totalLimitation"/> <br>
+                                                <td align="center" valign="middle" width="10%"><fmt:message key="form.lateLifeFDI.disability.noLimitations"/></td>
+                                                <td align="center" valign="middle" width="20%"><fmt:message key="form.lateLifeFDI.disability.slightLimitations"/></td>
+                                                <td align="center" valign="middle" width="25%"><fmt:message key="form.lateLifeFDI.disability.moderateLimitations"/></td>
+                                                <td align="center" valign="middle" width="31%"><fmt:message key="form.lateLifeFDI.disability.heavyLimitations"/></td>
+                                                <td align="center" valign="middle" width="34%"><fmt:message key="form.lateLifeFDI.disability.totalLimitation"/> <br>
                                                     <fmt:message key="form.lateLifeFDI.disability.cannotDo"/>
                                                 </td>
                                             </tr>
@@ -116,13 +104,15 @@
                                                     <table>
                                                         <tr>
                                                             <td width="3%"></td>
-                                                            <td><font style="text-decoration: underline"><fmt:message key="form.lateLifeFDI.disability.examplesTitle"/></font> <br>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.energy"/></li>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.effort"/></li>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.socialEconomic"/></li>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.transportation"/></li>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.accessibility"/></li>
-                                                                <li><fmt:message key="form.lateLifeFDI.disability.example.health"/></li>
+                                                            <td><span style="text-decoration: underline"><fmt:message key="form.lateLifeFDI.disability.examplesTitle"/></span> <br>
+                                                                <ul>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.energy"/></li>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.effort"/></li>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.socialEconomic"/></li>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.transportation"/></li>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.accessibility"/></li>
+                                                                    <li><fmt:message key="form.lateLifeFDI.disability.example.health"/></li>
+                                                                </ul>
                                                             </td>
                                                         </tr>
                                                     </table>
@@ -141,12 +131,14 @@
                                     </td>
                                 </tr>
                             </table>
+                        </td>
+                    </tr>
                     <tr>
                         <td valign="top">
-                            <table class="Head" valign="bottom" width="100%" height="15%"
+                            <table class="Head" width="100%" height="15%"
                                    id="copyRight">
                                 <tr>
-                                    <td><font style="font-size: 70%">&copy; <fmt:message key="form.lateLifeFDI.disability.copyright"/></font></td>
+                                    <td><span style="font-size: 70%">&copy; <fmt:message key="form.lateLifeFDI.disability.copyright"/></span></td>
                                 </tr>
                             </table>
                         </td>

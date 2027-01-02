@@ -11,9 +11,9 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -23,6 +23,10 @@
 package io.github.carlos_emr.carlos.form;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +34,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,6 +45,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.ConsultantFormPageViewModel;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 @DisplayName("consultation and SF-36 form JSP encoding")
 @Tag("unit")
@@ -101,19 +116,36 @@ class ConsultantAndSf36JspEncodingUnitTest {
     }
 
     @Test
-    @DisplayName("should fill only fields the consultation form has, keeping a saved address")
+    @DisplayName("should keep referral address fallback in the assembler and eliminate inline field fills")
     void shouldFillExistingFields_onConsultationForm() throws IOException {
         String jsp = read(CONSULTANT);
-        Matcher fill = FIELD_FILL.matcher(jsp);
-        List<String> fields = new ArrayList<>();
-        while (fill.find()) {
-            fields.add(fill.group(1));
-            assertThat(jsp).as("a %s field to fill", fill.group(1)).contains("name=\"" + fill.group(1) + "\"");
-        }
+        assertThat(FIELD_FILL.matcher(jsp).find()).isFalse();
+        assertThat(jsp).contains("name=\"t_name\"", "name=\"t_address1\"", "name=\"t_phone\"", "name=\"t_fax\"");
 
-        assertThat(fields).containsExactly("t_name", "t_address1", "t_phone", "t_fax");
-        // A new form gets the referral doctor's address (t_address); a saved one keeps its own.
-        assertThat(jsp).contains("props.getProperty(\"t_address\", props.getProperty(\"t_address1\", \"\"))");
+        ClinicalFormService forms = mock(ClinicalFormService.class);
+        Properties newProps = new Properties();
+        newProps.setProperty("t_address", "123 FAKE Way");
+        Properties savedProps = new Properties();
+        savedProps.setProperty("t_address1", "456 FAKE Saved St");
+        when(forms.load(any(), eq(ClinicalForms.CONSULTANT), eq(10), eq(0))).thenReturn(newProps);
+        when(forms.load(any(), eq(ClinicalForms.CONSULTANT), eq(10), eq(7))).thenReturn(savedProps);
+        when(forms.findConsultantProviderName("00123")).thenReturn("Dr. FAKE One");
+        when(forms.populateConsultantInitialRefDoc(any(), eq(10))).thenAnswer(inv -> inv.getArgument(0));
+
+        ClinicalPartAFormPageAssembler assembler = new ClinicalPartAFormPageAssembler(
+                forms, mock(DemographicDao.class), mock(ProviderDao.class));
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("00123"));
+
+        ConsultantFormPageViewModel created = (ConsultantFormPageViewModel) assembler.resolve(
+                new FormPageRequest(user, "formConsultant", 10, 0, false, "/carlos", Locale.ENGLISH, Map.of(), null, "doctor"))
+                .orElseThrow().pageModel();
+        ConsultantFormPageViewModel reopened = (ConsultantFormPageViewModel) assembler.resolve(
+                new FormPageRequest(user, "formConsultant", 10, 7, false, "/carlos", Locale.ENGLISH, Map.of(), null, "doctor"))
+                .orElseThrow().pageModel();
+
+        assertThat(created.values().get("t_address1")).isEqualTo("123 FAKE Way");
+        assertThat(reopened.values().get("t_address1")).isEqualTo("456 FAKE Saved St");
     }
 
     private static String read(String page) throws IOException {

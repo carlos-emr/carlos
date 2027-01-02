@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -69,16 +70,18 @@ public class NativeFormController {
     private final FormCatalog catalog;
     private final FormAccess access;
     private final SecurityInfoManager security;
+    private final DemographicManager demographics;
     private final FormAudit audit;
 
     public NativeFormController(FormLifecycle forms, FormPageAssembler pages, FormHistory history, FormCatalog catalog, FormAccess access,
-                             SecurityInfoManager security, FormAudit audit) {
+                             SecurityInfoManager security, DemographicManager demographics, FormAudit audit) {
         this.forms = forms;
         this.pages = pages;
         this.history = history;
         this.catalog = catalog;
         this.access = access;
         this.security = security;
+        this.demographics = demographics;
         this.audit = audit;
     }
 
@@ -123,7 +126,8 @@ public class NativeFormController {
         OpenedForm opened = forms.open(user, request.getSession(false), new OpenRequest(address.form(), address.patient(), address.record(),
                 address.source(), text(request, "entry"), text(request, "page"), FormAddress.positive(request, "appointmentNo"),
                 parameters(request), !view.equals(EDIT)));
-        FormPage page = pages.page(opened, ContainerRequestPath.contextPath(request), view);
+        FormPage page = pages.page(opened, ContainerRequestPath.contextPath(request), view)
+                .withPatientNameAge(FormExplanation.patientNameAge(demographics, user, opened.demographicNo()));
         StoredRecord record = opened.record();
         audit.write(user, FormAudit.Event.OPENED, address.form(), record == null ? null : record.ref().source(),
                 record == null ? null : Integer.toString(record.ref().id()), opened.demographicNo(), view);
@@ -182,8 +186,10 @@ public class NativeFormController {
     private FormExplanation explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request) {
         // Only somebody who may see this form of this patient gets the name of the patient and the way to the chart.
         boolean visible = address.patient() > 0 && access.chart(user, address.patient()).readable(address.right(catalog));
+        int visiblePatient = visible ? address.patient() : 0;
+        String nameAge = visiblePatient > 0 ? FormExplanation.patientNameAge(demographics, user, visiblePatient) : "";
         return FormExplanation.of(reason, PageTexts.locale(user, request), form, sentence, address.source() == null ? address.form() : address.source(),
-                visible ? address.patient() : 0);
+                visiblePatient).withPatientNameAge(nameAge);
     }
 
     private static String view(HttpServletRequest request) throws RequestRefused {

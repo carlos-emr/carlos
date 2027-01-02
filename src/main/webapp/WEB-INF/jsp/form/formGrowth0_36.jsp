@@ -19,310 +19,29 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%
-    String formClass = "Growth0_36";
-    String formLink = "formGrowth0_36.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    FrmData fd = new FrmData();
-
-    // boy/girl color
-    String boyColor = "#99CCFF";
-    String girlColor = "#FFccFF";
-    boolean bGirl = props.getProperty("patientSex", "").equals("F") ? true : false;
-%>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html>
+<fmt:message key="global.javascript.calendar" var="calendarTexts"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.growth0_36.title"/></title>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/bcArStyle.css">
-        <!-- calendar stylesheet -->
-        <link rel="stylesheet" type="text/css" media="all"
-              href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-
-        <!-- main calendar program -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-
-        <!-- language for the calendar -->
-        <script type="text/javascript"
-                src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-
-        <!-- the following script defines the Calendar.setup helper function, which makes
-               adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/bcArStyle.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <carlos:script src="/share/calendar/lang/${calendarTexts}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosGrowthForm.js" defer="defer"/>
     </head>
-
-    <script type="text/javascript" language="Javascript">
-        function reset() {
-            document.forms[0].target = "";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-        }
-
-        function onPrintStatureWeight(num) {
-            //document.forms[0].submit.value="print";
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formGrowth0_36Print?print=" + num + "&__title=GrowthCharts&__cfgfile=<%=bGirl?"growthGirlLength0_36Print":"growthBoyLength0_36Print"%>&__cfgGraphicFile=<%=bGirl?"growthGirlLength0_36Graphic":"growthBoyLength0_36Graphic"%>&__cfgGraphicFile=<%=bGirl?"growthGirlLength0_36Graphic2":"growthBoyLength0_36Graphic2"%>&__template=<%=bGirl?"growthGirlLength0_36":"growthBoyLength0_36"%>";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
-        function onPrintHeadCirc(num) {
-            //document.forms[0].submit.value="print";
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formGrowth0_36Print?print=" + num + "&__title=GrowthCharts&__cfgfile=<%=bGirl?"growthGirlHead0_36Print":"growthBoyHead0_36Print"%>&__cfgGraphicFile=<%=bGirl?"growthGirlHead0_36Graphic":"growthBoyHead0_36Graphic"%>&__cfgGraphicFile=<%=bGirl?"growthGirlHead0_36Graphic2":"growthBoyHead0_36Graphic2"%>&__template=<%=bGirl?"growthGirlHead0_36":"growthBoyHead0_36"%>";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
-        function onPrintStatureWeight1() {
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formGrowthChartPrint?print=1&__title=GrowthCharts&__cfgfile=<%=bGirl?"growthChartGirlPrint":"growthChartBoyPrint"%>&__cfgGraphicFile=<%=bGirl?"growthChartGirlGraphic":"growthChartBoyGraphic"%>&__cfgGraphicFile=<%=bGirl?"growthChartGirlGraphic2":"growthChartBoyGraphic2"%>&__template=<%=bGirl?"growthChartGirlStatureWeight":"growthChartBoyStatureWeight"%>";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
-        function onPrintStatureWeight2() {
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/formGrowthChartPrint?print=2&__title=GrowthCharts&__cfgfile=<%=bGirl?"growthChartGirlPrint":"growthChartBoyPrint"%>&__cfgGraphicFile=<%=bGirl?"growthChartGirlGraphic":"growthChartBoyGraphic"%>&__cfgGraphicFile=<%=bGirl?"growthChartGirlGraphic2":"growthChartBoyGraphic2"%>&__template=<%=bGirl?"growthChartGirlStatureWeight":"growthChartBoyStatureWeight"%>";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
-
-        function onSave() {
-            document.forms[0].submit.value = "save";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            var ret = checkAllDates();
-            if (ret == true) {
-                reset();
-                ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-            }
-            return ret;
-        }
-
-        function onSaveExit() {
-            document.forms[0].submit.value = "exit";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            var ret = checkAllDates();
-            if (ret == true) {
-                reset();
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-                ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-                if (!ret) {
-                    document.forms[0].submit.value = "save";
-                    document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-                }
-            }
-            return ret;
-        }
-
-        function popupPage(varpage) {
-            windowprops = "height=700,width=960" +
-                ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=no,screenX=50,screenY=50,top=20,left=20";
-            var popup = window.open(varpage, "ar2", windowprops);
-            if (popup.opener == null) {
-                popup.opener = self;
-            }
-        }
-
-        function popPage(varpage, pageName) {
-            windowprops = "height=700,width=960" +
-                ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=no,screenX=50,screenY=50,top=20,left=20";
-            var popup = window.open(varpage, pageName, windowprops);
-            //if (popup.opener == null) {
-            //    popup.opener = self;
-            //}
-            popup.focus();
-        }
-
-        function popupFixedPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-            var popup = window.open(page, "planner", windowprop);
-        }
-
-
-        function isInteger(s) {
-            var i;
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9"))) return false;
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function checkTypeIn(obj) {
-            if (!checkTypeNum(obj.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-            }
-        }
-
-        function checkAllDates() {
-            var b = true;
-
-            for (var i = 0; i < document.forms[0].elements.length; i++) {
-                if (document.forms[0].elements[i].name.indexOf("age_") >= 0 || document.forms[0].elements[i].name.indexOf("stature_") >= 0 || document.forms[0].elements[i].name.indexOf("bmi_") >= 0) {
-                    if (!isNumber(document.forms[0].elements[i]))
-                        b = false;
-                }
-            }
-            return b;
-        }
-
-        function wtEnglish2Metric(source) {
-            if (isNumber(source)) {
-                weight = source.value;
-                weightM = Math.round(weight * 10 * 0.4536) / 10;
-                if (confirm("Are you sure you want to change " + weight + " pounds to " + weightM + "kg?")) {
-                    source.value = weightM;
-                }
-            }
-        }
-
-        function htEnglish2Metric(source) {
-            height = source.value;
-            if (height.length > 1 && height.indexOf("'") > 0) {
-                feet = height.substring(0, height.indexOf("'"));
-                inch = height.substring(height.indexOf("'"));
-                if (inch.length == 1) {
-                    inch = 0;
-                } else {
-                    inch = inch.charAt(inch.length - 1) == '"' ? inch.substring(0, inch.length - 1) : inch;
-                    inch = inch.substring(1);
-                }
-
-                //if(isNumber(feet) && isNumber(inch) )
-                height = Math.round((feet * 30.48 + inch * 2.54) * 10) / 10;
-                if (confirm("Are you sure you want to change " + feet + " feet " + inch + " inch(es) to " + height + "cm?")) {
-                    source.value = height;
-                }
-                //}
-            } else if (height.length > 1 && height.indexOf("\"") > 0) {
-                inch = height.substring(0, height.indexOf("\""));
-                height = Math.round((0 * 30.48 + inch * 2.54) * 10) / 10;
-                if (confirm("Are you sure you want to change " + inch + " inch(es) to " + height + "cm?")) {
-                    source.value = height;
-                }
-            }
-        }
-
-        function calcAge(source) {
-            var delta = 0;
-            var str_date = getDataField(source.name, "date_");
-            if (str_date.length < 10) return;
-            var yyyy = str_date.substring(0, str_date.indexOf("/"));
-            var mm = eval(str_date.substring(eval(str_date.indexOf("/") + 1), str_date.lastIndexOf("/")) - 1);
-            var dd = str_date.substring(eval(str_date.lastIndexOf("/") + 1));
-            //var dd = str_date.substring(0, str_date.indexOf("/"));
-            //var mm = eval(str_date.substring(eval(str_date.indexOf("/")+1), str_date.lastIndexOf("/")) - 1);
-            //var yyyy  = str_date.substring(eval(str_date.lastIndexOf("/")+1));
-            var check_date = new Date(yyyy, mm, dd);
-            str_date = "<carlos:encode value='<%= props.getProperty("dateOfBirth", "") %>' context="javaScriptBlock"/>";
-            if (document.forms[0].edc.value.length > 9) {
-                str_date = document.forms[0].edc.value;
-            }
-            var yyyy = str_date.substring(0, str_date.indexOf("/"));
-            var mm = eval(str_date.substring(eval(str_date.indexOf("/") + 1), str_date.lastIndexOf("/")) - 1);
-            var dd = str_date.substring(eval(str_date.lastIndexOf("/") + 1));
-            var start = new Date(yyyy, mm, dd);
-
-            if (check_date.getUTCHours() != start.getUTCHours()) {
-                if (check_date.getUTCHours() > start.getUTCHours()) {
-                    delta = -1 * 60 * 60 * 1000;
-                } else {
-                    delta = 1 * 60 * 60 * 1000;
-                }
-            }
-
-            var day = eval((check_date.getTime() - start.getTime() + delta) / (24 * 60 * 60 * 1000));
-            //alert(day);
-            var year = Math.floor(day / 30.5);
-            var yearday = (Math.floor((day % 30.5) / 30.5 * 10));
-            source.value = year + "." + yearday;
-            //var week = Math.floor(day/7);
-            //var weekday = day%7;
-            //source.value = week + "w+" + weekday;
-        }
-
-        function getDataField(name, prefix) {
-            var temp = ""; //age_1; date_1 - date_8
-            var n1 = name.substring(eval(name.indexOf("_") + 1));
-            name = prefix + n1;
-            //alert(name);
-
-            for (var i = 0; i < document.forms[0].elements.length; i++) {
-                if (document.forms[0].elements[i].name == name) {
-                    return document.forms[0].elements[i].value;
-                }
-            }
-            return temp;
-        }
-
-        function isNumber(ss) {
-            var s = ss.value;
-            var i;
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (c == '.') {
-                    continue;
-                } else if (((c < "0") || (c > "9"))) {
-                    alert('Invalid ' + s + ' in field ' + ss.name);
-                    ss.focus();
-                    return false;
-                }
-            }
-            // All characters are numbers.
-            return true;
-        }
-    </script>
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1"
-          onLoad="setfocus()">
+    <body>
     <!--
     @oscar.formDB Table="formGrowth0_36"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -331,251 +50,120 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
-        <input type="hidden" name="dateOfBirth" value="<carlos:encode value='<%= props.getProperty("dateOfBirth", "") %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="demographic_no"
-               value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="formCreated"
-               value="<carlos:encode value='<%= props.getProperty("formCreated", "") %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="form_class" value="<carlos:encode value='<%= formClass %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="form_link" value="<carlos:encode value='<%= formLink %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="formId" value="<carlos:encode value='<%= String.valueOf(formId) %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="growth.form"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
+        <input type="hidden" name="dateOfBirth" value="${carlos:forHtmlAttribute(page.values.dateOfBirth)}"/>
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
+        <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(page.values.formCreated)}"/>
+        <input type="hidden" name="form_class" value="Growth0_36"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+        <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(page.provNo)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
-                <td align="left"><input type="submit" value="<fmt:message key='global.save'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                       value="<fmt:message key='global.saveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
-                    <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <!--input type="submit" value="Print Growth" onclick="javascript:return onPrintStatureWeight();return false;"/>
-                    <input type="submit" value="Print BMI" onclick="javascript:return onPrintBMI();return false;"/-->
+                <td align="left">
+                    <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="growth.save"/>
+                    <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="growth.save-exit"/>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="growth.exit"/>
                 </td>
             </tr>
         </table>
 
-        <center>
+        <div style="text-align: center;">
             <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                     <td>
-
-
                         <table width="100%" border="0" cellspacing="0" cellpadding="0"
-                               bgcolor="<%= bGirl? girlColor:boyColor%>">
+                               bgcolor="${page.girl ? '#FFccFF' : '#99CCFF'}">
                             <tr>
-                                <th align="left"><%= bGirl ? "GIRLS:" : "BOYS:"%> Birth to 24
-                                    Months<br>
-                                    WHO GROWTH CHARTS <span style="font-size: 6pts;">*(Rourke will graph input here to 19 years)</span>
+                                <th align="left">${page.girl ? 'GIRLS:' : 'BOYS:'} Birth to 24 Months<br/>
+                                    WHO GROWTH CHARTS <span style="font-size: 6pt;">*(Rourke will graph input here to 19 years)</span>
                                 </th>
                             </tr>
                         </table>
 
                         <table width="100%" border="0" cellspacing="0" cellpadding="0">
                             <tr>
-                                <td align="right"><fmt:message key="form.growth0_36.name"/> <input type="text" name="patientName"
-                                                              size="50" maxlength="80"
-                                                              value="<carlos:encode value='<%= props.getProperty("patientName", "") %>' context="htmlAttribute"/>"
-                                                              @oscar.formDB/>
-                                    <fmt:message key="form.growth0_36.recordNo"/> <input type="text" name="recordNo" size="10"
-                                                    maxlength="10" value="<carlos:encode value='<%= props.getProperty("recordNo", "") %>' context="htmlAttribute"/>"
-                                                    @oscar.formDB/></td>
+                                <td align="right">
+                                    <fmt:message key="form.growth0_36.name"/>
+                                    <input type="text" name="patientName" size="50" maxlength="80" value="${carlos:forHtmlAttribute(page.values.patientName)}"/>
+                                    <fmt:message key="form.growth0_36.recordNo"/>
+                                    <input type="text" name="recordNo" size="10" maxlength="10" value="${carlos:forHtmlAttribute(page.values.recordNo)}"/>
+                                </td>
                             </tr>
                         </table>
 
                         <table border="0" cellspacing="0" cellpadding="0">
                             <tr>
-                                <td nowrap><fmt:message key="form.growth0_36.mothersStature"/></td>
-                                <td><input type="text" name="motherStature" size="50"
-                                           maxlength="80"
-                                           value="<carlos:encode value='<%= props.getProperty("motherStature", "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/></td>
-                                <td nowrap align="right"><fmt:message key="form.growth0_36.gestationalAge"/>:</td>
-                                <td><input type="text" name="gestationalAge" size="10"
-                                           maxlength="5"
-                                           value="<carlos:encode value='<%= props.getProperty("gestationalAge", "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/> <fmt:message key="form.growth0_36.weeks"/>
-                                </td>
+                                <td nowrap="nowrap"><fmt:message key="form.growth0_36.mothersStature"/></td>
+                                <td><input type="text" name="motherStature" size="50" maxlength="80" value="${carlos:forHtmlAttribute(page.values.motherStature)}"/></td>
+                                <td nowrap="nowrap" align="right"><fmt:message key="form.growth0_36.gestationalAge"/>:</td>
+                                <td><input type="text" name="gestationalAge" size="10" maxlength="5" value="${carlos:forHtmlAttribute(page.values.gestationalAge)}"/> <fmt:message key="form.growth0_36.weeks"/></td>
                             </tr>
                             <tr>
-                                <td nowrap><fmt:message key="form.growth0_36.fathersStature"/></td>
-                                <td><input type="text" name="fatherStature" size="50"
-                                           maxlength="80"
-                                           value="<carlos:encode value='<%= props.getProperty("fatherStature", "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/></td>
-                                <td nowrap align="right"><fmt:message key="form.growth0_36.expectedDateOfConfinement"/>:</td>
-                                <td><input type="text" name="edc" id="edc" size="10"
-                                           maxlength="10" value="<carlos:encode value='<%= props.getProperty("edc", "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="edc_cal">
-                                </td>
-                            </tr>
-                            <tr>
+                                <td nowrap="nowrap"><fmt:message key="form.growth0_36.fathersStature"/></td>
+                                <td><input type="text" name="fatherStature" size="50" maxlength="80" value="${carlos:forHtmlAttribute(page.values.fatherStature)}"/></td>
+                                <td nowrap="nowrap" align="right"><fmt:message key="form.growth0_36.expectedDateOfConfinement"/>:</td>
+                                <td><input type="text" name="edc" id="edc" size="10" maxlength="10" value="${carlos:forHtmlAttribute(page.values.edc)}"/> <img src="${pageContext.request.contextPath}/images/cal.gif" id="edc_cal" alt=""/></td>
                             </tr>
                         </table>
-
                     </td>
                 </tr>
             </table>
-
 
             <table width="100%" border="0" cellspacing="0" cellpadding="1">
                 <tr>
-                    <td width="50%">
-
-                        <table width="100%" border="1" cellspacing="1" cellpadding="0"
-                               bgcolor="<%= bGirl? girlColor:boyColor%>">
-                            <tr>
-                                <th width="10%"><fmt:message key="form.growth0_36.date"/></th>
-                                <th width="10%"><fmt:message key="form.growth0_36.age"/></th>
-                                <th width="10%"><fmt:message key="form.growth0_36.weight"/><br>
-                                    (kg)
-                                </th>
-                                <th width="10%"><fmt:message key="form.growth0_36.length"/><br>
-                                    (cm)
-                                </th>
-                                <th width="10%"><fmt:message key="form.growth0_36.headCirc"/><br>
-                                    (cm)
-                                </th>
-                                <th width="50%"><fmt:message key="form.growth0_36.comment"/></th>
-                            </tr>
-                            <%
-                                int n = 1;
-                                int nRowStart = 1;
-                                int nRowEnd = nRowStart + 9;
-                                for (int i = nRowStart; i <= nRowEnd; i++) { %>
-                            <tr align="center">
-                                <td nowrap><input type="text" name="date_<%=i%>"
-                                                  id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<carlos:encode value='<%= props.getProperty("date_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB
-                                                  dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
-                                </td>
-                                <td><input type="text" name="age_<%=i%>"
-                                           onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<carlos:encode value='<%= props.getProperty("age_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/></td>
-                                <td><input type="text" name="weight_<%=i%>"
-                                           onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("weight_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="length_<%=i%>"
-                                           onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("length_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="headCirc_<%=i%>"
-                                           onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("headCirc_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<carlos:encode value='<%= props.getProperty("comment_"+i, "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/></td>
-                            </tr>
-                            <% } %>
-                            <tr class="Head">
-                                <td align="center" colspan="6"><input type="submit"
-                                                                      value="<fmt:message key='form.growth0_36.printGrowth'/>"
-                                                                      onclick="javascript:return onPrintStatureWeight(1);return false;"/>
-                                    <input type="submit" value="<fmt:message key='form.growth0_36.headCirc1'/>"
-                                           onclick="javascript:return onPrintHeadCirc(15);return false;"/> <input
-                                            type="submit" value="<fmt:message key='form.growth0_36.headCirc2'/>"
-                                            onclick="javascript:return onPrintHeadCirc(25);return false;"/></td>
-                            </tr>
-
-                        </table>
-
-                    </td>
-                    <td>
-
-
-                        <table width="100%" border="1" cellspacing="1" cellpadding="0"
-                               bgcolor="<%= bGirl? girlColor:boyColor%>">
-                            <tr>
-                                <th width="10%"><fmt:message key="form.growth0_36.date"/></th>
-                                <th width="10%"><fmt:message key="form.growth0_36.age"/></th>
-                                <th width="10%"><fmt:message key="form.growth0_36.weight"/><br>
-                                    (kg)
-                                </th>
-                                <th width="10%"><fmt:message key="form.growth0_36.length"/><br>
-                                    (cm)
-                                </th>
-                                <th width="10%"><fmt:message key="form.growth0_36.headCirc"/><br>
-                                    (cm)
-                                </th>
-                                <th width="50%"><fmt:message key="form.growth0_36.comment"/></th>
-                            </tr>
-                            <%
-                                n = 2;
-                                nRowStart = (n - 1) * 10 + 1;
-                                nRowEnd = nRowStart + 9;
-                                for (int i = nRowStart; i <= nRowEnd; i++) { %>
-                            <tr align="center">
-                                <td nowrap><input type="text" name="date_<%=i%>"
-                                                  id="date_<%=i%>" readonly size="8" maxlength="10"
-                                                  value="<carlos:encode value='<%= props.getProperty("date_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB
-                                                  dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif" id="date_<%=i%>_cal">
-                                </td>
-                                <td><input type="text" name="age_<%=i%>"
-                                           onDblClick="calcAge(this)" size="1" maxlength="5"
-                                           value="<carlos:encode value='<%= props.getProperty("age_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/></td>
-                                <td><input type="text" name="weight_<%=i%>"
-                                           onDblClick="wtEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("weight_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="length_<%=i%>"
-                                           onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("length_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="headCirc_<%=i%>"
-                                           onDblClick="htEnglish2Metric(this)" size="3" maxlength="6"
-                                           value="<carlos:encode value='<%= props.getProperty("headCirc_"+i, "") %>' context="htmlAttribute"/>" @oscar.formDB/>
-                                </td>
-                                <td><input type="text" name="comment_<%=i%>" size="20"
-                                           maxlength="25" value="<carlos:encode value='<%= props.getProperty("comment_"+i, "") %>' context="htmlAttribute"/>"
-                                           @oscar.formDB/></td>
-                            </tr>
-                            <% } %>
-                            <tr class="Head">
-                                <td align="center" colspan="6"><input type="submit"
-                                                                      value="<fmt:message key='form.growth0_36.printGrowth'/>"
-                                                                      onclick="javascript:return onPrintStatureWeight(2);return false;"/>
-                                    <input type="submit" value="<fmt:message key='form.growth0_36.headCirc1'/>"
-                                           onclick="javascript:return onPrintHeadCirc(35);return false;"/> <input
-                                            type="submit" value="<fmt:message key='form.growth0_36.headCirc2'/>"
-                                            onclick="javascript:return onPrintHeadCirc(45);return false;"/></td>
-                            </tr>
-                        </table>
-
-
-                    </td>
+                    <c:forEach items="${page.rowBlocks}" var="block">
+                        <td width="50%">
+                            <table width="100%" border="1" cellspacing="1" cellpadding="0"
+                                   bgcolor="${page.girl ? '#FFccFF' : '#99CCFF'}">
+                                <tr>
+                                    <th width="10%"><fmt:message key="form.growth0_36.date"/></th>
+                                    <th width="10%"><fmt:message key="form.growth0_36.age"/></th>
+                                    <th width="10%"><fmt:message key="form.growth0_36.weight"/><br/>(kg)</th>
+                                    <th width="10%"><fmt:message key="form.growth0_36.length"/><br/>(cm)</th>
+                                    <th width="10%"><fmt:message key="form.growth0_36.headCirc"/><br/>(cm)</th>
+                                    <th width="50%"><fmt:message key="form.growth0_36.comment"/></th>
+                                </tr>
+                                <c:forEach items="${block.rows}" var="row">
+                                    <tr align="center">
+                                        <td nowrap="nowrap">
+                                            <input type="text" name="date_${carlos:forHtmlAttribute(row.index)}" id="date_${carlos:forHtmlAttribute(row.index)}" readonly="readonly" size="8" maxlength="10" value="${carlos:forHtmlAttribute(row.dateVal)}"/>
+                                            <img src="${pageContext.request.contextPath}/images/cal.gif" id="date_${carlos:forHtmlAttribute(row.index)}_cal" alt=""/>
+                                        </td>
+                                        <td><input type="text" name="age_${carlos:forHtmlAttribute(row.index)}" data-on-dblclick="growth.calc-age" size="1" maxlength="5" value="${carlos:forHtmlAttribute(row.age)}"/></td>
+                                        <td><input type="text" name="weight_${carlos:forHtmlAttribute(row.index)}" data-on-dblclick="growth.wt-english-to-metric" size="3" maxlength="6" value="${carlos:forHtmlAttribute(row.weight)}"/></td>
+                                        <td><input type="text" name="length_${carlos:forHtmlAttribute(row.index)}" data-on-dblclick="growth.ht-english-to-metric" size="3" maxlength="6" value="${carlos:forHtmlAttribute(row.length)}"/></td>
+                                        <td><input type="text" name="headCirc_${carlos:forHtmlAttribute(row.index)}" data-on-dblclick="growth.ht-english-to-metric" size="3" maxlength="6" value="${carlos:forHtmlAttribute(row.extra)}"/></td>
+                                        <td><input type="text" name="comment_${carlos:forHtmlAttribute(row.index)}" size="20" maxlength="25" value="${carlos:forHtmlAttribute(row.comment)}"/></td>
+                                    </tr>
+                                </c:forEach>
+                                <tr class="Head">
+                                    <td align="center" colspan="6">
+                                        <input type="submit" value="<fmt:message key='form.growth0_36.printGrowth'/>" data-on-click="growth.print-length" data-print-num="${carlos:forHtmlAttribute(block.blockNumber)}"/>
+                                        <input type="submit" value="<fmt:message key='form.growth0_36.headCirc1'/>" data-on-click="growth.print-head" data-print-num="${carlos:forHtmlAttribute(block.firstHeadCode)}"/>
+                                        <input type="submit" value="<fmt:message key='form.growth0_36.headCirc2'/>" data-on-click="growth.print-head" data-print-num="${carlos:forHtmlAttribute(block.secondHeadCode)}"/>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </c:forEach>
                 </tr>
-
             </table>
-        </center>
-        <br>
-        <table class="Head" class="hidePrint">
+        </div>
+        <br/>
+        <table class="Head hidePrint">
             <tr>
-                <td align="left"><input type="submit" value="<fmt:message key='global.save'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                       value="<fmt:message key='global.saveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
-                    <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <!--input type="submit" value="Print Growth" onclick="javascript:return onPrintStatureWeight();return false;"/>
-                    <input type="submit" value="Print BMI" onclick="javascript:return onPrintBMI();return false;"/-->
+                <td align="left">
+                    <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="growth.save"/>
+                    <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="growth.save-exit"/>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="growth.exit"/>
                 </td>
             </tr>
         </table>
-
     </form>
-    <script type="text/javascript">
-        <%
-        int nRStart = 1;
-        int nREnd = 20;
-        for(int i=nRStart; i<=nREnd; i++) { %>
-        Calendar.setup({inputField: "date_<%=i%>", ifFormat: "%Y/%m/%d", showsTime: false, button: "date_<%=i%>_cal"});
-        <% } %>
-        Calendar.setup({inputField: "edc", ifFormat: "%Y/%m/%d", showsTime: false, button: "edc_cal"});
-    </script>
     </body>
 </html>

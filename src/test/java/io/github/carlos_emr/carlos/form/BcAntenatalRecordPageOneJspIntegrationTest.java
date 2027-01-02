@@ -9,12 +9,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.web.BcAr2020FormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.BcArClassicFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,10 +48,10 @@ import org.junit.jupiter.api.io.TempDir;
  * fixture reads them the same way). Before #6336 only {@code JspPageEncodingRegressionTest} read the
  * pages' source text, and the BC-only packaged checks that open them never read these labels.
  *
- * <p>The pages build their properties through the real {@code FrmBCAR2020Record} and
- * {@code FrmBCARRecord} with the patient from the {@code DemographicManager} bean; with form id 0
- * they read no stored form. Neither page nor record keeps a {@code SpringUtils} bean in a static
- * field.</p>
+ * <p>The pages render immutable view models assembled through {@code BcAr2020FormPageAssembler} and
+ * {@code BcArClassicFormPageAssembler} with the patient from the {@code DemographicManager} bean;
+ * with form id 0 they read no stored form. Neither page nor record keeps a {@code SpringUtils} bean
+ * in a static field.</p>
  */
 @Tag("integration")
 @Tag("form")
@@ -57,6 +64,8 @@ class BcAntenatalRecordPageOneJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static BcAr2020FormPageAssembler bcar2020Assembler;
+    private static BcArClassicFormPageAssembler bcarClassicAssembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -66,14 +75,19 @@ class BcAntenatalRecordPageOneJspIntegrationTest {
         when(demographicExt.getAllValuesForDemo(any(Integer.class))).thenReturn(Map.of());
         PropertyDao properties = mock(PropertyDao.class);
         when(properties.findByName("resource")).thenReturn(List.of());
+        FormBCAR2020DataDao data2020 = mock(FormBCAR2020DataDao.class);
+        FormBCAR2020TextDao text2020 = mock(FormBCAR2020TextDao.class);
+        bcar2020Assembler = new BcAr2020FormPageAssembler(
+                mock(FormBCAR2020Dao.class), data2020, text2020, demographics, demographicExt, mock(UserPropertyDAO.class));
+        bcarClassicAssembler = new BcArClassicFormPageAssembler(mock(ProviderDao.class), properties);
         server = JspRenderServer.builder(directory)
                 .jsp(BCAR_2020_PAGE_1, BCAR_PAGE_1)
                 .grantRole("doctor", "x")
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicExtDao.class, demographicExt)
                 .bean(PropertyDao.class, properties)
-                .bean(FormBCAR2020DataDao.class, mock(FormBCAR2020DataDao.class))
-                .bean(FormBCAR2020TextDao.class, mock(FormBCAR2020TextDao.class))
+                .bean(FormBCAR2020DataDao.class, data2020)
+                .bean(FormBCAR2020TextDao.class, text2020)
                 .start();
     }
 
@@ -90,7 +104,21 @@ class BcAntenatalRecordPageOneJspIntegrationTest {
                 .parameter("demographic_no", PATIENT)
                 .parameter("formId", "0")
                 .parameter("provider_no", PROVIDER)
-                .render(BcAntenatalRecordPageOneJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    FormPageRequest formRequest = new FormPageRequest(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            "formBCAR2020pg1",
+                            Integer.parseInt(PATIENT),
+                            0,
+                            false,
+                            JspRenderServer.CONTEXT_PATH,
+                            request.getLocale(),
+                            FormPageAssemblerSupport.extractRequestParameters(request),
+                            null,
+                            "doctor");
+                    request.setAttribute("page", bcar2020Assembler.resolve(formRequest).orElseThrow().pageModel());
+                })
                 .assertOk();
 
         Document html = page.document();
@@ -108,7 +136,21 @@ class BcAntenatalRecordPageOneJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(BCAR_PAGE_1)
                 .parameter("demographic_no", PATIENT)
                 .parameter("formId", "0")
-                .render(BcAntenatalRecordPageOneJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    FormPageRequest formRequest = new FormPageRequest(
+                            LoggedInInfo.getLoggedInInfoFromSession(request),
+                            "formbcarpg1",
+                            Integer.parseInt(PATIENT),
+                            0,
+                            false,
+                            JspRenderServer.CONTEXT_PATH,
+                            request.getLocale(),
+                            FormPageAssemblerSupport.extractRequestParameters(request),
+                            null,
+                            "doctor");
+                    request.setAttribute("page", bcarClassicAssembler.resolve(formRequest).orElseThrow().pageModel());
+                })
                 .assertOk();
 
         Element field = page.document().getElementById("pg1_faEthOrig");

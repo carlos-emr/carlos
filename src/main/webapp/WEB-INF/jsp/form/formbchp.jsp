@@ -28,56 +28,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-
-    // for oscarcitizens
-    String historyet = request.getParameter("historyet") == null ? "" : ("&historyet=" + request.getParameter("historyet"));
-
-    if (true) {
-        out.clearBuffer();
-        if (formId == 0) {
-            request.getRequestDispatcher("/WEB-INF/jsp/form/formbchppg1.jsp?demographic_no=" + demoNo + "&formId=" + formId).include(request, response);
-        } else {
-            FrmRecord rec = (new FrmRecordFactory()).factory("BCHP");
-            java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-            request.setAttribute("formbchp.props", props);
-            try {
-                // The page the record was last saved from, as the form posts it back in c_lastVisited. Only this
-                // form's own pages are taken: an empty value made this page include itself until the stack
-                // overflowed, and the value is request data, so it must not name any other page under WEB-INF.
-                String lastVisited = props.getProperty("c_lastVisited", "");
-                if (!lastVisited.matches("pg[12]")) {
-                    lastVisited = "pg1";
-                }
-                request.getRequestDispatcher("/WEB-INF/jsp/form/formbchp" + lastVisited
-                        + ".jsp?demographic_no=" + demoNo + "&formId=" + formId + historyet).include(request, response);
-            } finally {
-                request.removeAttribute("formbchp.props");
-            }
-        }
-
-        return;
-    }
-%>
+<%--
+  Dispatcher placeholder for the BC Health Passport form.
+  BcPerinatalOtherFormPageAssembler resolves formbchp directly to form/formbchppg1 or form/formbchppg2.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title>Forwarding</title>
+</head>
+<body>
+<p>Forwarding to BC Health Passport.</p>
+</body>
+</html>

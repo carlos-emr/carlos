@@ -28,257 +28,63 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key='encounter.formMaleAnnual.title'/></title>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/form/annualStyle.css">
-        <link rel="stylesheet" type="text/css" media="print" href="${pageContext.request.contextPath}/form/print.css">
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        </style>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/annualStyle.css"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosAnnualForm.js" defer="defer"/>
     </head>
 
-    <script type="text/javascript" language="Javascript">
-        function onPrint() {
-            var ret = checkAllDates();
-            if (ret == true) {
-                window.print();
-            }
-            return ret;
-        }
-
-        function onSave() {
-            document.forms[0].submit.value = "save";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            var ret = checkAllDates();
-            if (ret == true) {
-                ret = confirm("<fmt:message key='encounter.formMaleAnnual.msgWannaSave'/>");
-            }
-            return ret;
-        }
-
-        function onSaveExit() {
-            document.forms[0].submit.value = "exit";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            var ret = checkAllDates();
-            if (ret == true) {
-                ret = confirm("<fmt:message key='encounter.formMaleAnnual.msgSaveExit'/>");
-            }
-            return ret;
-        }
-
-        /**
-         * DHTML date validation script. Courtesy of SmartWebby.com (http://www.smartwebby.com/dhtml/)
-         */
-// Declaring valid date character, minimum year and maximum year
-        var dtCh = "/";
-        var minYear = 1900;
-        var maxYear = 3100;
-
-        function isInteger(s) {
-            var i;
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9"))) return false;
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function stripCharsInBag(s, bag) {
-            var i;
-            var returnString = "";
-            // Search through string's characters one by one.
-            // If character is not in bag, append to returnString.
-            for (i = 0; i < s.length; i++) {
-                var c = s.charAt(i);
-                if (bag.indexOf(c) == -1) returnString += c;
-            }
-            return returnString;
-        }
-
-        function daysInFebruary(year) {
-            // February has 29 days in any year evenly divisible by four,
-            // EXCEPT for centurial years which are not also divisible by 400.
-            return (((year % 4 == 0) && ((!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28);
-        }
-
-        function DaysArray(n) {
-            for (var i = 1; i <= n; i++) {
-                this[i] = 31
-                if (i == 4 || i == 6 || i == 9 || i == 11) {
-                    this[i] = 30
-                }
-                if (i == 2) {
-                    this[i] = 29
-                }
-            }
-            return this
-        }
-
-        function isDate(dtStr) {
-            var daysInMonth = DaysArray(12)
-            var pos1 = dtStr.indexOf(dtCh)
-            var pos2 = dtStr.indexOf(dtCh, pos1 + 1)
-            var strMonth = dtStr.substring(0, pos1)
-            var strDay = dtStr.substring(pos1 + 1, pos2)
-            var strYear = dtStr.substring(pos2 + 1)
-            strYr = strYear
-            if (strDay.charAt(0) == "0" && strDay.length > 1) strDay = strDay.substring(1)
-            if (strMonth.charAt(0) == "0" && strMonth.length > 1) strMonth = strMonth.substring(1)
-            for (var i = 1; i <= 3; i++) {
-                if (strYr.charAt(0) == "0" && strYr.length > 1) strYr = strYr.substring(1)
-            }
-            month = parseInt(strMonth)
-            day = parseInt(strDay)
-            year = parseInt(strYr)
-            if (pos1 == -1 || pos2 == -1) {
-                return "format"
-            }
-            if (month < 1 || month > 12) {
-                return "month"
-            }
-            if (day < 1 || day > 31 || (month == 2 && day > daysInFebruary(year)) || day > daysInMonth[month]) {
-                return "day"
-            }
-            if (strYear.length != 4 || year == 0 || year < minYear || year > maxYear) {
-                return "year"
-            }
-            if (dtStr.indexOf(dtCh, pos2 + 1) != -1 || isInteger(stripCharsInBag(dtStr, dtCh)) == false) {
-                return "date"
-            }
-            return true
-        }
-
-
-        function checkTypeIn(obj) {
-            if (!checkTypeNum(obj.value)) {
-                alert("<fmt:message key='encounter.formMaleAnnual.msgTypeANumber'/>");
-            }
-        }
-
-        function valDate(dateBox) {
-            try {
-                var dateString = dateBox.value;
-                if (dateString == "") {
-                    //            alert('dateString'+dateString);
-                    return true;
-                }
-                var dt = dateString.split('/');
-                var y = dt[0];
-                var m = dt[1];
-                var d = dt[2];
-                var orderString = m + '/' + d + '/' + y;
-                var pass = isDate(orderString);
-
-                if (pass != true) {
-                    alert('Invalid ' + pass + ' in field ' + dateBox.name);
-                    dateBox.focus();
-                    return false;
-                }
-            } catch (ex) {
-                alert('<fmt:message key='global.msgInvalidDatePrefix'/>' + dateBox.name);
-                dateBox.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function checkAllDates() {
-            var b = true;
-            if (valDate(document.forms[0].formDate) == false) {
-                b = false;
-            }
-
-            return b;
-
-        }
-
-        function popupPage(vheight, vwidth, varpage) { //open a new popup window
-            var page = "" + varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=5,left=5";//360,680
-            var popup = window.open(page, "aplan", windowprops);
-        }
-
-
-    </script>
-
-
-    <%
-        String formClass = "Annual";
-        String formLink = "formannualmale.jsp";
-
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        int provNo = Integer.parseInt((String) session.getAttribute("user"));
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-
-    %>
-
-    <BODY bgproperties="fixed" onLoad="javascript:window.focus()"
-          topmargin="0" leftmargin="0" rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <body style="margin: 0">
+    <fmt:message key="encounter.formMaleAnnual.msgWannaSave" var="msgWannaSave"/>
+    <fmt:message key="encounter.formMaleAnnual.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgInvalidDatePrefix" var="msgInvalidDate"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="annual"
+          data-msg-wanna-save="${carlos:forHtmlAttribute(msgWannaSave)}"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-invalid-date="${carlos:forHtmlAttribute(msgInvalidDate)}">
 
 
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="ID"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('ID', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.provNo}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="Annual"/>
+        <input type="hidden" name="form_link" value="<carlos:encode value="${page.link}" context="htmlAttribute"/>"/>
         <input type="hidden" name="provNo"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.provNo}" context="htmlAttribute"/>"/>
         <input type="hidden" name="submit" value="exit"/>
 
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
                 <td align="left"><input type="submit"
                                         value="<fmt:message key='encounter.formMaleAnnual.btnSave'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
+                                        data-on-click="annual.save"/> <input type="submit"
                                                                                        value="<fmt:message key='encounter.formMaleAnnual.btnSaveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
+                                                                                       data-on-click="annual.save-exit"/>
                     <input type="submit"
                            value="<fmt:message key='encounter.formMaleAnnual.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="button"
+                           data-on-click="annual.exit"/> <input type="button"
                                                                           value="<fmt:message key='encounter.formMaleAnnual.btnPrint'/>"
-                                                                          onclick="javascript:return onPrint();"/></td>
+                                                                          data-on-click="annual.print"/></td>
                 <td align='right'><a
-                        href="javascript: popupPage(700,950,'<%= request.getContextPath() %>/decision/annualreview/annualreviewplanner?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnAnnualReview'/></a></td>
+                        href="#" data-on-click="annual.popup" data-url="${pageContext.request.contextPath}/decision/annualreview/annualreviewplanner?demographic_no=${carlos:forUriComponent(page.demoNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.sessionProviderNo)}"><fmt:message key='encounter.formMaleAnnual.btnAnnualReview'/></a></td>
             </tr>
         </table>
 
@@ -289,17 +95,16 @@
                         <tr>
                             <td><big><i><b><fmt:message key='encounter.formMaleAnnual.msgAnnualMaleReview'/></b></i></big></td>
                             <td><b><fmt:message key='encounter.formMaleAnnual.formName'/>:</b> <input
-                                    type="text" class="Input" name="pName" readonly="true" size="30"
-                                    value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/></td>
+                                    type="text" class="Input" name="pName" readonly="readonly" size="30"
+                                    value="<carlos:encode value="${page.values.pName}" context="htmlAttribute"/>"/></td>
                             <td><b><fmt:message key='encounter.formMaleAnnual.formAge'/>:</b> <input type="text"
                                                                                               class="Input"
-                                                                                              readonly="true" name="age"
+                                                                                              readonly="readonly" name="age"
                                                                                               size="11"
-                                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("age", "")) %>"
-                                                                                              readonly="true"/></td>
+                                                                                              value="<carlos:encode value="${page.values.age}" context="htmlAttribute"/>"/></td>
                             <td><b><fmt:message key='encounter.formMaleAnnual.formDate'/></b><small>(yyyy/mm/dd)</small>:
                                 <input type="text" class="Input" name="formDate" size="11"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("formDate", "")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.formDate}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                     <table width="100%">
@@ -311,17 +116,17 @@
                                     </tr>
                                     <tr>
                                         <td><textarea style="height: 480px; width: 400px;"
-                                                      name="currentConcerns"><%= SafeEncode.forHtmlContent(props.getProperty("currentConcerns", "")) %></textarea>
+                                                      name="currentConcerns"><carlos:encode value="${page.values.currentConcerns}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td align="center"><fmt:message key='encounter.formMaleAnnual.msgSeeChart'/>
                                             &nbsp;&nbsp;&nbsp; <input type="checkbox"
                                                                       name="currentConcernsNo"
-                                                    <%= props.getProperty("currentConcernsNo", "") %> />
+                                                    ${page.checked('currentConcernsNo')} />
                                             &nbsp;<fmt:message key='encounter.formMaleAnnual.btnNo'/>&nbsp;&nbsp;&nbsp; <input
                                                     type="checkbox" name="currentConcernsYes"
-                                                    <%= props.getProperty("currentConcernsYes", "") %> />
+                                                    ${page.checked('currentConcernsYes')} />
                                             &nbsp;<fmt:message key='encounter.formMaleAnnual.btnYes'/></td>
                                     </tr>
                                 </table>
@@ -338,56 +143,56 @@
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="headN"
-                                                <%= props.getProperty("headN", "") %> /></td>
+                                                ${page.checked('headN')} /></td>
                                         <td><input type="checkbox" name="headAbN"
-                                                <%= props.getProperty("headAbN", "") %> /></td>
+                                                ${page.checked('headAbN')} /></td>
                                         <td align="left" nowrap="true"><fmt:message key='encounter.formMaleAnnual.formHeadNeck'/>:
                                         </td>
                                         <td align="right"><input type="text" name="head"
                                                                  class="SystemsReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("head", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.head}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="respN"
-                                                <%= props.getProperty("respN", "") %> /></td>
+                                                ${page.checked('respN')} /></td>
                                         <td><input type="checkbox" name="respAbN"
-                                                <%= props.getProperty("respAbN", "") %> /></td>
+                                                ${page.checked('respAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formResp'/>:
                                         </td>
                                         <td align="right"><input type="text" name="resp"
                                                                  class="SystemsReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("resp", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.resp}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="cardioN"
-                                                <%= props.getProperty("cardioN", "") %> /></td>
+                                                ${page.checked('cardioN')} /></td>
                                         <td><input type="checkbox" name="cardioAbN"
-                                                <%= props.getProperty("cardioAbN", "") %> /></td>
+                                                ${page.checked('cardioAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formCardio'/>:
                                         </td>
                                         <td align="right"><input type="text" name="cardio"
                                                                  class="SystemsReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cardio", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.cardio}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="giN"
-                                                <%= props.getProperty("giN", "") %> /></td>
+                                                ${page.checked('giN')} /></td>
                                         <td><input type="checkbox" name="giAbN"
-                                                <%= props.getProperty("giAbN", "") %> /></td>
+                                                ${page.checked('giAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formGI'/>:</td>
                                         <td align="right"><input type="text" name="gi"
                                                                  class="SystemsReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("gi", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.gi}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="guN"
-                                                <%= props.getProperty("guN", "") %> /></td>
+                                                ${page.checked('guN')} /></td>
                                         <td><input type="checkbox" name="guAbN"
-                                                <%= props.getProperty("guAbN", "") %> /></td>
+                                                ${page.checked('guAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formGU'/>:</td>
                                         <td align="right"><input type="text" name="gu"
                                                                  class="SystemsReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("gu", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.gu}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                 </table>
                             </td>
@@ -398,50 +203,50 @@
                                 <table width="100%">
                                     <tr>
                                         <td><input type="checkbox" name="skinN"
-                                                <%= props.getProperty("skinN", "") %> /></td>
+                                                ${page.checked('skinN')} /></td>
                                         <td><input type="checkbox" name="skinAbN"
-                                                <%= props.getProperty("skinAbN", "") %> /></td>
+                                                ${page.checked('skinAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formSkin'/>:
                                         </td>
                                         <td colspan="3" align="right"><input type="text" name="skin"
                                                                              class="SystemsReview"
-                                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("skin", "")) %>"/>
+                                                                             value="<carlos:encode value="${page.values.skin}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="mskN"
-                                                <%= props.getProperty("mskN", "") %> /></td>
+                                                ${page.checked('mskN')} /></td>
                                         <td><input type="checkbox" name="mskAbN"
-                                                <%= props.getProperty("mskAbN", "") %> /></td>
+                                                ${page.checked('mskAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formMSK'/>:
                                         </td>
                                         <td colspan="3" align="right"><input type="text" name="msk"
                                                                              class="SystemsReview"
-                                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("msk", "")) %>"/>
+                                                                             value="<carlos:encode value="${page.values.msk}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="endocrinN"
-                                                <%= props.getProperty("endocrinN", "") %> /></td>
+                                                ${page.checked('endocrinN')} /></td>
                                         <td><input type="checkbox" name="endocrinAbN"
-                                                <%= props.getProperty("endocrinAbN", "") %> /></td>
+                                                ${page.checked('endocrinAbN')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formEndocrin'/>:
                                         </td>
                                         <td colspan="3" align="right"><input type="text"
                                                                              name="endocrin" class="SystemsReview"
-                                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("endocrin", "")) %>"/>
+                                                                             value="<carlos:encode value="${page.values.endocrin}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td valign="top"><input type="checkbox" name="otherN"
-                                                <%= props.getProperty("otherN", "") %> /></td>
+                                                ${page.checked('otherN')} /></td>
                                         <td valign="top"><input type="checkbox" name="otherAbN"
-                                                <%= props.getProperty("otherAbN", "") %> /></td>
+                                                ${page.checked('otherAbN')} /></td>
                                         <td valign="top"><fmt:message key='encounter.formMaleAnnual.formOther'/>:
                                         </td>
                                         <td colspan="3" align="right"><textarea name="other"
                                                                                 class="SystemsReview"
-                                                                                style="height: 50px;"><%= SafeEncode.forHtmlContent(props.getProperty("other", "")) %></textarea>
+                                                                                style="height: 50px;"><carlos:encode value="${page.values.other}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                     <tr>
@@ -453,29 +258,29 @@
                                     <tr>
                                         <td>&nbsp;</td>
                                         <td><input type="checkbox" name="drugs"
-                                                <%= props.getProperty("drugs", "") %> /></td>
+                                                ${page.checked('drugs')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formDrugs'/></td>
                                         <td style="width: 130px;">&nbsp;</td>
                                         <td align="right"><input type="checkbox" name="medSheet"
-                                                <%= props.getProperty("medSheet", "") %> /></td>
+                                                ${page.checked('medSheet')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formMedSheet'/></td>
                                     </tr>
                                     <tr>
                                         <td>&nbsp;</td>
                                         <td><input type="checkbox" name="allergies"
-                                                <%= props.getProperty("allergies", "") %> /></td>
+                                                ${page.checked('allergies')} /></td>
                                         <td colspan="2" nowrap="true"><fmt:message key='encounter.formMaleAnnual.formAllergies'/></td>
                                         <td align="right"><input type="checkbox" name="frontSheet1"
-                                                <%= props.getProperty("frontSheet1", "") %> /></td>
+                                                ${page.checked('frontSheet1')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formFrontSheet'/></td>
                                     </tr>
                                     <tr>
                                         <td>&nbsp;</td>
                                         <td><input type="checkbox" name="familyHistory"
-                                                <%= props.getProperty("familyHistory", "") %> /></td>
+                                                ${page.checked('familyHistory')} /></td>
                                         <td colspan="2"><fmt:message key='encounter.formMaleAnnual.formFamilyHist'/></td>
                                         <td align="right"><input type="checkbox" name="frontSheet2"
-                                                <%= props.getProperty("frontSheet2", "") %> /></td>
+                                                ${page.checked('frontSheet2')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formFrontSheet'/></td>
                                     </tr>
                                 </table>
@@ -498,140 +303,140 @@
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="smokingNo"
-                                                <%= props.getProperty("smokingNo", "") %> /></td>
+                                                ${page.checked('smokingNo')} /></td>
                                         <td><input type="checkbox" name="smokingYes"
-                                                <%= props.getProperty("smokingYes", "") %> /></td>
+                                                ${page.checked('smokingYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formSmoking'/>:
                                         </td>
                                         <td align="right"><input type="text" name="smoking"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("smoking", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.smoking}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="alcoholNo"
-                                                <%= props.getProperty("alcoholNo", "") %> /></td>
+                                                ${page.checked('alcoholNo')} /></td>
                                         <td><input type="checkbox" name="alcoholYes"
-                                                <%= props.getProperty("alcoholYes", "") %> /></td>
+                                                ${page.checked('alcoholYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formAlcohol'/>:
                                         </td>
                                         <td align="right"><input type="text" name="alcohol"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("alcohol", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.alcohol}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="otcNo"
-                                                <%= props.getProperty("otcNo", "") %> /></td>
+                                                ${page.checked('otcNo')} /></td>
                                         <td><input type="checkbox" name="otcYes"
-                                                <%= props.getProperty("otcYes", "") %> /></td>
+                                                ${page.checked('otcYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formIllicitDrugs'/>:
                                         </td>
                                         <td align="right"><input type="text" name="otc"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("otc", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.otc}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="exerciseNo"
-                                                <%= props.getProperty("exerciseNo", "") %> /></td>
+                                                ${page.checked('exerciseNo')} /></td>
                                         <td><input type="checkbox" name="exerciseYes"
-                                                <%= props.getProperty("exerciseYes", "") %> /></td>
+                                                ${page.checked('exerciseYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formExcercise'/></td>
                                         <td align="right"><input type="text" name="exercise"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exercise", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.exercise}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="nutritionNo"
-                                                <%= props.getProperty("nutritionNo", "") %> /></td>
+                                                ${page.checked('nutritionNo')} /></td>
                                         <td><input type="checkbox" name="nutritionYes"
-                                                <%= props.getProperty("nutritionYes", "") %> /></td>
+                                                ${page.checked('nutritionYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formNitrition'/>:
                                         </td>
                                         <td align="right"><input type="text" name="nutrition"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nutrition", "")) %>"/>
+                                                                 value="<carlos:encode value="${page.values.nutrition}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="dentalNo"
-                                                <%= props.getProperty("dentalNo", "") %> /></td>
+                                                ${page.checked('dentalNo')} /></td>
                                         <td><input type="checkbox" name="dentalYes"
-                                                <%= props.getProperty("dentalYes", "") %> /></td>
+                                                ${page.checked('dentalYes')} /></td>
                                         <td><fmt:message key='encounter.formMaleAnnual.formDentalHygiene'/>:
                                         </td>
                                         <td align="right"><input type="text" name="dental"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dental", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.dental}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td valign="top"><input type="checkbox"
                                                                 name="relationshipNo"
-                                                <%= props.getProperty("relationshipNo", "") %> /></td>
+                                                ${page.checked('relationshipNo')} /></td>
                                         <td valign="top"><input type="checkbox"
                                                                 name="relationshipYes"
-                                                <%= props.getProperty("relationshipYes", "") %> /></td>
+                                                ${page.checked('relationshipYes')} /></td>
                                         <td valign="top"><fmt:message key='encounter.formMaleAnnual.formRelationship'/>:
                                         </td>
                                         <td align="right"><textarea name="relationship"
                                                                     class="LifestyleReview"
-                                                                    rows="2"><%= SafeEncode.forHtmlContent(props.getProperty("relationship", "")) %></textarea>
+                                                                    rows="2"><carlos:encode value="${page.values.relationship}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="sexualityNo"
-                                                <%= props.getProperty("sexualityNo", "") %> /></td>
+                                                ${page.checked('sexualityNo')} /></td>
                                         <td><input type="checkbox" name="sexualityYes"
-                                                <%= props.getProperty("sexualityYes", "") %> /></td>
+                                                ${page.checked('sexualityYes')} /></td>
                                         <td nowrap="true"><fmt:message key='encounter.formMaleAnnual.formSexualityRisks'/>:
                                         </td>
                                         <td align="right"><input type="text" name="sexuality"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sexuality", "")) %>"/>
+                                                                 value="<carlos:encode value="${page.values.sexuality}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="occupationalNo"
-                                                <%= props.getProperty("occupationalNo", "") %> /></td>
+                                                ${page.checked('occupationalNo')} /></td>
                                         <td><input type="checkbox" name="occupationalYes"
-                                                <%= props.getProperty("occupationalYes", "") %> /></td>
+                                                ${page.checked('occupationalYes')} /></td>
                                         <td nowrap="true"><fmt:message key='encounter.formMaleAnnual.formOccupationalRisks'/>:
                                         </td>
                                         <td align="right"><input type="text" name="occupational"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("occupational", "")) %>"/>
+                                                                 value="<carlos:encode value="${page.values.occupational}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="drivingNo"
-                                                <%= props.getProperty("drivingNo", "") %> /></td>
+                                                ${page.checked('drivingNo')} /></td>
                                         <td><input type="checkbox" name="drivingYes"
-                                                <%= props.getProperty("drivingYes", "") %> /></td>
+                                                ${page.checked('drivingYes')} /></td>
                                         <td nowrap="true"><fmt:message key='encounter.formMaleAnnual.formDrivingSafety'/>:
                                         </td>
                                         <td align="right"><input type="text" name="driving"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("driving", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.driving}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="checkbox" name="travelNo"
-                                                <%= props.getProperty("travelNo", "") %> /></td>
+                                                ${page.checked('travelNo')} /></td>
                                         <td><input type="checkbox" name="travelYes"
-                                                <%= props.getProperty("travelYes", "") %> /></td>
+                                                ${page.checked('travelYes')} /></td>
                                         <td nowrap="true"><fmt:message key='encounter.formMaleAnnual.formForeignTravel'/>:
                                         </td>
                                         <td align="right"><input type="text" name="travel"
                                                                  class="LifestyleReview"
-                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("travel", "")) %>"/></td>
+                                                                 value="<carlos:encode value="${page.values.travel}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr>
                                         <td valign="top"><input type="checkbox" name="otherNo"
-                                                <%= props.getProperty("otherNo", "") %> /></td>
+                                                ${page.checked('otherNo')} /></td>
                                         <td valign="top"><input type="checkbox" name="otherYes"
-                                                <%= props.getProperty("otherYes", "") %> /></td>
+                                                ${page.checked('otherYes')} /></td>
                                         <td nowrap="true" valign="top"><fmt:message key='encounter.formMaleAnnual.formOther'/>:
                                         </td>
                                         <td rowspan="3" align="right"><textarea
                                                 name="otherLifestyle" class="LifestyleReview"
-                                                rows="6"><%= SafeEncode.forHtmlContent(props.getProperty("otherLifestyle", "")) %></textarea></td>
+                                                rows="6"><carlos:encode value="${page.values.otherLifestyle}" context="html"/></textarea></td>
                                     </tr>
                                 </table>
                             </td>
@@ -645,32 +450,9 @@
                                     </tr>
                                     <tr>
                                         <td><a
-                                                href="javascript: popupPage(700,950,'<%= request.getContextPath() %>/decision/annualreview/annualreviewplanner?demographic_no=<%=demoNo%>&formId=<%=formId%>&provN
-o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
+                                                href="#" data-on-click="annual.popup" data-url="${pageContext.request.contextPath}/decision/annualreview/annualreviewplanner?demographic_no=${carlos:forUriComponent(page.demoNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.sessionProviderNo)}"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                                     </tr>
-                                    <!--tr>
-                    <td><input type="checkbox" name="rectal" <%= props.getProperty("rectal", "") %> /></td>
-                    <td>Rectal Exam
-                </tr>
-                <tr>
-                    <td><input type="checkbox" name="maleCardiac" <%= props.getProperty("maleCardiac", "") %> /></td>
-                    <td>Cardiac Risk Factors
-                </tr>
-                <tr>
-                    <td><input type="checkbox" name="maleImmunization" <%= props.getProperty("maleImmunization", "") %> /></td>
-                    <td>Immunization
-                </tr>
-                <tr>
-                    <td><input type="checkbox" name="maleOther1c" <%= props.getProperty("maleOther1c", "") %> /></td>
-                    <td><input type="text" name="maleOther1" class="ScreeningReview" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("maleOther1", "")) %>" /></td>
-                </tr>
-                <tr>
-                    <td><input type="checkbox" name="maleOther2c" <%= props.getProperty("maleOther2c", "") %> /></td>
-                    <td><input type="text" name="maleOther2" class="ScreeningReview" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("maleOther2", "")) %>" /></td>
-                </tr>
-                <tr style="height:100%;">
-                    <td>&nbsp;</td>
-                </tr-->
+                                    
                                 </table>
                             </td>
                         </tr>
@@ -683,39 +465,39 @@ o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                             <td><b><fmt:message key='encounter.formMaleAnnual.msgVitals'/>: </b></td>
                             <td><fmt:message key='encounter.formMaleAnnual.formBP'/>:
                                 <input type="text" name="bprTop" size="5" maxlength="3"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bprTop", "")) %>"/>/ <input
+                                       value="<carlos:encode value="${page.values.bprTop}" context="htmlAttribute"/>"/>/ <input
                                         aria-label="<fmt:message key='encounter.formMaleAnnual.formBP'/> <fmt:message key='encounter.formMaleAnnual.msgR'/>"
                                         type="text" name="bprBottom" size="5" maxlength="3"
-                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bprBottom", "")) %>"/> <fmt:message key='encounter.formMaleAnnual.msgR'/></td>
+                                        value="<carlos:encode value="${page.values.bprBottom}" context="htmlAttribute"/>"/> <fmt:message key='encounter.formMaleAnnual.msgR'/></td>
                             <td align="right"><fmt:message key='encounter.formMaleAnnual.formPulse'/>:
                             </td>
                             <td><input type="text" name="pulse" size="10" maxlength="10"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pulse", "")) %>"/> /<fmt:message key='encounter.formMaleAnnual.msgMinute'/></td>
+                                       value="<carlos:encode value="${page.values.pulse}" context="htmlAttribute"/>"/> /<fmt:message key='encounter.formMaleAnnual.msgMinute'/></td>
                             <td align="right"><fmt:message key='encounter.formMaleAnnual.formHeight'/>:
                             </td>
                             <td><input type="text" name="height" size="10" maxlength="4"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("height", "")) %>"/> <fmt:message key='encounter.formMaleAnnual.msgHeightUnit'/>.
+                                       value="<carlos:encode value="${page.values.height}" context="htmlAttribute"/>"/> <fmt:message key='encounter.formMaleAnnual.msgHeightUnit'/>.
                             </td>
                             <td align="right"><fmt:message key='encounter.formMaleAnnual.formWeight'/>: <input
                                     type="text" name="weight" size="10" maxlength="4"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight", "")) %>"/> <fmt:message key='encounter.formMaleAnnual.msgWeightUnit'/>.
+                                    value="<carlos:encode value="${page.values.weight}" context="htmlAttribute"/>"/> <fmt:message key='encounter.formMaleAnnual.msgWeightUnit'/>.
                             </td>
                         <tr>
                             <td>&nbsp;</td>
                             <td><fmt:message key='encounter.formMaleAnnual.formBP'/>:
                                 <input type="text" name="bplTop" size="5" maxlength="3"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bplTop", "")) %>"/>/ <input
+                                       value="<carlos:encode value="${page.values.bplTop}" context="htmlAttribute"/>"/>/ <input
                                         aria-label="<fmt:message key='encounter.formMaleAnnual.formBP'/> <fmt:message key='encounter.formMaleAnnual.msgL'/>"
                                         type="text" name="bplBottom" size="5" maxlength="3"
-                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bplBottom", "")) %>"/> <fmt:message key='encounter.formMaleAnnual.msgL'/></td>
+                                        value="<carlos:encode value="${page.values.bplBottom}" context="htmlAttribute"/>"/> <fmt:message key='encounter.formMaleAnnual.msgL'/></td>
                             <td align="right"><fmt:message key='encounter.formMaleAnnual.formRythm'/>:
                             </td>
                             <td><input type="text" name="rhythm" size="10" maxlength="10"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("rhythm", "")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.rhythm}" context="htmlAttribute"/>"/></td>
                             <td align="right"><fmt:message key='encounter.formMaleAnnual.formUrineDipstick'/>:
                             </td>
                             <td><input type="text" name="urine" size="20" maxlength="30"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("urine", "")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.urine}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                     <table style="page-break-before: always;" width="100%">
@@ -727,7 +509,7 @@ o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                                     </tr>
                                     <tr>
                                         <td><textarea name="physicalSigns"
-                                                      class="PhysicalSigns"><%= SafeEncode.forHtmlContent(props.getProperty("physicalSigns", "")) %></textarea>
+                                                      class="PhysicalSigns"><carlos:encode value="${page.values.physicalSigns}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -743,7 +525,7 @@ o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                                     </tr>
                                     <tr>
                                         <td align="center"><textarea name="assessment"
-                                                                     class="AssessmentPlan"><%= SafeEncode.forHtmlContent(props.getProperty("assessment", "")) %></textarea>
+                                                                     class="AssessmentPlan"><carlos:encode value="${page.values.assessment}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -755,7 +537,7 @@ o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                                     </tr>
                                     <tr>
                                         <td align="center"><textarea name="plan"
-                                                                     class="AssessmentPlan"><%= SafeEncode.forHtmlContent(props.getProperty("plan", "")) %></textarea>
+                                                                     class="AssessmentPlan"><carlos:encode value="${page.values.plan}" context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -764,27 +546,27 @@ o=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnRisk'/></a></td>
                         <tr>
                             <td colspan="2" align="right"><fmt:message key='encounter.formMaleAnnual.formSignature'/>: <input
                                     type="text" name="signature" size="30"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("signature", "")) %>"/></td>
+                                    value="<carlos:encode value="${page.values.signature}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>
             </tr>
         </table>
 
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
                 <td align="left"><input type="submit"
                                         value="<fmt:message key='encounter.formMaleAnnual.btnSave'/>"
-                                        onclick="javascript:return onSave();"/> <input type="submit"
+                                        data-on-click="annual.save"/> <input type="submit"
                                                                                        value="<fmt:message key='encounter.formMaleAnnual.btnSaveExit'/>"
-                                                                                       onclick="javascript:return onSaveExit();"/>
+                                                                                       data-on-click="annual.save-exit"/>
                     <input type="submit"
                            value="<fmt:message key='encounter.formMaleAnnual.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="button"
+                           data-on-click="annual.exit"/> <input type="button"
                                                                           value="<fmt:message key='encounter.formMaleAnnual.btnPrint'/>"
-                                                                          onclick="javascript:return onPrint();"/></td>
+                                                                          data-on-click="annual.print"/></td>
                 <td align='right'><a
-                        href="javascript: popupPage(700,950,'<%= request.getContextPath() %>/decision/annualreview/annualreviewplanner?demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>');"><fmt:message key='encounter.formMaleAnnual.btnAnnualReview'/></a></td>
+                        href="#" data-on-click="annual.popup" data-url="${pageContext.request.contextPath}/decision/annualreview/annualreviewplanner?demographic_no=${carlos:forUriComponent(page.demoNo)}&amp;formId=${carlos:forUriComponent(page.formId)}&amp;provNo=${carlos:forUriComponent(page.sessionProviderNo)}"><fmt:message key='encounter.formMaleAnnual.btnAnnualReview'/></a></td>
             </tr>
         </table>
 

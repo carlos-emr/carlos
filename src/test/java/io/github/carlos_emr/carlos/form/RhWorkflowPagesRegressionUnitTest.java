@@ -140,17 +140,23 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
     @DisplayName("should count completed weeks, not the week that is still running")
     void shouldCountCompletedWeeks_onBothPages(String day, String weeks) throws IOException {
         assertThat(LegacyPregnancyWeeks.weeks(day, "2026-06-10")).isEqualTo(weeks);
-        for (String page : new String[] {"form/formRhImmuneGlobulin.jsp", "form/RhInjectionDisplay.jsp"}) {
-            assertThat(read(page)).contains("LegacyPregnancyWeeks.weeks(UtilDateUtilities.").doesNotContain("UtilDateUtilities.calculateGestationAge(");
-        }
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(assembler).contains("LegacyPregnancyWeeks.weeks(").doesNotContain("UtilDateUtilities.calculateGestationAge(");
     }
 
     @Test
     @DisplayName("should open the injection editor under form/ from the RH form")
     void shouldOpenInjectionEditorUnderForm_fromRhForm() throws IOException {
         String form = read("form/formRhImmuneGlobulin.jsp");
-        assertThat(form).contains("popup(700,600,'form/addRhInjection?demographic_no=");
-        assertThat(form).doesNotContain("popup(700,600,'addRhInjection?demographic_no=<carlos");
+        String script = Files.readString(Path.of("src/main/webapp/js/form/carlosRhForm.js"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(form).contains("data-on-click=\"rh.add-injection\"").contains("/js/form/carlosRhForm.js");
+        assertThat(assembler).contains("\"form/addRhInjection\"");
+        assertThat(script).contains("window.popup(700, 600, settings.addInjectionAddress");
     }
 
     @Test
@@ -159,13 +165,14 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
         // Two active RH workflows for one patient: the row's link names its own, and the page must not fall
         // back to the first active one, or the form shown and saved would belong to another pregnancy.
         String form = read("form/formRhImmuneGlobulin.jsp");
-        assertThat(form).contains("String requestedWorkflowId = request.getParameter(\"workflowId\");")
-                .contains("if (requestedWorkflowId == null) {\n                        h = (Hashtable) currentWorkFlows.get(0);")
-                .contains("requestedWorkflowId.trim().equals(((Hashtable) candidate).get(\"ID\"))")
-                .doesNotContain("request.setAttribute(\"currentWorkFlow\", currentWorkFlows.get(0));")
-                // A named workflow that is no longer active is still posted, so form/RHPrevention refuses the save.
-                .contains("<%} else if (requestedWorkflowId != null) {%>")
-                .contains("<input type=\"hidden\" name=\"workflowId\" value=\"<carlos:encode value='<%= requestedWorkflowId.trim() %>' context=\"htmlAttribute\"/>\"/>");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
+        assertThat(assembler).contains("if (requestedWorkflowId == null) {\n            return activeWorkflows.get(0);")
+                .contains("requestedWorkflowId.equals(String.valueOf(candidate.getId()))");
+        // A named workflow that is no longer active is still posted, so form/RHPrevention refuses the save.
+        assertThat(form).contains("<c:when test=\"${page.requestedWorkflowId ne null}\">")
+                .contains("<input type=\"hidden\" name=\"workflowId\" value=\"${carlos:forHtmlAttribute(page.requestedWorkflowId)}\"/>");
     }
 
     @Test
@@ -173,30 +180,41 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
     void shouldSendPreventionType_whenPanelDeletesInjection() throws IOException {
         // A request that names no type, or another one, does not reach an injection.
         String form = read("form/formRhImmuneGlobulin.jsp");
+        String script = Files.readString(Path.of("src/main/webapp/js/form/carlosRhForm.js"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
         assertThat(form).contains("/prevention/DeletePrevention\" id=\"deleteForm\"")
-                .contains("<input type=\"hidden\" name=\"prevention\" value=\"RH\"/>")
-                .contains("function deleteInjection(idval) {")
-                .contains("var url = \"<%=request.getContextPath()%>/prevention/DeletePrevention\";");
+                .contains("<input type=\"hidden\" name=\"prevention\" value=\"RH\"/>");
+        assertThat(script).contains("function deleteInjection(idval)")
+                .contains("fetch(deleteForm.action,")
+                .contains("new URLSearchParams(new FormData(deleteForm)).toString()");
+        assertThat(assembler).contains("\"/prevention/DeletePrevention\"");
     }
 
     @Test
     @DisplayName("should let the injection editor's Save submit without a script error")
     void shouldSubmitWithoutScriptError_fromInjectionEditor() throws IOException {
         String editor = read("form/addRhInjection.jsp");
-        assertThat(editor).doesNotContain("return False").contains("return true;");
-        assertThat(editor).contains("for (var i = 0; i < formInject.reason_check.length; i++)");
+        String script = Files.readString(Path.of("src/main/webapp/js/form/carlosAddRhInjection.js"), StandardCharsets.UTF_8);
+        assertThat(editor).contains("/js/form/carlosAddRhInjection.js").contains("data-on-submit=\"rh.submit-injection\"");
+        assertThat(script).doesNotContain("return False").contains("return true;");
+        assertThat(script).contains("for (var i = 0; i < formInject.reason_check.length; i++)");
     }
 
     @Test
     @DisplayName("should encode the injection panel and list only the chart's patient")
     void shouldEncodePanelAndListOnlyChartPatient_forInjectionPanel() throws IOException {
         String panel = read("form/RhInjectionDisplay.jsp");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
         for (String field : new String[] {"location", "lot", "product", "dosage", "reason"}) {
-            assertThat(panel).contains("SafeEncode.forHtmlContent(hextended.get(\"" + field + "\"))");
-            assertThat(panel).doesNotContain("<%=hextended.get(\"" + field + "\")");
+            assertThat(panel).contains("<carlos:encode value=\"${injection." + field + "}\"/>");
         }
-        assertThat(panel).contains("demographicNo.trim().equals(String.valueOf(hdata.get(\"demographicNo\")))");
-        assertThat(panel).contains("deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>')");
+        assertThat(assembler).contains("rowDemo == null || !trimmedDemo.equals(rowDemo)");
+        assertThat(panel).contains("data-prevention-id=\"${carlos:forHtmlAttribute(injection.preventionId)}\"")
+                .contains("data-on-click=\"rh.delete-injection\"");
         // Delete acts rather than navigates: a button, not an anchor with a javascript: href.
         assertThat(panel).contains("<button type=\"button\" class=\"rh-injection-delete\"").doesNotContain("href=\"javascript:");
     }

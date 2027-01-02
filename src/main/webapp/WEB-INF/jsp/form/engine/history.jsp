@@ -28,10 +28,10 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <fmt:setLocale value="${page.language()}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(page.language())}">
 <head>
@@ -42,7 +42,7 @@
 </head>
 <body>
 <main class="container-fluid py-3">
-    <p class="fw-bold mb-2"><oscar:nameage demographicNo="${page.patient()}"/></p>
+    <p class="fw-bold mb-2"><carlos:encode value="${page.patientNameAge()}"/></p>
     <h1 class="h4"><fmt:message key="form.engine.history.title"/><c:if test="${not empty page.form()}">: <carlos:encode value="${page.form()}"/></c:if></h1>
     <c:forEach var="problem" items="${page.problems()}">
         <p class="alert alert-warning py-2" role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
@@ -100,7 +100,7 @@
             <c:if test="${page.pages() gt 1}">
                 <nav class="d-flex gap-3 align-items-center" id="form-history-pages">
                     <c:if test="${not empty page.previousUrl()}"><a rel="prev" href="${root}${carlos:forHtmlAttribute(page.previousUrl())}"><fmt:message key="form.engine.history.previous"/></a></c:if>
-                    <span><fmt:message key="form.engine.history.page"><fmt:param value="${page.page()}"/><fmt:param value="${page.pages()}"/></fmt:message></span>
+                    <span><fmt:message key="form.engine.history.page" var="historyPageLabel"><fmt:param value="${page.page()}"/><fmt:param value="${page.pages()}"/></fmt:message><carlos:encode value="${historyPageLabel}"/></span>
                     <c:if test="${not empty page.nextUrl()}"><a rel="next" href="${root}${carlos:forHtmlAttribute(page.nextUrl())}"><fmt:message key="form.engine.history.next"/></a></c:if>
                 </nav>
             </c:if>

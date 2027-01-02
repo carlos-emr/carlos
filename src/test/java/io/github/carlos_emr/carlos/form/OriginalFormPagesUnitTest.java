@@ -51,14 +51,31 @@ class OriginalFormPagesUnitTest {
     private static final Path PAGES = Path.of("src/main/webapp/WEB-INF/jsp/form");
     private static final Pattern COMMENT = Pattern.compile("<!--.*?-->|<%--.*?--%>", Pattern.DOTALL);
     private static final String CODE = "<%(?:[^%]|%(?!>))*+%>";
-    /** What stands inside of a tag: code of the page, a tag that writes a value, and both can hold a ">". */
-    private static final String INSIDE = "(?:" + CODE + "|<(?![%/])(?:" + CODE + "|[^<>])*+>|[^<>])*+";
-    private static final Pattern CONTROL = Pattern.compile("<(input|textarea)\\b(" + INSIDE + ")>((?:" + CODE + "|<carlos:" + INSIDE + ">|[^<])*+)");
+    private static final String EL = "\\$\\{[^}]*+\\}";
+    /** What stands inside of a tag: code of the page, an EL expression, or a nested tag (such as {@code <carlos:encode .../>}), and any of them can hold a ">". */
+    private static final String INSIDE = "(?:" + CODE + "|" + EL + "|<(?![%/])(?:" + CODE + "|" + EL + "|[^<>])*+>|[^<>])*+";
+    private static final Pattern CONTROL = Pattern.compile("<(input|textarea)\\b(" + INSIDE + ")>((?:" + CODE + "|" + EL + "|<carlos:" + INSIDE + ">|[^<])*+)");
     /** A cell of a table that has no other one inside. */
     private static final Pattern CELL = Pattern.compile("<td\\b[^>]*>((?:(?!</?td\\b).)*+)</td>", Pattern.DOTALL);
     private static final Pattern MESSAGE = Pattern.compile("<fmt:message key=\"([\\w.]+)\"/>");
     private static final Pattern NAME = Pattern.compile("\\bname\\s*=\\s*\"([\\w.]+)\"");
-    private static final Pattern ANSWER = Pattern.compile("props\\.getProperty\\(\\s*\"([\\w.]+)\"|FormPropertyEncoder\\.prop\\w+\\(\\s*props,\\s*\"([\\w.]+)\"");
+    private static final Pattern ANSWER = Pattern.compile(
+            "props\\.getProperty\\(\\s*\"([\\w.]+)\""
+            + "|FormPropertyEncoder\\.prop\\w+\\(\\s*props,\\s*\"([\\w.]+)\""
+            + "|page\\.values\\['([\\w.]+)'\\]"
+            + "|page\\.values\\.getOrDefault\\(\\s*'([\\w.]+)'"
+            + "|page\\.values\\.([\\w.]+)(?!\\s*\\()"
+            + "|page\\.checked\\(\\s*'([\\w.]+)'"
+            + "|page\\.checkedMatch\\(\\s*'([\\w.]+)'"
+            + "|page\\.selectedMatch\\(\\s*'([\\w.]+)'"
+            + "|page\\.valueOrDefault\\(\\s*'([\\w.]+)'"
+            + "|page\\.val\\(\\s*'([\\w.]+)'"
+            + "|page\\.valOrDefault\\(\\s*'([\\w.]+)'"
+            + "|page\\.selected\\(\\s*'([\\w.]+)'"
+            + "|page\\.selectedIgnoreCase\\(\\s*'([\\w.]+)'"
+            + "|page\\.matchesValue\\(\\s*'([\\w.]+)'");
+    private static final Pattern PHYSICIAN_POPUP = Pattern.compile(
+            "(?:href|data-url|data-popup-url|data-popup-fixed)=\"form/formbcarpg1namepopup([^\"]*)\"");
 
     private static String page(String name) throws IOException {
         return COMMENT.matcher(Files.readString(PAGES.resolve(name + ".jsp"), StandardCharsets.UTF_8)).replaceAll("");
@@ -83,8 +100,18 @@ class OriginalFormPagesUnitTest {
         return pages;
     }
 
+    private static String firstGroup(MatchResult found) {
+        for (int i = 1; i <= found.groupCount(); i++) {
+            String value = found.group(i);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private static List<String> all(Pattern pattern, String text) {
-        return pattern.matcher(text).results().map(found -> found.group(1) == null ? found.group(2) : found.group(1)).toList();
+        return pattern.matcher(text).results().map(OriginalFormPagesUnitTest::firstGroup).toList();
     }
 
     /** A box that shows another answer than the one it saves changes the record without a sign. */
@@ -136,9 +163,13 @@ class OriginalFormPagesUnitTest {
     void shouldNameThePatient_whenAPageOpensTheListOfPhysicians() throws IOException {
         var openers = new TreeMap<String, Integer>();
         for (var page : pages().entrySet()) {
-            for (MatchResult call : Pattern.compile("popupFixedPage\\([^\\n]*?'form/formbcarpg1namepopup([^\\n]*)").matcher(page.getValue()).results().toList()) {
+            if ("formbcarpg1namepopup".equals(page.getKey())) {
+                continue;
+            }
+            for (MatchResult call : PHYSICIAN_POPUP.matcher(page.getValue()).results().toList()) {
                 openers.merge(page.getKey(), 1, Integer::sum);
-                assertThat(call.group(1)).as(page.getKey()).matches("\\?(?:fieldname=\\w+&amp;)?demographic_no=<carlos:encode value='<%= Integer\\.toString\\(demoNo\\) %>' context=\"javaScriptAttribute\"/>'\\).*");
+                assertThat(call.group(1)).as(page.getKey())
+                        .matches("\\?(?:fieldname=\\w+&amp;)?demographic_no=\\$\\{carlos:forUriComponent\\([^)]+\\)\\}");
             }
         }
         assertThat(openers.toString()).isEqualTo("{formBCNewBorn2008pg1=1, formbcar2007pg1=1, formbcar2012pg1=1, formbcarpg1=2, formbcbirthsummo=1, formbcbirthsummo2008=1, formbcnewbornpg1=1}");
@@ -179,8 +210,21 @@ class OriginalFormPagesUnitTest {
     /** A refused deletion leaves the injection in the record, so the page must say that. */
     @Test
     void shouldSayThatAnInjectionIsStillThere_whenItsDeletionIsRefused() throws IOException {
-        assertThat(page("formRhImmuneGlobulin").replaceAll("\\s+", " "))
-                .contains("<fmt:message key=\"form.rhInjectionDisplay.notDeleted\" var=\"notDeleted\"/>")
-                .contains("if (!answer.ok) alert('<carlos:encode value=\"${notDeleted}\" context=\"javaScript\"/>'); getInjectionInformation();");
+        String jsp = page("formRhImmuneGlobulin").replaceAll("\\s+", " ");
+        String assembler = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/form/web/RhAndGrowthFormPageAssembler.java"),
+                StandardCharsets.UTF_8);
+        String script = Files.readString(
+                Path.of("src/main/webapp/js/form/carlosRhForm.js"),
+                StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+        assertThat(jsp)
+                .contains("data-start=\"rh.form\"", "data-settings=\"${carlos:forJsonAttribute(page.settings)}\"",
+                        "<carlos:script src=\"/js/form/carlosRhForm.js\" defer=\"defer\"/>");
+        assertThat(assembler)
+                .contains("LocaleUtils.getMessage(request.locale(), \"form.rhInjectionDisplay.notDeleted\")");
+        assertThat(script)
+                .contains("settings = JSON.parse(root.dataset.settings || '{}');",
+                        "if (!answer.ok) { window.alert(settings.notDeletedMessage); }",
+                        "getInjectionInformation();");
     }
 }

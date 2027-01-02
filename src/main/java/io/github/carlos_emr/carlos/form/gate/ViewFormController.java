@@ -16,14 +16,20 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
 import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -31,6 +37,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 
 /**
@@ -93,9 +101,41 @@ public class ViewFormController {
             return null;
         }
         int demographicNo = ConversionUtils.fromIntString(PatientRecordAccess.canonicalizePositiveDemographicNo(patient));
-        pages.assemble(user, view, demographicNo, formId, "1".equals(request.getParameter("view")))
-                .ifPresent(prepared -> model.addAttribute("page", prepared));
-        return page;
+        int parsedFormId = FormPageAssemblerSupport.parseFormId(formId);
+        HttpSession session = request.getSession(false);
+        String currentProgramId = session != null && session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID) instanceof String s ? s : null;
+        String userRole = session != null && session.getAttribute("userrole") instanceof String r ? r : null;
+        Properties sessionDraft = readLabReqSessionDraft(session, view, demographicNo, parsedFormId, request.getParameter("fromSession"));
+        FormPageRequest formPageRequest = new FormPageRequest(
+                user,
+                view,
+                demographicNo,
+                parsedFormId,
+                "1".equals(request.getParameter("view")),
+                request.getContextPath(),
+                LocaleUtils.resolveBundleLocale(request),
+                FormPageAssemblerSupport.extractRequestParameters(request),
+                currentProgramId,
+                userRole);
+        Optional<FormPageResolution> resolved = pages.resolve(formPageRequest, sessionDraft);
+        resolved.ifPresent(prepared -> model.addAttribute("page", prepared.pageModel()));
+        return resolved.map(FormPageResolution::resolvedView).orElse(page);
+    }
+
+    private static Properties readLabReqSessionDraft(HttpSession session, String view, int demographicNo,
+            int formId, String fromSession) {
+        if (session == null || formId != 0 || !"true".equals(fromSession)) {
+            return null;
+        }
+        String key;
+        if ("formlabreq07".equals(view)) {
+            key = "labReq07" + demographicNo;
+        } else if ("formlabreq10".equals(view)) {
+            key = "labReq10" + demographicNo;
+        } else {
+            return null;
+        }
+        return session.getAttribute(key) instanceof Properties draft ? draft : null;
     }
 
     /**

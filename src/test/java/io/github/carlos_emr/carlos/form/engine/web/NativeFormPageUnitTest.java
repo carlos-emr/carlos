@@ -96,7 +96,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", parameters);
         answer = null;
         var pages = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class));
-        answer = PageRequests.call(new NativeFormController(forms, pages, history, site, site.access(), site.security, audit), "show", exchange.request, exchange.response);
+        answer = PageRequests.call(new NativeFormController(forms, pages, history, site, site.access(), site.security, mock(io.github.carlos_emr.carlos.managers.DemographicManager.class), audit), "show", exchange.request, exchange.response);
         return answer;
     }
 
@@ -428,7 +428,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", "form", "fake-visit", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        DeclaredMethods.refuse(new NativeFormController(forms, null, history, site, site.access(), site.security, audit), "show", exchange.request, exchange.response);
+        DeclaredMethods.refuse(new NativeFormController(forms, null, history, site, site.access(), site.security, mock(io.github.carlos_emr.carlos.managers.DemographicManager.class), audit), "show", exchange.request, exchange.response);
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(forms, history, audit);

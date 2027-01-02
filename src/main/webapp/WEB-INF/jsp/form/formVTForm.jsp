@@ -30,52 +30,23 @@
 --%>
 
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-<%
-    // This view is populated by SetupForm for one explicitly authorized patient.
-    try {
-        String formPatientNo = EncounterPatientContext.requireDemographicNo(request);
-        if (!formPatientNo.equals(request.getAttribute("formDemographicNo"))
-                || request.getAttribute("formPatient") == null) {
-            response.sendError(400, "Invalid form patient context");
-            return;
-        }
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(400, "Invalid form patient context");
-        return;
-    }
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="form.vt.title"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/encounter/oscarMeasurements/styles/measurementStyle.css"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
         <style>
             .vt-screen-reader-only {
                 position: absolute;
@@ -94,561 +65,12 @@
                 text-align: left;
             }
         </style>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosVtForm.js" defer="defer"/>
     </head>
 
-    <script type="text/javascript">
-
-        var WHRBId;
-        var smkSDate, smkHDate, smkCDate;
-        var smkSCmt, smkHCmt, smkCCmt;
-        var DpScId, StScId, LcCtId;
-        var MedGId, MedNId, MedRId, MedAId;
-        var FTExId, ftNeId, ftIsId, ftInId, ftUlId, ftOtId, ftReId;
-        var FTExDate, ftNeDate, ftIsDate, ftInDate, ftUlDate, ftOtDate, ftReDate;
-        var FTExCmt, ftNeCmt, ftIsCmt, ftInCmt, ftUlCmt, ftOtCmt, ftReCmt;
-        var eyeHypId, eyeDiaId, eyeOthId, eyeRefId;
-        var eyeHypCmt, eyeDiaCmt, eyeOthCmt, eyeRefCmt;
-        var eyeHypDate, eyeDiaDate, eyeOthDate, eyeRefDate;
-        var MIValue, AngValue, ACSValue, RVTNValue, CADValue, DMValue, PVDValue;
-        var HTNValue, HchlValue, CVDValue;
-        var HbA1Value, HbA1Date, HbA1Cmt;
-        var DMCValue, DMCDate, DMCCmt;
-
-
-        function onPrint() {
-//        document.forms[0].submit.value="print";
-//        var ret = checkAllDates();
-//        if(ret==true)
-//        {
-//            ret = confirm("Do you wish to save this form and view the print preview?");
-//        }
-//        return ret;
-            window.print();
-        }
-
-        function onSave() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SubmitForm";
-            storeSMKSupportData();
-            storeFTExamSupportData();
-            storeEyeExamSupportData();
-        }
-
-        function onSaveExit() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SubmitFormAndExit";
-            storeSMKSupportData();
-            storeFTExamSupportData();
-            storeEyeExamSupportData();
-            var ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-
-            return ret;
-        }
-
-        var pageWindow = null;
-
-        function popupDecisionSupport() {
-            // JavaScript-string context: the URL is encoded for the script, never as HTML. An unset
-            // attribute encodes to "", which must not open a popup (it used to print "null").
-            var varpage = "${carlos:forJavaScript(requestScope.decisionSupportURL)}";
-            var vheight = 760;
-            var vwidth = 400;
-            var posX = 400;
-            var posY = 0;
-            if (varpage !== "" && varpage !== "null") {
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=680";
-                var popup = window.open(varpage, "DecisionSupport", windowprops);
-                pageWindow = popup;
-                popup.focus();
-            }
-
-        }
-
-        function closeDSWindow() {
-            if (pageWindow != null) {
-                if (!pageWindow.closed) {
-                    pageWindow.close();
-                }
-            }
-
-        }
-
-
-        function showHideItem(id) {
-            if (document.getElementById(id).style.display == 'none')
-                document.getElementById(id).style.display = 'block';
-            else
-                document.getElementById(id).style.display = 'none';
-        }
-
-        function showItem(id) {
-            document.getElementById(id).style.display = 'block';
-        }
-
-        function hideItem(id) {
-            document.getElementById(id).style.display = 'none';
-        }
-
-        function showHideDetail() {
-            showHideItem('subjective');
-            showHideItem('showDetailTitle');
-            showHideItem('hideDetailTitle');
-            showHideItem('bigS');
-            showHideItem('historyLabel');
-            showHideItem('detailHistory');
-            showHideItem('psychHead1');
-            showHideItem('psychHead2');
-            showHideItem('psychHead3');
-            showHideItem('psychHead4');
-
-            showHideItem('medHead1');
-            showHideItem('medHead2');
-            showHideItem('medHead3');
-            showHideItem('medHead4');
-
-            showHideItem('bigO');
-            showHideItem('objective');
-            showHideItem('vitalsLabel');
-            showHideItem('vitalHead1');
-            showHideItem('vitalHead2');
-            showHideItem('vitalHead3');
-            showHideItem('detailVital');
-            showHideItem('examLabel');
-            showHideItem('labsLabel');
-
-            showHideItem('detailFT');
-            showHideItem('detailEye');
-
-            showHideItem('bigA');
-            showHideItem('assessment');
-
-
-            showHideItem('bigP');
-            showHideItem('plan');
-            showHideItem('diagnosis');
-            //
-
-            showHideItem('detailDiag');
-
-
-            showHideItem('CounsellingLabel');
-            showHideItem('counselling');
-
-
-            showHideItem('detailLab');
-
-            showHideItem('medications');
-            showHideItem('medicationAllergies');
-
-            showHideItem('medAllergiesLabel');
-            showHideItem('medLabel');
-
-
-        }
-
-        function storeSMKSupportData() {
-            //getElementbyId function doesn't work on these elements
-            //here is the work around
-
-            document.forms[0].elements[smkSDate].value = document.getElementById('SmkDate').value;
-            document.forms[0].elements[smkHDate].value = document.getElementById('SmkDate').value;
-            document.forms[0].elements[smkCDate].value = document.getElementById('SmkDate').value;
-
-            document.forms[0].elements[smkSCmt].value = document.getElementById('SmkComments').value;
-            document.forms[0].elements[smkHCmt].value = document.getElementById('SmkComments').value;
-            document.forms[0].elements[smkCCmt].value = document.getElementById('SmkComments').value;
-        }
-
-
-        function storeFTExamSupportData() {
-
-            document.forms[0].elements[FTExDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftNeDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftIsDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftUlDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftInDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftOtDate].value = document.getElementById('FTDate').value;
-            document.forms[0].elements[ftReDate].value = document.getElementById('FTDate').value;
-
-            document.forms[0].elements[FTExCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftNeCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftIsCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftUlCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftInCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftOtCmt].value = document.forms[0].FTComments.value;
-            document.forms[0].elements[ftReCmt].value = document.forms[0].FTComments.value;
-        }
-
-        function controlFTExam() {
-
-            if (document.forms[0].elements[FTExId].checked == false) {
-                //enable all foot exam checkbox
-                //alert("enable all foot exam checkboxes");
-                document.forms[0].elements[ftNeId - 1].disabled = false;
-                document.forms[0].elements[ftIsId - 1].disabled = false;
-                document.forms[0].elements[ftUlId - 1].disabled = false;
-                document.forms[0].elements[ftInId - 1].disabled = false;
-                document.forms[0].elements[ftOtId - 1].disabled = false;
-                document.forms[0].elements[ftReId - 1].disabled = false;
-            } else {
-                //uncheck and disable all foot exam checkbox
-                //alert("uncheck all foot exam checkboxes");
-                document.forms[0].elements[ftNeId - 1].checked = false;
-                document.forms[0].elements[ftIsId - 1].checked = false;
-                document.forms[0].elements[ftUlId - 1].checked = false;
-                document.forms[0].elements[ftInId - 1].checked = false;
-                document.forms[0].elements[ftOtId - 1].checked = false;
-                document.forms[0].elements[ftReId - 1].checked = false;
-
-                document.forms[0].elements[ftNeId].checked = true;
-                document.forms[0].elements[ftIsId].checked = true;
-                document.forms[0].elements[ftUlId].checked = true;
-                document.forms[0].elements[ftInId].checked = true;
-                document.forms[0].elements[ftOtId].checked = true;
-                //document.forms[0].elements[ftReId].checked= true;
-
-                //alert("disable all foot exam checkboxes");
-                document.forms[0].elements[ftNeId - 1].disabled = true;
-                document.forms[0].elements[ftIsId - 1].disabled = true;
-                document.forms[0].elements[ftUlId - 1].disabled = true;
-                document.forms[0].elements[ftInId - 1].disabled = true;
-                document.forms[0].elements[ftOtId - 1].disabled = true;
-                document.forms[0].elements[ftReId - 1].disabled = true;
-            }
-        }
-
-        function storeEyeExamSupportData() {
-
-            document.forms[0].elements[eyeHypDate].value = document.forms[0].iDate.value;
-            document.forms[0].elements[eyeDiaDate].value = document.forms[0].iDate.value;
-            document.forms[0].elements[eyeOthDate].value = document.forms[0].iDate.value;
-            document.forms[0].elements[eyeRefDate].value = document.forms[0].iDate.value;
-
-            document.forms[0].elements[eyeHypCmt].value = document.forms[0].iComments.value;
-            document.forms[0].elements[eyeDiaCmt].value = document.forms[0].iComments.value;
-            document.forms[0].elements[eyeOthCmt].value = document.forms[0].iComments.value;
-            document.forms[0].elements[eyeRefCmt].value = document.forms[0].iComments.value;
-        }
-
-
-        function initialize() {
-            var e = document.forms[0].elements;
-
-            // Restore this request's values through DOM properties, never executable markup.
-            document.querySelectorAll('#vt-form-values [data-field]').forEach(function (stored) {
-                var name = 'value(' + stored.dataset.field + ')';
-                for (var field of e) {
-                    if (field.name !== name) continue;
-                    if (field.type === 'checkbox') {
-                        field.checked = ['yes', 'on', 'true', '1'].includes(stored.dataset.value);
-                    } else if (field.type === 'radio') {
-                        field.checked = field.value === stored.dataset.value;
-                    } else {
-                        field.value = stored.dataset.value;
-                    }
-                }
-            });
-
-            for (i = 0; i < e.length; i++) {
-                switch (e[i].name) {
-                    case 'value(WHRBValue)':
-                        WHRBId = i;
-                        break;
-                    case 'value(SmkSDate)':
-                        smkSDate = i;
-                        break;
-                    case 'value(SmkHDate)':
-                        smkHDate = i;
-                        break;
-                    case 'value(SmkCDate)':
-                        smkCDate = i;
-                        break;
-
-                    case 'value(SmkSComments)':
-                        smkSCmt = i;
-                        break;
-                    case 'value(SmkHComments)':
-                        smkHCmt = i;
-                        break;
-                    case 'value(SmkCComments)':
-                        smkCCmt = i;
-                        break;
-
-                    case 'value(DpScValue)':
-                        DpScId = i;
-                        break;
-                    case 'value(StScValue)':
-                        StScId = i;
-                        break;
-                    case 'value(LcCtValue)':
-                        LcCtId = i;
-                        break;
-
-                    case 'value(MedGValue)':
-                        MedGId = i;
-                        break;
-                    case 'value(MedNValue)':
-                        MedNId = i;
-                        break;
-                    case 'value(MedRValue)':
-                        MedRId = i;
-                        break;
-                    case 'value(MedAValue)':
-                        MedAId = i;
-                        break;
-
-                    case 'value(FTExValue)':
-                        FTExId = i;
-                        break;
-                    case 'value(FTNeValue)':
-                        ftNeId = i;
-                        break;
-                    case 'value(FTIsValue)':
-                        ftIsId = i;
-                        break;
-                    case 'value(FTUlValue)':
-                        ftUlId = i;
-                        break;
-                    case 'value(FTInValue)':
-                        ftInId = i;
-                        break;
-                    case 'value(FTOtValue)':
-                        ftOtId = i;
-                        break;
-                    case 'value(FTReValue)':
-                        ftReId = i;
-                        break;
-
-                    case 'value(FTExDate)':
-                        FTExDate = i;
-                        break;
-                    case 'value(FTNeDate)':
-                        ftNeDate = i;
-                        break;
-                    case 'value(FTIsDate)':
-                        ftIsDate = i;
-                        break;
-                    case 'value(FTUlDate)':
-                        ftUlDate = i;
-                        break;
-                    case 'value(FTInDate)':
-                        ftInDate = i;
-                        break;
-                    case 'value(FTOtDate)':
-                        ftOtDate = i;
-                        break;
-                    case 'value(FTReDate)':
-                        ftReDate = i;
-                        break;
-
-                    case 'value(FTExComments)':
-                        FTExCmt = i;
-                        break;
-                    case 'value(FTNeComments)':
-                        ftNeCmt = i;
-                        break;
-                    case 'value(FTIsComments)':
-                        ftIsCmt = i;
-                        break;
-                    case 'value(FTUlComments)':
-                        ftUlCmt = i;
-                        break;
-                    case 'value(FTInComments)':
-                        ftInCmt = i;
-                        break;
-                    case 'value(FTOtComments)':
-                        ftOtCmt = i;
-                        break;
-                    case 'value(FTReComments)':
-                        ftReCmt = i;
-                        break;
-
-                    case 'value(iHypDate)':
-                        eyeHypDate = i;
-                        break;
-                    case 'value(iDiaDate)':
-                        eyeDiaDate = i;
-                        break;
-                    case 'value(iOthDate)':
-                        eyeOthDate = i;
-                        break;
-                    case 'value(iRefDate)':
-                        eyeRefDate = i;
-                        break;
-
-                    case 'value(iHypComments)':
-                        eyeHypCmt = i;
-                        break;
-                    case 'value(iDiaComments)':
-                        eyeDiaCmt = i;
-                        break;
-                    case 'value(iOthComments)':
-                        eyeOthCmt = i;
-                        break;
-                    case 'value(iRefComments)':
-                        eyeRefCmt = i;
-                        break;
-
-                    case 'value(iHypValue)':
-                        eyeHypId = i;
-                        break;
-                    case 'value(iDiaValue)':
-                        eyeDiaId = i;
-                        break;
-                    case 'value(iOthValue)':
-                        eyeOthId = i;
-                        break;
-                    case 'value(iRefValue)':
-                        eyeRefId = i;
-                        break;
-
-                    case 'value(MIValue)':
-                        MIValue = i;
-                        break;
-                    case 'value(AngValue)':
-                        AngValue = i;
-                        break;
-                    case 'value(ACSValue)':
-                        ACSValue = i;
-                        break;
-                    case 'value(RVTNValue)':
-                        RVTNValue = i;
-                        break;
-                    case 'value(CADValue)':
-                        CADValue = i;
-                        break;
-
-                    case 'value(DMValue)':
-                        DMValue = i;
-                        break;
-                    case 'value(PVDValue)':
-                        PVDValue = i;
-                        break;
-
-                    case 'value(HTNValue)':
-                        HTNValue = i;
-                        break;
-                    case 'value(HchlValue)':
-                        HchlValue = i;
-                        break;
-                    case 'value(CVDValue)':
-                        CVDValue = i;
-                        break;
-
-                    case 'value(HbA1Value)':
-                        HbA1Value = i;
-                        break;
-                    case 'value(HbA1Date)':
-                        HbA1Date = i;
-                        break;
-                    case 'value(HbA1Comments)':
-                        HbA1Cmt = i;
-                        break;
-
-                    case 'value(DiaCValue)':
-                        DMCValue = i;
-                        break;
-                    case 'value(DiaCDate)':
-                        DMCDate = i;
-                        break;
-                    case 'value(DiaCComments)':
-                        DMCCmt = i;
-                        break;
-
-                }
-            }
-
-            /*if(document.forms[0].elements[MIValue].value=="yes"||document.forms[0].elements[AngValue].value=="yes"||document.forms[0].elements[ACSValue].value=="yes"){
-                document.forms[0].elements[CADValue].value="yes";
-            }*/
-
-            DMCheck();
-            PVDCheck();
-        }
-
-        function disableFTExam(control) {
-            document.forms[0].elements[FTExId - 1].disabled = control;
-            document.forms[0].elements[ftNeId - 1].disabled = control;
-            document.forms[0].elements[ftIsId - 1].disabled = control;
-            document.forms[0].elements[ftUlId - 1].disabled = control;
-            document.forms[0].elements[ftInId - 1].disabled = control;
-            document.forms[0].elements[ftOtId - 1].disabled = control;
-            document.forms[0].elements[ftReId - 1].disabled = control;
-
-            document.forms[0].elements[FTExId].disabled = control;
-            document.forms[0].elements[ftNeId].disabled = control;
-            document.forms[0].elements[ftIsId].disabled = control;
-            document.forms[0].elements[ftUlId].disabled = control;
-            document.forms[0].elements[ftInId].disabled = control;
-            document.forms[0].elements[ftOtId].disabled = control;
-            document.forms[0].elements[ftReId].disabled = control;
-        }
-
-        function disableEyeExam(control) {
-            document.forms[0].elements[eyeHypId - 1].disabled = control;
-            document.forms[0].elements[eyeDiaId - 1].disabled = control;
-            document.forms[0].elements[eyeOthId - 1].disabled = control;
-            document.forms[0].elements[eyeRefId - 1].disabled = control;
-
-            document.forms[0].elements[eyeHypId].disabled = control;
-            document.forms[0].elements[eyeDiaId].disabled = control;
-            document.forms[0].elements[eyeOthId].disabled = control;
-            document.forms[0].elements[eyeRefId].disabled = control;
-        }
-
-        function DMCheck() {
-            if (document.forms[0].elements[DMValue].checked == false && document.forms[0].elements[PVDValue].checked == false) {
-                disableFTExam(true);
-                hideItem('examinationFoot');
-            } else {
-                disableFTExam(false);
-                showItem('examinationFoot');
-            }
-            if (document.forms[0].elements[DMValue].checked == false) {
-                hideItem('examinationEye');
-                disableEyeExam(true);
-                document.forms[0].elements[HbA1Value].disabled = true;
-                document.forms[0].elements[HbA1Date].disabled = true;
-                document.forms[0].elements[HbA1Cmt].disabled = true;
-                document.forms[0].elements[DMCValue].disabled = true;
-                document.forms[0].elements[DMCDate].disabled = true;
-                document.forms[0].elements[DMCCmt].disabled = true;
-            } else {
-                showItem('examinationEye');
-                disableEyeExam(false);
-                document.forms[0].elements[HbA1Value].disabled = false;
-                document.forms[0].elements[HbA1Date].disabled = false;
-                document.forms[0].elements[HbA1Cmt].disabled = false;
-                document.forms[0].elements[DMCValue].disabled = false;
-                document.forms[0].elements[DMCDate].disabled = false;
-                document.forms[0].elements[DMCCmt].disabled = false;
-            }
-        }
-
-        function PVDCheck() {
-            DMCheck();
-            /*if(document.forms[0].elements[DMValue].checked==false && document.forms[0].elements[PVDValue].checked==false){
-                disableFTExam(true);
-                hideItem('examinationFoot');
-            }
-            else{
-                disableFTExam(false);
-                showItem('examinationFoot');
-            }*/
-        }
-
-        function setCheckboxValue(id) {
-            if (document.forms[0].elements[id].checked == false) {
-                document.forms[0].elements[id].value = "no";
-            }
-        }
-
-        function clearAll(yRadio, nRadio) {
-            document.forms[0].elements[yRadio].checked = false;
-            document.forms[0].elements[nRadio].checked = false;
-        }
-
-    </script>
-    <body class="BodyStyle" vlink="#0000FF"
-          onload="window.focus();window.resizeTo(680,760); initialize();">
+    <body class="BodyStyle" vlink="#0000FF">
     <c:if test="${not empty requestScope.fluShotHistoryWarning}">
         <div class="alert alert-warning" role="alert">
             <strong><carlos:encode value="${requestScope.fluShotHistoryWarning}"/></strong>
@@ -662,13 +84,14 @@
     </div>
     <!--  -->
 
-    <form action="${pageContext.request.contextPath}/form/SubmitForm" method="post">
+    <fmt:message key="global.msgSaveExit" var="vtMsgSaveExit"/>
+    <form action="${pageContext.request.contextPath}/form/SubmitForm" method="post"
+          data-start="form.vt"
+          data-msg-save-exit="${carlos:forHtmlAttribute(vtMsgSaveExit)}"
+          data-decision-support-url="${carlos:forHtmlAttribute(requestScope.decisionSupportURL)}">
         <span id="vt-comments-label" class="vt-screen-reader-only"><fmt:message key="encounter.oscarMeasurements.Measurements.headingComments"/></span>
         <span id="vt-new-data-label" class="vt-screen-reader-only"><fmt:message key="form.vt.newData"/></span>
         <span id="vt-ob-date-label" class="vt-screen-reader-only"><fmt:message key="form.vt.obDate"/></span>
-        <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/oscarMeasurements/styles/measurementStyle.css">
-        <link rel="stylesheet" type="text/css" media="print" href="form/print.css"/>
         <input type="hidden" name="value(formName)" value="VTForm"/>
         <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(requestScope.formDemographicNo)}"/>
         <input type="hidden" name="value(formId)" id="value(formId)" value="${carlos:forHtmlAttribute(requestScope.formValues['formId'])}"/>
@@ -687,13 +110,13 @@
                cellspacing="0">
             <tr>
                 <td align="left"><input type="submit" value="<fmt:message key='form.vt.update'/>"
-                                        onclick="javascript:onSave();"/> <input type="submit"
+                                        data-on-click="form.vt.save"/> <input type="submit"
                                                                                 value="<fmt:message key='global.saveExit'/>"
-                                                                                onclick="javascript:return onSaveExit();"/>
+                                                                                data-on-click="form.vt.saveExit"/>
                     <input
-                            type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
+                            type="submit" value="<fmt:message key="global.btnExit"/>" data-on-click="form.vt.exit"/>
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
-                           onclick="javascript:return onPrint();"/></td>
+                           data-on-click="print-page"/></td>
             </tr>
         </table>
         <table width="640px" border=0 cellpadding="0" cellspacing="0">
@@ -726,13 +149,13 @@
 
                                                         <table width="100%" id="showDetailTitle">
                                                             <tr>
-                                                                <th><a href="javascript: showHideDetail();">Show
+                                                                <th><a href="#" data-on-click="form.vt.toggleDetail">Show
                                                                     Details >></a></th>
                                                             </tr>
                                                         </table>
                                                         <table style="display: none" width="100%" id="hideDetailTitle">
                                                             <tr>
-                                                                <th><a href="javascript: showHideDetail();">Hide
+                                                                <th><a href="#" data-on-click="form.vt.toggleDetail">Hide
                                                                     Details << </a></th>
                                                             </tr>
                                                         </table>
@@ -741,7 +164,7 @@
                                                     <td width="53%">
                                                         <table width="100%">
                                                             <tr>
-                                                                <td align="left" class="sixtyPercent"><input type="checkbox" name="value(DMValue)" onclick="javascript: DMCheck();"/></td>
+                                                                <td align="left" class="sixtyPercent"><input type="checkbox" name="value(DMValue)" data-on-click="form.vt.dmCheck"/></td>
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(HTNValue)"/></td>
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(HchlValue)"/></td>
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(MIValue)"/></td>
@@ -749,7 +172,7 @@
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(ACSValue)"/></td>
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(RVTNValue)"/></td>
                                                                 <td align="left" class="sixtyPercent"><input type="checkbox" name="value(CVDValue)"/></td>
-                                                                <td align="left" class="sixtyPercent"><input type="checkbox" name="value(PVDValue)" onclick="javascript: PVDCheck();"/></td>
+                                                                <td align="left" class="sixtyPercent"><input type="checkbox" name="value(PVDValue)" data-on-click="form.vt.pvdCheck"/></td>
                                                             </tr>
                                                             <tr>
                                                                 <td valign="top" align="center" class="sixtyPercent"
@@ -815,7 +238,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="historyLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('history');">History >> </a></span></th>
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"history\">History >> </a></span></th>
                                     </tr>
 
                                     <tr>
@@ -1012,7 +435,7 @@
                                                         <input id="vt-DpSc-no" aria-labelledby="vt-DpSc-label vt-DpSc-no-label" type="radio" name="value(DpScValue)" value="no"/><label id="vt-DpSc-no-label" for="vt-DpSc-no">No</label>
                                                         <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(DpScId, DpScId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(DpScValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(DpScDate)" id="value(DpScDate)"/>
@@ -1040,7 +463,7 @@
                                                         <input id="vt-StSc-yes" aria-labelledby="vt-StSc-label vt-StSc-yes-label" type="radio" name="value(StScValue)" value="yes"/><label id="vt-StSc-yes-label" for="vt-StSc-yes">Yes</label>
                                                         <input id="vt-StSc-no" aria-labelledby="vt-StSc-label vt-StSc-no-label" type="radio" name="value(StScValue)" value="no"/><label id="vt-StSc-no-label" for="vt-StSc-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(StScId, StScId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(StScValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(StScDate)" id="value(StScDate)"/>
@@ -1067,7 +490,7 @@
                                                     <td class="dataEntryTable" align="center"><input id="vt-LcCt-yes" aria-labelledby="vt-LcCt-label vt-LcCt-yes-label" type="radio" name="value(LcCtValue)" value="yes"/><label id="vt-LcCt-yes-label" for="vt-LcCt-yes">Yes</label>
                                                         <input id="vt-LcCt-no" aria-labelledby="vt-LcCt-label vt-LcCt-no-label" type="radio" name="value(LcCtValue)" value="no"/><label id="vt-LcCt-no-label" for="vt-LcCt-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(LcCtId, LcCtId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(LcCtValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(LcCtDate)" id="value(LcCtDate)"/>
@@ -1116,7 +539,7 @@
                                                     <td class="dataEntryTable" align="center"><input id="vt-MedG-yes" aria-labelledby="vt-MedG-label vt-MedG-yes-label" type="radio" name="value(MedGValue)" value="yes"/><label id="vt-MedG-yes-label" for="vt-MedG-yes">Yes</label>
                                                         <input id="vt-MedG-no" aria-labelledby="vt-MedG-label vt-MedG-no-label" type="radio" name="value(MedGValue)" value="no"/><label id="vt-MedG-no-label" for="vt-MedG-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(MedGId, MedGId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(MedGValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(MedGDate)" id="value(MedGDate)"/>
@@ -1143,7 +566,7 @@
                                                     <td class="dataEntryTable" align="center"><input id="vt-MedN-yes" aria-labelledby="vt-MedN-label vt-MedN-yes-label" type="radio" name="value(MedNValue)" value="yes"/><label id="vt-MedN-yes-label" for="vt-MedN-yes">Yes</label>
                                                         <input id="vt-MedN-no" aria-labelledby="vt-MedN-label vt-MedN-no-label" type="radio" name="value(MedNValue)" value="no"/><label id="vt-MedN-no-label" for="vt-MedN-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(MedNId, MedNId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(MedNValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(MedNDate)" id="value(MedNDate)"/>
@@ -1170,7 +593,7 @@
                                                     <td class="dataEntryTable" align="center"><input id="vt-MedR-yes" aria-labelledby="vt-MedR-label vt-MedR-yes-label" type="radio" name="value(MedRValue)" value="yes"/><label id="vt-MedR-yes-label" for="vt-MedR-yes">Yes</label>
                                                         <input id="vt-MedR-no" aria-labelledby="vt-MedR-label vt-MedR-no-label" type="radio" name="value(MedRValue)" value="no"/><label id="vt-MedR-no-label" for="vt-MedR-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(MedRId, MedRId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(MedRValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(MedRDate)" id="value(MedRDate)"/>
@@ -1198,7 +621,7 @@
                                                         <input id="vt-MedA-yes" aria-labelledby="vt-MedA-label vt-MedA-yes-label" type="radio" name="value(MedAValue)" value="yes"/><label id="vt-MedA-yes-label" for="vt-MedA-yes">Yes</label>
                                                         <input id="vt-MedA-no" aria-labelledby="vt-MedA-label vt-MedA-no-label" type="radio" name="value(MedAValue)" value="no"/><label id="vt-MedA-no-label" for="vt-MedA-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(MedAId, MedAId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(MedAValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(MedADate)" id="value(MedADate)"/>
@@ -1222,7 +645,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="vitalsLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('vital');">Vitals >> </a></span></th>
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"vital\">Vitals >> </a></span></th>
                                     </tr>
 
 
@@ -1290,7 +713,7 @@
                                                         <input id="vt-WHRB-yes" aria-labelledby="vt-WHRB-label vt-WHRB-yes-label" type="radio" name="value(WHRBValue)" value="yes"/><label id="vt-WHRB-yes-label" for="vt-WHRB-yes">Yes</label>
                                                         <input id="vt-WHRB-no" aria-labelledby="vt-WHRB-label vt-WHRB-no-label" type="radio" name="value(WHRBValue)" value="no"/><label id="vt-WHRB-no-label" for="vt-WHRB-no">No</label> <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(WHRBId, WHRBId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(WHRBValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <td class="dataEntryTable" align="center">
@@ -1446,7 +869,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="examLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('examinationFoot'); showHideItem('examinationEye');">Examination
+                                                href="#" data-on-click="form.vt.toggleItem" data-target="examinationFoot examinationEye">Examination
 							>> </a></span></th>
                                     </tr>
 
@@ -1492,11 +915,11 @@
                                                         </table>
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input id="vt-FTEx-yes" aria-labelledby="vt-FTEx-label vt-FTEx-yes-label" type="radio" name="value(FTExValue)"
-                                                            onclick="javascript:controlFTExam();" value="yes"/><label id="vt-FTEx-yes-label" for="vt-FTEx-yes">Yes</label>
+                                                            data-on-click="form.vt.controlFtExam" value="yes"/><label id="vt-FTEx-yes-label" for="vt-FTEx-yes">Yes</label>
                                                         <input id="vt-FTEx-no" aria-labelledby="vt-FTEx-label vt-FTEx-no-label" type="radio" name="value(FTExValue)"
-                                                                onclick="javascript:controlFTExam();" value="no"/><label id="vt-FTEx-no-label" for="vt-FTEx-no">No</label> <a
+                                                                data-on-click="form.vt.controlFtExam" value="no"/><label id="vt-FTEx-no-label" for="vt-FTEx-no">No</label> <a
                                                                 title="clear all"
-                                                                href="javascript:clearAll(FTExId, FTExId-1)">&nbsp
+                                                                href="#" data-on-click="form.vt.clearGroup" data-field="value(FTExValue)">&nbsp
                                                             <span style="text-decoration: underline; color: blue;">clr</span>
                                                         </a></td>
                                                     <td class="dataEntryTable" rowspan="7" valign="top"
@@ -1524,7 +947,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(FTNeValue)" value="yes"/>Yes <input type="radio" name="value(FTNeValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(ftNeId, ftNeId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTNeValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(FTNeDate)" id="value(FTNeDate)"/>
@@ -1549,7 +972,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(FTIsValue)" value="yes"/>Yes <input type="radio" name="value(FTIsValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(ftIsId, ftIsId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTIsValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(FTIsDate)" id="value(FTIsDate)"/>
@@ -1574,7 +997,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(FTUlValue)" value="yes"/>Yes <input type="radio" name="value(FTUlValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(ftUlId, ftUlId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTUlValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(FTUlDate)" id="value(FTUlDate)"/>
@@ -1599,7 +1022,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(FTInValue)" value="yes"/>Yes <input type="radio" name="value(FTInValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(ftInId, ftInId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTInValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(FTInDate)" id="value(FTInDate)"/>
@@ -1634,7 +1057,7 @@
                                                                             name="value(FTOtValue)" value="no"/>No
                                                                     <a
                                                                             title="clear all"
-                                                                            href="javascript:clearAll(ftOtId, ftOtId-1)">&nbsp
+                                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTOtValue)">&nbsp
                                                                         <span
                                                                                 style="text-decoration: underline; color: blue;">clr</span>
                                                                     </a></td>
@@ -1663,7 +1086,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(FTReValue)" value="yes"/>Yes <input type="radio" name="value(FTReValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(ftReId, ftReId-1)">&nbsp
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(FTReValue)">&nbsp
                                                         <span style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(FTReDate)" id="value(FTReDate)"/>
@@ -1714,7 +1137,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(iDiaValue)" value="yes"/>Yes <input type="radio" name="value(iDiaValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(eyeDiaId, eyeDiaId-1)">&nbsp <span
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(iDiaValue)">&nbsp <span
                                                             style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(iDiaDate)" id="value(iDiaDate)"/>
@@ -1749,7 +1172,7 @@
                                                                             name="value(iHypValue)" value="no"/>No
                                                                     <a
                                                                             title="clear all"
-                                                                            href="javascript:clearAll(eyeHypId, eyeHypId-1)">&nbsp
+                                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(iHypValue)">&nbsp
                                                                         <span
                                                                                 style="text-decoration: underline; color: blue;">clr</span>
                                                                     </a></td>
@@ -1779,7 +1202,7 @@
                                                                             name="value(iOthValue)" value="no"/>No
                                                                     <a
                                                                             title="clear all"
-                                                                            href="javascript:clearAll(eyeOthId, eyeOthId-1)">&nbsp
+                                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(iOthValue)">&nbsp
                                                                         <span
                                                                                 style="text-decoration: underline; color: blue;">clr</span>
                                                                     </a></td>
@@ -1807,7 +1230,7 @@
                                                     </td>
                                                     <td class="dataEntryTable" align="center"><input type="radio" name="value(iRefValue)" value="yes"/>Yes <input type="radio" name="value(iRefValue)" value="no"/>No <a
                                                             title="clear all"
-                                                            href="javascript:clearAll(eyeRefId, eyeRefId-1)">&nbsp <span
+                                                            href="#" data-on-click="form.vt.clearGroup" data-field="value(iRefValue)">&nbsp <span
                                                             style="text-decoration: underline; color: blue;">clr</span>
                                                     </a></td>
                                                     <input type="hidden" name="value(iRefDate)" id="value(iRefDate)"/>
@@ -1821,7 +1244,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="labsLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('labs');">Labs >> </a></span></th>
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"labs\">Labs >> </a></span></th>
                                     </tr>
 
 
@@ -2088,7 +1511,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="detailDiag"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('diagnosis');"><fmt:message key="form.vt.diagnosis"/></a></span>
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"diagnosis\"><fmt:message key="form.vt.diagnosis"/></a></span>
                                         </th>
                                     </tr>
 
@@ -2123,7 +1546,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="medLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('medications');">Medications
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"medications\">Medications
 							>> </a></span></th>
                                     </tr>
 
@@ -2151,7 +1574,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="medAllergiesLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('medicationAllergies');">Medication
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"medicationAllergies\">Medication
 							Allergies >> </a></span></th>
                                     </tr>
 
@@ -2179,7 +1602,7 @@
                                     <tr>
                                         <th class="title" colspan="2"><span id="CounsellingLabel"
                                                                             style="display: none;"><a
-                                                href="javascript: showHideItem('counselling');">Counselling
+                                                href=\"#\" data-on-click=\"form.vt.toggleItem\" data-target=\"counselling\">Counselling
 							>></a></span></th>
                                     </tr>
 
@@ -2359,13 +1782,13 @@
         <table class="Head" class="hidePrint" width="640">
             <tr>
                 <td align="left">
-                    <input type="submit" value="<fmt:message key='form.vt.update'/>" onclick="javascript:onSave();"/>
+                    <input type="submit" value="<fmt:message key='form.vt.update'/>" data-on-click="form.vt.save"/>
                     <input type="submit" value="<fmt:message key='global.saveExit'/>"
-                           onclick="javascript:return onSaveExit();"/> <input type="submit"
+                           data-on-click="form.vt.saveExit"/> <input type="submit"
                                                                               value="<fmt:message key='global.btnExit'/>"
-                                                                              onclick="javascript:return onExit();"/>
+                                                                              data-on-click="form.vt.exit"/>
                     <input
-                            type="button" value="<fmt:message key="global.btnPrint"/>" onclick="javascript:return onPrint();"/>
+                            type="button" value="<fmt:message key="global.btnPrint"/>" data-on-click="print-page"/>
                 </td>
             </tr>
         </table>

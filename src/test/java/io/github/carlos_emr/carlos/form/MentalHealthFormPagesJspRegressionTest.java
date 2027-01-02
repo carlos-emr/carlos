@@ -4,7 +4,7 @@
  *
  * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -41,26 +41,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The Mental Health Referral and Assessment pages, their print views, the Mental Health Act forms and the
- * Rourke 2006 pages, as the browser receives them.
+ * The Mental Health Referral and Assessment pages, their print views, the Mental Health Act forms,
+ * and their backing assembler/script files.
  *
  * <ul>
- *   <li>#4683: Referral and Assessment wrote each saved value raw into its input's {@code value="..."}, its
- *   comments box and its print view, so a value with a double quote was cut off at the quote on reopen and
- *   print, and the next Save from that page stored the cut value. The print views also rendered the posted
- *   request parameters raw. Every value is now written through the encoder for its context, as the Outcome
- *   page's already are (#4630).</li>
- *   <li>#4595: the hidden {@code c_lastVisited} was an unquoted attribute directly before {@code />}, so the
- *   browser posted {@code referral/} or {@code p1/}; the reopen wrappers built the JSP name from it and every
- *   saved record opened HTTP 500. The attribute is quoted, and the wrappers resolve the stored value through
- *   {@link LastVisitedPageResolver}, which also reopens rows saved before the fix.</li>
- *   <li>#4597: Forms 14 and 42 checked the lab requisition's date fields and were titled "Laboratory
- *   Requisition".</li>
+ *   <li>#4683: Every stored and posted value is written through {@code <carlos:encode>} for its context,
+ *   never as raw EL output.</li>
+ *   <li>#4595: Hidden {@code c_lastVisited} is double-quoted, and {@link LastVisitedPageResolver} resolves
+ *   saved values before picking the target view.</li>
+ *   <li>#4596: Print submits through {@code HTMLFormElement.prototype.submit.call(form)} because the
+ *   hidden {@code submit} input shadows {@code form.submit()}.</li>
+ *   <li>#4597: Forms 14 and 42 validate their own date fields and carry their own titles.</li>
+ *   <li>#4600: Assessment Save never reloads {@code opener}.</li>
  * </ul>
- *
- * <p>The handlers themselves (Print, Save, Save and Exit, the date checks) are run in node by
- * {@code scripts/mental-health-chain-handlers.test.js} and
- * {@code scripts/mental-health-act-forms-date-validation.test.js}.</p>
  *
  * @since 2026-10-22
  */
@@ -70,25 +63,37 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MentalHealthFormPagesJspRegressionTest {
 
     private static final Path FORM_DIR = Path.of("src/main/webapp/WEB-INF/jsp/form");
-    /** Any expression output on the page; group 1 is the expression. */
-    private static final Pattern EXPRESSION = Pattern.compile("<%=(.*?)%>", Pattern.DOTALL);
-    /** A stored value written into a value attribute; group 1 is the opening quote, group 2 the encoder. */
-    private static final Pattern STORED_VALUE_ATTRIBUTE =
-            Pattern.compile("value=(\"?)<%=\\s*(?:SafeEncode\\.(\\w+)\\()?props\\.getProperty\\(");
+    private static final Path JS_DIR = Path.of("src/main/webapp/js/form");
+    private static final Path ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/form/web/MentalHealthFormPageAssembler.java");
+
+    /** Any EL expression output on the page; group 1 is the expression. */
+    private static final Pattern EL_EXPRESSION = Pattern.compile("\\$\\{(.*?)}", Pattern.DOTALL);
+    /** Any input value attribute reading a stored form value or lastVisited (encoded or raw). */
+    private static final Pattern STORED_VALUE_ATTRIBUTE = Pattern.compile(
+            "(?<!<carlos:encode\\s)value=(?:(\")<carlos:encode\\s+value=\"\\$\\{(?:page\\.values\\.|page\\.lastVisited)[^\"]*}\"\\s+context=\"([^\"]+)\"/>\"|([^\\s>]*\\$\\{(?:page\\.values\\.|page\\.lastVisited)[^\\s>]*))");
     /** An attribute value written by a JSP expression or tag with no quote around it. */
     private static final Pattern UNQUOTED_ATTRIBUTE = Pattern.compile("\\bvalue=<");
+    /** Any carlos:encode tag wrapping page.values. or page.selectedLabels. */
+    private static final Pattern ENCODED_PRINT_VALUE = Pattern.compile(
+            "<carlos:encode\\s+value=\"\\$\\{page\\.(?:values|selectedLabels)\\.[^\"]+}\"/>");
 
     private static String jsp(String name) throws IOException {
         return Files.readString(FORM_DIR.resolve(name), StandardCharsets.UTF_8);
     }
 
-    /** The expressions on the page that print a stored or posted value without an encoder. */
+    private static String js(String name) throws IOException {
+        return Files.readString(JS_DIR.resolve(name), StandardCharsets.UTF_8);
+    }
+
+    /** EL expressions reading page.values / page.selectedLabels that are not wrapped in carlos:encode. */
     private static List<String> rawStoredValues(String page) {
+        String withoutEncoded = page.replaceAll("<carlos:encode\\b[^>]*/>", "");
         List<String> raw = new ArrayList<>();
-        Matcher expression = EXPRESSION.matcher(page);
+        Matcher expression = EL_EXPRESSION.matcher(withoutEncoded);
         while (expression.find()) {
             String code = expression.group(1).trim();
-            if (code.contains("props.getProperty(") && !code.startsWith("SafeEncode.")) {
+            if (code.contains("page.values") || code.contains("page.selectedLabels")) {
                 raw.add(code);
             }
         }
@@ -113,8 +118,8 @@ class MentalHealthFormPagesJspRegressionTest {
             count++;
             assertThat(attribute.group(1)).as("quoted value attribute at %d of %s", attribute.start(), name)
                     .isEqualTo("\"");
-            assertThat(attribute.group(2)).as("encoder at %d of %s", attribute.start(), name)
-                    .isEqualTo("forHtmlAttribute");
+            assertThat(attribute.group(2)).as("encoder context at %d of %s", attribute.start(), name)
+                    .isEqualTo("htmlAttribute");
         }
 
         // The readonly patient details, the page's own fields, the catalogue numbers and their "Other" boxes,
@@ -127,8 +132,8 @@ class MentalHealthFormPagesJspRegressionTest {
             "formmhoutcome.jsp,o_outComments"})
     @DisplayName("should write the comments box's saved text as encoded content, flush against the tags")
     void shouldContentEncodeComments_inTextarea(String name, String comments) throws IOException {
-        assertThat(jsp(name)).contains("name=\"" + comments + "\"><%= SafeEncode.forHtmlContent(props.getProperty(\""
-                + comments + "\", \"\")) %></textarea>");
+        assertThat(jsp(name)).contains("name=\"" + comments + "\"><carlos:encode value=\"${page.values."
+                + comments + "}\"/></textarea>");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -138,7 +143,7 @@ class MentalHealthFormPagesJspRegressionTest {
     void shouldContentEncodePostedValues_inPrintView(String name, int expected, String comments, String styleClass)
             throws IOException {
         String page = jsp(name);
-        Matcher encoded = Pattern.compile("SafeEncode\\.forHtmlContent\\(props\\.getProperty\\(").matcher(page);
+        Matcher encoded = ENCODED_PRINT_VALUE.matcher(page);
         int count = 0;
         while (encoded.find()) {
             count++;
@@ -147,8 +152,8 @@ class MentalHealthFormPagesJspRegressionTest {
         // The patient details, the three catalogue entries of each list, and the comments.
         assertThat(count).isEqualTo(expected);
         assertThat(page)
-                .contains("<span class=\"" + styleClass + "\"><%= SafeEncode.forHtmlContent(props.getProperty(\""
-                        + comments + "\", \"\")) %></span>")
+                .contains("<span class=\"" + styleClass + "\"><carlos:encode value=\"${page.values."
+                        + comments + "}\"/></span>")
                 .containsPattern("\\." + styleClass + "\\s*\\{\\s*white-space:\\s*pre-wrap;\\s*}");
     }
 
@@ -156,8 +161,8 @@ class MentalHealthFormPagesJspRegressionTest {
     @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp"})
     @DisplayName("should encode the catalogue entries listed beside the numbers")
     void shouldContentEncodeCatalogueEntries_onPage(String name) throws IOException {
-        assertThat(jsp(name)).doesNotContainPattern("<%=\\s*\\w+\\[i]\\s*%>")
-                .containsPattern("<%= SafeEncode\\.forHtmlContent\\(\\w+\\[i]\\) %>");
+        assertThat(rawStoredValues(jsp(name))).isEmpty();
+        assertThat(jsp(name)).contains("<carlos:encode value=\"${item.label}\"/>");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -172,32 +177,55 @@ class MentalHealthFormPagesJspRegressionTest {
         assertThat(UNQUOTED_ATTRIBUTE.matcher(page).find()).as("an unquoted value attribute on %s", name).isFalse();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @CsvSource(delimiter = '|', value = {
-            "formmentalhealth.jsp|LastVisitedPageResolver.resolve(props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")"})
+    @Test
     @DisplayName("should reopen a saved record on a page the form has")
-    void shouldResolveStoredPage_beforeIncludingIt(String name, String resolution) throws IOException {
-        String page = jsp(name);
+    void shouldResolveStoredPage_beforeDispatchingToIt() throws IOException {
+        String assembler = Files.readString(ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(page.replaceAll("\\s+", " ")).contains(resolution);
-        assertThat(page).doesNotContainPattern("getRequestDispatcher\\([^;]*props\\.getProperty\\(\"c_lastVisited\"");
+        assertThat(assembler.replaceAll("\\s+", " "))
+                .contains("LastVisitedPageResolver.resolve( props.getProperty(\"c_lastVisited\"), \"referral\", \"assessment\", \"outcome\")");
+        assertThat(assembler).doesNotContainPattern("ofView\\(\"form/formmh\"\\s*\\+\\s*props\\.getProperty");
+    }
+
+    @Test
+    @DisplayName("should keep formmentalhealth.jsp as a clean scriptPolicy access-denied view")
+    void shouldRenderAccessDeniedView_forFormMentalHealth() throws IOException {
+        String page = jsp("formmentalhealth.jsp");
+
+        assertThat(page).contains("<carlos:scriptPolicy/>")
+                .contains("You have no rights to view the page.")
+                .doesNotContain("<%=")
+                .doesNotContain("<security:");
     }
 
     @Test
     @DisplayName("should leave the E-Chart that opened the Assessment page alone on Save")
     void shouldNotReloadOpener_whenAssessmentIsSaved() throws IOException {
         assertThat(jsp("formmhassessment.jsp")).doesNotContain("opener.location.reload");
+        assertThat(js("carlosMentalHealthForm.js")).doesNotContain("opener.location.reload");
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp"})
+    @CsvSource({
+            "formmhreferral.jsp,carlosMhReferralPrint.js",
+            "formmhassessment.jsp,carlosMhAssessmentPrint.js",
+            "formmhoutcome.jsp,carlosMhOutcomePrint.js"
+    })
     @DisplayName("should submit Print through the form prototype, which the hidden submit input cannot shadow")
-    void shouldSubmitPrint_throughFormPrototype(String name) throws IOException {
+    void shouldSubmitPrint_throughFormPrototype(String name, String printScriptName) throws IOException {
         String page = jsp(name);
+        String sharedScript = js("carlosMentalHealthForm.js");
+        String printScript = js(printScriptName);
 
         assertThat(page).contains("<input type=\"hidden\" name=\"submit\"")
+                .contains("/js/form/carlosMentalHealthForm.js")
+                .contains("/js/form/" + printScriptName)
+                .doesNotContain("document.forms[0].submit()");
+        assertThat(sharedScript).doesNotContain("form.submit()")
+                .doesNotContain("document.forms[0].submit()");
+        assertThat(printScript).doesNotContain("form.submit()")
                 .doesNotContain("document.forms[0].submit()")
-                .contains("HTMLFormElement.prototype.submit.call(document.forms[0]);");
+                .contains("HTMLFormElement.prototype.submit.call(form);");
     }
 
     @ParameterizedTest(name = "Form {0}")
@@ -215,7 +243,7 @@ class MentalHealthFormPagesJspRegressionTest {
         // These tables expose lowercase id. Reading ID from the record used to post zero on every edit.
         String page = jsp(name).replaceAll("\\s+", " ");
         assertThat(page).contains("<input type=\"hidden\" name=\"formId\" "
-                + "value=\"<carlos:encode value='<%= String.valueOf(formId) %>' context=\"htmlAttribute\"/>\"/>")
+                + "value=\"${carlos:forHtmlAttribute(page.formId)}\"/>")
                 .doesNotContain("name=\"ID\"");
     }
 
@@ -224,6 +252,11 @@ class MentalHealthFormPagesJspRegressionTest {
     @DisplayName("should validate the form's own dates, not the lab requisition's")
     void shouldNotCheckLabRequisitionDates_onSave(String name) throws IOException {
         assertThat(jsp(name)).doesNotContain("b_dateSigned").doesNotContain("o_specimenCollectionDate")
-                .contains("<fmt:message key=\"form.mentalHealthAct.invalidDate\" var=\"mentalHealthInvalidDateMessage\"/>");
+                .contains("/js/form/carlosMentalHealthActForm.js");
+        assertThat(js("carlosMentalHealthActForm.js"))
+                .doesNotContain("b_dateSigned")
+                .doesNotContain("o_specimenCollectionDate");
+        assertThat(Files.readString(ASSEMBLER, StandardCharsets.UTF_8))
+                .contains("\"form.mentalHealthAct.invalidDate\"");
     }
 }

@@ -28,39 +28,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.lateLifeFDI.function.title"/></title>
-        <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartB.js" defer="defer"/>
     </head>
 
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(640,768)">
+    <body style="margin: 0" data-start="rehabPartB.visualAid" data-resize="640x768">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -94,9 +80,9 @@
                                         <table width="100%" height="590px" border="0" cellspacing="1"
                                                cellpadding="2">
                                             <tr class="title">
-                                                <th colspan="5"><fmt:message key="form.lateLifeFDI.function.visualAid2"/> <font
+                                                <th colspan="5"><fmt:message key="form.lateLifeFDI.function.visualAid2"/> <span
                                                         style="font-size: 80%; font-weight: bold">(For users of
-                                                    canes or walkers only)</th>
+                                                    canes or walkers only)</span></th>
                                             </tr>
                                             <tr>
                                                 <td class="question" colspan="5">Currently, how much
@@ -156,13 +142,15 @@
                                     </td>
                                 </tr>
                             </table>
+                        </td>
+                    </tr>
                     <tr>
                         <td valign="top">
-                            <table class="Head" valign="bottom" width="100%" height="15%"
+                            <table class="Head" width="100%" height="15%"
                                    id="copyRight">
                                 <tr>
-                                    <td><font style="font-size: 70%">&copy; Copyright 2002
-                                        Trustees of Boston University, All Right Reserved</font></td>
+                                    <td><span style="font-size: 70%">&copy; Copyright 2002
+                                        Trustees of Boston University, All Right Reserved</span></td>
                                 </tr>
                             </table>
                         </td>

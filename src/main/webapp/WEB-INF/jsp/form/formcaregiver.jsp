@@ -28,138 +28,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String formClass = "Caregiver";
-    String formLink = "formcaregiver.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Caregiver Questionnaire</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-
-        var choiceFormat = new Array(6, 7, 11, 16, 18, 19, 20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50);
-        var allNumericField = new Array(8, 9, 10, 52);
-        var a = new Array(0, 9999, 8);
-        var b = new Array(0, 12, 9);
-        var c = new Array(0, 31, 10);
-        var d = new Array(0, 100, 52);
-        var allMatch = new Array(a, b, c, d);
-
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = new Array(6, 7, 11, 16, 18, 19, 20, 24);
-            var numericFields = new Array(8, 9, 10);
-            var allInputs = new Array(a, b, c);
-            if (allAreNumeric(0, numericFields) == true && is1CheckboxChecked(0, checkboxes) == true && areInRange(0, allInputs) == true && isFormCompleted(6, 24, 4, 3) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-            }
-        }
-
-        function backToPage2() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage3() {
-            var checkboxes = new Array(25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(25, 51, 13, 1) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page3').style.display == 'block') {
-                if (isFormCompleted(52, 52, 0, 1) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(6, 24, 4, 3) == true && isFormCompleted(25, 51, 13, 1) == true && isFormCompleted(52, 52, 0, 1) == true)
-                    return true;
-            }
-
-            return false;
-        }
-
-        function calScore() {
-            var startEle = 25;
-            var endEle = 50;
-            var nbItems = endEle - startEle + 1;
-            var scoreEle = 51;
-            var score = 0;
-            if (nbItems != 0) {
-                for (var i = startEle; i <= endEle; i = i + 2) {
-                    if (document.forms[0].elements[i].checked == true)
-                        score++;
-                }
-                document.forms[0].elements[scoreEle].value = score;
-            }
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -168,18 +62,16 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"choiceFormat":[["sexM","sexF"],["spouseY","otherY"],["resideY","resideN"],["healthEx","healthP"],["Q1Y","Q1N"],["Q2Y","Q2N"],["Q3Y","Q3N"],["Q4Y","Q4N"],["Q5Y","Q5N"],["Q6Y","Q6N"],["Q7Y","Q7N"],["Q8Y","Q8N"],["Q9Y","Q9N"],["Q10Y","Q10N"],["Q11Y","Q11N"],["Q12Y","Q12N"],["Q13Y","Q13N"]],"allNumericField":["dobYear","dobMonth","dobDay","SRBScore"],"allMatch":[[0,9999,"dobYear"],[0,12,"dobMonth"],[0,31,"dobDay"],[0,100,"SRBScore"]],"pages":[{"answers":[["sexM","sexF"],["spouseY","otherY"],["resideY","resideN"],["healthEx","healthP"]],"numericFields":["dobYear","dobMonth","dobDay"],"ranges":[[0,9999,"dobYear"],[0,12,"dobMonth"],[0,31,"dobDay"]],"checks":[{"start":"sexM","end":"healthP","minCheck":4,"minText":3}]},{"answers":[["Q1Y","Q1N"],["Q2Y","Q2N"],["Q3Y","Q3N"],["Q4Y","Q4N"],["Q5Y","Q5N"],["Q6Y","Q6N"],["Q7Y","Q7N"],["Q8Y","Q8N"],["Q9Y","Q9N"],["Q10Y","Q10N"],["Q11Y","Q11N"],["Q12Y","Q12N"],["Q13Y","Q13N"]],"checks":[{"start":"Q1Y","end":"score1","minCheck":13,"minText":1}]},{"checks":[{"start":"SRBScore","end":"SRBScore","minCheck":0,"minText":1}],"saveChecksCurrent":true}]}'>
 
     <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <!--input type="hidden" name="provider_no" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="provNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>" /-->
-        <input type="hidden" name="submit" value="exit"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="Caregiver"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+<input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
                height="710px">
@@ -211,13 +103,13 @@
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="sexM" <%= props.getProperty("sexM", "") %> /> M
+                                                                  name="sexM" ${page.checked('sexM')} /> M
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="sexF" <%= props.getProperty("sexF", "") %> /> F
+                                                                  name="sexF" ${page.checked('sexF')} /> F
                                         </td>
                                     </tr>
 
@@ -229,13 +121,13 @@
                                         <td></td>
                                         <td class="answer"><input type="text" name="dobYear"
                                                                   size="5"
-                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dobYear", "")) %>"/>/
+                                                                  value="<carlos:encode value="${page.values.dobYear}" context="htmlAttribute"/>"/>/
                                             <input
                                                     type="text" name="dobMonth" size="5"
-                                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dobMonth", "")) %>"/>/ <input
+                                                    value="<carlos:encode value="${page.values.dobMonth}" context="htmlAttribute"/>"/>/ <input
                                                     aria-label="Date of birth day"
                                                     type="text" name="dobDay" size="5"
-                                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dobDay", "")) %>"/></td>
+                                                    value="<carlos:encode value="${page.values.dobDay}" context="htmlAttribute"/>"/></td>
                                     </tr>
 
                                     <tr class="question">
@@ -247,45 +139,45 @@
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="spouseY" <%= props.getProperty("spouseY", "") %> />
+                                                                  name="spouseY" ${page.checked('spouseY')} />
                                             Spouse
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="childY" <%= props.getProperty("childY", "") %> />
+                                                                  name="childY" ${page.checked('childY')} />
                                             Child
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="grandchildY" <%= props.getProperty("grandchildY", "") %> />
+                                                                  name="grandchildY" ${page.checked('grandchildY')} />
                                             Grandchild
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="siblingY" <%= props.getProperty("siblingY", "") %> />
+                                                                  name="siblingY" ${page.checked('siblingY')} />
                                             Sibling
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="friendY" <%= props.getProperty("friendY", "") %> />
+                                                                  name="friendY" ${page.checked('friendY')} />
                                             Friend
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="otherY" <%= props.getProperty("otherY", "") %> />
+                                                                  name="otherY" ${page.checked('otherY')} />
                                             Other,
                                             please specify: <input type="text" name="otherRelation"
-                                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("otherRelation", ""))%>"/>
+                                                                   value="<carlos:encode value="${page.values.otherRelation}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr class="question">
@@ -295,14 +187,14 @@
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="resideY" <%= props.getProperty("resideY", "") %> />
+                                                                  name="resideY" ${page.checked('resideY')} />
                                             Yes
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="resideN" <%= props.getProperty("resideN", "") %> />
+                                                                  name="resideN" ${page.checked('resideN')} />
                                             No
                                         </td>
                                     </tr>
@@ -314,14 +206,14 @@
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="healthEx" <%= props.getProperty("healthEx", "") %> />
+                                                                  name="healthEx" ${page.checked('healthEx')} />
                                             Excellent
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="healthVG" <%= props.getProperty("healthVG", "") %> />
+                                                                  name="healthVG" ${page.checked('healthVG')} />
                                             Very
                                             Good
                                         </td>
@@ -329,21 +221,21 @@
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="healthG" <%= props.getProperty("healthG", "") %> />
+                                                                  name="healthG" ${page.checked('healthG')} />
                                             Good
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="healthF" <%= props.getProperty("healthF", "") %> />
+                                                                  name="healthF" ${page.checked('healthF')} />
                                             Fair
                                         </td>
                                     </tr>
                                     <tr class="answer">
                                         <td></td>
                                         <td class="answer"><input type="checkbox" class="checkbox"
-                                                                  name="healthP" <%= props.getProperty("healthP", "") %> />
+                                                                  name="healthP" ${page.checked('healthP')} />
                                             Poor
                                         </td>
                                     </tr>
@@ -352,8 +244,8 @@
                         </tr>
                         <tr class="subject">
                             <td align="left"></td>
-                            <td align="right"><a href="javascript: goToPage2();">Next
-                                Page >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
                     <table border="0" cellspacing="0" cellpadding="0"
@@ -379,12 +271,12 @@
                                             because _____ is in and out of bed or wanders around at night)
                                         </td>
                                         <td class="answerYN" width="9%"><input type="checkbox"
-                                                                               onchange="javascript: calScore();"
+                                                                               data-on-change="rehab-part-a.caregiver-score"
                                                                                class="checkbox" name="Q1Y"
-                                                <%= props.getProperty("Q1Y", "") %> /></td>
+                                                ${page.checked('Q1Y')} /></td>
                                         <td class="answerYN" width="9%"><input type="checkbox"
                                                                                class="checkbox"
-                                                                               name="Q1N" <%= props.getProperty("Q1N", "") %> />
+                                                                               name="Q1N" ${page.checked('Q1N')} />
                                         </td>
                                     </tr>
 
@@ -394,11 +286,11 @@
                                             helping takes so much time or it's a long drive over to help)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q2Y"
-                                                <%= props.getProperty("Q2Y", "") %> /></td>
+                                                ${page.checked('Q2Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q2N" <%= props.getProperty("Q2N", "") %> />
+                                                                    name="Q2N" ${page.checked('Q2N')} />
                                         </td>
                                     </tr>
 
@@ -409,11 +301,11 @@
                                             required)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q3Y"
-                                                <%= props.getProperty("Q3Y", "") %> /></td>
+                                                ${page.checked('Q3Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q3N" <%= props.getProperty("Q3N", "") %> />
+                                                                    name="Q3N" ${page.checked('Q3N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -422,11 +314,11 @@
                                             restricts free time or canno go visiting)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q4Y"
-                                                <%= props.getProperty("Q4Y", "") %> /></td>
+                                                ${page.checked('Q4Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q4N" <%= props.getProperty("Q4N", "") %> />
+                                                                    name="Q4N" ${page.checked('Q4N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -436,11 +328,11 @@
                                             privacy)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q5Y"
-                                                <%= props.getProperty("Q5Y", "") %> /></td>
+                                                ${page.checked('Q5Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q5N" <%= props.getProperty("Q5N", "") %> />
+                                                                    name="Q5N" ${page.checked('Q5N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -449,11 +341,11 @@
                                             plans (e.g. had to turn down a job; could not go on vacation)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q6Y"
-                                                <%= props.getProperty("Q6Y", "") %> /></td>
+                                                ${page.checked('Q6Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q6N" <%= props.getProperty("Q6N", "") %> />
+                                                                    name="Q6N" ${page.checked('Q6N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -462,11 +354,11 @@
                                             time (e.g., from other family members)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q7Y"
-                                                <%= props.getProperty("Q7Y", "") %> /></td>
+                                                ${page.checked('Q7Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q7N" <%= props.getProperty("Q7N", "") %> />
+                                                                    name="Q7N" ${page.checked('Q7N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -475,11 +367,11 @@
                                             (e.g., because of severe arguments)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q8Y"
-                                                <%= props.getProperty("Q8Y", "") %> /></td>
+                                                ${page.checked('Q8Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q8N" <%= props.getProperty("Q8N", "") %> />
+                                                                    name="Q8N" ${page.checked('Q8N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -489,11 +381,11 @@
                                             _____ accuses people of taking things
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q9Y"
-                                                <%= props.getProperty("Q9Y", "") %> /></td>
+                                                ${page.checked('Q9Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q9N" <%= props.getProperty("Q9N", "") %> />
+                                                                    name="Q9N" ${page.checked('Q9N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -503,11 +395,11 @@
                                             different person than he/she used to be)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q10Y"
-                                                <%= props.getProperty("Q10Y", "") %> /></td>
+                                                ${page.checked('Q10Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q10N" <%= props.getProperty("Q10N", "") %> />
+                                                                    name="Q10N" ${page.checked('Q10N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -516,22 +408,22 @@
                                             because of having to take time off)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q11Y"
-                                                <%= props.getProperty("Q11Y", "") %> /></td>
+                                                ${page.checked('Q11Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q11N" <%= props.getProperty("Q11N", "") %> />
+                                                                    name="Q11N" ${page.checked('Q11N')} />
                                         </td>
                                     </tr>
                                     <tr>
                                         <td class="question">12.</td>
                                         <td class="question">It is a financial strain</td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q12Y"
-                                                <%= props.getProperty("Q12Y", "") %> /></td>
+                                                ${page.checked('Q12Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q12N" <%= props.getProperty("Q12N", "") %> />
+                                                                    name="Q12N" ${page.checked('Q12N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -540,11 +432,11 @@
                                             because of worry about _____; concerns about how you will manage)
                                         </td>
                                         <td class="answerYN"><input type="checkbox"
-                                                                    onchange="javascript: calScore();" class="checkbox"
+                                                                    data-on-change="rehab-part-a.caregiver-score" class="checkbox"
                                                                     name="Q13Y"
-                                                <%= props.getProperty("Q13Y", "") %> /></td>
+                                                ${page.checked('Q13Y')} /></td>
                                         <td class="answerYN"><input type="checkbox" class="checkbox"
-                                                                    name="Q13N" <%= props.getProperty("Q13N", "") %> />
+                                                                    name="Q13N" ${page.checked('Q13N')} />
                                         </td>
                                     </tr>
                                     <tr>
@@ -556,16 +448,16 @@
                                         </td>
                                         <td class="answerYN" colspan="2"><input type="text"
                                                                                 name="score1" size="10"
-                                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("score1", "")) %>"/>
+                                                                                value="<carlos:encode value="${page.values.score1}" context="htmlAttribute"/>"/>
                                         </td>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><<
-                                Previous Page</a></td>
-                            <td align="right"><a href="javascript: goToPage3();">Next
-                                Page >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next">Next
+                                Page >></button></td>
                         </tr>
                     </table>
 
@@ -592,15 +484,15 @@
                                     <tr>
                                         <td class="answer">SRB Score <input type="text"
                                                                             name="SRBScore"
-                                                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SRBScore", ""))%>"/>
+                                                                            value="<carlos:encode value="${page.values.SRBScore}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                 </table>
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage2();"><<
-                                Previous Page</a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                Previous Page</button></td>
                             <td align="right"></td>
                         </tr>
                     </table>
@@ -608,25 +500,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint">
+                    <table class="Head hidePrint">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave();"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/> <input type="submit"
                                                                                           value="<fmt:message key='global.saveExit'/>"
-                                                                                          onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                          data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right">Study ID: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                     </table>
                 </td>

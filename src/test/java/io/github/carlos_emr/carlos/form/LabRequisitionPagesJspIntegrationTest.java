@@ -12,6 +12,9 @@ import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.form.web.AnnualAndLabReqFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
@@ -55,6 +59,7 @@ class LabRequisitionPagesJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static SingleConnectionDataSource chart;
+    private static AnnualAndLabReqFormPageAssembler assembler;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -93,11 +98,18 @@ class LabRequisitionPagesJspIntegrationTest {
         clinic.setClinicPostal("M5V 2T6");
         clinic.setClinicPhone("416-555-0100");
         org.mockito.Mockito.when(clinicDao.getClinic()).thenReturn(clinic);
+        var preSetDao = mock(FrmLabReqPreSetDao.class);
+        var userPropertyDao = mock(UserPropertyDAO.class);
+        var programDao = mock(ProgramDao.class);
+        var demographicManager = mock(DemographicManager.class);
+        assembler = new AnnualAndLabReqFormPageAssembler(
+                mock(ClinicalFormService.class), demographicManager, preSetDao,
+                providerDao, clinicDao, programDao, userPropertyDao);
         server = JspRenderServer.builder(directory).jsp(page("07"), page("10"), page("")).grantRole("doctor", "x").bean(DataSource.class, chart)
-                .bean(FrmLabReqPreSetDao.class, mock(FrmLabReqPreSetDao.class)).bean(ClinicDAO.class, clinicDao)
-                .bean(ProviderDao.class, providerDao).bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(ProgramDao.class, mock(ProgramDao.class))
-                .bean(DemographicManager.class, mock(DemographicManager.class)).bean(DemographicExtDao.class, mock(DemographicExtDao.class)).start();
+                .bean(FrmLabReqPreSetDao.class, preSetDao).bean(ClinicDAO.class, clinicDao)
+                .bean(ProviderDao.class, providerDao).bean(UserPropertyDAO.class, userPropertyDao)
+                .bean(ProgramDao.class, programDao)
+                .bean(DemographicManager.class, demographicManager).bean(DemographicExtDao.class, mock(DemographicExtDao.class)).start();
     }
 
     @AfterAll
@@ -121,18 +133,35 @@ class LabRequisitionPagesJspIntegrationTest {
         for (int i = 0; i < answers.length; i += 2) order.setProperty(answers[i], answers[i + 1]);
         var request = server.request(page(edition)).parameter("demographic_no", PATIENT).parameter("formId", "0").parameter("fromSession", "true");
         if (preset != null) request.parameter("labType", preset);
-        return request.render(page -> {
-            signIn(page);
-            page.getSession().setAttribute("labReq" + edition + PATIENT, order);
+        return request.render(req -> {
+            var login = signIn(req);
+            req.getSession().setAttribute("labReq" + edition + PATIENT, order);
+            attachPageModel(req, login, edition, 0, order);
         }).assertOk().document();
     }
 
-    private static void signIn(HttpServletRequest page) {
+    private static LoggedInInfo signIn(HttpServletRequest page) {
         page.getSession().setAttribute("userrole", "doctor");
         page.getSession().setAttribute("user", "999998");
         var login = new LoggedInInfo();
         login.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(page.getSession(), login);
+        return login;
+    }
+
+    private static void attachPageModel(HttpServletRequest req, LoggedInInfo login, String edition, int formId, Properties draft) {
+        var formRequest = new FormPageRequest(
+                login,
+                "formlabreq" + edition,
+                Integer.parseInt(PATIENT),
+                formId,
+                false,
+                req.getContextPath(),
+                req.getLocale(),
+                FormPageAssemblerSupport.extractRequestParameters(req),
+                null,
+                "doctor");
+        req.setAttribute("page", assembler.resolve(formRequest, draft).orElseThrow().pageModel());
     }
 
     private static List<String> birthDate(Document page) {
@@ -174,14 +203,16 @@ class LabRequisitionPagesJspIntegrationTest {
         }
 
         var page = server.request(page(edition)).parameter("demographic_no", PATIENT).parameter("formId", "55")
-                .render(LabRequisitionPagesJspIntegrationTest::signIn).assertOk().document();
+                .render(req -> attachPageModel(req, signIn(req), edition, 55, null)).assertOk().document();
 
         var conflictBanner = page.select("[data-lab-coverage-conflict=true]");
         assertThat(conflictBanner).hasSize(1);
         assertThat(conflictBanner.select("strong").text()).contains("Saving and printing are blocked");
         assertThat(conflictBanner.text()).contains("Uncheck one payment option per test");
-        assertThat(page.html()).contains("function checkLabCoverage()");
-        assertThat(page.html().split("checkAllDates\\(\\) && checkLabCoverage\\(\\)", -1)).hasSize(4);
+        assertThat(page.select("script[src*=carlosLabReqForm.js]")).hasSize(1);
+        String script = Files.readString(Path.of("src/main/webapp/js/form/carlosLabReqForm.js"));
+        assertThat(script).contains("function checkLabCoverage()");
+        assertThat(script.split("checkAllDates\\(form\\) && checkLabCoverage\\(\\)", -1)).hasSize(4);
     }
 
     /** These pages answered with an error page for a chart without a complete birth date. */
@@ -208,7 +239,7 @@ class LabRequisitionPagesJspIntegrationTest {
                 Integer.valueOf(PATIENT), year, month, day);
 
         var page = server.request(page("")).parameter("demographic_no", PATIENT).parameter("formId", "0")
-                .render(LabRequisitionPagesJspIntegrationTest::signIn).assertOk().document();
+                .render(req -> attachPageModel(req, signIn(req), "", 0, null)).assertOk().document();
 
         assertThat(birthDate(page)).containsExactly(shown, shown.isEmpty() ? "" : "1992", shown.isEmpty() ? "" : "03", shown.isEmpty() ? "" : "14");
         assertThat(page.selectFirst("input[name=patientLastName]").val()).isEqualTo("FAKE-LAB");

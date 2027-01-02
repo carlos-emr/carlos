@@ -33,9 +33,13 @@ import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.service.RhImmuneGlobulinPersister;
 import io.github.carlos_emr.carlos.form.service.RhImmuneGlobulinPersister.SavedForm;
+import io.github.carlos_emr.carlos.form.web.FormPageAssemblerSupport;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
+import io.github.carlos_emr.carlos.form.web.RhAndGrowthFormPageAssembler;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -56,6 +60,7 @@ public class RhImmuneGlobulinController {
 
     private static final Logger LOG = MiscUtils.getLogger();
     private static final String PAGE = "form/formRhImmuneGlobulin";
+    private static final String VIEW_NAME = "formRhImmuneGlobulin";
     private static final String PATIENT_REQUIRED = "Select a valid patient and try again.";
     private static final String INVALID_WORKFLOW =
             "Invalid RH workflow selection. Reload the patient chart and try again.";
@@ -63,9 +68,11 @@ public class RhImmuneGlobulinController {
             "The RH form or workflow was not saved. Reload the patient chart before retrying.";
 
     private final RhImmuneGlobulinPersister pregnancies;
+    private final RhAndGrowthFormPageAssembler pages;
 
-    public RhImmuneGlobulinController(RhImmuneGlobulinPersister pregnancies) {
+    public RhImmuneGlobulinController(RhImmuneGlobulinPersister pregnancies, RhAndGrowthFormPageAssembler pages) {
         this.pregnancies = pregnancies;
+        this.pages = pages;
     }
 
     /** Shows the version that was stored, not the one that the page had opened. */
@@ -73,6 +80,11 @@ public class RhImmuneGlobulinController {
     @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     public String saveForm(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
             @ModelAttribute RhImmuneGlobulinForm form) throws IOException {
+        Integer demographicNo = parsePositiveInt(form.demographic_no());
+        if (demographicNo == null) {
+            refuse(response, HttpServletResponse.SC_BAD_REQUEST, PATIENT_REQUIRED);
+            return null;
+        }
         return answer(request, response, form.demographic_no(), () -> {
             String provider = user.getLoggedInProviderNo();
             SavedForm saved = pregnancies.saveForm(provider, form.demographic_no(), form);
@@ -80,15 +92,56 @@ public class RhImmuneGlobulinController {
             LogAction.addLog(provider, LogConst.ADD, "RhImmuneGlobulin", id, request.getRemoteAddr());
             LogAction.addLog(provider, LogConst.UPDATE, "WF_RH", saved.state(), request.getRemoteAddr());
             model.addAttribute("savedRhFormId", id);
+            populatePage(request, user, model, demographicNo, saved.id());
         });
     }
 
     @PostMapping("/form/AddRHWorkFlow")
     @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
-    public String saveWorkflow(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+    public String saveWorkflow(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
             @ModelAttribute RhWorkflowForm form) throws IOException {
-        return answer(request, response, form.demographic_no(),
-                () -> pregnancies.saveWorkflow(user.getLoggedInProviderNo(), form.demographic_no(), form));
+        Integer demographicNo = parsePositiveInt(form.demographic_no());
+        if (demographicNo == null) {
+            refuse(response, HttpServletResponse.SC_BAD_REQUEST, PATIENT_REQUIRED);
+            return null;
+        }
+        int formId;
+        try {
+            formId = FormPageAssemblerSupport.parseFormId(request.getParameter("formId"));
+        } catch (NumberFormatException invalidFormId) {
+            refuse(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_WORKFLOW);
+            return null;
+        }
+        return answer(request, response, form.demographic_no(), () -> {
+            pregnancies.saveWorkflow(user.getLoggedInProviderNo(), form.demographic_no(), form);
+            populatePage(request, user, model, demographicNo, formId);
+        });
+    }
+
+    private static Integer parsePositiveInt(String raw) {
+        if (raw == null || !raw.matches("[1-9]\\d*")) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(raw);
+        } catch (NumberFormatException overflow) {
+            return null;
+        }
+    }
+
+    private void populatePage(HttpServletRequest request, LoggedInInfo user, Model model, int demographicNo, int formId) {
+        FormPageRequest pageRequest = new FormPageRequest(
+                user,
+                VIEW_NAME,
+                demographicNo,
+                formId,
+                "1".equals(request.getParameter("view")),
+                request.getContextPath(),
+                LocaleUtils.resolveBundleLocale(request),
+                FormPageAssemblerSupport.extractRequestParameters(request),
+                null,
+                null);
+        pages.resolve(pageRequest).ifPresent(resolution -> model.addAttribute("page", resolution.pageModel()));
     }
 
     private interface Save {
@@ -97,7 +150,7 @@ public class RhImmuneGlobulinController {
 
     private static String answer(HttpServletRequest request, HttpServletResponse response, String patient, Save save)
             throws IOException {
-        if (patient == null || !patient.matches("[1-9]\\d*")) {
+        if (parsePositiveInt(patient) == null) {
             refuse(response, HttpServletResponse.SC_BAD_REQUEST, PATIENT_REQUIRED);
             return null;
         }

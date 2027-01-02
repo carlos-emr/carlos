@@ -25,155 +25,68 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    String curUser_no = (String) session.getAttribute("user");
-    String deepcolor = "#CCCCFF";
-
-    String fieldName = request.getParameter("fieldname") != null ? request.getParameter("fieldname") : "pg1_priCare";
-%>
-
-<%@ page  errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-<jsp:useBean id="providerNameBean" class="java.util.Properties" scope="page"/>
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-
-<%
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <title>Provider List</title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/receptionistapptstyle.css">
+        <carlos:stylesheet href="/css/receptionistapptstyle.css"/>
         <style>
+            body { margin: 0; }
+            .popup-header { width: 100%; border: 0; border-spacing: 0; }
+            .popup-header th { background-color: #CCCCFF; font-family: Helvetica, sans-serif; }
+            .popup-header td { text-align: right; }
             #provider-list { width: 100%; border: 0; background-color: silver; border-spacing: 2px; }
             #provider-list :is(td, th) { padding: 2px; }
-            #provider-list tr[tabindex] { background-color: white; }
+            #provider-list th { background-color: #CCCCFF; width: 50%; text-align: center; white-space: nowrap; }
+            #provider-list tr[tabindex] { background-color: white; cursor: pointer; }
             #provider-list tr.provider-stripe { background-color: #eeeeff; }
             #provider-list tr[tabindex]:hover,
             #provider-list tr[tabindex]:focus { background-color: pink; }
+            #provider-list td { white-space: nowrap; }
         </style>
-        <script language="JavaScript">
-            //<!--
-
-            function typeInData(v) {
-                if (new URL(window.location.href).searchParams.get('nativeProvider') === '1') {
-                    try {
-                        if (window.opener?.receiveNativeProvider?.(window, v)) {
-                            window.close();
-                            return;
-                        }
-                    } catch {
-                        // A closed or navigated editor cannot receive this selection.
-                    }
-                    window.alert('The provider could not be filled. Review the field and reopen the lookup or enter the name manually.');
-                    return;
-                }
-                self.close();
-                <% if(fieldName.equals("pg1_priCare") ) {%>
-                opener.document.forms[0].pg1_priCare.value = v;
-                <% } else {%>
-                opener.document.forms[0]["<carlos:encode value='<%= StringUtils.noNull(fieldName) %>' context="javaScriptBlock"/>"].value = v;
-                <% }%>
-                opener.recheckForm();
-            }
-
-            // Preserve the lookup target when ordering the existing directory.
-            document.addEventListener('DOMContentLoaded', () => {
-                const current = new URL(window.location.href);
-                const table = document.getElementById('provider-list');
-                for (const link of table.querySelectorAll('th a')) {
-                    const url = new URL(link.href);
-                    for (const key of ['fieldname', 'nativeProvider', 'demographic_no', 'demographicNo']) {
-                        if (current.searchParams.has(key)) url.searchParams.set(key, current.searchParams.get(key));
-                    }
-                    link.href = url.href;
-                }
-                const order = current.searchParams.get('orderby');
-                if (order !== 'first_name' && order !== 'last_name') return;
-                const column = order === 'last_name' ? 1 : 0;
-                const collator = new Intl.Collator(undefined, {sensitivity: 'base'});
-                const label = row => row.cells[column].textContent.trim();
-                const rows = Array.from(table.rows).slice(1);
-                rows.sort((a, b) => collator.compare(label(a), label(b)));
-                table.tBodies[0].append(...rows);
-            });
-            //-->
-        </SCRIPT>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcarNamePopup.js" defer="defer"/>
     </head>
-    <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body data-start="bcar-name-popup" data-field-name="${carlos:forHtmlAttribute(page.fieldName)}">
 
-    <table border="0" cellspacing="0" cellpadding="0" width="100%">
-        <tr bgcolor="<%=deepcolor%>">
-            <th><font face="Helvetica">Provider List</font></th>
+    <table class="popup-header">
+        <tr>
+            <th>Provider List</th>
         </tr>
         <tr>
-            <td align="right">
-                <!--input type="button" name="Button" value="<fmt:message key="global.btnPrint"/>" onClick="window.print()"-->
+            <td>
                 <input type="button" name="Button"
-                       value="<fmt:message key="global.btnCancel"/>"
-                       onClick="window.close()">
-                </th>
+                       value="<fmt:message key='global.btnCancel'/>"
+                       data-on-click="close-window"/>
+            </td>
         </tr>
     </table>
 
-    <CENTER>
-        <table id="provider-list">
-            <tr bgcolor='<%=deepcolor%>'>
-                <TH align="center" width="50%" nowrap><a
-                        href="formbcarpg1namepopup?orderby=first_name">First Name</a></TH>
-                <TH align="center" width="50%"><a
-                        href="formbcarpg1namepopup?orderby=last_name">Last Name</a></TH>
+    <table id="provider-list">
+        <tr>
+            <th><a href="form/formbcarpg1namepopup?orderby=first_name">First Name</a></th>
+            <th><a href="form/formbcarpg1namepopup?orderby=last_name">Last Name</a></th>
+        </tr>
+        <c:forEach items="${page.providers}" var="provider" varStatus="status">
+            <tr class="${status.count % 2 == 0 ? 'provider-stripe' : ''}" tabindex="0"
+                data-on-click="bcar-name-popup.select"
+                data-on-keydown="bcar-name-popup.keydown"
+                data-provider-name="${carlos:forHtmlAttribute(provider.fullName)}">
+                <td><carlos:encode value="${provider.firstName}"/></td>
+                <td><carlos:encode value="${provider.lastName}"/></td>
             </tr>
-            <%
-                int nItems = 0;
-                String lastName = null, firstName = null;
-                for (Provider p : providerDao.getBillableProvidersInBC()) {
-
-                    providerNameBean.setProperty(p.getProviderNo(), p.getFormattedName());
-                    nItems++;
-                    lastName = p.getLastName() != null ? p.getLastName() : "";
-                    firstName = p.getFirstName() != null ? p.getFirstName() : "";
-            %>
-            <tr class="<%=nItems % 2 == 0 ? "provider-stripe" : ""%>" tabindex="0"
-                onKeyDown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"
-                onClick='typeInData("<carlos:encode value='<%= firstName + " " + lastName %>' context="javaScriptAttribute"/>");'>
-                <td nowrap><carlos:encode value='<%= firstName %>' context="html"/>
-                </td>
-                <td nowrap><carlos:encode value='<%= lastName %>' context="html"/>
-                </td>
-            </tr>
-            <%
-                }
-            %>
-
-        </table>
-        <br>
-
+        </c:forEach>
+    </table>
+    <br>
 
     </body>
 </html>

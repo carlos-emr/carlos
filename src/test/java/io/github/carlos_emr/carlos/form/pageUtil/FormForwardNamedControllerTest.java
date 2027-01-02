@@ -14,6 +14,7 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import java.net.URI;
+import java.util.Optional;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,6 +27,8 @@ import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
+import io.github.carlos_emr.carlos.form.web.FormPageResolution;
+import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -82,6 +85,8 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     private RemovedForms removedForms;
     @Mock
     private RehabStudyFormService forms;
+    @Mock
+    private FormPageViewModelAssembler pages;
 
     private FormForwardNamedController action;
 
@@ -107,9 +112,11 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(URI.create("file:/FAKE/formannual.jsp").toURL());
         when(servletContext.getResource("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(URI.create("file:/FAKE/formSF36.jsp").toURL());
         registerMock(RemovedForms.class, removedForms);
+        registerMock(FormPageViewModelAssembler.class, pages);
 
         action = newController(FormForwardNamedController.class,
-                new FormViewVersionValidator(forms, mock(Growth0To36FormService.class), mock(ClinicalFormService.class)));
+                new FormViewVersionValidator(forms, mock(Growth0To36FormService.class), mock(ClinicalFormService.class)),
+                pages);
     }
 
     @AfterEach
@@ -130,6 +137,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
         assertThat(action.formSaved(mockRequest, mockResponse)).isNull();
 
+        verify(mockRequest).setAttribute("savedDemographicNo", "123");
         verify(mockRequest).setAttribute("savedFormUrl",
                 "/clinic/form/forwardname?form_link=formannual.jsp&demographic_no=123&formId=456");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -145,6 +153,7 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
         assertThat(action.formSaved(mockRequest, mockResponse)).isNull();
 
+        verify(mockRequest).setAttribute("savedDemographicNo", "123");
         verify(mockRequest).setAttribute("savedFormUrl",
                 "/clinic/form/forwardname?form_link=formannual.jsp&demographic_no=123&formId=456" + expectedSuffix);
         verify(mockDispatcher).forward(mockRequest, mockResponse);
@@ -219,6 +228,21 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         verify(mockResponse).setContentType("text/html;charset=UTF-8");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockDispatcher, never()).include(any(), any());
+    }
+
+    @Test
+    void shouldForwardToDispatchedViewAndBindPageModel_whenAssemblerResolvesTargetView() throws Exception {
+        Object fakeModel = new Object();
+        when(pages.resolve(any(), any()))
+                .thenReturn(Optional.of(FormPageResolution.ofView("form/formannualfemale", fakeModel)));
+        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannualfemale.jsp?demographic_no=123"))
+                .thenReturn(mockDispatcher);
+
+        assertThat(action.redisplay(mockRequest, mockResponse)).isNull();
+
+        verify(mockRequest).setAttribute("page", fakeModel);
+        verify(mockRequest, never()).getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp?demographic_no=123");
+        verify(mockDispatcher).forward(mockRequest, mockResponse);
     }
 
     @Test

@@ -29,317 +29,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%
-    String formClass = "LateLifeFDIFunction";
-    String formLink = "formlatelifeFDIfunction.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.lateLifeFDI.function.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartB.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 10, 11, 15, 16, 20, 21, 25, 26, 30, 31, 35, 36, 40, 41, 45,
-            46, 50, 51, 55, 56, 60, 61, 65, 66, 70, 71, 75, 76, 80, 81, 85,
-            86, 90, 91, 95, 96, 100, 101, 105, 106, 110, 111, 115, 116, 120, 121, 125,
-            126, 130, 131, 135, 136, 140, 141, 145, 146, 150, 151, 155, 156, 160, 161, 165,
-            167, 171, 172, 176, 177, 181, 182, 186, 187, 191, 192, 196, 197, 201, 202, 206);
-        var allNumericField = null;
-        var allMatch = null;
-        var action = "/<%=project_home%>/form/SaveForm";
-        var totalScore = 0;
-
-        function goToInstructions() {
-            document.getElementById('instruction').style.display = 'block';
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'none';
-            document.getElementById('copyRight').style.display = 'block';
-        }
-
-        function goToVisualAid1() {
-            var vheight = 768;
-            var vwidth = 640;
-            var page = "form/formlatelifefunctionvisualAid1";
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-            window.open(page, "", windowprops);
-        }
-
-        function goToVisualAid2() {
-            var vheight = 768;
-            var vwidth = 640;
-            var windowprops = "height=768,width=600,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
-            window.open("form/formlatelifefunctionvisualAid2", "", windowprops);
-        }
-
-        function goToPage1() {
-            document.getElementById('instruction').style.display = 'none';
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function backToPage1() {
-            document.getElementById('instruction').style.display = 'none';
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = new Array(6, 10, 11, 15, 16, 20, 21, 25, 26, 30, 31, 35, 36, 40, 41, 45);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(6, 45, 8, 0) == true) {
-                document.getElementById('instruction').style.display = 'none';
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-                document.getElementById('totalScore').style.display = 'none';
-                document.getElementById('subject2').style.display = 'none';
-                document.getElementById('functionBar').style.display = 'block';
-                document.getElementById('copyRight').style.display = 'none';
-            }
-        }
-
-        function backToPage2() {
-            document.getElementById('instruction').style.display = 'none';
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function goToPage3() {
-            var checkboxes = new Array(46, 50, 51, 55, 56, 60, 61, 65, 66, 70, 71, 75, 76, 80, 81, 85);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(46, 85, 8, 0) == true) {
-                document.getElementById('instruction').style.display = 'none';
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-                document.getElementById('totalScore').style.display = 'none';
-                document.getElementById('subject2').style.display = 'none';
-                document.getElementById('functionBar').style.display = 'block';
-                document.getElementById('copyRight').style.display = 'none';
-            }
-        }
-
-        function backToPage3() {
-            document.getElementById('instruction').style.display = 'none';
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'block';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function goToPage4() {
-            var checkboxes = new Array(86, 90, 91, 95, 96, 100, 101, 105, 106, 110, 111, 115, 116, 120, 121, 125);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(86, 125, 8, 0) == true) {
-                document.getElementById('instruction').style.display = 'none';
-                //document.getElementById('visualAid1').style.display = 'none';
-                //document.getElementById('visualAid2').style.display = 'none';
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'block';
-                document.getElementById('page5').style.display = 'none';
-                document.getElementById('totalScore').style.display = 'none';
-                document.getElementById('subject2').style.display = 'none';
-                document.getElementById('functionBar').style.display = 'block';
-                document.getElementById('copyRight').style.display = 'none';
-            }
-        }
-
-        function backToPage4() {
-            document.getElementById('instruction').style.display = 'none';
-            //document.getElementById('visualAid1').style.display = 'none';
-            //document.getElementById('visualAid2').style.display = 'none';
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'block';
-            document.getElementById('page5').style.display = 'none';
-            document.getElementById('totalScore').style.display = 'none';
-            document.getElementById('subject2').style.display = 'none';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function goToPage5() {
-            var checkboxes = new Array(126, 130, 131, 135, 136, 140, 141, 145, 146, 150, 151, 155, 156, 160, 161, 165);
-            if (is1CheckboxChecked(0, checkboxes) == true) {
-                document.getElementById('instruction').style.display = 'none';
-                //document.getElementById('visualAid1').style.display = 'none';
-                //document.getElementById('visualAid2').style.display = 'none';
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'block';
-                document.getElementById('totalScore').style.display = 'none';
-                //document.getElementById('subject2').style.display = 'block';
-                document.getElementById('functionBar').style.display = 'block';
-                document.getElementById('copyRight').style.display = 'none';
-            }
-        }
-
-        function backToPage5() {
-            document.getElementById('instruction').style.display = 'none';
-            //document.getElementById('visualAid1').style.display = 'none';
-            //document.getElementById('visualAid2').style.display = 'none';
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-            document.getElementById('page4').style.display = 'none';
-            document.getElementById('page5').style.display = 'block';
-            document.getElementById('totalScore').style.display = 'none';
-            //document.getElementById('subject2').style.display = 'block';
-            document.getElementById('functionBar').style.display = 'block';
-            document.getElementById('copyRight').style.display = 'none';
-        }
-
-        function goToScorePage() {
-            var checkboxes = new Array(126, 130, 131, 135, 136, 140, 141, 145, 146, 150, 151, 155, 156, 160, 161, 165);
-            if (is1CheckboxChecked(0, checkboxes) == true && isFormCompleted(126, 165, 8, 0) == true) {
-                document.getElementById('instruction').style.display = 'none';
-                //document.getElementById('visualAid1').style.display = 'none';
-                //document.getElementById('visualAid2').style.display = 'none';
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'none';
-                document.getElementById('page4').style.display = 'none';
-                document.getElementById('page5').style.display = 'none';
-                document.getElementById('totalScore').style.display = 'block';
-                //document.getElementById('subject2').style.display = 'block';
-                document.getElementById('functionBar').style.display = 'block';
-                document.getElementById('copyRight').style.display = 'none';
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page5').style.display == 'block') {
-                if (isFormCompleted(167, 206, 8, 0) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(6, 45, 8, 0) == true && isFormCompleted(46, 85, 8, 0) == true && isFormCompleted(86, 125, 8, 0) == true && isFormCompleted(126, 165, 8, 0) == true && isFormCompleted(167, 206, 8, 0) == true)
-                    return true;
-            }
-
-            return false;
-        }
-
-        function showSubtitle() {
-            if (document.getElementById('questionnaire').style.display == 'block')
-                document.getElementById('questionnaire').style.display = 'none';
-            else
-                document.getElementById('questionnaire').style.display = 'block';
-        }
-
-        function calculateScore() {
-            var nbElements = document.forms[0].elements.length - 45;
-            var element;
-            var score = 0;
-            for (var i = 6; i < nbElements; i++) {
-                element = document.forms[0].elements[i]
-                if (element.checked == true) {
-                    if (element.name.match("None") == "None")
-                        score = score + 5;
-                    else if (element.name.match("ALittle") == "ALittle")
-                        score = score + 4;
-                    else if (element.name.match("Some") == "Some")
-                        score = score + 3;
-                    else if (element.name.match("ALot") == "ALot")
-                        score = score + 2;
-                    else if (element.name.match("Cannot") == "Cannot")
-                        score = score + 1;
-                }
-            }
-            document.forms[0].score.value = score;
-            goToScorePage();
-        }
-    </script>
-    <script type="text/javascript" src="form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,732)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -348,14 +57,15 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="rehabPartB.form" data-rehab-form="function">
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="LateLifeFDIFunction"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="1" cellpadding="0" width="735px"
@@ -387,40 +97,42 @@
                 style="border-right: 2px solid #A9A9A9;">
                 <table>
                     <tr>
-                        <td class="leftcol"><a href="javascript: goToInstructions();"><fmt:message key="form.lateLifeFDI.function.instructions"/></a></td>
+                        <td class="leftcol"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="instruction"><fmt:message key="form.lateLifeFDI.function.instructions"/></button></td>
                     </tr>
                     <tr>
                         <td></td>
                     </tr>
                     <tr>
-                        <td class="leftcol"><a href="javascript: goToVisualAid1();"
+                        <td class="leftcol"><a href="${pageContext.request.contextPath}/form/formlatelifefunctionvisualAid1" target="_blank" rel="noopener"
+                                               data-on-click="open-window" data-window="functionVisualAid1" data-window-size="640x768"
                                                title="for core questions">Visual Aid 1</a></td>
                     </tr>
                     <tr>
                         <td></td>
                     </tr>
                     <tr>
-                        <td class="leftcol"><a href="javascript: goToVisualAid2();"
+                        <td class="leftcol"><a href="${pageContext.request.contextPath}/form/formlatelifefunctionvisualAid2" target="_blank" rel="noopener"
+                                               data-on-click="open-window" data-window="functionVisualAid2" data-window-size="600x768"
                                                title="for additional device questions">Visual Aid 2</a></td>
                     </tr>
                     <tr>
                         <td></td>
                     </tr>
                     <tr>
-                        <td class="leftcol"><a href="javascript: showSubtitle();"><fmt:message key="form.lateLifeFDI.function.questionnaire"/></a></td>
+                        <td class="leftcol"><button type="button" class="link-button" data-on-click="rehabPartB.toggle" data-target="questionnaire"><fmt:message key="form.lateLifeFDI.function.questionnaire"/></button></td>
                     </tr>
                     <tr>
                         <td>
                             <table width="100%" style="display: none" id="questionnaire">
                                 <tr>
                                     <td width="10%"></td>
-                                    <td><a href="javascript: goToPage1();"
+                                    <td><a href="#page1" data-on-click="rehabPartB.show" data-page="page1"
                                            title="Core questions">&bull; <font style="font-size: 70%">Core</font></a>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td width="10%"></td>
-                                    <td><a href="javascript: goToPage5();"
+                                    <td><a href="#page5" data-on-click="rehabPartB.show" data-page="page5" data-validate="true"
                                            title="Additional questions for users of assistive devices">&bull;
                                         <font style="font-size: 70%">Additional</font></a></td>
                                 </tr>
@@ -571,19 +283,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F1None"
-                                            <%= props.getProperty("F1None", "") %> /></td>
+                                            ${page.checked('F1None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F1ALittle"
-                                            <%= props.getProperty("F1ALittle", "") %> /></td>
+                                            ${page.checked('F1ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F1Some"
-                                            <%= props.getProperty("F1Some", "") %> /></td>
+                                            ${page.checked('F1Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F1ALot"
-                                            <%= props.getProperty("F1ALot", "") %> /></td>
+                                            ${page.checked('F1ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F1Cannot"
-                                            <%= props.getProperty("F1Cannot", "") %> /></td>
+                                            ${page.checked('F1Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F2.</td>
@@ -592,19 +304,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F2None"
-                                            <%= props.getProperty("F2None", "") %> /></td>
+                                            ${page.checked('F2None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F2ALittle"
-                                            <%= props.getProperty("F2ALittle", "") %> /></td>
+                                            ${page.checked('F2ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F2Some"
-                                            <%= props.getProperty("F2Some", "") %> /></td>
+                                            ${page.checked('F2Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F2ALot"
-                                            <%= props.getProperty("F2ALot", "") %> /></td>
+                                            ${page.checked('F2ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F2Cannot"
-                                            <%= props.getProperty("F2Cannot", "") %> /></td>
+                                            ${page.checked('F2Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F3.</td>
@@ -613,19 +325,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F3None"
-                                            <%= props.getProperty("F3None", "") %> /></td>
+                                            ${page.checked('F3None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F3ALittle"
-                                            <%= props.getProperty("F3ALittle", "") %> /></td>
+                                            ${page.checked('F3ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F3Some"
-                                            <%= props.getProperty("F3Some", "") %> /></td>
+                                            ${page.checked('F3Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F3ALot"
-                                            <%= props.getProperty("F3ALot", "") %> /></td>
+                                            ${page.checked('F3ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F3Cannot"
-                                            <%= props.getProperty("F3Cannot", "") %> /></td>
+                                            ${page.checked('F3Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F4.</td>
@@ -634,19 +346,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F4None"
-                                            <%= props.getProperty("F4None", "") %> /></td>
+                                            ${page.checked('F4None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F4ALittle"
-                                            <%= props.getProperty("F4ALittle", "") %> /></td>
+                                            ${page.checked('F4ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F4Some"
-                                            <%= props.getProperty("F4Some", "") %> /></td>
+                                            ${page.checked('F4Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F4ALot"
-                                            <%= props.getProperty("F4ALot", "") %> /></td>
+                                            ${page.checked('F4ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F4Cannot"
-                                            <%= props.getProperty("F4Cannot", "") %> /></td>
+                                            ${page.checked('F4Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F5.</td>
@@ -656,19 +368,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F5None"
-                                            <%= props.getProperty("F5None", "") %> /></td>
+                                            ${page.checked('F5None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F5ALittle"
-                                            <%= props.getProperty("F5ALittle", "") %> /></td>
+                                            ${page.checked('F5ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F5Some"
-                                            <%= props.getProperty("F5Some", "") %> /></td>
+                                            ${page.checked('F5Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F5ALot"
-                                            <%= props.getProperty("F5ALot", "") %> /></td>
+                                            ${page.checked('F5ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F5Cannot"
-                                            <%= props.getProperty("F5Cannot", "") %> /></td>
+                                            ${page.checked('F5Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F6.</td>
@@ -677,19 +389,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F6None"
-                                            <%= props.getProperty("F6None", "") %> /></td>
+                                            ${page.checked('F6None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F6ALittle"
-                                            <%= props.getProperty("F6ALittle", "") %> /></td>
+                                            ${page.checked('F6ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F6Some"
-                                            <%= props.getProperty("F6Some", "") %> /></td>
+                                            ${page.checked('F6Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F6ALot"
-                                            <%= props.getProperty("F6ALot", "") %> /></td>
+                                            ${page.checked('F6ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F6Cannot"
-                                            <%= props.getProperty("F6Cannot", "") %> /></td>
+                                            ${page.checked('F6Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F7.</td>
@@ -698,19 +410,19 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F7None"
-                                            <%= props.getProperty("F7None", "") %> /></td>
+                                            ${page.checked('F7None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F7ALittle"
-                                            <%= props.getProperty("F7ALittle", "") %> /></td>
+                                            ${page.checked('F7ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F7Some"
-                                            <%= props.getProperty("F7Some", "") %> /></td>
+                                            ${page.checked('F7Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F7ALot"
-                                            <%= props.getProperty("F7ALot", "") %> /></td>
+                                            ${page.checked('F7ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F7Cannot"
-                                            <%= props.getProperty("F7Cannot", "") %> /></td>
+                                            ${page.checked('F7Cannot')} /></td>
                                 </tr>
                                 <tr>
                                     <td class="question" valign="top" width="5%">F8.</td>
@@ -719,27 +431,27 @@
                                     </td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F8None"
-                                            <%= props.getProperty("F8None", "") %> /></td>
+                                            ${page.checked('F8None')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F8ALittle"
-                                            <%= props.getProperty("F8ALittle", "") %> /></td>
+                                            ${page.checked('F8ALittle')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F8Some"
-                                            <%= props.getProperty("F8Some", "") %> /></td>
+                                            ${page.checked('F8Some')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F8ALot"
-                                            <%= props.getProperty("F8ALot", "") %> /></td>
+                                            ${page.checked('F8ALot')} /></td>
                                     <td bgcolor="white" align="center"><input type="checkbox"
                                                                               class="checkbox" name="F8Cannot"
-                                            <%= props.getProperty("F8Cannot", "") %> /></td>
+                                            ${page.checked('F8Cannot')} /></td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
                     <tr class="subject">
                         <td></td>
-                        <td align="right"><a href="javascript: goToPage2();">Next
-                            Page >></a></td>
+                        <td align="right"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page2" data-validate="true">Next
+                            Page >></button></td>
                     </tr>
                 </table>
                 <table border="0" cellspacing="0" cellpadding="0"
@@ -782,19 +494,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F9None"
-                                <%= props.getProperty("F9None", "") %> /></td>
+                                ${page.checked('F9None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F9ALittle"
-                                <%= props.getProperty("F9ALittle", "") %> /></td>
+                                ${page.checked('F9ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F9Some"
-                                <%= props.getProperty("F9Some", "") %> /></td>
+                                ${page.checked('F9Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F9ALot"
-                                <%= props.getProperty("F9ALot", "") %> /></td>
+                                ${page.checked('F9ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F9Cannot"
-                                <%= props.getProperty("F9Cannot", "") %> /></td>
+                                ${page.checked('F9Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F10.</td>
@@ -803,19 +515,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F10None"
-                                <%= props.getProperty("F10None", "") %> /></td>
+                                ${page.checked('F10None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F10ALittle"
-                                <%= props.getProperty("F10ALittle", "") %> /></td>
+                                ${page.checked('F10ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F10Some"
-                                <%= props.getProperty("F10Some", "") %> /></td>
+                                ${page.checked('F10Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F10ALot"
-                                <%= props.getProperty("F10ALot", "") %> /></td>
+                                ${page.checked('F10ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F10Cannot"
-                                <%= props.getProperty("F10Cannot", "") %> /></td>
+                                ${page.checked('F10Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F11.</td>
@@ -824,19 +536,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F11None"
-                                <%= props.getProperty("F11None", "") %> /></td>
+                                ${page.checked('F11None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F11ALittle"
-                                <%= props.getProperty("F11ALittle", "") %> /></td>
+                                ${page.checked('F11ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F11Some"
-                                <%= props.getProperty("F11Some", "") %> /></td>
+                                ${page.checked('F11Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F11ALot"
-                                <%= props.getProperty("F11ALot", "") %> /></td>
+                                ${page.checked('F11ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F11Cannot"
-                                <%= props.getProperty("F11Cannot", "") %> /></td>
+                                ${page.checked('F11Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F12.</td>
@@ -845,19 +557,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F12None"
-                                <%= props.getProperty("F12None", "") %> /></td>
+                                ${page.checked('F12None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F12ALittle"
-                                <%= props.getProperty("F12ALittle", "") %> /></td>
+                                ${page.checked('F12ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F12Some"
-                                <%= props.getProperty("F12Some", "") %> /></td>
+                                ${page.checked('F12Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F12ALot"
-                                <%= props.getProperty("F12ALot", "") %> /></td>
+                                ${page.checked('F12ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F12Cannot"
-                                <%= props.getProperty("F12Cannot", "") %> /></td>
+                                ${page.checked('F12Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F13.</td>
@@ -866,19 +578,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F13None"
-                                <%= props.getProperty("F13None", "") %> /></td>
+                                ${page.checked('F13None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F13ALittle"
-                                <%= props.getProperty("F13ALittle", "") %> /></td>
+                                ${page.checked('F13ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F13Some"
-                                <%= props.getProperty("F13Some", "") %> /></td>
+                                ${page.checked('F13Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F13ALot"
-                                <%= props.getProperty("F13ALot", "") %> /></td>
+                                ${page.checked('F13ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F13Cannot"
-                                <%= props.getProperty("F13Cannot", "") %> /></td>
+                                ${page.checked('F13Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F14.</td>
@@ -887,19 +599,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F14None"
-                                <%= props.getProperty("F14None", "") %> /></td>
+                                ${page.checked('F14None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F14ALittle"
-                                <%= props.getProperty("F14ALittle", "") %> /></td>
+                                ${page.checked('F14ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F14Some"
-                                <%= props.getProperty("F14Some", "") %> /></td>
+                                ${page.checked('F14Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F14ALot"
-                                <%= props.getProperty("F14ALot", "") %> /></td>
+                                ${page.checked('F14ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F14Cannot"
-                                <%= props.getProperty("F14Cannot", "") %> /></td>
+                                ${page.checked('F14Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F15.</td>
@@ -908,19 +620,19 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F15None"
-                                <%= props.getProperty("F15None", "") %> /></td>
+                                ${page.checked('F15None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F15ALittle"
-                                <%= props.getProperty("F15ALittle", "") %> /></td>
+                                ${page.checked('F15ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F15Some"
-                                <%= props.getProperty("F15Some", "") %> /></td>
+                                ${page.checked('F15Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F15ALot"
-                                <%= props.getProperty("F15ALot", "") %> /></td>
+                                ${page.checked('F15ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F15Cannot"
-                                <%= props.getProperty("F15Cannot", "") %> /></td>
+                                ${page.checked('F15Cannot')} /></td>
                     </tr>
                     <tr>
                         <td class="question" valign="top" width="5%">F16.</td>
@@ -930,28 +642,28 @@
                         </td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F16None"
-                                <%= props.getProperty("F16None", "") %> /></td>
+                                ${page.checked('F16None')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F16ALittle"
-                                <%= props.getProperty("F16ALittle", "") %> /></td>
+                                ${page.checked('F16ALittle')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F16Some"
-                                <%= props.getProperty("F16Some", "") %> /></td>
+                                ${page.checked('F16Some')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F16ALot"
-                                <%= props.getProperty("F16ALot", "") %> /></td>
+                                ${page.checked('F16ALot')} /></td>
                         <td bgcolor="white" align="center"><input type="checkbox"
                                                                   class="checkbox" name="F16Cannot"
-                                <%= props.getProperty("F16Cannot", "") %> /></td>
+                                ${page.checked('F16Cannot')} /></td>
                     </tr>
                 </table>
             </td>
         </tr>
         <tr class="subject">
-            <td align="left"><a href="javascript: backToPage1();"><<
-                Previous Page</a></td>
-            <td align="right"><a href="javascript: goToPage3();">Next
-                Page >></a></td>
+            <td align="left"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page1"><<
+                Previous Page</button></td>
+            <td align="right"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page3" data-validate="true">Next
+                Page >></button></td>
         </tr>
         </table>
         <table border="0" cellspacing="0" cellpadding="0"
@@ -989,19 +701,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F17None"
-                        <%= props.getProperty("F17None", "") %> /></td>
+                        ${page.checked('F17None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F17ALittle"
-                        <%= props.getProperty("F17ALittle", "") %> /></td>
+                        ${page.checked('F17ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F17Some"
-                        <%= props.getProperty("F17Some", "") %> /></td>
+                        ${page.checked('F17Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F17ALot"
-                        <%= props.getProperty("F17ALot", "") %> /></td>
+                        ${page.checked('F17ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F17Cannot"
-                        <%= props.getProperty("F17Cannot", "") %> /></td>
+                        ${page.checked('F17Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F18.</td>
@@ -1010,19 +722,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F18None"
-                        <%= props.getProperty("F18None", "") %> /></td>
+                        ${page.checked('F18None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F18ALittle"
-                        <%= props.getProperty("F18ALittle", "") %> /></td>
+                        ${page.checked('F18ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F18Some"
-                        <%= props.getProperty("F18Some", "") %> /></td>
+                        ${page.checked('F18Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F18ALot"
-                        <%= props.getProperty("F18ALot", "") %> /></td>
+                        ${page.checked('F18ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F18Cannot"
-                        <%= props.getProperty("F18Cannot", "") %> /></td>
+                        ${page.checked('F18Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F19.</td>
@@ -1031,19 +743,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F19None"
-                        <%= props.getProperty("F19None", "") %> /></td>
+                        ${page.checked('F19None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F19ALittle"
-                        <%= props.getProperty("F19ALittle", "") %> /></td>
+                        ${page.checked('F19ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F19Some"
-                        <%= props.getProperty("F19Some", "") %> /></td>
+                        ${page.checked('F19Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F19ALot"
-                        <%= props.getProperty("F19ALot", "") %> /></td>
+                        ${page.checked('F19ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F19Cannot"
-                        <%= props.getProperty("F19Cannot", "") %> /></td>
+                        ${page.checked('F19Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F20.</td>
@@ -1052,19 +764,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F20None"
-                        <%= props.getProperty("F20None", "") %> /></td>
+                        ${page.checked('F20None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F20ALittle"
-                        <%= props.getProperty("F20ALittle", "") %> /></td>
+                        ${page.checked('F20ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F20Some"
-                        <%= props.getProperty("F20Some", "") %> /></td>
+                        ${page.checked('F20Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F20ALot"
-                        <%= props.getProperty("F20ALot", "") %> /></td>
+                        ${page.checked('F20ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F20Cannot"
-                        <%= props.getProperty("F20Cannot", "") %> /></td>
+                        ${page.checked('F20Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F21.</td>
@@ -1073,19 +785,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F21None"
-                        <%= props.getProperty("F21None", "") %> /></td>
+                        ${page.checked('F21None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F21ALittle"
-                        <%= props.getProperty("F21ALittle", "") %> /></td>
+                        ${page.checked('F21ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F21Some"
-                        <%= props.getProperty("F21Some", "") %> /></td>
+                        ${page.checked('F21Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F21ALot"
-                        <%= props.getProperty("F21ALot", "") %> /></td>
+                        ${page.checked('F21ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F21Cannot"
-                        <%= props.getProperty("F21Cannot", "") %> /></td>
+                        ${page.checked('F21Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F22.</td>
@@ -1094,19 +806,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F22None"
-                        <%= props.getProperty("F22None", "") %> /></td>
+                        ${page.checked('F22None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F22ALittle"
-                        <%= props.getProperty("F22ALittle", "") %> /></td>
+                        ${page.checked('F22ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F22Some"
-                        <%= props.getProperty("F22Some", "") %> /></td>
+                        ${page.checked('F22Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F22ALot"
-                        <%= props.getProperty("F22ALot", "") %> /></td>
+                        ${page.checked('F22ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F22Cannot"
-                        <%= props.getProperty("F22Cannot", "") %> /></td>
+                        ${page.checked('F22Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F23.</td>
@@ -1115,19 +827,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F23None"
-                        <%= props.getProperty("F23None", "") %> /></td>
+                        ${page.checked('F23None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F23ALittle"
-                        <%= props.getProperty("F23ALittle", "") %> /></td>
+                        ${page.checked('F23ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F23Some"
-                        <%= props.getProperty("F23Some", "") %> /></td>
+                        ${page.checked('F23Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F23ALot"
-                        <%= props.getProperty("F23ALot", "") %> /></td>
+                        ${page.checked('F23ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F23Cannot"
-                        <%= props.getProperty("F23Cannot", "") %> /></td>
+                        ${page.checked('F23Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F24.</td>
@@ -1137,28 +849,28 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F24None"
-                        <%= props.getProperty("F24None", "") %> /></td>
+                        ${page.checked('F24None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F24ALittle"
-                        <%= props.getProperty("F24ALittle", "") %> /></td>
+                        ${page.checked('F24ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F24Some"
-                        <%= props.getProperty("F24Some", "") %> /></td>
+                        ${page.checked('F24Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F24ALot"
-                        <%= props.getProperty("F24ALot", "") %> /></td>
+                        ${page.checked('F24ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F24Cannot"
-                        <%= props.getProperty("F24Cannot", "") %> /></td>
+                        ${page.checked('F24Cannot')} /></td>
             </tr>
         </table>
         </td>
         </tr>
         <tr class="subject">
-            <td align="left"><a href="javascript: backToPage2();"><<
-                Previous Page</a></td>
-            <td align="right"><a href="javascript: goToPage4();">Next
-                Page >></a></td>
+            <td align="left"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page2"><<
+                Previous Page</button></td>
+            <td align="right"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page4" data-validate="true">Next
+                Page >></button></td>
         </tr>
         </table>
         <table border="0" cellspacing="0" cellpadding="0"
@@ -1202,19 +914,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F25None"
-                        <%= props.getProperty("F25None", "") %> /></td>
+                        ${page.checked('F25None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F25ALittle"
-                        <%= props.getProperty("F25ALittle", "") %> /></td>
+                        ${page.checked('F25ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F25Some"
-                        <%= props.getProperty("F25Some", "") %> /></td>
+                        ${page.checked('F25Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F25ALot"
-                        <%= props.getProperty("F25ALot", "") %> /></td>
+                        ${page.checked('F25ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F25Cannot"
-                        <%= props.getProperty("F25Cannot", "") %> /></td>
+                        ${page.checked('F25Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F26.</td>
@@ -1224,19 +936,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F26None"
-                        <%= props.getProperty("F26None", "") %> /></td>
+                        ${page.checked('F26None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F26ALittle"
-                        <%= props.getProperty("F26ALittle", "") %> /></td>
+                        ${page.checked('F26ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F26Some"
-                        <%= props.getProperty("F26Some", "") %> /></td>
+                        ${page.checked('F26Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F26ALot"
-                        <%= props.getProperty("F26ALot", "") %> /></td>
+                        ${page.checked('F26ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F26Cannot"
-                        <%= props.getProperty("F26Cannot", "") %> /></td>
+                        ${page.checked('F26Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F27.</td>
@@ -1245,19 +957,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F27None"
-                        <%= props.getProperty("F27None", "") %> /></td>
+                        ${page.checked('F27None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F27ALittle"
-                        <%= props.getProperty("F27ALittle", "") %> /></td>
+                        ${page.checked('F27ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F27Some"
-                        <%= props.getProperty("F27Some", "") %> /></td>
+                        ${page.checked('F27Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F27ALot"
-                        <%= props.getProperty("F27ALot", "") %> /></td>
+                        ${page.checked('F27ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F27Cannot"
-                        <%= props.getProperty("F27Cannot", "") %> /></td>
+                        ${page.checked('F27Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F28.</td>
@@ -1266,38 +978,38 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F28None"
-                        <%= props.getProperty("F28None", "") %> /></td>
+                        ${page.checked('F28None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F28ALittle"
-                        <%= props.getProperty("F28ALittle", "") %> /></td>
+                        ${page.checked('F28ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F28Some"
-                        <%= props.getProperty("F28Some", "") %> /></td>
+                        ${page.checked('F28Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F28ALot"
-                        <%= props.getProperty("F28ALot", "") %> /></td>
+                        ${page.checked('F28ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F28Cannot"
-                        <%= props.getProperty("F28Cannot", "") %> /></td>
+                        ${page.checked('F28Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F29.</td>
                 <td class="question" valign="top"><fmt:message key="form.lateLifeFDI.function.walkingSeveralBlocks"/></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F29None"
-                        <%= props.getProperty("F29None", "") %> /></td>
+                        ${page.checked('F29None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F29ALittle"
-                        <%= props.getProperty("F29ALittle", "") %> /></td>
+                        ${page.checked('F29ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F29Some"
-                        <%= props.getProperty("F29Some", "") %> /></td>
+                        ${page.checked('F29Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F29ALot"
-                        <%= props.getProperty("F29ALot", "") %> /></td>
+                        ${page.checked('F29ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F29Cannot"
-                        <%= props.getProperty("F29Cannot", "") %> /></td>
+                        ${page.checked('F29Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F30.</td>
@@ -1306,19 +1018,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F30None"
-                        <%= props.getProperty("F30None", "") %> /></td>
+                        ${page.checked('F30None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F30ALittle"
-                        <%= props.getProperty("F30ALittle", "") %> /></td>
+                        ${page.checked('F30ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F30Some"
-                        <%= props.getProperty("F30Some", "") %> /></td>
+                        ${page.checked('F30Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F30ALot"
-                        <%= props.getProperty("F30ALot", "") %> /></td>
+                        ${page.checked('F30ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F30Cannot"
-                        <%= props.getProperty("F30Cannot", "") %> /></td>
+                        ${page.checked('F30Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F31.</td>
@@ -1327,19 +1039,19 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F31None"
-                        <%= props.getProperty("F31None", "") %> /></td>
+                        ${page.checked('F31None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F31ALittle"
-                        <%= props.getProperty("F31ALittle", "") %> /></td>
+                        ${page.checked('F31ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F31Some"
-                        <%= props.getProperty("F31Some", "") %> /></td>
+                        ${page.checked('F31Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F31ALot"
-                        <%= props.getProperty("F31ALot", "") %> /></td>
+                        ${page.checked('F31ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F31Cannot"
-                        <%= props.getProperty("F31Cannot", "") %> /></td>
+                        ${page.checked('F31Cannot')} /></td>
             </tr>
             <tr>
                 <td class="question" valign="top" width="5%">F32.</td>
@@ -1348,26 +1060,26 @@
                 </td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F32None"
-                        <%= props.getProperty("F32None", "") %> /></td>
+                        ${page.checked('F32None')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F32ALittle"
-                        <%= props.getProperty("F32ALittle", "") %> /></td>
+                        ${page.checked('F32ALittle')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F32Some"
-                        <%= props.getProperty("F32Some", "") %> /></td>
+                        ${page.checked('F32Some')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F32ALot"
-                        <%= props.getProperty("F32ALot", "") %> /></td>
+                        ${page.checked('F32ALot')} /></td>
                 <td bgcolor="white" align="center"><input type="checkbox"
                                                           class="checkbox" name="F32Cannot"
-                        <%= props.getProperty("F32Cannot", "") %> /></td>
+                        ${page.checked('F32Cannot')} /></td>
             </tr>
         </table>
         </td>
         </tr>
         <tr class="subject">
-            <td align="left"><a href="javascript: backToPage3();"><fmt:message key="global.previousPage"/></a></td>
-            <td align="right"><a href="javascript: calculateScore();"><fmt:message key="form.lateLifeFDI.function.calculateTotalScore"/></a></td>
+            <td align="left"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page3"><fmt:message key="global.previousPage"/></button></td>
+            <td align="right"><button type="button" class="link-button" data-on-click="rehabPartB.calculateFdiScore"><fmt:message key="form.lateLifeFDI.function.calculateTotalScore"/></button></td>
         </tr>
         </table>
         <table border="0" cellspacing="0" cellpadding="0"
@@ -1394,7 +1106,7 @@
             </tr>
             <tr>
                     <td class="question" valign="top" width="5%"><fmt:message key="form.lateLifeFDI.function.totalRawScore"/> <input class="finalScore" type="text"
-                                         readonly="true" name="score"/></td>
+                                         readonly="readonly" name="score"/></td>
             </tr>
             <tr>
                 <td>
@@ -1409,7 +1121,7 @@
         </td>
         </tr>
         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage4();"><fmt:message key="global.previousPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehabPartB.show" data-page="page4"><fmt:message key="global.previousPage"/></button></td>
             <td align="right">&nbsp;</td>
         </tr>
         </table>
@@ -1444,19 +1156,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD7None"
-                                    <%= props.getProperty("FD7None", "") %> /></td>
+                                    ${page.checked('FD7None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD7ALittle"
-                                    <%= props.getProperty("FD7ALittle", "") %> /></td>
+                                    ${page.checked('FD7ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD7Some"
-                                    <%= props.getProperty("FD7Some", "") %> /></td>
+                                    ${page.checked('FD7Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD7ALot"
-                                    <%= props.getProperty("FD7ALot", "") %> /></td>
+                                    ${page.checked('FD7ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD7Cannot"
-                                    <%= props.getProperty("FD7Cannot", "") %> /></td>
+                                    ${page.checked('FD7Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD8.</td>
@@ -1465,19 +1177,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD8None"
-                                    <%= props.getProperty("FD8None", "") %> /></td>
+                                    ${page.checked('FD8None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD8ALittle"
-                                    <%= props.getProperty("FD8ALittle", "") %> /></td>
+                                    ${page.checked('FD8ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD8Some"
-                                    <%= props.getProperty("FD8Some", "") %> /></td>
+                                    ${page.checked('FD8Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD8ALot"
-                                    <%= props.getProperty("FD8ALot", "") %> /></td>
+                                    ${page.checked('FD8ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD8Cannot"
-                                    <%= props.getProperty("FD8Cannot", "") %> /></td>
+                                    ${page.checked('FD8Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD14.</td>
@@ -1486,19 +1198,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD14None"
-                                    <%= props.getProperty("FD14None", "") %> /></td>
+                                    ${page.checked('FD14None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD14ALittle"
-                                    <%= props.getProperty("FD14ALittle", "") %> /></td>
+                                    ${page.checked('FD14ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD14Some"
-                                    <%= props.getProperty("FD14Some", "") %> /></td>
+                                    ${page.checked('FD14Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD14ALot"
-                                    <%= props.getProperty("FD14ALot", "") %> /></td>
+                                    ${page.checked('FD14ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD14Cannot"
-                                    <%= props.getProperty("FD14Cannot", "") %> /></td>
+                                    ${page.checked('FD14Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD15.</td>
@@ -1507,19 +1219,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD15None"
-                                    <%= props.getProperty("FD15None", "") %> /></td>
+                                    ${page.checked('FD15None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD15ALittle"
-                                    <%= props.getProperty("FD15ALittle", "") %> /></td>
+                                    ${page.checked('FD15ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD15Some"
-                                    <%= props.getProperty("FD15Some", "") %> /></td>
+                                    ${page.checked('FD15Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD15ALot"
-                                    <%= props.getProperty("FD15ALot", "") %> /></td>
+                                    ${page.checked('FD15ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD15Cannot"
-                                    <%= props.getProperty("FD15Cannot", "") %> /></td>
+                                    ${page.checked('FD15Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD26.</td>
@@ -1529,38 +1241,38 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD26None"
-                                    <%= props.getProperty("FD26None", "") %> /></td>
+                                    ${page.checked('FD26None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD26ALittle"
-                                    <%= props.getProperty("FD26ALittle", "") %> /></td>
+                                    ${page.checked('FD26ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD26Some"
-                                    <%= props.getProperty("FD26Some", "") %> /></td>
+                                    ${page.checked('FD26Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD26ALot"
-                                    <%= props.getProperty("FD26ALot", "") %> /></td>
+                                    ${page.checked('FD26ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD26Cannot"
-                                    <%= props.getProperty("FD26Cannot", "") %> /></td>
+                                    ${page.checked('FD26Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD29.</td>
                             <td class="question" valign="top"><fmt:message key="form.lateLifeFDI.function.walkingSeveralBlocks"/></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD29None"
-                                    <%= props.getProperty("FD29None", "") %> /></td>
+                                    ${page.checked('FD29None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD29ALittle"
-                                    <%= props.getProperty("FD29ALittle", "") %> /></td>
+                                    ${page.checked('FD29ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD29Some"
-                                    <%= props.getProperty("FD29Some", "") %> /></td>
+                                    ${page.checked('FD29Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD29ALot"
-                                    <%= props.getProperty("FD29ALot", "") %> /></td>
+                                    ${page.checked('FD29ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD29Cannot"
-                                    <%= props.getProperty("FD29Cannot", "") %> /></td>
+                                    ${page.checked('FD29Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD30.</td>
@@ -1569,19 +1281,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD30None"
-                                    <%= props.getProperty("FD30None", "") %> /></td>
+                                    ${page.checked('FD30None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD30ALittle"
-                                    <%= props.getProperty("FD30ALittle", "") %> /></td>
+                                    ${page.checked('FD30ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD30Some"
-                                    <%= props.getProperty("FD30Some", "") %> /></td>
+                                    ${page.checked('FD30Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD30ALot"
-                                    <%= props.getProperty("FD30ALot", "") %> /></td>
+                                    ${page.checked('FD30ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD30Cannot"
-                                    <%= props.getProperty("FD30Cannot", "") %> /></td>
+                                    ${page.checked('FD30Cannot')} /></td>
                         </tr>
                         <tr>
                             <td class="question" valign="top" width="5%">FD32.</td>
@@ -1590,19 +1302,19 @@
                             </td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD32None"
-                                    <%= props.getProperty("FD32None", "") %> /></td>
+                                    ${page.checked('FD32None')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD32ALittle"
-                                    <%= props.getProperty("FD32ALittle", "") %> /></td>
+                                    ${page.checked('FD32ALittle')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD32Some"
-                                    <%= props.getProperty("FD32Some", "") %> /></td>
+                                    ${page.checked('FD32Some')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD32ALot"
-                                    <%= props.getProperty("FD32ALot", "") %> /></td>
+                                    ${page.checked('FD32ALot')} /></td>
                             <td bgcolor="white" align="center"><input type="checkbox"
                                                                       class="checkbox" name="FD32Cannot"
-                                    <%= props.getProperty("FD32Cannot", "") %> /></td>
+                                    ${page.checked('FD32Cannot')} /></td>
                         </tr>
                     </table>
                 </td>
@@ -1620,22 +1332,18 @@
                        id="functionBar">
                     <tr>
                         <td align="left">
-                            <%
-                                if (!bView) {
-                            %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                      onclick="javascript: return onSave();"/> <input type="submit"
+                            <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                      data-on-click="rehabPartB.save"/> <input type="submit"
                                                                                       value="<fmt:message key='global.saveExit'/>"
-                                                                                      onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                            <%
-                                }
-                            %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                      onclick="javascript:return onExit();"/> <input type="button"
+                                                                                      data-on-click="rehabPartB.saveExit"/>
+                            </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                      data-on-click="rehabPartB.exit"/> <input type="button"
                                                                                      value="<fmt:message key='global.btnPrint'/>"
-                                                                                     onclick="javascript:window.print();"/>
+                                                                                     data-on-click="print-page"/>
                         </td>
-                        <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                        <td align="right">Study ID: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                             <input type="hidden" name="studyID"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                   value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                     </tr>
                     <tr>
                         <td><font style="font-size: 70%">&copy; Copyright

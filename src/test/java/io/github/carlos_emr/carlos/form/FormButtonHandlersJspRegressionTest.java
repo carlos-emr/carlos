@@ -67,28 +67,16 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class FormButtonHandlersJspRegressionTest {
 
     private static final Path FORM_JSP_DIR = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/form"));
+    private static final Path WEBAPP_ROOT = FORM_JSP_DIR.resolve("../../..");
 
-    /** Stands in for anything the server prints; valid inside a string and as an expression. */
-    private static final String PLACEHOLDER = "x";
-
-    private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
-    private static final Pattern JSP_EXPRESSION = Pattern.compile("<%=.*?%>", Pattern.DOTALL);
-    private static final Pattern JSP_SCRIPTLET = Pattern.compile("<%.*?%>", Pattern.DOTALL);
-    private static final Pattern EL_EXPRESSION = Pattern.compile("(?<!\\\\)\\$\\{[^}]*}");
-    // A message tag becomes its key, so two different prompts stay distinguishable. The tag and
-    // its key attribute are matched separately so neither pattern backtracks super-linearly.
-    private static final Pattern MESSAGE_TAG = Pattern.compile("<fmt:message\\b[^<>]*/>");
-    private static final Pattern MESSAGE_KEY = Pattern.compile("\\bkey\\s*=\\s*['\"]([\\w.-]+)['\"]");
-    private static final Pattern PREFIXED_SELF_CLOSING_TAG = Pattern.compile("<[A-Za-z][\\w-]*:[\\w-]+[^<>]*/>");
-    // Group 1: the <script> tag's attributes. Group 2: its inline source.
-    private static final Pattern SCRIPT_BLOCK = Pattern.compile(
-            "<script\\b([^>]*)>(.*?)</script\\s*>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
-    private static final Pattern EXTERNAL_SCRIPT = Pattern.compile("\\bsrc\\s*=", Pattern.CASE_INSENSITIVE);
-    private static final Pattern FUNCTION_START = Pattern.compile("\\bfunction\\s+(\\w+)\\s*\\(");
+    private static final Pattern FORM_SCRIPT_TAG = Pattern.compile(
+            "<carlos:script\\b[^>]*?\\bsrc\\s*=\\s*\"(/js/form/[^\"]+\\.js)\"[^>]*/>");
+    private static final Pattern HANDLER_START = Pattern.compile(
+            "(?:\\bfunction\\s+(\\w+)\\s*\\(|'([\\w.-]+)'\\s*:\\s*(?:\\([^)]*\\)\\s*=>|function\\s*\\())");
     private static final Pattern LEXICAL_DECLARATION = Pattern.compile("\\b(?:let|const)\\s+(\\w+)");
     private static final Pattern CONFIRM_CALL = Pattern.compile("confirm\\([^;\\n]*\\)");
 
-    /** Parses one block as a classic browser script, as a {@code <script>} element is parsed. */
+    /** Parses one file as a classic browser script, as a {@code <script>} element is parsed. */
     private static final String SCRIPT_PARSE = """
             const fs = require('fs');
             const vm = require('vm');
@@ -96,21 +84,30 @@ class FormButtonHandlersJspRegressionTest {
             """;
 
     /**
-     * Runs one block in an empty context and reports the named functions it fails to define. Function
-     * declarations are hoisted, so a later top-level statement that needs the page (and throws here)
-     * does not hide them.
+     * Runs the linked form scripts with a minimal {@code carlosPage} stub and reports expected
+     * click handlers that are not registered as functions.
      */
     private static final String HANDLER_PROBE = """
             const fs = require('fs');
             const vm = require('vm');
-            const context = vm.createContext({}, { microtaskMode: 'afterEvaluate' });
-            const script = new vm.Script(fs.readFileSync(process.argv[2], 'utf8'));
-            try {
+            const registered = Object.create(null);
+            const carlosPage = {
+                start() {},
+                on(event, handlers) {
+                    if (event === 'click' && handlers) {
+                        for (const [name, fn] of Object.entries(handlers)) {
+                            registered[name] = fn;
+                        }
+                    }
+                }
+            };
+            const context = vm.createContext({ carlosPage, window: {} }, { microtaskMode: 'afterEvaluate' });
+            const files = process.argv[2].split('|').filter(Boolean);
+            for (const file of files) {
+                const script = new vm.Script(fs.readFileSync(file, 'utf8'), { filename: file });
                 script.runInContext(context, { timeout: 5000 });
-            } catch (pageDependentStatement) {
-                // only the declarations matter here
             }
-            const missing = process.argv.slice(3).filter(name => typeof context[name] !== 'function');
+            const missing = process.argv.slice(3).filter(name => typeof registered[name] !== 'function');
             if (missing.length) {
                 console.log('not defined: ' + missing.join(', '));
                 process.exit(2);
@@ -122,8 +119,11 @@ class FormButtonHandlersJspRegressionTest {
 
     static Stream<Arguments> formsWithButtonHandlers() {
         return Stream.of(
-                Arguments.of("formConsultant.jsp", List.of("onPrint", "onSave", "onExit", "onSaveExit", "cleanForm", "start")),
-                Arguments.of("formCounseling.jsp", List.of("onSave", "onSaveExit", "onExit", "onPrintPDF", "reset")));
+                Arguments.of("formConsultant.jsp", List.of(
+                        "consultant.save", "consultant.save-exit", "consultant.exit", "consultant.print",
+                        "consultant.search-ref-doc", "consultant.noop")),
+                Arguments.of("formCounseling.jsp", List.of(
+                        "clinical.save", "clinical.save-exit", "clinical.exit", "clinical.print-pdf")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -152,30 +152,24 @@ class FormButtonHandlersJspRegressionTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("formsWithButtonHandlers")
-    @DisplayName("should parse every inline script and define the button handlers")
+    @DisplayName("should parse every linked form script and define the button handlers")
     void shouldDefineButtonHandlers_whenScriptsRunInNode(String jsp, List<String> handlers)
             throws IOException, InterruptedException {
         assumeTrue(nodeIsAvailable(), "node is not on the PATH; the source checks still ran");
 
-        List<String> blocks = inlineScriptBlocks(jsp);
-        assertThat(blocks).as("inline <script> blocks in %s", jsp).isNotEmpty();
+        List<Path> scripts = linkedFormScripts(jsp);
+        assertThat(scripts).as("linked /js/form scripts in %s", jsp).isNotEmpty();
         Path parser = scratchDir.resolve("script-parse.js");
         Files.writeString(parser, SCRIPT_PARSE, StandardCharsets.UTF_8);
-        String handlerBlock = null;
-        for (int index = 0; index < blocks.size(); index++) {
-            Path script = scratchDir.resolve("block-" + index + ".js");
-            Files.writeString(script, blocks.get(index), StandardCharsets.UTF_8);
+        for (Path script : scripts) {
             assertNodeSucceeds(List.of("node", parser.toString(), script.toString()),
-                    "classic-script parse of inline <script> block " + index + " of " + jsp);
-            if (blocks.get(index).contains("function " + handlers.get(0) + "(")) {
-                handlerBlock = script.toString();
-            }
+                    "classic-script parse of " + script.getFileName() + " linked by " + jsp);
         }
-        assertThat(handlerBlock).as("block declaring %s in %s", handlers.get(0), jsp).isNotNull();
 
         Path probe = scratchDir.resolve("handler-probe.js");
         Files.writeString(probe, HANDLER_PROBE, StandardCharsets.UTF_8);
-        List<String> command = new ArrayList<>(List.of("node", probe.toString(), handlerBlock));
+        String joined = String.join("|", scripts.stream().map(Path::toString).toList());
+        List<String> command = new ArrayList<>(List.of("node", probe.toString(), joined));
         command.addAll(handlers);
         assertNodeSucceeds(command, "button handlers defined by " + jsp);
     }
@@ -206,55 +200,55 @@ class FormButtonHandlersJspRegressionTest {
         assertThat(findRepeats(broken, CONFIRM_CALL)).containsExactly("onSave: confirm(\"x\")");
     }
 
-    /** The page's inline scripts, after checking that they declare every expected handler. */
+    /** The page's linked external form scripts, after checking that they register every expected handler. */
     private static List<String> handlerScriptBlocks(String jsp, List<String> handlers) throws IOException {
-        List<String> blocks = inlineScriptBlocks(jsp);
+        String pageSource = Files.readString(FORM_JSP_DIR.resolve(jsp), StandardCharsets.UTF_8);
+        List<Path> scriptPaths = linkedFormScripts(jsp);
+        assertThat(scriptPaths).as("linked /js/form scripts in %s", jsp).isNotEmpty();
+        List<String> blocks = new ArrayList<>();
+        for (Path path : scriptPaths) {
+            blocks.add(Files.readString(path, StandardCharsets.UTF_8));
+        }
         String scripts = String.join("\n", blocks);
+        assertThat(scripts).as("carlosPage.on handler registration for %s", jsp).contains("carlosPage.on(");
         for (String handler : handlers) {
-            assertThat(scripts).as("declaration of %s in the inline scripts of %s", handler, jsp)
-                    .contains("function " + handler + "(");
+            assertThat(pageSource).as("button wiring for %s in %s", handler, jsp)
+                    .contains("data-on-click=\"" + handler + "\"");
+            assertThat(scripts).as("registration of %s in the scripts linked by %s", handler, jsp)
+                    .contains("'" + handler + "':");
         }
         return blocks;
     }
 
-    /** The page's inline scripts, with server output replaced, in the shape the browser receives. */
-    private static List<String> inlineScriptBlocks(String jsp) throws IOException {
+    /** The external {@code /js/form/*.js} files linked by the JSP via {@code <carlos:script>}. */
+    private static List<Path> linkedFormScripts(String jsp) throws IOException {
         String source = Files.readString(FORM_JSP_DIR.resolve(jsp), StandardCharsets.UTF_8);
-        source = JSP_COMMENT.matcher(source).replaceAll("");
-        source = JSP_EXPRESSION.matcher(source).replaceAll(PLACEHOLDER);
-        source = JSP_SCRIPTLET.matcher(source).replaceAll("");
-        source = EL_EXPRESSION.matcher(source).replaceAll(PLACEHOLDER);
-        source = MESSAGE_TAG.matcher(source).replaceAll(tag -> {
-            Matcher key = MESSAGE_KEY.matcher(tag.group());
-            return Matcher.quoteReplacement(key.find() ? key.group(1) : tag.group());
-        });
-        source = PREFIXED_SELF_CLOSING_TAG.matcher(source).replaceAll(PLACEHOLDER);
-
-        List<String> blocks = new ArrayList<>();
-        Matcher script = SCRIPT_BLOCK.matcher(source);
-        while (script.find()) {
-            if (!EXTERNAL_SCRIPT.matcher(script.group(1)).find()) {
-                blocks.add(script.group(2));
-            }
+        List<Path> scripts = new ArrayList<>();
+        Matcher matcher = FORM_SCRIPT_TAG.matcher(source);
+        while (matcher.find()) {
+            Path script = WEBAPP_ROOT.resolve(matcher.group(1).substring(1)).normalize();
+            assertThat(script).as("script %s referenced by %s", matcher.group(1), jsp).isRegularFile();
+            scripts.add(script);
         }
-        return blocks;
+        return scripts;
     }
 
     /**
-     * Returns "function: match" for each match of {@code pattern} seen twice in one named function.
+     * Returns "handler: match" for each match of {@code pattern} seen twice in one named function
+     * or {@code carlosPage.on} handler entry.
      *
-     * <p>A source-level check that also runs without node. Each named function runs to the next
-     * one, and block scope is ignored: these handlers have no nested named functions and no
-     * same-name declarations in sibling blocks. The node check is the authoritative syntax test.</p>
+     * <p>A source-level check that also runs without node. Each handler runs to the next one, and
+     * block scope is ignored: these handlers have no nested named functions and no same-name
+     * declarations in sibling blocks. The node check is the authoritative syntax test.</p>
      */
     private static List<String> findRepeats(String script, Pattern pattern) {
         List<String> repeats = new ArrayList<>();
-        Matcher function = FUNCTION_START.matcher(script);
+        Matcher handler = HANDLER_START.matcher(script);
         List<Integer> starts = new ArrayList<>();
         List<String> names = new ArrayList<>();
-        while (function.find()) {
-            starts.add(function.start());
-            names.add(function.group(1));
+        while (handler.find()) {
+            starts.add(handler.start());
+            names.add(handler.group(1) != null ? handler.group(1) : handler.group(2));
         }
         for (int index = 0; index < starts.size(); index++) {
             int end = index + 1 < starts.size() ? starts.get(index + 1) : script.length();

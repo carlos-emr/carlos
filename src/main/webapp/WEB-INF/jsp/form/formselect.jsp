@@ -31,18 +31,20 @@
 
 
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %> 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-
-
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.btnSelectForm"/></title>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosFormSelect.js" defer="defer"/>
     </head>
 
     <body>
@@ -50,7 +52,7 @@
 
     <div class="card card-body bg-body-tertiary">
 
-        <form action="${pageContext.request.contextPath}/form/ShowForms" method="post" id="selectForm" name="selectForm">
+        <form action="${pageContext.request.contextPath}/form/ShowForms" method="post" id="selectForm" name="selectForm" data-start="form.select">
             <input type="hidden" id="savedAddSelection" name="savedAddSelection" value="${carlos:forHtmlAttribute(param.savedAddSelection)}" />
             <input type="hidden" id="savedDeleteSelection" name="savedDeleteSelection" value="${carlos:forHtmlAttribute(param.savedDeleteSelection)}" />
             
@@ -87,6 +89,7 @@
                                                          buttons aligned at their original size and lets them grow. --%>
                                                     <td><input type="submit" id="add" class="btn function"
                                                                formaction="${pageContext.request.contextPath}/form/ShowForms"
+                                                               data-on-click="form.select.save"
                                                                style="min-width:80px"
                                                                value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/> >>"
                                                     /></td>
@@ -95,6 +98,7 @@
                                                     <td>
                                                         <input type="submit" class="btn function"
                                                                formaction="${pageContext.request.contextPath}/form/HideForms"
+                                                               data-on-click="form.select.save"
                                                                id="delete" style="min-width:80px"
                                                                value="<< <fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"/>
                                                     </td>
@@ -127,9 +131,11 @@
                              "Move Down" overflowed its 100px box by 7px. --%>
                         <input type="submit" class="btn function" value="Move Up" style="min-width:100px"
                                formaction="${pageContext.request.contextPath}/form/MoveFormsUp"
+                               data-on-click="form.select.save"
                                id="up"/> <br>
                         <input type="submit" class="btn function" value="Move Down" style="min-width:100px"
                                formaction="${pageContext.request.contextPath}/form/MoveFormsDown"
+                               data-on-click="form.select.save"
                                id="down"/></td>
                 </tr>
             </table>
@@ -140,26 +146,5 @@
         </form>
     </div>
 
-    <script>
-        (function () {
-            const form = document.getElementById('selectForm');
-            const chosen = function (list) {
-                return Array.from(form.elements[list].selectedOptions, option => option.value).join(',');
-            };
-
-            // Administration puts the answer into its own page. Opened by itself, the panel is an ordinary page.
-            if (typeof registerFormSubmit === 'function') {
-                registerFormSubmit('selectForm', 'dynamic-content');
-            }
-            form.querySelectorAll('.function').forEach(function (button) {
-                button.addEventListener('click', function () {
-                    // The next panel selects the same forms again.
-                    form.elements.savedAddSelection.value = chosen('selectedAddTypes');
-                    form.elements.savedDeleteSelection.value = chosen('selectedDeleteTypes');
-                    form.action = button.formAction;
-                });
-            });
-        }());
-    </script>
     </body>
 </html>

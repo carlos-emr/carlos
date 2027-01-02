@@ -27,307 +27,62 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.CarlosProperties, java.util.Date" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao, io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmMentalHealthForm1Record" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.mentalHealthForm1.title"/></title>
-        <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
-        <link rel="stylesheet" type="text/css" media="screen"
-              href="form/labReq07Style.css">
-        <link rel="stylesheet" type="text/css" media="print" href="form/print.css">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/labReq07Style.css" media="screen"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosMentalHealthActForm.js" defer="defer"/>
     </head>
 
-    <%
-        //String formClass = "LabReq07";
-        //String formLink = "formlabreq07.jsp";
-        String formClass = "MentalHealthForm1";
-        String formLink = "formMentalHealthForm1.jsp";
-
-        boolean readOnly = false;
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        String provNo = (String) session.getAttribute("user");
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-        props = ((FrmMentalHealthForm1Record) rec).getFormCustRecord(props, provNo);
-        CarlosProperties oscarProps = CarlosProperties.getInstance();
-
-        if (request.getParameter("labType") != null) {
-            if (formId == 0) {
-                FrmLabReqPreSetDao preSetDao = (FrmLabReqPreSetDao) SpringUtils.getBean(FrmLabReqPreSetDao.class);
-                String labPreSet = request.getParameter("labType");
-                props = preSetDao.fillPropertiesByLabType(labPreSet, props);
-            }
-        }
-
-        if (request.getParameter("readOnly") != null) {
-            readOnly = true;
-        }
-
-        String patientName = props.getProperty("clientName", " , ");
-        String[] patientNames = patientName.split(",");
-
-        String[] patientDOB = props.getProperty("clientDOB", " / / ").split("/");
-        request.removeAttribute("submit");
-    %>
-
-    <fmt:message key="form.mentalHealthForm1.invalidDate" var="mentalHealthInvalidDateMessage"/>
-    <script type="text/javascript" language="Javascript">
-
-        var mentalHealthInvalidDateMessage = "${carlos:forJavaScript(mentalHealthInvalidDateMessage)}";
-
-        var temp;
-        temp = "";
-
-
-        function onPrintPDF() {
-
-            //var ret = checkAllDates();
-            //if(ret==true)
-            //{
-
-            //ret = confirm("Do you wish to save this form and view the print preview?");
-            //popupFixedPage(650,850,'<%= request.getContextPath() %>/provider/notice.htm');
-            temp = document.forms[0].action;
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndPrint?__title=MentalHealthForm1&__cfgfile=mentalHealthForm1Print&__cfgfile=mentalHealthForm1Print_2&__cfgfile=mentalHealthForm1Print_3&__template=mentalHealthForm1";
-            document.forms[0].submit.value = "printall";
-            document.forms[0].target = "_self";
-            //}
-            //return ret;
-            return true;
-        }
-
-        function onSave() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            document.forms[0].target = "_self";
-            document.forms[0].submit.value = "save";
-            var ret = checkAllDates();
-            return ret;
-        }
-
-        function onSaveExit() {
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            document.forms[0].target = "_self";
-            document.forms[0].submit.value = "exit";
-            var ret = checkAllDates();
-            if (ret == true) {
-                ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-            }
-            return ret;
-        }
-
-        function popupFixedPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-            var popup = window.open(page, "planner", windowprop);
-        }
-
-        /**
-         * DHTML date validation script. Courtesy of SmartWebby.com (http://www.smartwebby.com/dhtml/)
-         */
-// Declaring valid date character, minimum year and maximum year
-        var dtCh = "/";
-        var minYear = 1900;
-        var maxYear = 3100;
-
-        function isInteger(s) {
-            var i;
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9"))) return false;
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function stripCharsInBag(s, bag) {
-            var i;
-            var returnString = "";
-            // Search through string's characters one by one.
-            // If character is not in bag, append to returnString.
-            for (i = 0; i < s.length; i++) {
-                var c = s.charAt(i);
-                if (bag.indexOf(c) == -1) returnString += c;
-            }
-            return returnString;
-        }
-
-        function daysInFebruary(year) {
-            // February has 29 days in any year evenly divisible by four,
-            // EXCEPT for centurial years which are not also divisible by 400.
-            return (((year % 4 == 0) && ((!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28);
-        }
-
-        function DaysArray(n) {
-            for (var i = 1; i <= n; i++) {
-                this[i] = 31
-                if (i == 4 || i == 6 || i == 9 || i == 11) {
-                    this[i] = 30
-                }
-                if (i == 2) {
-                    this[i] = 29
-                }
-            }
-            return this
-        }
-
-        function isDate(dtStr) {
-            var daysInMonth = DaysArray(12)
-            var pos1 = dtStr.indexOf(dtCh)
-            var pos2 = dtStr.indexOf(dtCh, pos1 + 1)
-            var strMonth = dtStr.substring(0, pos1)
-            var strDay = dtStr.substring(pos1 + 1, pos2)
-            var strYear = dtStr.substring(pos2 + 1)
-            strYr = strYear
-            if (strDay.charAt(0) == "0" && strDay.length > 1) strDay = strDay.substring(1)
-            if (strMonth.charAt(0) == "0" && strMonth.length > 1) strMonth = strMonth.substring(1)
-            for (var i = 1; i <= 3; i++) {
-                if (strYr.charAt(0) == "0" && strYr.length > 1) strYr = strYr.substring(1)
-            }
-            month = parseInt(strMonth)
-            day = parseInt(strDay)
-            year = parseInt(strYr)
-            if (pos1 == -1 || pos2 == -1) {
-                return "format"
-            }
-            if (month < 1 || month > 12) {
-                return "month"
-            }
-            if (day < 1 || day > 31 || (month == 2 && day > daysInFebruary(year)) || day > daysInMonth[month]) {
-                return "day"
-            }
-            if (strYear.length != 4 || year == 0 || year < minYear || year > maxYear) {
-                return "year"
-            }
-            if (dtStr.indexOf(dtCh, pos2 + 1) != -1 || isInteger(stripCharsInBag(dtStr, dtCh)) == false) {
-                return "date"
-            }
-            return true
-        }
-
-
-        function checkTypeIn(obj) {
-            if (!checkTypeNum(obj.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-            }
-        }
-
-        function valDate(dateBox) {
-            if (!dateBox) {
-                alert(mentalHealthInvalidDateMessage);
-                return false;
-            }
-            try {
-                var dateString = dateBox.value;
-                if (dateString == "") {
-                    //            alert('dateString'+dateString);
-                    return true;
-                }
-                var dt = dateString.split('/');
-                if (dt[1] == null)
-                    dt = dateString.split('-');
-                var y = dt[0];
-                var m = dt[1];
-                var d = dt[2];
-                var orderString = m + '/' + d + '/' + y;
-                var pass = dt.length === 3 && dt.every(function (part) { return /^\d+$/.test(part); })
-                    && isDate(orderString);
-
-                if (pass != true) {
-                    alert(mentalHealthInvalidDateMessage);
-                    dateBox.focus();
-                    return false;
-                }
-            } catch (ex) {
-                alert(mentalHealthInvalidDateMessage);
-                dateBox.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function checkAllDates() {
-            return valDate(document.forms[0].onDate) && valDate(document.forms[0].todayDate);
-        }
-
-        function popup(link) {
-            windowprops = "height=700, width=960,location=no,"
-                + "scrollbars=yes, menubars=no, toolbars=no, resizable=no, top=0, left=0 titlebar=yes";
-            window.open(link, "_blank", windowprops);
-        }
-    </script>
-
     <body style="page: doublepage; page-break-after: right">
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="mental-health-act-form"
+          data-settings="${carlos:forJsonAttribute(page.settings)}">
 
         <input type="hidden" name="demographic_no"
-               value="<carlos:encode value='<%= props.getProperty("demographic_no", "0") %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="patientLastName"
-               value="<carlos:encode value='<%= patientNames[0].trim() %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.patientLastName}" context="htmlAttribute"/>"/>
         <input type="hidden" name="patientFirstName"
-               value="<carlos:encode value='<%= patientNames[1].trim() %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.patientFirstName}" context="htmlAttribute"/>"/>
         <input type="hidden" name="patientBirthYear"
-               value="<carlos:encode value='<%= patientDOB[0].trim() %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.patientBirthYear}" context="htmlAttribute"/>"/>
         <input type="hidden" name="patientBirthMth"
-               value="<carlos:encode value='<%= patientDOB[1].trim() %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.patientBirthMonth}" context="htmlAttribute"/>"/>
         <input type="hidden" name="patientBirthDay"
-               value="<carlos:encode value='<%= patientDOB[2].trim() %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="formId"
-               value="<carlos:encode value='<%= String.valueOf(formId) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.patientBirthDay}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.providerNoParam}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<carlos:encode value='<%= props.getProperty("formCreated", "") %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="form_class" value="<carlos:encode value='<%= formClass %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="form_link" value="<carlos:encode value='<%= formLink %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="MentalHealthForm1"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
         <input type="hidden" name="provNo"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="<carlos:encode value="${page.providerNoParam}" context="htmlAttribute"/>"/>
         <input type="hidden" name="submit" value="exit"/>
 
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
-                <td nowrap="true">
-                    <% if (!readOnly) { %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                                  onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                                 value="<fmt:message key='global.saveExit'/>"
-                                                                                                 onclick="javascript:return onSaveExit();"/> <% } %>
-                    <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="submit"
-                                                                          value="Print Pdf"
-                                                                          onclick="javascript:return onPrintPDF();"/>
+                <td nowrap="nowrap">
+                    <c:if test="${not page.readOnly}">
+                        <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="mentalHealthAct.save"/>
+                        <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="mentalHealthAct.saveExit"/>
+                    </c:if>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="mentalHealthAct.exit"/>
+                    <input type="submit" value="Print Pdf" data-on-click="mentalHealthAct.printPdf"/>
                 </td>
             </tr>
         </table>
@@ -354,7 +109,7 @@
                 <td width="403" scope="col">
                     <label>
                         <input name="physicianName" type="text" id="physicianName" size="60" maxlength="60"
-                               value="<carlos:encode value='<%= props.getProperty("physicianName", "") %>' context="htmlAttribute"/>"/>
+                               value="<carlos:encode value="${page.values.physicianName}" context="htmlAttribute"/>"/>
                     </label>
                 </td>
             </tr>
@@ -365,7 +120,7 @@
                 <td>
                     <label>
                         <input name="physicianAddress" type="text" id="physicianAddress" size="60" maxlength="260"
-                               value="<carlos:encode value='<%= props.getProperty("physicianAddress", "") %>' context="htmlAttribute"/>"/>
+                               value="<carlos:encode value="${page.values.physicianAddress}" context="htmlAttribute"/>"/>
                     </label>
                 </td>
             </tr>
@@ -376,7 +131,7 @@
                 <td>
                     <label>
                         <input name="telephoneNumber" type="text" id="telephoneNumber" size="60" maxlength="20"
-                               value="<carlos:encode value='<%= props.getProperty("telephoneNumber", "") %>' context="htmlAttribute"/>"/>
+                               value="<carlos:encode value="${page.values.telephoneNumber}" context="htmlAttribute"/>"/>
                     </label>
                 </td>
             </tr>
@@ -387,7 +142,7 @@
                 <td>
                     <label>
                         <input name="faxNumber" type="text" id="faxNumber" size="60" maxlength="20"
-                               value="<carlos:encode value='<%= props.getProperty("faxNumber", "") %>' context="htmlAttribute"/>"/>
+                               value="<carlos:encode value="${page.values.faxNumber}" context="htmlAttribute"/>"/>
                     </label>
                 </td>
             </tr>
@@ -396,7 +151,7 @@
                 <td>
                     <label>
                         <input name="onDate" type="text" id="onDate" size="60" maxlength="10"
-                               value="<carlos:encode value='<%= props.getProperty("onDate", "") %>' context="htmlAttribute"/>"/>
+                               value="<carlos:encode value="${page.values.onDate}" context="htmlAttribute"/>"/>
                     </label>
                 </td>
             </tr>
@@ -404,8 +159,8 @@
                 <td>I personally examined (print full name of person)</td>
                 <td>
                     <label>
-                        <input name="clientName" type="hidden" id="clientName" size="60" maxlength="60" readonly
-                               value="<carlos:encode value='<%= props.getProperty("clientName", "") %>' context="htmlAttribute"/>"/><carlos:encode value='<%= props.getProperty("clientName", "") %>' context="html"/>
+                        <input name="clientName" type="hidden" id="clientName" size="60" maxlength="60" readonly="readonly"
+                               value="<carlos:encode value="${page.values.clientName}" context="htmlAttribute"/>"/><carlos:encode value="${page.values.clientName}"/>
                     </label>
                 </td>
             </tr>
@@ -413,15 +168,13 @@
                 <td>whose address is (home address)</td>
                 <td>
                     <label>
-                        <input name="clientAddress" type="hidden" id="clientAddress" size="60" maxlength="250" readonly
-                               value="<carlos:encode value='<%= props.getProperty("clientAddress", "") %>' context="htmlAttribute"/>"/><carlos:encode value='<%= props.getProperty("clientAddress", "") %>' context="html"/>
+                        <input name="clientAddress" type="hidden" id="clientAddress" size="60" maxlength="250" readonly="readonly"
+                               value="<carlos:encode value="${page.values.clientAddress}" context="htmlAttribute"/>"/><carlos:encode value="${page.values.clientAddress}"/>
                     </label>
                 </td>
             </tr>
         </table>
-        <p>
-            <!--ddd -->
-        </p>
+        <p>&nbsp;</p>
         <div>
             <p>You may only sign this <strong>Form 1</strong> if you have personally examined the person within the past
                 seven days. In deciding if a Form 1 is appropriate, you must complete <strong>either </strong>Box A
@@ -443,20 +196,15 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="threatened"
-                               id="threatened" <%="checked='checked'".equals(props.getProperty("threatened", "")) ? "checked=\"checked\"" : ""%> />
+                        <input type="checkbox" name="threatened" id="threatened" ${page.checked('threatened')}/>
                     </label>
                     has threatened or is threatening to cause bodily harm to himself or herself
                 </td>
             </tr>
-
-
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="attempted"
-                               id="attempted" <%="checked='checked'".equals(props.getProperty("attempted", "")) ? "checked=\"checked\"" : ""%> />
-
+                        <input type="checkbox" name="attempted" id="attempted" ${page.checked('attempted')}/>
                     </label>
                     has attempted or is attempting to cause bodily harm to himself or herself
                 </td>
@@ -464,7 +212,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="behaved" id="behaved" <%="checked='checked'".equals(props.getProperty("behaved", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="behaved" id="behaved" ${page.checked('behaved')}/>
                     </label>
                     has behaved or is behaving violently towards another person
                 </td>
@@ -472,7 +220,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="caused" id="caused" <%="checked='checked'".equals(props.getProperty("caused", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="caused" id="caused" ${page.checked('caused')}/>
                     </label>
                     has caused or is causing another person to fear bodily harm from him or her; or
                 </td>
@@ -480,7 +228,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="shown" id="shown" <%="checked='checked'".equals(props.getProperty("shown", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="shown" id="shown" ${page.checked('shown')}/>
                     </label>
                     has shown or is showing a lack of competence to care for himself or herself
                 </td>
@@ -493,14 +241,13 @@
             <tr>
                 <td><p>My own observations:</p>
                     <label>
-                        <textarea name="observation" id="observation" cols="118"
-                                  rows="5"><carlos:encode value='<%= props.getProperty("observation", "") %>' context="html"/></textarea>
+                        <textarea name="observation" id="observation" cols="118" rows="5"><carlos:encode value="${page.values.observation}"/></textarea>
                     </label>
                     <p>&nbsp;</p></td>
             </tr>
             <tr>
                 <td><p>Facts communicated to me by others:</p>
-                    <textarea name="facts" id="facts" cols="118" rows="5"><carlos:encode value='<%= props.getProperty("facts", "") %>' context="html"/></textarea>
+                    <textarea name="facts" id="facts" cols="118" rows="5"><carlos:encode value="${page.values.facts}"/></textarea>
                     <p>&nbsp;</p></td>
             </tr>
             <tr>
@@ -514,8 +261,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="harmHimself"
-                               id="harmHimself" <%="checked='checked'".equals(props.getProperty("harmHimself", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="harmHimself" id="harmHimself" ${page.checked('harmHimself')}/>
                     </label>
                     serious bodily harm to himself or herself,
                 </td>
@@ -523,8 +269,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="harmOthers"
-                               id="harmOthers" <%="checked='checked'".equals(props.getProperty("harmOthers", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="harmOthers" id="harmOthers" ${page.checked('harmOthers')}/>
                     </label>
                     serious bodily harm to another person,
                 </td>
@@ -532,8 +277,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="impairment"
-                               id="impairment" <%="checked='checked'".equals(props.getProperty("impairment", "")) ? "checked=\"checked\"" : ""%> />
+                        <input type="checkbox" name="impairment" id="impairment" ${page.checked('impairment')}/>
                     </label>
                     serious physical impairment of himself or herself
                 </td>
@@ -546,16 +290,14 @@
             <tr>
                 <td><p>My own observastions:</p>
                     <label>
-                        <textarea name="observation2" id="observation2" cols="118"
-                                  rows="5"> <carlos:encode value='<%= props.getProperty("observation2", "") %>' context="html"/></textarea>
+                        <textarea name="observation2" id="observation2" cols="118" rows="5"><carlos:encode value="${page.values.observation2}"/></textarea>
                     </label>
                     <p>&nbsp;</p></td>
             </tr>
             <tr>
                 <td><p>Facts communicated by others:</p>
                     <label>
-                        <textarea name="facts2" id="facts2" cols="118"
-                                  rows="5"><carlos:encode value='<%= props.getProperty("facts2", "") %>' context="html"/></textarea>
+                        <textarea name="facts2" id="facts2" cols="118" rows="5"><carlos:encode value="${page.values.facts2}"/></textarea>
                     </label>
                     <p>&nbsp;</p></td>
             </tr>
@@ -579,8 +321,7 @@
             <tr>
                 <td>
                     <label>
-                        <input name="harmHimselfB" type="checkbox"
-                               id="harmHimselfB" <%="checked='checked'".equals(props.getProperty("harmHimselfB", "")) ? "checked=\"checked\"" : ""%> />
+                        <input name="harmHimselfB" type="checkbox" id="harmHimselfB" ${page.checked('harmHimselfB')}/>
                     </label>
                     serious bodily harm to himself or herself,
                 </td>
@@ -588,8 +329,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="harmOthersB"
-                               id="harmOthersB" <%="checked='checked'".equals(props.getProperty("harmOthersB", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="harmOthersB" id="harmOthersB" ${page.checked('harmOthersB')}/>
                     </label>
                     serious bodily harm to another person,
                 </td>
@@ -597,8 +337,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="deteriorationB"
-                               id="deteriorationB" <%="checked='checked'".equals(props.getProperty("deteriorationB", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="deteriorationB" id="deteriorationB" ${page.checked('deteriorationB')}/>
                     </label>
                     substantial mental or physical deterioration of himself or herself, or
                 </td>
@@ -606,8 +345,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="impairmentB"
-                               id="impairmentB" <%="checked='checked'".equals(props.getProperty("impairmentB", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="impairmentB" id="impairmentB" ${page.checked('impairmentB')}/>
                     </label>
                     serious physical impairment of himself or herself;
                 </td>
@@ -649,8 +387,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="harmHimselfB2"
-                               id="harmHimselfB2" <%="checked='checked'".equals(props.getProperty("harmHimselfB2", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="harmHimselfB2" id="harmHimselfB2" ${page.checked('harmHimselfB2')}/>
                     </label>
                     cause serious bodily harm to himself or herself, or
                 </td>
@@ -658,8 +395,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="harmOthersB2"
-                               id="harmOthersB2" <%="checked='checked'".equals(props.getProperty("harmOthersB2", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="harmOthersB2" id="harmOthersB2" ${page.checked('harmOthersB2')}/>
                     </label>
                     cause serious bodily harm to another person, or
                 </td>
@@ -667,8 +403,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="deteriorationB2"
-                               id="deteriorationB2" <%="checked='checked'".equals(props.getProperty("deteriorationB2", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="deteriorationB2" id="deteriorationB2" ${page.checked('deteriorationB2')}/>
                     </label>
                     suffer substantial mental or physical deterioration, or
                 </td>
@@ -676,8 +411,7 @@
             <tr>
                 <td>
                     <label>
-                        <input type="checkbox" name="impairmentB2"
-                               id="impairmentB2" <%="checked='checked'".equals(props.getProperty("impairmentB2", "")) ? "checked=\"checked\"" : ""%>/>
+                        <input type="checkbox" name="impairmentB2" id="impairmentB2" ${page.checked('impairmentB2')}/>
                     </label>
                     suffer serious physical impairment
                 </td>
@@ -691,16 +425,14 @@
             <tr>
                 <td><p>My own observations:</p>
                     <label>
-                        <textarea name="observationB" id="observationB" cols="118"
-                                  rows="5"><carlos:encode value='<%= props.getProperty("observationB", "") %>' context="html"/></textarea>
+                        <textarea name="observationB" id="observationB" cols="118" rows="5"><carlos:encode value="${page.values.observationB}"/></textarea>
                     </label>
                     <p>&nbsp;</p></td>
             </tr>
             <tr>
                 <td><p>Facts communicated by others:</p>
                     <label>
-                        <textarea name="factsB" id="factsB" cols="118"
-                                  rows="5"><carlos:encode value='<%= props.getProperty("factsB", "") %>' context="html"/></textarea>
+                        <textarea name="factsB" id="factsB" cols="118" rows="5"><carlos:encode value="${page.values.factsB}"/></textarea>
                     </label>
                     <p>&nbsp;</p></td>
             </tr>
@@ -716,18 +448,18 @@
             <tr>
                 <td width="40%">Today's date<label>
                     <input name="todayDate" type="text" id="todayDate" size="20" maxlength="10"
-                           value="<carlos:encode value='<%= props.getProperty("todayDate","") %>' context="htmlAttribute"/>"/>
+                           value="<carlos:encode value="${page.values.todayDate}" context="htmlAttribute"/>"/>
                 </label>
                 </td>
                 <td width="60%"><p>Today's time
                     <input name="todayTime" type="text" id="todayTime" size="20" maxlength="8"
-                           value="<carlos:encode value='<%= props.getProperty("todayTime","") %>' context="htmlAttribute"/>"/>
+                           value="<carlos:encode value="${page.values.todayTime}" context="htmlAttribute"/>"/>
                 </p></td>
             </tr>
             <tr>
                 <td colspan="2">Examining physician's signature (signature of physician)<label>
                     <input name="signature" type="text" id="signature" size="60" maxlength="60"
-                           value="<carlos:encode value='<%= props.getProperty("signature","") %>' context="htmlAttribute"/>"/>
+                           value="<carlos:encode value="${page.values.signature}" context="htmlAttribute"/>"/>
                 </label>
                 </td>
             </tr>
@@ -749,47 +481,39 @@
             <tr>
                 <td height="42">Date and time detention commences
                     <input name="datetimeOfDetention" type="text" id="datetimeOfDetention" size="20" maxlength="20"
-                           value="<carlos:encode value='<%= props.getProperty("datetimeOfDetention","") %>' context="htmlAttribute"/>"/>
-
+                           value="<carlos:encode value="${page.values.datetimeOfDetention}" context="htmlAttribute"/>"/>
                 </td>
                 <td height="42">Signature of physician
                     <input name="signature1" type="text" id="signature1" size="60" maxlength="60"
-                           value="<carlos:encode value='<%= props.getProperty("signature1","") %>' context="htmlAttribute"/>"/>
-
+                           value="<carlos:encode value="${page.values.signature1}" context="htmlAttribute"/>"/>
                 </td>
             </tr>
-
             <tr>
                 <td height="42">Date and time Form42 Delivered &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<label>
                     <input name="datetimeOfDelivered" type="text" id="datetimeOfDelivered" size="20" maxlength="20"
-                           value="<carlos:encode value='<%= props.getProperty("datetimeOfDelivered","") %>' context="htmlAttribute"/>"/>
+                           value="<carlos:encode value="${page.values.datetimeOfDelivered}" context="htmlAttribute"/>"/>
                 </label>
                 </td>
                 <td>Signature of physician<label>
                     <input name="signature2" type="text" id="signature2" size="60" maxlength="60"
-                           value="<carlos:encode value='<%= props.getProperty("signature2","") %>' context="htmlAttribute"/>"/>
+                           value="<carlos:encode value="${page.values.signature2}" context="htmlAttribute"/>"/>
                 </label>
                 </td>
             </tr>
-
         </table>
 
-
-        <table class="Head" class="hidePrint">
+        <table class="Head hidePrint">
             <tr>
-                <td nowrap="true">
-                    <% if (!readOnly) { %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                                  onclick="javascript:return onSave();"/> <input type="submit"
-                                                                                                 value="<fmt:message key='global.saveExit'/>"
-                                                                                                 onclick="javascript:return onSaveExit();"/> <% } %>
-                    <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="submit"
-                                                                          value="Print Pdf"
-                                                                          onclick="javascript:return onPrintPDF();"/>
+                <td nowrap="nowrap">
+                    <c:if test="${not page.readOnly}">
+                        <input type="submit" value="<fmt:message key='global.save'/>" data-on-click="mentalHealthAct.save"/>
+                        <input type="submit" value="<fmt:message key='global.saveExit'/>" data-on-click="mentalHealthAct.saveExit"/>
+                    </c:if>
+                    <input type="submit" value="<fmt:message key='global.btnExit'/>" data-on-click="mentalHealthAct.exit"/>
+                    <input type="submit" value="Print Pdf" data-on-click="mentalHealthAct.printPdf"/>
                 </td>
             </tr>
         </table>
-
     </form>
     </body>
 </html>

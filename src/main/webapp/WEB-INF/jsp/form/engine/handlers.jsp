@@ -32,6 +32,7 @@
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <fmt:setLocale value="${page.language()}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(page.language())}">
 <head>

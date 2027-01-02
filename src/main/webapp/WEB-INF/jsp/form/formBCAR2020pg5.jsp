@@ -28,78 +28,39 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-
-<%
-    String user = (String) session.getAttribute("user");
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + user;
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, java.util.Properties" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-<%@ page import="io.github.carlos_emr.carlos.form.FrmBCAR2020Record" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String formClass = "BCAR2020";
-    Integer pageNo = 5;
-    String formLink = "formBCAR2020pg5.jsp";
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    String provNo = (String) session.getAttribute("user");
-    String providerNo = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : loggedInInfo.getLoggedInProviderNo();
-    String appointment = request.getParameter("appointmentNo") != null ? request.getParameter("appointmentNo") : "";
 
-    FrmBCAR2020Record rec = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(formClass);
-    Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId, pageNo);
-%>
-<!DOCTYPE HTML>
-<html>
+
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
         <title><fmt:message key="form.formBCAR2020pg5.title"/></title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript"
-                src="<%=request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/js/formBCAR2020Record.js" integrity="sha384-uKUxKad/g1pxGBGZNBDg4xZrNpozJgTottyqSYy+IWJxSXkIp8SxQMc4gB+9vKA9"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" type="text/javascript"></script>
+        <carlos:stylesheet media="all" href="/share/calendar/calendar.css" title="win2k-cold-1"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/css/formBCAR2020.css"/>
 
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
-        <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"
-                type="text/javascript"></script>
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css">
-
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css">
-        <link rel="stylesheet" href="<%=request.getContextPath()%>/css/formBCAR2020.css">
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <fmt:message key="global.javascript.calendar" var="calendarTexts"/>
+        <carlos:script src="/share/calendar/lang/${calendarTexts}" defer="defer"/>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/js/jquery.are-you-sure.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/formBCAR2020Record.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosBcar2020Page.js" defer="defer"/>
 
         <!-- Field Naming Scheme throughout BCAR2020
                 c_XXXX Is a checkbox field
@@ -107,63 +68,20 @@
                 t_XXXX Is a textbox field containing text
                 s_XXXX Is a drop down field (select field)
         -->
-
-        <script type="text/javascript">
-            $(document).ready(function () {
-                init(5);
-                $('form').areYouSure({'addRemoveFieldsMarksDirty': true});
-            });
-
-            /*
-            * JQuery dirty form check
-            */
-            $(function () {
-
-                //dirty form enable/disable save button.
-                $("form").find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                $("form").find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-
-                $('form').on('dirty.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').removeAttr('disabled');
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').attr('disabled', true);
-                });
-
-                $('form').on('clean.areYouSure', function () {
-
-                    $(this).find('input[value="<fmt:message key="global.save"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.saveExit"/>"]').attr('disabled', true);
-                    $(this).find('input[value="<fmt:message key="global.btnExit"/>"]').removeAttr('disabled');
-                });
-
-            });
-
-            /*
-             * reload the are you sure form check. Usually after a
-             * javascript is run.
-             */
-            const recheckForm = function () {
-                $('form').trigger('checkform.areYouSure');
-            }
-        </script>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
     </head>
 
-    <body bgproperties="fixed">
+<body bgproperties="fixed">
     <div id="maincontent">
         <div id="content_bar" class="innertube">
-            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post">
-                <input type="hidden" id="demographicNo" name="demographicNo" value="<%=demoNo%>"/>
-                <input type="hidden" id="formId" name="formId" value="<%=formId%>"/>
-                <input type="hidden" name="provider_no" value=<carlos:encode value='<%= providerNo %>' context="htmlUnquotedAttribute"/>/>
-                <input type="hidden" id="user" name="provNo" value=<%=provNo%>/>
+            <form action="${pageContext.request.contextPath}/form/BCAR2020Save" method="post" data-start="bcar2020" data-settings="${carlos:forJsonAttribute(page.settings)}">
+                <input type="hidden" id="demographicNo" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+                <input type="hidden" id="formId" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+                <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
+                <input type="hidden" id="user" name="provNo" value="${carlos:forHtmlAttribute(page.provNo)}"/>
 
-                <input type="hidden" name="forwardTo" value="<%=pageNo%>"/>
-                <input type="hidden" name="pageNo" value="<%=pageNo%>"/>
-                <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
+                <input type="hidden" name="forwardTo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="pageNo" value="${carlos:forHtmlAttribute(page.pageNo)}"/>
+                <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
 
                 <input type="hidden" id="printPg1" name="printPg1" value=""/>
                 <input type="hidden" id="printPg2" name="printPg2" value=""/>
@@ -176,12 +94,11 @@
                 <table class="sectionHeader hidePrint">
                     <tr>
                         <td align="left" rowspan="2" width="58%" style="padding:10px !important;">
-                            <input type="submit" class="btn btn-primary" value="<fmt:message key="global.save"/>" onclick="return onSave();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key='global.saveExit'/>"
-                                   onclick="return onSaveExit();"/>
+                            <input type="submit" class="btn btn-primary" data-bcar-button="save" data-on-click="bcar2020.save" value="<fmt:message key='global.save'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-bcar-button="save-exit" data-on-click="bcar2020.save-exit" value="<fmt:message key='global.saveExit'/>"/>
 
-                            <input type="submit" class="btn btn-danger" value="<fmt:message key="global.btnExit"/>" onclick="window.close();"/>
-                            <input type="submit" class="btn btn-secondary" value="<fmt:message key="global.btnPrint"/>" onclick="return onPrint();"/>
+                            <input type="submit" class="btn btn-danger" data-bcar-button="exit" data-on-click="bcar2020.exit" value="<fmt:message key='global.btnExit'/>"/>
+                            <input type="submit" class="btn btn-secondary" data-on-click="bcar2020.print" value="<fmt:message key='global.btnPrint'/>"/>
                             <span style="display:none"><input id="printBtn" type="submit" value="PrintIt"/></span>
 
                         </td>
@@ -191,21 +108,21 @@
                             </b>
                         </td>
                         <td align="right" width="37%">
-                            <a href="javascript:void(0);" onclick="return onPageChange('1');"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="1"><fmt:message key="form.formBCAR2020pg3.link.part1"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('2');"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="2"><fmt:message key="form.formBCAR2020pg3.link.part2page1"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('3');"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="3"><fmt:message key="form.formBCAR2020pg3.link.part2page2"/></a>
                         </td>
                     </tr>
                     <tr>
                         <td align="right">
-                            <a href="javascript:void(0);" onclick="return onPageChange('6');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="6" class="small10"><fmt:message key="form.formBCAR2020pg3.link.attachments"/></a>
                             |
-                            <a href="javascript:void(0);" onclick="return onPageChange('4');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage1"/></a>
+                            <a href="#" data-on-click="bcar2020.page-change" data-page-no="4" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage1"/></a>
                             |
                             <b>
-                                <a href="javascript:void(0);" onclick="return onPageChange('5');" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage2"/></a>
+                                <a href="#" data-on-click="bcar2020.page-change" data-page-no="5" class="small10"><fmt:message key="form.formBCAR2020pg3.link.referencePage2"/></a>
                             </b>
                         </td>
                     </tr>
@@ -250,63 +167,63 @@
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterNutrition" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterNutrition", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterNutrition" ${page.checked('c_1st3rdTrimesterNutrition')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.nutritionFolicAcid"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterWeightGain" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterWeightGain", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterWeightGain" ${page.checked('c_1st3rdTrimesterWeightGain')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.healthyWeightGain"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterPhysicalActivity" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterPhysicalActivity", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterPhysicalActivity" ${page.checked('c_1st3rdTrimesterPhysicalActivity')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.physicalActivity"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterOccupation" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterOccupation", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterOccupation" ${page.checked('c_1st3rdTrimesterOccupation')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.occupationalConcerns"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterPersonalSafety" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterPersonalSafety", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterPersonalSafety" ${page.checked('c_1st3rdTrimesterPersonalSafety')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.personalSafety"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterSupportSystem" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterSupportSystem", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterSupportSystem" ${page.checked('c_1st3rdTrimesterSupportSystem')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.supportSystem"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterMentalHealth" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterMentalHealth", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterMentalHealth" ${page.checked('c_1st3rdTrimesterMentalHealth')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.mentalHealth"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterSubstanceUse" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterSubstanceUse", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterSubstanceUse" ${page.checked('c_1st3rdTrimesterSubstanceUse')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.substanceUse"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterSexualActivity" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterSexualActivity", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterSexualActivity" ${page.checked('c_1st3rdTrimesterSexualActivity')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.sexualActivity"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterImmunization" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterImmunization", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterImmunization" ${page.checked('c_1st3rdTrimesterImmunization')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.immunization"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1st3rdTrimesterVBAC" <carlos:encode value='<%= props.getProperty("c_1st3rdTrimesterVBAC", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1st3rdTrimesterVBAC" ${page.checked('c_1st3rdTrimesterVBAC')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.vbacCounseling"/>
                                                 </div>
                                             </td>
@@ -331,63 +248,63 @@
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterNausea" <carlos:encode value='<%= props.getProperty("c_1stTrimesterNausea", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterNausea" ${page.checked('c_1stTrimesterNausea')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.nauseaVomiting"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterSafety" <carlos:encode value='<%= props.getProperty("c_1stTrimesterSafety", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterSafety" ${page.checked('c_1stTrimesterSafety')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.safety"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterOralHealth" <carlos:encode value='<%= props.getProperty("c_1stTrimesterOralHealth", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterOralHealth" ${page.checked('c_1stTrimesterOralHealth')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.oralHealth"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterExposures" <carlos:encode value='<%= props.getProperty("c_1stTrimesterExposures", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterExposures" ${page.checked('c_1stTrimesterExposures')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.exposures"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterTravel" <carlos:encode value='<%= props.getProperty("c_1stTrimesterTravel", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterTravel" ${page.checked('c_1stTrimesterTravel')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.travel"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterGeneticScreening" <carlos:encode value='<%= props.getProperty("c_1stTrimesterGeneticScreening", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterGeneticScreening" ${page.checked('c_1stTrimesterGeneticScreening')} />
                                                     Prenatal genetic screening
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterEarlyLoss" <carlos:encode value='<%= props.getProperty("c_1stTrimesterEarlyLoss", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterEarlyLoss" ${page.checked('c_1stTrimesterEarlyLoss')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.earlyPregnancyLoss"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterRoutine" <carlos:encode value='<%= props.getProperty("c_1stTrimesterRoutine", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterRoutine" ${page.checked('c_1stTrimesterRoutine')} />
                                                     Routine prenatal care, emergency contact/ on-call providers
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterBreastfeeding" <carlos:encode value='<%= props.getProperty("c_1stTrimesterBreastfeeding", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterBreastfeeding" ${page.checked('c_1stTrimesterBreastfeeding')} />
                                                     Breastfeeding: attitudes/beliefs
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterQualityEducation" <carlos:encode value='<%= props.getProperty("c_1stTrimesterQualityEducation", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterQualityEducation" ${page.checked('c_1stTrimesterQualityEducation')} />
                                                     Quality educational resources
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_1stTrimesterPublicServices" <carlos:encode value='<%= props.getProperty("c_1stTrimesterPublicServices", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_1stTrimesterPublicServices" ${page.checked('c_1stTrimesterPublicServices')} />
                                                     Public health services / programs
                                                 </div>
                                             </td>
@@ -412,58 +329,58 @@
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterBleeding" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterBleeding", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterBleeding" ${page.checked('c_2ndTrimesterBleeding')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.bleeding"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterPretermLabour" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterPretermLabour", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterPretermLabour" ${page.checked('c_2ndTrimesterPretermLabour')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.pretermLabourSignsSymptoms"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterPROM" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterPROM", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterPROM" ${page.checked('c_2ndTrimesterPROM')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.prom"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterLifestyle" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterLifestyle", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterLifestyle" ${page.checked('c_2ndTrimesterLifestyle')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.lifestyleAndSocialRiskAssessment"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterGestationalDiab" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterGestationalDiab", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterGestationalDiab" ${page.checked('c_2ndTrimesterGestationalDiab')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.gestationalDiabetesScreening"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterPrenatalClasses" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterPrenatalClasses", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterPrenatalClasses" ${page.checked('c_2ndTrimesterPrenatalClasses')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.prenatalClasses"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterBirthOptions" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterBirthOptions", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterBirthOptions" ${page.checked('c_2ndTrimesterBirthOptions')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.birthOptionsAndPracticesThatPromoteHealthyBirth"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterBirthPlan" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterBirthPlan", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterBirthPlan" ${page.checked('c_2ndTrimesterBirthPlan')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.birthPlanTravelOtherCommunity"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterBreastfeeding" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterBreastfeeding", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterBreastfeeding" ${page.checked('c_2ndTrimesterBreastfeeding')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.breastfeedingAndImportanceOfImmediateUninterruptedSkinToSkinCare"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_2ndTrimesterPostpartumContra" <carlos:encode value='<%= props.getProperty("c_2ndTrimesterPostpartumContra", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_2ndTrimesterPostpartumContra" ${page.checked('c_2ndTrimesterPostpartumContra')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.postpartumContraception"/>
                                                 </div>
                                             </td>
@@ -488,108 +405,108 @@
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterFetalMovement" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterFetalMovement", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterFetalMovement" ${page.checked('c_3rdTrimesterFetalMovement')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.fetalMovement"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterEmergencyContact" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterEmergencyContact", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterEmergencyContact" ${page.checked('c_3rdTrimesterEmergencyContact')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.emergencyContactOnCallProviders"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterECV" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterECV", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterECV" ${page.checked('c_3rdTrimesterECV')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.ecvBreechDeliveryElectiveCesareanDeliveryIfApplicable"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterIndicationsInduction" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterIndicationsInduction", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterIndicationsInduction" ${page.checked('c_3rdTrimesterIndicationsInduction')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.indicationsForInductionOfLabour"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterSignsLabour" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterSignsLabour", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterSignsLabour" ${page.checked('c_3rdTrimesterSignsLabour')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.signsSymptomsOfLabourAndAdmissionTiming"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterBirthPlan" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterBirthPlan", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterBirthPlan" ${page.checked('c_3rdTrimesterBirthPlan')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.birthPlanLabourSupportPainManagement"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterPotentialInterventions" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterPotentialInterventions", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterPotentialInterventions" ${page.checked('c_3rdTrimesterPotentialInterventions')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.potentialInterventionsBloodProducts"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterGenitalHerpes" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterGenitalHerpes", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterGenitalHerpes" ${page.checked('c_3rdTrimesterGenitalHerpes')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.genitalHerpesSuppression"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterGBSScreening" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterGBSScreening", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterGBSScreening" ${page.checked('c_3rdTrimesterGBSScreening')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.gbsScreeningProphylaxis"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterCordBloodBanking" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterCordBloodBanking", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterCordBloodBanking" ${page.checked('c_3rdTrimesterCordBloodBanking')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.cordBloodBanking"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterErythromycin" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterErythromycin", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterErythromycin" ${page.checked('c_3rdTrimesterErythromycin')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.erythromycinOphthalmiaProphylaxisTreatment"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterVitaminK" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterVitaminK", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterVitaminK" ${page.checked('c_3rdTrimesterVitaminK')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.vitaminKProphylaxis"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterNewbornCare" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterNewbornCare", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterNewbornCare" ${page.checked('c_3rdTrimesterNewbornCare')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.newbornCareScreeningCircumcisionFollowup"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterBreastfeeding" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterBreastfeeding", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterBreastfeeding" ${page.checked('c_3rdTrimesterBreastfeeding')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.breastfeedingAdjustmentSkillsSupport"/>
                                                 </div>
                                             </td>
                                             <td width="25%">
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterPostpartumCare" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterPostpartumCare", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterPostpartumCare" ${page.checked('c_3rdTrimesterPostpartumCare')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.postpartumCare"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterPostpartumContraception" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterPostpartumContraception", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterPostpartumContraception" ${page.checked('c_3rdTrimesterPostpartumContraception')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.postpartumContraception"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterDischargePlanning" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterDischargePlanning", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterDischargePlanning" ${page.checked('c_3rdTrimesterDischargePlanning')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.dischargePlanningCarSeatSafety"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterInfantSleep" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterInfantSleep", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterInfantSleep" ${page.checked('c_3rdTrimesterInfantSleep')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.infantSafeSleep"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterWorkPlan" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterWorkPlan", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterWorkPlan" ${page.checked('c_3rdTrimesterWorkPlan')} />
                                                     <fmt:message key="form.formBCAR2020pg5.label.workPlanMaternityLeave"/>
                                                 </div>
                                                 <div class="reference-pad">
                                                     <input type="checkbox"
-                                                           name="c_3rdTrimesterEPDSScreening" <carlos:encode value='<%= props.getProperty("c_3rdTrimesterEPDSScreening", "").equals("X") ? "checked" : "" %>' context="htmlAttribute"/> />
+                                                           name="c_3rdTrimesterEPDSScreening" ${page.checked('c_3rdTrimesterEPDSScreening')} />
                                                     EPDS screening
                                                 </div>
                                             </td>
@@ -608,7 +525,7 @@
         <p class="validateTips"></p>
         <p><fmt:message key="form.formBCAR2020pg3.msg.saveBeforePrint"/></p>
         <div>
-            <input type="checkbox" onclick="return printSelectAll();" id="print_all"
+            <input type="checkbox" data-on-click="bcar2020.print-select-all" id="print_all"
                    class="text ui-widget-content ui-corner-all"/>
             <label for="print_all" class="small10"><fmt:message key="form.formBCAR2020pg3.label.selectAll"/></label>
         </div>

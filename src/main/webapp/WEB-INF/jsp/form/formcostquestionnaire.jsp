@@ -29,129 +29,32 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
-
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
-<%
-    String formClass = "CostQuestionnaire";
-    String formLink = "formcostquestionnaire.jsp";
-
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
-
-    //get project_home
-    String project_home = request.getContextPath().substring(1);
-%>
-<%
-    boolean bView = false;
-    if (request.getParameter("view") != null && request.getParameter("view").equals("1")) bView = true;
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.costQuestionnaire.title"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/css/carlosPage.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+        </style>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/form/formScripts.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosRehabPartA.js" defer="defer"/>
     </head>
 
-
-    <script type="text/javascript" language="Javascript">
-        var choiceFormat = new Array(6, 7, 10, 11, 30, 31, 34, 35, 37, 38, 42, 43);
-        var allNumericField = new Array(8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 25, 26, 28, 29, 32, 33, 36, 39, 40, 41, 44, 46, 48, 50);
-        var allMatch = null;
-        var action = "/<%=project_home%>/form/SaveForm";
-
-        function backToPage1() {
-            document.getElementById('page1').style.display = 'block';
-            document.getElementById('page2').style.display = 'none';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage2() {
-            var checkboxes = new Array(6, 7, 10, 11);
-            var a = new Array(0, 9999, 23, 26, 29);
-            var allInputs = new Array(a);
-            var numericFields = new Array(8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 25, 26, 28, 29);
-            if (is1CheckboxChecked(0, checkboxes) == true && allAreNumeric(0, numericFields) == true && areInRange(0, allInputs) == true && isFormCompleted(6, 19, 2, 8) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'block';
-                document.getElementById('page3').style.display = 'none';
-
-            }
-        }
-
-        function backToPage2() {
-            document.getElementById('page1').style.display = 'none';
-            document.getElementById('page2').style.display = 'block';
-            document.getElementById('page3').style.display = 'none';
-        }
-
-        function goToPage3() {
-            var checkboxes = new Array(30, 31, 34, 35, 37, 38, 42, 43);
-            var numericFields = new Array(32, 33, 36, 39, 40, 41, 44, 46, 48, 50);
-            if (is1CheckboxChecked(0, checkboxes) == true && allAreNumeric(0, numericFields) == true && isFormCompleted(30, 50, 4, 0) == true) {
-                document.getElementById('page1').style.display = 'none';
-                document.getElementById('page2').style.display = 'none';
-                document.getElementById('page3').style.display = 'block';
-
-            }
-        }
-
-        function checkBeforeSave() {
-            if (document.getElementById('page3').style.display == 'block') {
-                if (isFormCompleted(51, 64, 1, 0) == true)
-                    return true;
-            } else {
-                if (isFormCompleted(6, 19, 2, 8) == true && isFormCompleted(30, 50, 4, 0) == true && isFormCompleted(51, 64, 1, 0) == true)
-                    return true;
-            }
-
-            return false;
-        }
-
-        function roundCost(index) {
-            var originalNb = document.forms[0].elements[index].value;
-            var newNb = Math.round(originalNb);
-            document.forms[0].elements[index].value = newNb;
-        }
-    </script>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/form/formScripts.js">
-    </script>
-
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0"
-          onload="window.resizeTo(768,768)">
+    <body style="margin: 0">
     <!--
     @oscar.formDB Table="formAdf"
     @oscar.formDB Field="ID" Type="int(10)" Null="NOT NULL" Key="PRI" Default="" Extra="auto_increment"
@@ -160,15 +63,15 @@
     @oscar.formDB Field="formCreated" Type="date" Null="" Default="NULL"
     @oscar.formDB Field="formEdited" Type="timestamp"
     -->
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post" data-start="rehab-part-a" data-config='{"choiceFormat":[["seenDoctorY","seenDoctorN"],["otherProviderY","otherProviderN"],["plannedHospN","plannedHospY"],["nursingHomeN","nursingHomeY"],["emergencyN","emergencyY"],["walkinN","walkinY"]],"allNumericField":["familyPhyVisits","specialistVisits","visitNurse","homeMaker","physiotherapist","therapist","psychologist","socialWorker","supportGroup","mealOnWheels","other","paidServiceHour1","paidServiceCost1","paidServiceHour2","paidServiceCost2","paidServiceHour3","paidServiceCost3","plannedHospAdmitted","plannedHospDays","nursingHomeDays","emergency911","emergency","emergencyAmbulance","walkin","itemCost1","itemCost2","itemCost3"],"pages":[{"answers":[["seenDoctorY","seenDoctorN"],["otherProviderY","otherProviderN"]],"numericFields":["familyPhyVisits","specialistVisits","visitNurse","homeMaker","physiotherapist","therapist","psychologist","socialWorker","supportGroup","mealOnWheels","other","paidServiceHour1","paidServiceCost1","paidServiceHour2","paidServiceCost2","paidServiceHour3","paidServiceCost3"],"ranges":[[0,9999,"paidServiceCost1","paidServiceCost2","paidServiceCost3"]],"checks":[{"start":"seenDoctorY","end":"mealOnWheels","minCheck":2,"minText":8}]},{"answers":[["plannedHospN","plannedHospY"],["nursingHomeN","nursingHomeY"],["emergencyN","emergencyY"],["walkinN","walkinY"]],"numericFields":["plannedHospAdmitted","plannedHospDays","nursingHomeDays","emergency911","emergency","emergencyAmbulance","walkin","itemCost1","itemCost2","itemCost3"],"checks":[{"start":"plannedHospN","end":"itemCost3","minCheck":4,"minText":0}]},{"checks":[{"start":"employed","end":"homemakerWithOutPaid","minCheck":1,"minText":0}],"saveChecksCurrent":true}]}'>
 
     <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
+               value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
+        <input type="hidden" name="form_class" value="CostQuestionnaire"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table border="0" cellspacing="0" cellpadding="0" width="740px"
@@ -200,17 +103,17 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
-                                                                   name="seenDoctorY" <%= props.getProperty("seenDoctorY", "") %> />
+                                                                   name="seenDoctorY" ${page.checked('seenDoctorY')} />
                                         </td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
-                                                                  name="seenDoctorN" <%= props.getProperty("seenDoctorN", "") %> />
+                                                                  name="seenDoctorN" ${page.checked('seenDoctorN')} />
                                         </td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/>:</td>
                                         <td width="25%"><fmt:message key="form.costQuestionnaire.familyPhysician"/></td>
                                         <td width="20%"><fmt:message key="form.costQuestionnaire.numberOfVisits"/></td>
                                         <td width="20%"><input type="text" name="familyPhyVisits"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("familyPhyVisits", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.familyPhyVisits}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -219,7 +122,7 @@
                                         <td width="20%"><fmt:message key="form.costQuestionnaire.numberOfVisits"/></td>
                                         <td width="20%"><input type="text" name="specialistVisits"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("specialistVisits", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.specialistVisits}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -232,10 +135,10 @@
                                         <td></td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
                                                                    name="otherProviderY"
-                                                <%= props.getProperty("otherProviderY", "") %> /></td>
+                                                ${page.checked('otherProviderY')} /></td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
                                                                   name="otherProviderN"
-                                                <%= props.getProperty("otherProviderN", "") %> /></td>
+                                                ${page.checked('otherProviderN')} /></td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/>:</td>
                                         <td colspan="3"></td>
                                     </tr>
@@ -253,14 +156,14 @@
                                                     <td><fmt:message key="form.costQuestionnaire.visitingNurse"/></td>
                                                     <td align="center"><input type="text" name="visitNurse"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("visitNurse", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.visitNurse}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.homeMaker"/></td>
                                                     <td align="center"><input type="text" name="homeMaker"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("homeMaker", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.homeMaker}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
@@ -268,49 +171,49 @@
                                                     <td align="center"><input type="text"
                                                                               name="physiotherapist" size="5"
                                                                               class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("physiotherapist", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.physiotherapist}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.occupationalTherapist"/></td>
                                                     <td align="center"><input type="text" name="therapist"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("therapist", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.therapist}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td>Psychologist</td>
                                                     <td align="center"><input type="text" name="psychologist"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("psychologist", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.psychologist}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.socialWorker"/></td>
                                                     <td align="center"><input type="text" name="socialWorker"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("socialWorker", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.socialWorker}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.supportGroup"/></td>
                                                     <td align="center"><input type="text" name="supportGroup"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("supportGroup", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.supportGroup}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.mealOnWheels"/></td>
                                                     <td align="center"><input type="text" name="mealOnWheels"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("mealOnWheels", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.mealOnWheels}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td>Other</td>
                                                     <td align="center"><input type="text" name="other"
                                                                               size="5" class="textbox"
-                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("other", "")) %>"/>
+                                                                              value="<carlos:encode value="${page.values.other}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -332,50 +235,50 @@
                                                 <tr>
                                                     <td width="40%"><input type="text" name="paidService1"
                                                                            size="40" class="textbox"
-                                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService1", "")) %>"/>
+                                                                           value="<carlos:encode value="${page.values.paidService1}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="25%"><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text"
                                                                                       name="paidServiceHour1" size="5"
                                                                                       class="textbox"
-                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour1", "")) %>"/>
+                                                                                      value="<carlos:encode value="${page.values.paidServiceHour1}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td width="35%"><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
-                                                                                 onchange="javascript:roundCost('23')"
+                                                                                 data-on-change="rehab-part-a.round-cost"
                                                                                  name="paidServiceCost1"
                                                                                  size="20" class="textbox"
-                                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost1", "")) %>"/>
+                                                                                 value="<carlos:encode value="${page.values.paidServiceCost1}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="paidService2" size="40"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService2", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.paidService2}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text" name="paidServiceHour2"
                                                                           size="5" class="textbox"
-                                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour2", "")) %>"/>
+                                                                          value="<carlos:encode value="${page.values.paidServiceHour2}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
-                                                                     onchange="javascript:roundCost('26')"
+                                                                     data-on-change="rehab-part-a.round-cost"
                                                                      name="paidServiceCost2"
                                                                      size="20" class="textbox"
-                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost2", "")) %>"/>
+                                                                     value="<carlos:encode value="${page.values.paidServiceCost2}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="paidService3" size="40"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService3", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.paidService3}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text" name="paidServiceHour3"
                                                                           size="5" class="textbox"
-                                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour3", "")) %>"/>
+                                                                          value="<carlos:encode value="${page.values.paidServiceHour3}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
-                                                                     onchange="javascript:roundCost('29')"
+                                                                     data-on-change="rehab-part-a.round-cost"
                                                                      name="paidServiceCost3"
                                                                      size="20" class="textbox"
-                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost3", "")) %>"/>
+                                                                     value="<carlos:encode value="${page.values.paidServiceCost3}" context="htmlAttribute"/>"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -394,7 +297,7 @@
                         </tr>
                         <tr class="subject">
                             <td></td>
-                            <td align="right"><a href="javascript: goToPage2();"><fmt:message key="form.costQuestionnaire.nextPage"/> >></a></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next"><fmt:message key="form.costQuestionnaire.nextPage"/> >></button></td>
                         </tr>
                     </table>
                 </td>
@@ -419,16 +322,16 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
-                                                                  name="plannedHospN" <%= props.getProperty("plannedHospN", "") %> />
+                                                                  name="plannedHospN" ${page.checked('plannedHospN')} />
                                         </td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
-                                                                   name="plannedHospY" <%= props.getProperty("plannedHospY", "") %> />
+                                                                   name="plannedHospY" ${page.checked('plannedHospY')} />
                                         </td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesAdmitted"/></td>
                                         <td width="25%"><input type="text"
                                                                name="plannedHospAdmitted" size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plannedHospAdmitted", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.plannedHospAdmitted}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -436,7 +339,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDaysInHospital"/></td>
                                         <td width="25%"><input type="text" name="plannedHospDays"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plannedHospDays", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.plannedHospDays}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -451,16 +354,16 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
-                                                                  name="nursingHomeN" <%= props.getProperty("nursingHomeN", "") %> />
+                                                                  name="nursingHomeN" ${page.checked('nursingHomeN')} />
                                         </td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
-                                                                   name="nursingHomeY" <%= props.getProperty("nursingHomeY", "") %> />
+                                                                   name="nursingHomeY" ${page.checked('nursingHomeY')} />
                                         </td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDays"/></td>
                                         <td width="25%"><input type="text" name="nursingHomeDays"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nursingHomeDays", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.nursingHomeDays}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -475,16 +378,16 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
-                                                                  name="emergencyN" <%= props.getProperty("emergencyN", "") %> />
+                                                                  name="emergencyN" ${page.checked('emergencyN')} />
                                         </td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
-                                                                   name="emergencyY" <%= props.getProperty("emergencyY", "") %> />
+                                                                   name="emergencyY" ${page.checked('emergencyY')} />
                                         </td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesCall911"/></td>
                                         <td width="25%"><input type="text" name="emergency911"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergency911", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.emergency911}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -492,14 +395,14 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesEmergency"/></td>
                                         <td width="25%"><input type="text" name="emergency" size="5"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergency", "")) %>"/></td>
+                                                               value="<carlos:encode value="${page.values.emergency}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4"></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.question.ambulanceCount"/></td>
                                         <td width="25%"><input type="text" name="emergencyAmbulance"
                                                                size="5" class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergencyAmbulance", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.emergencyAmbulance}" context="htmlAttribute"/>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -514,16 +417,16 @@
                                     <tr bgcolor="white">
                                         <td width="5%"></td>
                                         <td width="10%"><fmt:message key="global.no"/> <input type="checkbox" class="checkbox"
-                                                                  name="walkinN" <%= props.getProperty("walkinN", "") %> />
+                                                                  name="walkinN" ${page.checked('walkinN')} />
                                         </td>
                                         <td width="10%"><fmt:message key="global.yes"/> <input type="checkbox" class="checkbox"
-                                                                   name="walkinY" <%= props.getProperty("walkinY", "") %> />
+                                                                   name="walkinY" ${page.checked('walkinY')} />
                                         </td>
                                         <td width="10%"><fmt:message key="form.costQuestionnaire.ifYes"/></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDays"/></td>
                                         <td width="25%"><input type="text" name="walkin" size="5"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("walkin", "")) %>"/></td>
+                                                               value="<carlos:encode value="${page.values.walkin}" context="htmlAttribute"/>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="6">&nbsp;</td>
@@ -548,29 +451,29 @@
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased1" size="40"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased1", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.itemPurchased1}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost1" size="10"
                                                                 class="textbox"
-                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost1", "")) %>"/></td>
+                                                                value="<carlos:encode value="${page.values.itemCost1}" context="htmlAttribute"/>"/></td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased2" size="40"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased2", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.itemPurchased2}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost2" size="10"
                                                                 class="textbox"
-                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost2", "")) %>"/></td>
+                                                                value="<carlos:encode value="${page.values.itemCost2}" context="htmlAttribute"/>"/></td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased3" size="40"
                                                                class="textbox"
-                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased3", "")) %>"/>
+                                                               value="<carlos:encode value="${page.values.itemPurchased3}" context="htmlAttribute"/>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost3" size="10"
                                                                 class="textbox"
-                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost3", "")) %>"/></td>
+                                                                value="<carlos:encode value="${page.values.itemCost3}" context="htmlAttribute"/>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -579,9 +482,9 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage1();"><<
-                                <fmt:message key="form.costQuestionnaire.previousPage"/></a></td>
-                            <td align="right"><a href="javascript: goToPage3();"><fmt:message key="form.costQuestionnaire.nextPage"/> >></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                <fmt:message key="form.costQuestionnaire.previousPage"/></button></td>
+                            <td align="right"><button type="button" class="link-button" data-on-click="rehab-part-a.next"><fmt:message key="form.costQuestionnaire.nextPage"/> >></button></td>
                         </tr>
                     </table>
             <tr>
@@ -606,81 +509,81 @@
                                                 <tr>
                                                     <td width="30%" class="row"><input type="checkbox"
                                                                                        class="checkbox" name="employed"
-                                                            <%= props.getProperty("employed", "") %> /> <fmt:message key="form.costQuestionnaire.label.employed"/>
+                                                            ${page.checked('employed')} /> <fmt:message key="form.costQuestionnaire.label.employed"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="employedFullTime"
-                                                            <%= props.getProperty("employedFullTime", "") %> /> <fmt:message key="form.costQuestionnaire.label.fullTime"/>
+                                                            ${page.checked('employedFullTime')} /> <fmt:message key="form.costQuestionnaire.label.fullTime"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="employedPartTime"
-                                                            <%= props.getProperty("employedPartTime", "") %> /> <fmt:message key="form.costQuestionnaire.label.partTime"/>
+                                                            ${page.checked('employedPartTime')} /> <fmt:message key="form.costQuestionnaire.label.partTime"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td width="30%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="selfEmployed"
-                                                            <%= props.getProperty("selfEmployed", "") %> /> <fmt:message key="form.costQuestionnaire.label.selfEmployed"/>
+                                                            ${page.checked('selfEmployed')} /> <fmt:message key="form.costQuestionnaire.label.selfEmployed"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="selfEmployedFullTime"
-                                                            <%= props.getProperty("selfEmployedFullTime", "") %> /> <fmt:message key="form.costQuestionnaire.label.fullTime"/>
+                                                            ${page.checked('selfEmployedFullTime')} /> <fmt:message key="form.costQuestionnaire.label.fullTime"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="selfEmployedPartTime"
-                                                            <%= props.getProperty("selfEmployedPartTime", "") %> /> <fmt:message key="form.costQuestionnaire.label.partTime"/>
+                                                            ${page.checked('selfEmployedPartTime')} /> <fmt:message key="form.costQuestionnaire.label.partTime"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td width="30%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="unemployed"
-                                                            <%= props.getProperty("unemployed", "") %> /> <fmt:message key="form.costQuestionnaire.label.unemployed"/>
+                                                            ${page.checked('unemployed')} /> <fmt:message key="form.costQuestionnaire.label.unemployed"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="unemployedAble"
-                                                            <%= props.getProperty("unemployedAble", "") %> /> <fmt:message key="form.costQuestionnaire.label.ableToWork"/>
+                                                            ${page.checked('unemployedAble')} /> <fmt:message key="form.costQuestionnaire.label.ableToWork"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="unemployedUnable"
-                                                            <%= props.getProperty("unemployedUnable", "") %> /> <fmt:message key="form.costQuestionnaire.label.unableToWork"/>
+                                                            ${page.checked('unemployedUnable')} /> <fmt:message key="form.costQuestionnaire.label.unableToWork"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td width="30%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="disability"
-                                                            <%= props.getProperty("disability", "") %> /> <fmt:message key="form.costQuestionnaire.label.onDisability"/>
+                                                            ${page.checked('disability')} /> <fmt:message key="form.costQuestionnaire.label.onDisability"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="disabilityShortTerm"
-                                                            <%= props.getProperty("disabilityShortTerm", "") %> /> <fmt:message key="form.costQuestionnaire.label.shortTerm"/>
+                                                            ${page.checked('disabilityShortTerm')} /> <fmt:message key="form.costQuestionnaire.label.shortTerm"/>
                                                     </td>
                                                     <td width="20%" class="row"><input type="checkbox"
                                                                                        class="checkbox"
                                                                                        name="disabilityLongTerm"
-                                                            <%= props.getProperty("disabilityLongTerm", "") %> /> <fmt:message key="form.costQuestionnaire.label.longTerm"/>
+                                                            ${page.checked('disabilityLongTerm')} /> <fmt:message key="form.costQuestionnaire.label.longTerm"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td width="30%" class="row"><input type="checkbox"
                                                                                        class="checkbox" name="retired"
-                                                            <%= props.getProperty("retired", "") %> /> <fmt:message key="form.costQuestionnaire.label.retired"/>
+                                                            ${page.checked('retired')} /> <fmt:message key="form.costQuestionnaire.label.retired"/>
                                                     </td>
                                                     <td colspan="2" class="row">&nbsp;</td>
                                                 </tr>
                                                 <tr>
                                                     <td width="30%"><input type="checkbox" class="checkbox"
                                                                            name="homemakerWithOutPaid"
-                                                            <%= props.getProperty("homemakerWithOutPaid", "") %> />
+                                                            ${page.checked('homemakerWithOutPaid')} />
                                                         <fmt:message key="form.costQuestionnaire.label.homemakerWithoutPay"/>
                                                     </td>
                                                     <td colspan="2"></td>
@@ -701,8 +604,8 @@
                             </td>
                         </tr>
                         <tr class="subject">
-                            <td align="left"><a href="javascript: backToPage2();"><<
-                                <fmt:message key="form.costQuestionnaire.previousPage"/></a></td>
+                            <td align="left"><button type="button" class="link-button" data-on-click="rehab-part-a.previous"><<
+                                <fmt:message key="form.costQuestionnaire.previousPage"/></button></td>
                             <td align="right"></td>
                         </tr>
                     </table>
@@ -710,25 +613,21 @@
             </tr>
             <tr>
                 <td valign="top">
-                    <table class="Head" class="hidePrint" height="5%">
+                    <table class="Head hidePrint" height="5%">
                         <tr>
                             <td align="left">
-                                <%
-                                    if (!bView) {
-                                %> <input type="submit" value="<fmt:message key='global.save'/>"
-                                          onclick="javascript: return onSave();"/> <input type="submit"
+                                <c:if test="${!page.viewOnly}"> <input type="submit" value="<fmt:message key='global.save'/>"
+                                          data-on-click="rehab-part-a.save"/> <input type="submit"
                                                                                           value="<fmt:message key='global.saveExit'/>"
-                                                                                          onclick="javascript:if(checkBeforeSave()==true) return onSaveExit(); else return false;"/>
-                                <%
-                                    }
-                                %> <input type="button" value="<fmt:message key='global.btnExit'/>"
-                                          onclick="javascript:return onExit();"/> <input type="button"
+                                                                                          data-on-click="rehab-part-a.save-exit"/>
+                                </c:if> <input type="button" value="<fmt:message key='global.btnExit'/>"
+                                          data-on-click="rehab-part-a.exit"/> <input type="button"
                                                                                          value="<fmt:message key='global.btnPrint'/>"
-                                                                                         onclick="javascript:window.print();"/>
+                                                                                         data-on-click="print-page"/>
                             </td>
-                            <td align="right"><fmt:message key="form.costQuestionnaire.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
+                            <td align="right"><fmt:message key="form.costQuestionnaire.studyId"/>: <carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="html"/>
                                 <input type="hidden" name="studyID"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
+                                       value="<carlos:encode value="${page.values.getOrDefault('studyID', 'N/A')}" context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
                             <td><font style="font-size: 70%">Adapted from SLU cost

@@ -27,49 +27,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
 <fmt:setBundle basename="oscarResources"/>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-
-
-        <!-- link rel="stylesheet" href="Style1.css" type="text/css" media="all" -->
-
-
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title>INTAKE A. RECEPTION ASSESSMENT</title>
-        <link rel="stylesheet" type="text/css"
-              href="${pageContext.request.contextPath}/form/formcounsellorassessment.css">
-        <link rel="stylesheet" type="text/css" media="print" href="${pageContext.request.contextPath}/form/print.css">
-        <style type="text/css" media="print">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/formcounsellorassessment.css"/>
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <style media="print">
             BODY {
                 font-size: 85%;
             }
@@ -78,296 +50,38 @@
                 font-size: 85%;
             }
         </style>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosClinicalPartB.js" defer="defer"/>
     </head>
-
-    <%
-        String formClass = "ReceptionAssessment";
-
-        String formLink = "formreceptionassessment.jsp";
-
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        int provNo = Integer.parseInt((String) session.getAttribute("user"));
-        FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-        java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    %>
-
-    <script type="text/javascript" language="Javascript">
-
-        function onPrint() {
-//        document.forms[0].submit.value="print";
-//        var ret = checkAllDates();
-//        if(ret==true)
-//        {
-//            ret = confirm("Do you wish to save this form and view the print preview?");
-//        }
-//        return ret;
-            window.print();
-        }
-
-        function onSave() {
-            document.forms[0].submit.value = "save";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-            var ret = checkAllDates();
-            if (ret) {
-                ret = checkAllIntegers();
-            }
-            if (ret) {
-                ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-            }
-            return ret;
-
-        }
-
-        function onSaveExit() {
-            document.forms[0].submit.value = "exit";
-            document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-            var ret = checkAllDates();
-            if (ret) {
-                ret = checkAllIntegers();
-            }
-
-            if (ret) {
-                ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-            }
-            return ret;
-        }
-
-        function popupPage(varpage) { //open a new popup window
-            var page = "" + varpage;
-            windowprops = "height=600,width=700,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=20,left=20";
-            var popup = window.open(page, "printlocation", windowprops);
-            if (popup != null) {
-                if (popup.opener == null) {
-                    popup.opener = self;
-                }
-            }
-        }
-
-        /**
-         * DHTML date validation script. Courtesy of SmartWebby.com (http://www.smartwebby.com/dhtml/)
-         */
-// Declaring valid date character, minimum year and maximum year
-        var dtCh = "/";
-        var minYear = 1900;
-        var maxYear = 3100;
-
-        function isInteger(s) {
-            var i;
-//alert("isInteger: s =" + s);			
-
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9"))) {
-                    return false;
-                }
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function isCurrency(s) {
-            var i;
-//alert("isInteger: s =" + s);			
-
-            for (i = 0; i < s.length; i++) {
-                // Check that current character is number.
-                var c = s.charAt(i);
-                if (((c < "0") || (c > "9")) && c != ".") {
-                    return false;
-                }
-            }
-            // All characters are numbers.
-            return true;
-        }
-
-        function stripCharsInBag(s, bag) {
-            var i;
-            var returnString = "";
-            // Search through string's characters one by one.
-            // If character is not in bag, append to returnString.
-            for (i = 0; i < s.length; i++) {
-                var c = s.charAt(i);
-                if (bag.indexOf(c) == -1) returnString += c;
-            }
-            return returnString;
-        }
-
-        function daysInFebruary(year) {
-            // February has 29 days in any year evenly divisible by four,
-            // EXCEPT for centurial years which are not also divisible by 400.
-            return (((year % 4 == 0) && ((!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28);
-        }
-
-        function DaysArray(n) {
-            for (var i = 1; i <= n; i++) {
-                this[i] = 31
-                if (i == 4 || i == 6 || i == 9 || i == 11) {
-                    this[i] = 30
-                }
-                if (i == 2) {
-                    this[i] = 29
-                }
-            }
-            return this
-        }
-
-        function isDate(dtStr) {
-            var daysInMonth = DaysArray(12)
-            var pos1 = dtStr.indexOf(dtCh)
-            var pos2 = dtStr.indexOf(dtCh, pos1 + 1)
-            var strMonth = dtStr.substring(0, pos1)
-            var strDay = dtStr.substring(pos1 + 1, pos2)
-            var strYear = dtStr.substring(pos2 + 1)
-            strYr = strYear
-            if (strDay.charAt(0) == "0" && strDay.length > 1) strDay = strDay.substring(1)
-            if (strMonth.charAt(0) == "0" && strMonth.length > 1) strMonth = strMonth.substring(1)
-            for (var i = 1; i <= 3; i++) {
-                if (strYr.charAt(0) == "0" && strYr.length > 1) strYr = strYr.substring(1)
-            }
-            month = parseInt(strMonth)
-            day = parseInt(strDay)
-            year = parseInt(strYr)
-            if (pos1 == -1 || pos2 == -1) {
-                return "format"
-            }
-            if (month < 1 || month > 12) {
-                return "month"
-            }
-            if (day < 1 || day > 31 || (month == 2 && day > daysInFebruary(year)) || day > daysInMonth[month]) {
-                return "day"
-            }
-            if (strYear.length != 4 || year == 0 || year < minYear || year > maxYear) {
-                return "year"
-            }
-            if (dtStr.indexOf(dtCh, pos2 + 1) != -1 || isInteger(stripCharsInBag(dtStr, dtCh)) == false) {
-                return "date"
-            }
-            return true
-        }
-
-
-        function valDate(dateBox) {
-            try {
-                var dateString = dateBox.value;
-                if (dateString == "") {
-                    //            alert('dateString'+dateString);
-                    return true;
-                }
-                var dt = dateString.split('/');
-                var y = dt[0];
-                var m = dt[1];
-                var d = dt[2];
-                var orderString = m + '/' + d + '/' + y;
-                var pass = isDate(orderString);
-
-                if (pass != true) {
-                    alert('Invalid ' + pass + ' in field ' + dateBox.name);
-                    dateBox.focus();
-                    return false;
-                }
-            } catch (ex) {
-                alert('<fmt:message key='global.msgInvalidDatePrefix'/>' + dateBox.name);
-                dateBox.focus();
-                return false;
-            }
-            return true;
-        }
-
-
-        function checkAllIntegers() {
-            var ret = true;
-            if (!isInteger(document.forms[0].year.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-
-                document.forms[0].year.value = "";
-                document.forms[0].year.focus();
-                ret = false;
-            } else if (!isCurrency(document.forms[0].amtReceived.value)) {
-                alert("You must type in a valid currency in the field.");
-
-                document.forms[0].amtReceived.value = "";
-                document.forms[0].amtReceived.focus();
-
-                ret = false;
-            } else if (!isInteger(document.forms[0].frequencyOfSeeingDoctor.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-
-                document.forms[0].frequencyOfSeeingDoctor.value = "";
-                document.forms[0].frequencyOfSeeingDoctor.focus();
-
-                ret = false;
-            } else if (!isInteger(document.forms[0].frequencyOfSeeingEmergencyRoomDoctor.value)) {
-                alert("<fmt:message key='global.msgTypeANumber'/>");
-
-                document.forms[0].frequencyOfSeeingEmergencyRoomDoctor.value = "";
-                document.forms[0].frequencyOfSeeingEmergencyRoomDoctor.focus();
-
-                ret = false;
-            }
-            /*
-                    else if(!isInteger(document.forms[0].lastIssueDate.value))
-                    {
-                        ret = false;
-                    }
-            */
-            return ret;
-        }
-
-        function checkAllDates() {
-            var b = true;
-            if (valDate(document.forms[0].assessDate) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].enterSeatonDate) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].dateOfReadmission) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].datesAtSeaton) == false) {
-                b = false;
-            } else if (valDate(document.forms[0].lastIssueDate) == false) {
-                b = false;
-            }
-
-            return b;
-        }
-
-        function clickCheckBox(fieldObj) {
-            if (fieldObj.checked) {
-                fieldObj.checked = false;
-            } else if (!fieldObj.checked) {
-                fieldObj.checked = true;
-            }
-        }
-
-        function clickRadio(fieldObj) {
-            if (fieldObj.checked) {
-                fieldObj.checked = false;
-            } else if (!fieldObj.checked) {
-                fieldObj.checked = true;
-            }
-        }
-
-    </script>
-
-
     <body>
-
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
+    <fmt:message key="global.msgWannaSave" var="msgWannaSave"/>
+    <fmt:message key="global.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgNotSave" var="msgNotSave"/>
+    <fmt:message key="global.msgInvalidDatePrefix" var="msgInvalidDatePrefix"/>
+    <fmt:message key="global.msgTypeANumber" var="msgTypeANumber"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="clinicalPartB"
+          data-date-fields="assessDate,enterSeatonDate,dateOfReadmission,datesAtSeaton,lastIssueDate"
+          data-int-fields="year,frequencyOfSeeingDoctor,frequencyOfSeeingEmergencyRoomDoctor"
+          data-currency-fields="amtReceived"
+          data-msg-currency="You must type in a valid currency in the field."
+          data-msg-wanna-save="${carlos:forHtmlAttribute(msgWannaSave)}"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-not-save="${carlos:forHtmlAttribute(msgNotSave)}"
+          data-msg-invalid-date-prefix="${carlos:forHtmlAttribute(msgInvalidDatePrefix)}"
+          data-msg-number="${carlos:forHtmlAttribute(msgTypeANumber)}">
         <input type="hidden" name="demographic_no"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
         <input type="hidden" name="ID"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
+               value="${carlos:forHtmlAttribute(page.values.getOrDefault('ID', '0'))}"/>
         <input type="hidden" name="provider_no"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(page.provNo)}"/>
         <input type="hidden" name="formCreated"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
+               value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
+        <input type="hidden" name="form_class" value="ReceptionAssessment"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
         <input type="hidden" name="provNo"
-               value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
+               value="${carlos:forHtmlAttribute(page.provNo)}"/>
         <input type="hidden" name="submit" value="exit"/>
 
 
@@ -387,10 +101,10 @@
                         <tr>
                             <td class="style76">Assessment Date (YYYY/MM/DD): <br>
                                 <input type="text" name="assessDate"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessDate", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['assessDate'])}"></td>
                             <td class="style76">Assessment start time: <br>
                                 <input type="text" name="assessStartTime"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessStartTime", ""))%>"> am
+                                       value="${carlos:forHtmlAttribute(page.values['assessStartTime'])}"> am
                                 / pm</br>
                             </td>
                             <td class="style76">&nbsp;</td>
@@ -399,21 +113,21 @@
                             <td class="style76">Date client entered Seaton House
                                 (YYYY/MM/DD)<br>
                                 <input type="text" name="enterSeatonDate"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("enterSeatonDate", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['enterSeatonDate'])}"></td>
                             <td class="style76"><input type="checkbox"
                                                        name="cbox_newClient" value="Y"
-                                    <%=(props.getProperty("cbox_newClient", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_newClient', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_newClient);">New
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_newClient">New
 					Client</span></td>
                             <td class="style76"><input type="checkbox"
                                                        name="cbox_dateOfReadmission" value="Y"
-                                    <%=(props.getProperty("cbox_dateOfReadmission", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_dateOfReadmission', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_dateOfReadmission);">Re-admission.
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_dateOfReadmission">Re-admission.
 					Give date of last admission (YYYY/MM/DD).</span> <input type="text"
                                                                             name="dateOfReadmission"
-                                                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("dateOfReadmission", ""))%>">
+                                                                            value="${carlos:forHtmlAttribute(page.values['dateOfReadmission'])}">
                             </td>
                         </tr>
                     </table>
@@ -454,149 +168,149 @@
                         <tr>
                             <td align="left" class="style76">Client's Surname <input
                                     type="text" name="clientSurname"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clientSurname", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['clientSurname'])}"></td>
                             <td align="left" class="style76">Client's First Name <input
                                     type="text" name="clientFirstName"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clientFirstName", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['clientFirstName'])}"></td>
                             <td align="left" class="style76">Date of Birth<br>
                                 (MM/DD/YYYY)<br>
                                 <select name="month">
                                     <option value=""
-                                            <%=props.getProperty("month", "").equals("") ? "selected" : ""%>></option>
+                                            ${page.selectedMatch('month', '') ? 'selected' : ''}></option>
                                     <option value="1"
-                                            <%=props.getProperty("month", "").equals("1") ? "selected" : ""%>>1
+                                            ${page.selectedMatch('month', '1') ? 'selected' : ''}>1
                                     </option>
                                     <option value="2"
-                                            <%=props.getProperty("month", "").equals("2") ? "selected" : ""%>>2
+                                            ${page.selectedMatch('month', '2') ? 'selected' : ''}>2
                                     </option>
                                     <option value="3"
-                                            <%=props.getProperty("month", "").equals("3") ? "selected" : ""%>>3
+                                            ${page.selectedMatch('month', '3') ? 'selected' : ''}>3
                                     </option>
                                     <option value="4"
-                                            <%=props.getProperty("month", "").equals("4") ? "selected" : ""%>>4
+                                            ${page.selectedMatch('month', '4') ? 'selected' : ''}>4
                                     </option>
                                     <option value="5"
-                                            <%=props.getProperty("month", "").equals("5") ? "selected" : ""%>>5
+                                            ${page.selectedMatch('month', '5') ? 'selected' : ''}>5
                                     </option>
                                     <option value="6"
-                                            <%=props.getProperty("month", "").equals("6") ? "selected" : ""%>>6
+                                            ${page.selectedMatch('month', '6') ? 'selected' : ''}>6
                                     </option>
                                     <option value="7"
-                                            <%=props.getProperty("month", "").equals("7") ? "selected" : ""%>>7
+                                            ${page.selectedMatch('month', '7') ? 'selected' : ''}>7
                                     </option>
                                     <option value="8"
-                                            <%=props.getProperty("month", "").equals("8") ? "selected" : ""%>>8
+                                            ${page.selectedMatch('month', '8') ? 'selected' : ''}>8
                                     </option>
                                     <option value="9"
-                                            <%=props.getProperty("month", "").equals("9") ? "selected" : ""%>>9
+                                            ${page.selectedMatch('month', '9') ? 'selected' : ''}>9
                                     </option>
                                     <option value="10"
-                                            <%=props.getProperty("month", "").equals("10") ? "selected" : ""%>>10
+                                            ${page.selectedMatch('month', '10') ? 'selected' : ''}>10
                                     </option>
                                     <option value="11"
-                                            <%=props.getProperty("month", "").equals("11") ? "selected" : ""%>>11
+                                            ${page.selectedMatch('month', '11') ? 'selected' : ''}>11
                                     </option>
                                     <option value="12"
-                                            <%=props.getProperty("month", "").equals("12") ? "selected" : ""%>>12
+                                            ${page.selectedMatch('month', '12') ? 'selected' : ''}>12
                                     </option>
                                 </select> <select name="day">
                                     <option value=""
-                                            <%=props.getProperty("day", "").equals("") ? "selected" : ""%>></option>
+                                            ${page.selectedMatch('day', '') ? 'selected' : ''}></option>
                                     <option value="1"
-                                            <%=props.getProperty("day", "").equals("1") ? "selected" : ""%>>1
+                                            ${page.selectedMatch('day', '1') ? 'selected' : ''}>1
                                     </option>
                                     <option value="2"
-                                            <%=props.getProperty("day", "").equals("2") ? "selected" : ""%>>2
+                                            ${page.selectedMatch('day', '2') ? 'selected' : ''}>2
                                     </option>
                                     <option value="3"
-                                            <%=props.getProperty("day", "").equals("3") ? "selected" : ""%>>3
+                                            ${page.selectedMatch('day', '3') ? 'selected' : ''}>3
                                     </option>
                                     <option value="4"
-                                            <%=props.getProperty("day", "").equals("4") ? "selected" : ""%>>4
+                                            ${page.selectedMatch('day', '4') ? 'selected' : ''}>4
                                     </option>
                                     <option value="5"
-                                            <%=props.getProperty("day", "").equals("5") ? "selected" : ""%>>5
+                                            ${page.selectedMatch('day', '5') ? 'selected' : ''}>5
                                     </option>
                                     <option value="6"
-                                            <%=props.getProperty("day", "").equals("6") ? "selected" : ""%>>6
+                                            ${page.selectedMatch('day', '6') ? 'selected' : ''}>6
                                     </option>
                                     <option value="7"
-                                            <%=props.getProperty("day", "").equals("7") ? "selected" : ""%>>7
+                                            ${page.selectedMatch('day', '7') ? 'selected' : ''}>7
                                     </option>
                                     <option value="8"
-                                            <%=props.getProperty("day", "").equals("8") ? "selected" : ""%>>8
+                                            ${page.selectedMatch('day', '8') ? 'selected' : ''}>8
                                     </option>
                                     <option value="9"
-                                            <%=props.getProperty("day", "").equals("9") ? "selected" : ""%>>9
+                                            ${page.selectedMatch('day', '9') ? 'selected' : ''}>9
                                     </option>
                                     <option value="10"
-                                            <%=props.getProperty("day", "").equals("10") ? "selected" : ""%>>10
+                                            ${page.selectedMatch('day', '10') ? 'selected' : ''}>10
                                     </option>
                                     <option value="11"
-                                            <%=props.getProperty("day", "").equals("11") ? "selected" : ""%>>11
+                                            ${page.selectedMatch('day', '11') ? 'selected' : ''}>11
                                     </option>
                                     <option value="12"
-                                            <%=props.getProperty("day", "").equals("12") ? "selected" : ""%>>12
+                                            ${page.selectedMatch('day', '12') ? 'selected' : ''}>12
                                     </option>
                                     <option value="13"
-                                            <%=props.getProperty("day", "").equals("13") ? "selected" : ""%>>13
+                                            ${page.selectedMatch('day', '13') ? 'selected' : ''}>13
                                     </option>
                                     <option value="14"
-                                            <%=props.getProperty("day", "").equals("14") ? "selected" : ""%>>14
+                                            ${page.selectedMatch('day', '14') ? 'selected' : ''}>14
                                     </option>
                                     <option value="15"
-                                            <%=props.getProperty("day", "").equals("15") ? "selected" : ""%>>15
+                                            ${page.selectedMatch('day', '15') ? 'selected' : ''}>15
                                     </option>
                                     <option value="16"
-                                            <%=props.getProperty("day", "").equals("16") ? "selected" : ""%>>16
+                                            ${page.selectedMatch('day', '16') ? 'selected' : ''}>16
                                     </option>
                                     <option value="17"
-                                            <%=props.getProperty("day", "").equals("17") ? "selected" : ""%>>17
+                                            ${page.selectedMatch('day', '17') ? 'selected' : ''}>17
                                     </option>
                                     <option value="18"
-                                            <%=props.getProperty("day", "").equals("18") ? "selected" : ""%>>18
+                                            ${page.selectedMatch('day', '18') ? 'selected' : ''}>18
                                     </option>
                                     <option value="19"
-                                            <%=props.getProperty("day", "").equals("19") ? "selected" : ""%>>19
+                                            ${page.selectedMatch('day', '19') ? 'selected' : ''}>19
                                     </option>
                                     <option value="20"
-                                            <%=props.getProperty("day", "").equals("20") ? "selected" : ""%>>20
+                                            ${page.selectedMatch('day', '20') ? 'selected' : ''}>20
                                     </option>
                                     <option value="21"
-                                            <%=props.getProperty("day", "").equals("21") ? "selected" : ""%>>21
+                                            ${page.selectedMatch('day', '21') ? 'selected' : ''}>21
                                     </option>
                                     <option value="22"
-                                            <%=props.getProperty("day", "").equals("22") ? "selected" : ""%>>22
+                                            ${page.selectedMatch('day', '22') ? 'selected' : ''}>22
                                     </option>
                                     <option value="23"
-                                            <%=props.getProperty("day", "").equals("23") ? "selected" : ""%>>23
+                                            ${page.selectedMatch('day', '23') ? 'selected' : ''}>23
                                     </option>
                                     <option value="24"
-                                            <%=props.getProperty("day", "").equals("24") ? "selected" : ""%>>24
+                                            ${page.selectedMatch('day', '24') ? 'selected' : ''}>24
                                     </option>
                                     <option value="25"
-                                            <%=props.getProperty("day", "").equals("25") ? "selected" : ""%>>25
+                                            ${page.selectedMatch('day', '25') ? 'selected' : ''}>25
                                     </option>
                                     <option value="26"
-                                            <%=props.getProperty("day", "").equals("26") ? "selected" : ""%>>26
+                                            ${page.selectedMatch('day', '26') ? 'selected' : ''}>26
                                     </option>
                                     <option value="27"
-                                            <%=props.getProperty("day", "").equals("27") ? "selected" : ""%>>27
+                                            ${page.selectedMatch('day', '27') ? 'selected' : ''}>27
                                     </option>
                                     <option value="28"
-                                            <%=props.getProperty("day", "").equals("28") ? "selected" : ""%>>28
+                                            ${page.selectedMatch('day', '28') ? 'selected' : ''}>28
                                     </option>
                                     <option value="29"
-                                            <%=props.getProperty("day", "").equals("29") ? "selected" : ""%>>29
+                                            ${page.selectedMatch('day', '29') ? 'selected' : ''}>29
                                     </option>
                                     <option value="30"
-                                            <%=props.getProperty("day", "").equals("30") ? "selected" : ""%>>30
+                                            ${page.selectedMatch('day', '30') ? 'selected' : ''}>30
                                     </option>
                                     <option value="31"
-                                            <%=props.getProperty("day", "").equals("31") ? "selected" : ""%>>31
+                                            ${page.selectedMatch('day', '31') ? 'selected' : ''}>31
                                     </option>
                                 </select> <input type="text" name="year" size="7" maxlength="4"
-                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("year", ""))%>"></td>
+                                                 value="${carlos:forHtmlAttribute(page.values['year'])}"></td>
                         </tr>
                     </table>
                     <table width="95%" border="1">
@@ -604,23 +318,23 @@
                             <td align="left" class="style76">Language(s) Spoken:</td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_speakEnglish" value="Y"
-                                    <%=(props.getProperty("cbox_speakEnglish", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_speakEnglish', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_speakEnglish);">English
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_speakEnglish">English
 					</span></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_speakFrench" value="Y"
-                                    <%=(props.getProperty("cbox_speakFrench", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_speakFrench', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_speakFrench);">French</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_speakFrench">French</span>
                             </td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_speakOther" value="Y"
-                                    <%=(props.getProperty("cbox_speakOther", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_speakOther', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_speakOther);">Other:
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_speakOther">Other:
 					</span> <input type="text" name="speakOther"
-                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("speakOther", ""))%>"></td>
+                                   value="${carlos:forHtmlAttribute(page.values['speakOther'])}"></td>
                         </tr>
                     </table>
 
@@ -637,14 +351,14 @@
                         <tr>
                             <td align="left" class="style76"><textArea
                                     name="reasonToSeaton"
-                                    cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("reasonToSeaton", ""))%></textArea>
+                                    cols="75">${carlos:forHtmlContent(page.values['reasonToSeaton'])}</textArea>
                             </td>
                         </tr>
                         <tr>
                             <td align="left" class="style76">Have you ever stayed at
                                 Seaton House before? (give dates) <input type="text"
                                                                          name="datesAtSeaton" size="55"
-                                                                         value="<%=SafeEncode.forHtmlAttribute(props.getProperty("datesAtSeaton", ""))%>">
+                                                                         value="${carlos:forHtmlAttribute(page.values['datesAtSeaton'])}">
                             </td>
                         </tr>
                     </table>
@@ -662,74 +376,74 @@
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInHealth" value="Y"
-                                    <%=(props.getProperty("cbox_assistInHealth", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInHealth', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInHealth);">Physical
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInHealth">Physical
 					or Mental Health, including medication</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInIdentification" value="Y"
-                                    <%=(props.getProperty("cbox_assistInIdentification", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInIdentification', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInIdentification);">Obtaining
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInIdentification">Obtaining
 					Identification</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInAddictions" value="Y"
-                                    <%=(props.getProperty("cbox_assistInAddictions", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInAddictions', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInAddictions);">Addictions</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInAddictions">Addictions</span>
                             </td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInHousing" value="Y"
-                                    <%=(props.getProperty("cbox_assistInHousing", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInHousing', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInHousing);">Housing
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInHousing">Housing
 					issues</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInEducation" value="Y"
-                                    <%=(props.getProperty("cbox_assistInEducation", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInEducation', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInEducation);">Education
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInEducation">Education
 					Issues</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInEmployment" value="Y"
-                                    <%=(props.getProperty("cbox_assistInEmployment", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInEmployment', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInEmployment);">Employment
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInEmployment">Employment
 					issues</span></td>
                         </tr>
 
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInFinance" value="Y"
-                                    <%=(props.getProperty("cbox_assistInFinance", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInFinance', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInFinance);">Financial
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInFinance">Financial
 					issues</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInLegal" value="Y"
-                                    <%=(props.getProperty("cbox_assistInLegal", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInLegal', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInLegal);">Legal
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInLegal">Legal
 					issues</span></td>
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_assistInImmigration" value="Y"
-                                    <%=(props.getProperty("cbox_assistInImmigration", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_assistInImmigration', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_assistInImmigration);">Immigration
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_assistInImmigration">Immigration
 					issues</span></td>
                         </tr>
 
@@ -747,61 +461,61 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_noID" value="Y"
-                                    <%=(props.getProperty("cbox_noID", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_noID', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_noID);">No
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_noID">No
 					ID</span></td>
 
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_sinCard" value="Y"
-                                    <%=(props.getProperty("cbox_sinCard", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_sinCard', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_sinCard);">SIN
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_sinCard">SIN
 					Card:</span></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_healthCard" value="Y"
-                                    <%=(props.getProperty("cbox_healthCard", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_healthCard', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_healthCard);">Ontario
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_healthCard">Ontario
 					Health Card#</span> <br>
                                 <input type="text" name="healthCardNum"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("healthCardNum", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['healthCardNum'])}"></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_birthCertificate" value="Y"
-                                    <%=(props.getProperty("cbox_birthCertificate", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_birthCertificate', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_birthCertificate);">Birth
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_birthCertificate">Birth
 					Certificate</span></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_citzenshipCard" value="Y"
-                                    <%=(props.getProperty("cbox_citzenshipCard", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_citzenshipCard', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_citzenshipCard);">Citizenship
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_citzenshipCard">Citizenship
 					Card</span></td>
 
                         </tr>
                         <tr>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_immigrant" value="Y"
-                                    <%=(props.getProperty("cbox_immigrant", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_immigrant', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_immigrant);">Landed
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_immigrant">Landed
 					Immigrant</span></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_refugee" value="Y"
-                                    <%=(props.getProperty("cbox_refugee", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_refugee', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_refugee);">Convention
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_refugee">Convention
 					Refugee</span></td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_otherID" value="Y"
-                                    <%=(props.getProperty("cbox_otherID", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_otherID', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_otherID);">Other
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_otherID">Other
 					(specify)</span> <input type="text" name="otherIdentification" size="35"
-                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("otherIdentification", ""))%>">
+                                            value="${carlos:forHtmlAttribute(page.values['otherIdentification'])}">
 
                             </td>
 
@@ -812,15 +526,15 @@
                             </td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_idFiled" value="Y"
-                                    <%=(props.getProperty("cbox_idFiled", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_idFiled', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_idFiled);">ID
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_idFiled">ID
 					copied and filed</span></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_idNone" value="Y"
-                                    <%=(props.getProperty("cbox_idNone", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_idNone', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_idNone);">ID
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_idNone">ID
 					not available</span></td>
 
                         </tr>
@@ -828,7 +542,7 @@
                             <td colspan="4" align="left" valign="top" class="style76">
                                 Comments:<br>
                                 <textArea name="commentsOnID"
-                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("commentsOnID", ""))%></textArea>
+                                          cols="75">${carlos:forHtmlContent(page.values['commentsOnID'])}</textArea>
 
                             </td>
                         </tr>
@@ -850,51 +564,51 @@
                         <tr>
                             <td colspan="1" width="10%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_OW" value="Y"
-                                    <%=(props.getProperty("cbox_OW", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_OW', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_OW);">OW</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_OW">OW</span>
                             </td>
                             <td colspan="1" width="12%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_ODSP" value="Y"
-                                    <%=(props.getProperty("cbox_ODSP", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_ODSP', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_ODSP);">ODSP</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_ODSP">ODSP</span>
                             </td>
                             <td colspan="1" width="12%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_WSIB" value="Y"
-                                    <%=(props.getProperty("cbox_WSIB", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_WSIB', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_WSIB);">WSIB</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_WSIB">WSIB</span>
                             </td>
                             <td colspan="2" width="15%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_Employment" value="Y"
-                                    <%=(props.getProperty("cbox_Employment", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_Employment', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_Employment);">Employment</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_Employment">Employment</span>
                             </td>
                             <td colspan="1" width="11%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_EI" value="Y"
-                                    <%=(props.getProperty("cbox_EI", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_EI', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_EI);">EI</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_EI">EI</span>
                             </td>
                             <td colspan="1" width="11%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_OAS" value="Y"
-                                    <%=(props.getProperty("cbox_OAS", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_OAS', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_OAS);">OAS</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_OAS">OAS</span>
                             </td>
                             <td colspan="1" width="10%" align="left" class="style76"><input
                                     type="checkbox" name="cbox_CPP" value="Y"
-                                    <%=(props.getProperty("cbox_CPP", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_CPP', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_CPP);">CPP</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_CPP">CPP</span>
                             </td>
                             <td width="19%" colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_OtherIncome" value="Y"
-                                    <%=(props.getProperty("cbox_OtherIncome", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_OtherIncome', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_OtherIncome);">Other</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_OtherIncome">Other</span>
                             </td>
                         </tr>
                         <tr>
@@ -903,52 +617,52 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_onlineCheck" value="yes"
-                                    <%=(props.getProperty("radio_onlineCheck", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_onlineCheck', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_onlineCheck[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_onlineCheck" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_onlineCheck" value="no"
-                                    <%=(props.getProperty("radio_onlineCheck", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_onlineCheck', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_onlineCheck[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_onlineCheck" data-index="1">No</span>
                             </td>
                         </tr>
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_active" value="active"
-                                    <%=(props.getProperty("radio_active", "")).equalsIgnoreCase("active")?"checked":""%>>
+                                    ${page.checkedMatch('radio_active', 'active') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_active[0]);">Active</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_active" data-index="0">Active</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_active" value="inactive"
-                                    <%=(props.getProperty("radio_active", "")).equalsIgnoreCase("inactive")?"checked":""%>>
+                                    ${page.checkedMatch('radio_active', 'inactive') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_active[1]);">Inactive</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_active" data-index="1">Inactive</span>
                             </td>
                             <td colspan="5" align="left" class="style76"><input
                                     type="checkbox" name="cbox_noRecord" value="Y"
-                                    <%=(props.getProperty("cbox_noRecord", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_noRecord', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_noRecord);">No
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_noRecord">No
 					Record</span></td>
                         </tr>
 
                         <tr>
                             <td colspan="2" align="left" class="style76">Last issuance
                                 date (YYYY/MM/DD): <input type="text" name="lastIssueDate"
-                                                          value="<%=SafeEncode.forHtmlAttribute(props.getProperty("lastIssueDate", ""))%>"></td>
+                                                          value="${carlos:forHtmlAttribute(page.values['lastIssueDate'])}"></td>
                             <td colspan="3" align="left" class="style76">Office: <input
                                     type="text" name="office"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("office", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['office'])}"></td>
                             <td colspan="2" align="left" class="style76">Worker#: <input
                                     type="text" name="workerNum"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("workerNum", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['workerNum'])}"></td>
                             <td colspan="2" align="left" class="style76">Amount Received:
                                 <br>
                                 $ <input type="text" name="amtReceived" maxlength="9"
-                                         value="<%=SafeEncode.forHtmlAttribute(props.getProperty("amtReceived", ""))%>" size="10">
+                                         value="${carlos:forHtmlAttribute(page.values['amtReceived'])}" size="10">
                             </td>
 
                         </tr>
@@ -967,21 +681,21 @@
                             </td>
                             <td width="11%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasDoctor" value="yes"
-                                    <%=(props.getProperty("radio_hasDoctor", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDoctor', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDoctor[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDoctor" data-index="0">Yes</span>
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasDoctor" value="no"
-                                    <%=(props.getProperty("radio_hasDoctor", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDoctor', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDoctor[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDoctor" data-index="1">No</span>
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasDoctor" value="dontKnow"
-                                    <%=(props.getProperty("radio_hasDoctor", "")).equalsIgnoreCase("dontKnow")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDoctor', 'dontKnow') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDoctor[2]);">Don't
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDoctor" data-index="2">Don't
 					know</span></td>
 
                         </tr>
@@ -993,19 +707,19 @@
                         <tr>
                             <td colspan="4" align="left" class="style76">Name: <input
                                     type="text" name="doctorName"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorName", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['doctorName'])}"></td>
                             <td colspan="5" align="left" class="style76">Phone #: <input
                                     type="text" name="doctorPhone"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorPhone", ""))%>">
+                                    value="${carlos:forHtmlAttribute(page.values['doctorPhone'])}">
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ext. <input type="text"
                                                                            name="doctorPhoneExt"
-                                                                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorPhoneExt", ""))%>">
+                                                                           value="${carlos:forHtmlAttribute(page.values['doctorPhoneExt'])}">
                             </td>
                         </tr>
                         <tr>
                             <td colspan="9" align="left" class="style76">Address: <input
                                     type="text" name="doctorAddress" size="70" maxlength="150"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorAddress", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['doctorAddress'])}"></td>
                         </tr>
 
                         <tr>
@@ -1014,15 +728,15 @@
                             </td>
                             <td width="8%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_seeDoctor" value="yes"
-                                    <%=(props.getProperty("radio_seeDoctor", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seeDoctor', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seeDoctor[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seeDoctor" data-index="0">Yes</span>
                             </td>
                             <td width="15%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_seeDoctor" value="no"
-                                    <%=(props.getProperty("radio_seeDoctor", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seeDoctor', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seeDoctor[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seeDoctor" data-index="1">No</span>
                             </td>
                         </tr>
 
@@ -1033,22 +747,22 @@
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_healthIssue" value="yes"
-                                    <%=(props.getProperty("radio_healthIssue", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_healthIssue', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_healthIssue[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_healthIssue" data-index="0">Yes</span>
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_healthIssue" value="no"
-                                    <%=(props.getProperty("radio_healthIssue", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_healthIssue', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_healthIssue[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_healthIssue" data-index="1">No</span>
                             </td>
                         </tr>
                         <tr>
                             <td colspan="9" class="style76">If yes, give details <br>
                                 <br>
                                 <textArea name="healthIssueDetails"
-                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("healthIssueDetails", ""))%></textArea>
+                                          cols="75">${carlos:forHtmlContent(page.values['healthIssueDetails'])}</textArea>
                             </td>
                         </tr>
                         <tr>
@@ -1059,51 +773,51 @@
                         <tr>
                             <td colspan="4" align="left" class="style76"><input
                                     type="checkbox" name="cbox_hasDiabetes" value="Y"
-                                    <%=(props.getProperty("cbox_hasDiabetes", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_hasDiabetes', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_hasDiabetes);">Diabetes.
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_hasDiabetes">Diabetes.
 					If yes --></span></td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_insulin" value="Y"
-                                    <%=(props.getProperty("cbox_insulin", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_insulin', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_insulin);">Insulin
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_insulin">Insulin
 					dependent?</span></td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="checkbox" name="cbox_epilepsy" value="Y"
-                                    <%=(props.getProperty("cbox_epilepsy", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_epilepsy', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_epilepsy);">Epilepsy</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_epilepsy">Epilepsy</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_bleeding" value="Y"
-                                    <%=(props.getProperty("cbox_bleeding", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_bleeding', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_bleeding);">Bleeding
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_bleeding">Bleeding
 					Disorder</span></td>
                         </tr>
 
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_hearingImpair" value="Y"
-                                    <%=(props.getProperty("cbox_hearingImpair", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_hearingImpair', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_hearingImpair);">Hearing
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_hearingImpair">Hearing
 					Impairment</span></td>
                             <td width="19%" colspan="1" align="left" class="style76"><input
                                     type="checkbox" name="cbox_visualImpair" value="Y"
-                                    <%=(props.getProperty("cbox_visualImpair", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_visualImpair', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visualImpair);">Visual
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visualImpair">Visual
 					Impairment</span></td>
                             <td colspan="6" align="left" class="style76"><input
                                     type="checkbox" name="cbox_mobilityImpair" value="Y"
-                                    <%=(props.getProperty("cbox_mobilityImpair", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_mobilityImpair', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_mobilityImpair);">Mobility
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_mobilityImpair">Mobility
 					impairment. Give details: </span> <input type="text" name="mobilityImpair"
                                                              size="35"
-                                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("mobilityImpair", ""))%>">
+                                                             value="${carlos:forHtmlAttribute(page.values['mobilityImpair'])}">
 
                             </td>
                         </tr>
@@ -1113,15 +827,15 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_otherHealthConcern" value="yes"
-                                    <%=(props.getProperty("radio_otherHealthConcern", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_otherHealthConcern', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_otherHealthConcern[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_otherHealthConcern" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_otherHealthConcern" value="no"
-                                    <%=(props.getProperty("radio_otherHealthConcern", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_otherHealthConcern', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_otherHealthConcern[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_otherHealthConcern" data-index="1">No</span>
 
                             </td>
                         </tr>
@@ -1131,7 +845,7 @@
                                 (include over the counter meds), outcome, etc <br>
                                 <br>
                                 <textArea name="otherHealthConerns"
-                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("otherHealthConerns", ""))%></textArea>
+                                          cols="75">${carlos:forHtmlContent(page.values['otherHealthConerns'])}</textArea>
                             </td>
                         </tr>
                         <tr>
@@ -1143,22 +857,22 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_takeMedication" value="yes"
-                                    <%=(props.getProperty("radio_takeMedication", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_takeMedication', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_takeMedication[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_takeMedication" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_takeMedication" value="no"
-                                    <%=(props.getProperty("radio_takeMedication", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_takeMedication', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_takeMedication[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_takeMedication" data-index="1">No</span>
                             </td>
                         </tr>
 
                         <tr>
                             <td colspan="9" align="left" class="style76">Name(s) of
                                 Medication(s) <input type="text" name="namesOfMedication" size="70"
-                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("namesOfMedication", ""))%>"></td>
+                                                     value="${carlos:forHtmlAttribute(page.values['namesOfMedication'])}"></td>
                         </tr>
                         <tr>
                             <td colspan="5" align="left" class="style76">2. Do you need
@@ -1166,15 +880,15 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_helpObtainMedication" value="yes"
-                                    <%=(props.getProperty("radio_helpObtainMedication", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_helpObtainMedication', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_helpObtainMedication[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_helpObtainMedication" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_helpObtainMedication" value="no"
-                                    <%=(props.getProperty("radio_helpObtainMedication", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_helpObtainMedication', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_helpObtainMedication[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_helpObtainMedication" data-index="1">No</span>
                             </td>
                         </tr>
 
@@ -1183,7 +897,7 @@
                                 details <br>
                                 <br>
                                 <textArea name="helpObtainMedication"
-                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("helpObtainMedication", ""))%></textArea>
+                                          cols="75">${carlos:forHtmlContent(page.values['helpObtainMedication'])}</textArea>
 
                             </td>
                         </tr>
@@ -1194,15 +908,15 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_allergicToMedication" value="yes"
-                                    <%=(props.getProperty("radio_allergicToMedication", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_allergicToMedication', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_allergicToMedication[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_allergicToMedication" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_allergicToMedication" value="no"
-                                    <%=(props.getProperty("radio_allergicToMedication", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_allergicToMedication', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_allergicToMedication[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_allergicToMedication" data-index="1">No</span>
                             </td>
                         </tr>
 
@@ -1211,13 +925,13 @@
                                 medication names:<br>
                                 <br>
                                 <input type="text" name="allergicToMedicationName" size="75"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("allergicToMedicationName", ""))%>">
+                                       value="${carlos:forHtmlAttribute(page.values['allergicToMedicationName'])}">
                                 <br>
                                 <br>
                                 If yes, give reaction (hives, rash, anaphylaxis=breathing problems,
                                 shortness of breath, itching swelling of mouth and throat) <textArea
                                         name="reactionToMedication"
-                                        cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("reactionToMedication", ""))%></textArea>
+                                        cols="75">${carlos:forHtmlContent(page.values['reactionToMedication'])}</textArea>
 
                             </td>
                         </tr>
@@ -1231,15 +945,15 @@
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_mentalHealthConcerns" value="yes"
-                                    <%=(props.getProperty("radio_mentalHealthConcerns", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_mentalHealthConcerns', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_mentalHealthConcerns[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_mentalHealthConcerns" data-index="0">Yes</span>
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_mentalHealthConcerns" value="no"
-                                    <%=(props.getProperty("radio_mentalHealthConcerns", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_mentalHealthConcerns', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_mentalHealthConcerns[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_mentalHealthConcerns" data-index="1">No</span>
                             </td>
                         </tr>
 
@@ -1248,7 +962,7 @@
                                 diagnosis (schizophrenia, depression etc, and date diagnosed)<br>
                                 <br>
                                 <textArea name="mentalHealthConcerns"
-                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("mentalHealthConcerns", ""))%></textArea>
+                                          cols="75">${carlos:forHtmlContent(page.values['mentalHealthConcerns'])}</textArea>
 
                             </td>
                         </tr>
@@ -1272,7 +986,7 @@
                                 times have you seen a general practitioner or family physician
                                 about your physical, emotional or mental health? <input type="text"
                                                                                         name="frequencyOfSeeingDoctor"
-                                                                                        value="<%=SafeEncode.forHtmlAttribute(props.getProperty("frequencyOfSeeingDoctor", ""))%>">
+                                                                                        value="${carlos:forHtmlAttribute(page.values['frequencyOfSeeingDoctor'])}">
                             </td>
                         </tr>
                         <tr>
@@ -1283,31 +997,31 @@
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_visitWalkInClinic" value="Y"
-                                    <%=(props.getProperty("cbox_visitWalkInClinic", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_visitWalkInClinic', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visitWalkInClinic);">Walk-in
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visitWalkInClinic">Walk-in
 					clinic</span> <br>
                                 <input type="checkbox" name="cbox_visitHealthCenter" value="Y"
-                                        <%=(props.getProperty("cbox_visitHealthCenter", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_visitHealthCenter', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visitHealthCenter);">Community
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visitHealthCenter">Community
 					health centre</span></td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_visitEmergencyRoom" value="Y"
-                                    <%=(props.getProperty("cbox_visitEmergencyRoom", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_visitEmergencyRoom', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visitEmergencyRoom);">Hospital
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visitEmergencyRoom">Hospital
 					emergency room</span><br>
                                 <input type="checkbox" name="cbox_visitOthers" value="Y"
-                                        <%=(props.getProperty("cbox_visitOthers", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_visitOthers', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visitOthers);">Other
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visitOthers">Other
 					(specify)</span></td>
                             <td colspan="2" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_visitHealthOffice" value="Y"
-                                    <%=(props.getProperty("cbox_visitHealthOffice", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_visitHealthOffice', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_visitHealthOffice);">Health
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_visitHealthOffice">Health
 					Professionals office</span></td>
 
                         </tr>
@@ -1320,15 +1034,15 @@
                             </td>
                             <td width="17%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_seeSameDoctor" value="yes"
-                                    <%=(props.getProperty("radio_seeSameDoctor", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seeSameDoctor', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seeSameDoctor[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seeSameDoctor" data-index="0">Yes</span>
                             </td>
                             <td width="23%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_seeSameDoctor" value="no"
-                                    <%=(props.getProperty("radio_seeSameDoctor", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seeSameDoctor', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seeSameDoctor[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seeSameDoctor" data-index="1">No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1336,7 +1050,7 @@
                                 months, how many times have you seen a physician in a hospital
                                 Emergency room? <input type="text"
                                                        name="frequencyOfSeeingEmergencyRoomDoctor" size="15"
-                                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("frequencyOfSeeingEmergencyRoomDoctor", ""))%>">
+                                                       value="${carlos:forHtmlAttribute(page.values['frequencyOfSeeingEmergencyRoomDoctor'])}">
                             </td>
                         </tr>
 
@@ -1347,28 +1061,28 @@
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_didNotReceiveHealthCare" value="yes"
-                                    <%=(props.getProperty("radio_didNotReceiveHealthCare", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_didNotReceiveHealthCare', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_didNotReceiveHealthCare[0]);">Yes
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_didNotReceiveHealthCare" data-index="0">Yes
 					</span><br>
 
                                 <input type="radio" name="radio_didNotReceiveHealthCare"
                                        value="dontKnow"
-                                        <%=(props.getProperty("radio_didNotReceiveHealthCare", "")).equalsIgnoreCase("dontKnow")?"checked":""%>>
+                                        ${page.checkedMatch('radio_didNotReceiveHealthCare', 'dontKnow') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_didNotReceiveHealthCare[1]);">Don't
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_didNotReceiveHealthCare" data-index="1">Don't
 					know</span></td>
                             <td width="23%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_didNotReceiveHealthCare" value="no"
-                                    <%=(props.getProperty("radio_didNotReceiveHealthCare", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_didNotReceiveHealthCare', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_didNotReceiveHealthCare[2]);">No
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_didNotReceiveHealthCare" data-index="2">No
 					</span><br>
                                 <input type="radio" name="radio_didNotReceiveHealthCare"
                                        value="refuse"
-                                        <%=(props.getProperty("radio_didNotReceiveHealthCare", "")).equalsIgnoreCase("refuse")?"checked":""%>>
+                                        ${page.checkedMatch('radio_didNotReceiveHealthCare', 'refuse') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_didNotReceiveHealthCare[3]);">Refuse</span><br>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_didNotReceiveHealthCare" data-index="3">Refuse</span><br>
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; to answer
                             </td>
                         </tr>
@@ -1383,36 +1097,36 @@
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_treatPhysicalHealth" value="Y"
-                                    <%=(props.getProperty("cbox_treatPhysicalHealth", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_treatPhysicalHealth', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_treatPhysicalHealth);">Treatment
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_treatPhysicalHealth">Treatment
 					of a physical </span><br>
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;health problem <br>
                                 <input type="checkbox" name="cbox_treatMentalHealth" value="Y"
-                                        <%=(props.getProperty("cbox_treatMentalHealth", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_treatMentalHealth', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_treatMentalHealth);">Treatment
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_treatMentalHealth">Treatment
 					of an emotional or </span><br>
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;mental health problem
                             </td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_regularCheckup" value="Y"
-                                    <%=(props.getProperty("cbox_regularCheckup", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_regularCheckup', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_regularCheckup);">A
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_regularCheckup">A
 					regular check-up</span><br>
                                 <input type="checkbox" name="cbox_treatOtherReasons" value="Y"
-                                        <%=(props.getProperty("cbox_treatOtherReasons", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_treatOtherReasons', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_treatOtherReasons);">Any
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_treatOtherReasons">Any
 					other reason (specify)</span><br>
                                 <input type="text" name="treatOtherReasons" size="35"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("treatOtherReasons", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['treatOtherReasons'])}"></td>
                             <td colspan="2" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_treatInjury" value="Y"
-                                    <%=(props.getProperty("cbox_treatInjury", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_treatInjury', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_treatInjury);">Care
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_treatInjury">Care
 					of injury</span></td>
                         </tr>
                         <tr>
@@ -1425,33 +1139,33 @@
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_goToWalkInClinic" value="Y"
-                                    <%=(props.getProperty("cbox_goToWalkInClinic", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_goToWalkInClinic', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_goToWalkInClinic);">Walk-in
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_goToWalkInClinic">Walk-in
 					clinic</span><br>
                                 <input type="checkbox" name="cbox_goToHealthCenter" value="Y"
-                                        <%=(props.getProperty("cbox_goToHealthCenter", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_goToHealthCenter', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_goToHealthCenter);">Community
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_goToHealthCenter">Community
 					health centre</span></td>
                             <td colspan="2" align="left" class="style76"><input
                                     type="checkbox" name="cbox_goToEmergencyRoom" value="Y"
-                                    <%=(props.getProperty("cbox_goToEmergencyRoom", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_goToEmergencyRoom', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_goToEmergencyRoom);">Hospital
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_goToEmergencyRoom">Hospital
 					emergency room</span><br>
                                 <input type="checkbox" name="cbox_goToOthers" value="Y"
-                                        <%=(props.getProperty("cbox_goToOthers", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                        ${page.checkedMatch('cbox_goToOthers', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_goToOthers);">Other
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_goToOthers">Other
 					(specify)</span><br>
                                 <input type="text" name="goToOthers" size="35"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("goToOthers", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['goToOthers'])}"></td>
                             <td colspan="2" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_HealthOffice" value="Y"
-                                    <%=(props.getProperty("cbox_HealthOffice", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_HealthOffice', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_HealthOffice);">Health
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_HealthOffice">Health
 					Professionals office</span></td>
                         </tr>
                         <tr>
@@ -1461,15 +1175,15 @@
                             </td>
                             <td width="17%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_appmtSeeDoctorIn3Mths" value="yes"
-                                    <%=(props.getProperty("radio_appmtSeeDoctorIn3Mths", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_appmtSeeDoctorIn3Mths', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_appmtSeeDoctorIn3Mths[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_appmtSeeDoctorIn3Mths" data-index="0">Yes</span>
                             </td>
                             <td width="23%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_appmtSeeDoctorIn3Mths" value="no"
-                                    <%=(props.getProperty("radio_appmtSeeDoctorIn3Mths", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_appmtSeeDoctorIn3Mths', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_appmtSeeDoctorIn3Mths[1]);">(A)No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_appmtSeeDoctorIn3Mths" data-index="1">(A)No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1479,15 +1193,15 @@
                             </td>
                             <td width="17%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_needRegularDoctor" value="yes"
-                                    <%=(props.getProperty("radio_needRegularDoctor", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_needRegularDoctor', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_needRegularDoctor[0]);">(B)Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_needRegularDoctor" data-index="0">(B)Yes</span>
                             </td>
                             <td width="23%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_needRegularDoctor" value="no"
-                                    <%=(props.getProperty("radio_needRegularDoctor", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_needRegularDoctor', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_needRegularDoctor[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_needRegularDoctor" data-index="1">No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1497,15 +1211,15 @@
                             </td>
                             <td width="17%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_objectToRegularDoctorIn4Wks" value="yes"
-                                    <%=(props.getProperty("radio_objectToRegularDoctorIn4Wks", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_objectToRegularDoctorIn4Wks', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_objectToRegularDoctorIn4Wks[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_objectToRegularDoctorIn4Wks" data-index="0">Yes</span>
                             </td>
                             <td width="23%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_objectToRegularDoctorIn4Wks" value="no"
-                                    <%=(props.getProperty("radio_objectToRegularDoctorIn4Wks", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_objectToRegularDoctorIn4Wks', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_objectToRegularDoctorIn4Wks[1]);">(C)No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_objectToRegularDoctorIn4Wks" data-index="1">(C)No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1514,27 +1228,27 @@
                             </td>
                             <td width="19%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_rateOverallHealth" value="poor"
-                                    <%=(props.getProperty("radio_rateOverallHealth", "")).equalsIgnoreCase("poor")?"checked":""%>>
+                                    ${page.checkedMatch('radio_rateOverallHealth', 'poor') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_rateOverallHealth[0]);">Poor</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_rateOverallHealth" data-index="0">Poor</span>
                             </td>
                             <td width="19%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_rateOverallHealth" value="fair"
-                                    <%=(props.getProperty("radio_rateOverallHealth", "")).equalsIgnoreCase("fair")?"checked":""%>>
+                                    ${page.checkedMatch('radio_rateOverallHealth', 'fair') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_rateOverallHealth[1]);">Fair</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_rateOverallHealth" data-index="1">Fair</span>
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_rateOverallHealth" value="good"
-                                    <%=(props.getProperty("radio_rateOverallHealth", "")).equalsIgnoreCase("good")?"checked":""%>>
+                                    ${page.checkedMatch('radio_rateOverallHealth', 'good') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_rateOverallHealth[2]);">Good</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_rateOverallHealth" data-index="2">Good</span>
                             </td>
                             <td colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_rateOverallHealth" value="excellent"
-                                    <%=(props.getProperty("radio_rateOverallHealth", "")).equalsIgnoreCase("excellent")?"checked":""%>>
+                                    ${page.checkedMatch('radio_rateOverallHealth', 'excellent') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_rateOverallHealth[3]);">Excellent</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_rateOverallHealth" data-index="3">Excellent</span>
                             </td>
                         </tr>
 
@@ -1550,15 +1264,15 @@
                         <tr>
                             <td colspan="2" align="left" class="style76"><input
                                     type="radio" name="radio_speakToResearcher" value="yes"
-                                    <%=(props.getProperty("radio_speakToResearcher", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_speakToResearcher', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_speakToResearcher[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_speakToResearcher" data-index="0">Yes</span>
                             </td>
                             <td colspan="4" align="left" class="style76"><input
                                     type="radio" name="radio_speakToResearcher" value="no"
-                                    <%=(props.getProperty("radio_speakToResearcher", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_speakToResearcher', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_speakToResearcher[1]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_speakToResearcher" data-index="1">No</span>
                             </td>
                         </tr>
                     </table>
@@ -1579,22 +1293,22 @@
                         <tr>
                             <td colspan="2" align="left" class="style76">Name: <input
                                     type="text" name="contactName"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactName", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['contactName'])}"></td>
                             <td colspan="2" width="50%" align="left" class="style76">
                                 Phone #: <input type="text" name="contactPhone"
-                                                value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactPhone", ""))%>"></td>
+                                                value="${carlos:forHtmlAttribute(page.values['contactPhone'])}"></td>
 
                         </tr>
                         <tr>
                             <td colspan="4" align="left" class="style76">Address: <input
                                     type="text" name="contactAddress"
-                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactAddress", ""))%>"></td>
+                                    value="${carlos:forHtmlAttribute(page.values['contactAddress'])}"></td>
                         </tr>
                         <tr>
                             <td colspan="4" align="left" class="style76">What relationship
                                 is this person to you? (friend, sister, next-of-kin, etc.) <input
                                         type="text" name="contactRelationship"
-                                        value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactRelationship", ""))%>">
+                                        value="${carlos:forHtmlAttribute(page.values['contactRelationship'])}">
                             </td>
                         </tr>
                     </table>
@@ -1631,25 +1345,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasMentalIllness" value="yes"
-                                    <%=(props.getProperty("radio_hasMentalIllness", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasMentalIllness', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasMentalIllness[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasMentalIllness" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasMentalIllness" value="uncertain"
-                                    <%=(props.getProperty("radio_hasMentalIllness", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasMentalIllness', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasMentalIllness[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasMentalIllness" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasMentalIllness" value="no"
-                                    <%=(props.getProperty("radio_hasMentalIllness", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasMentalIllness', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasMentalIllness[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasMentalIllness" data-index="2">No</span>
 
                             </td>
 
@@ -1667,25 +1381,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasDrinkingProblem" value="yes"
-                                    <%=(props.getProperty("radio_hasDrinkingProblem", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrinkingProblem', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrinkingProblem[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrinkingProblem" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasDrinkingProblem" value="uncertain"
-                                    <%=(props.getProperty("radio_hasDrinkingProblem", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrinkingProblem', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrinkingProblem[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrinkingProblem" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasDrinkingProblem" value="no"
-                                    <%=(props.getProperty("radio_hasDrinkingProblem", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrinkingProblem', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrinkingProblem[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrinkingProblem" data-index="2">No</span>
 
                             </td>
                         </tr>
@@ -1701,25 +1415,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasDrugProblem" value="yes"
-                                    <%=(props.getProperty("radio_hasDrugProblem", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrugProblem', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrugProblem[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrugProblem" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasDrugProblem" value="uncertain"
-                                    <%=(props.getProperty("radio_hasDrugProblem", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrugProblem', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrugProblem[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrugProblem" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasDrugProblem" value="no"
-                                    <%=(props.getProperty("radio_hasDrugProblem", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasDrugProblem', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasDrugProblem[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasDrugProblem" data-index="2">No</span>
                             </td>
                         </tr>
 
@@ -1737,25 +1451,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasHealthProblem" value="yes"
-                                    <%=(props.getProperty("radio_hasHealthProblem", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasHealthProblem', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasHealthProblem[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasHealthProblem" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasHealthProblem" value="uncertain"
-                                    <%=(props.getProperty("radio_hasHealthProblem", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasHealthProblem', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasHealthProblem[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasHealthProblem" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasHealthProblem" value="no"
-                                    <%=(props.getProperty("radio_hasHealthProblem", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasHealthProblem', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasHealthProblem[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasHealthProblem" data-index="2">No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1771,25 +1485,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_hasBehaviorProblem" value="yes"
-                                    <%=(props.getProperty("radio_hasBehaviorProblem", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasBehaviorProblem', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasBehaviorProblem[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasBehaviorProblem" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasBehaviorProblem" value="uncertain"
-                                    <%=(props.getProperty("radio_hasBehaviorProblem", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasBehaviorProblem', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasBehaviorProblem[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasBehaviorProblem" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_hasBehaviorProblem" value="no"
-                                    <%=(props.getProperty("radio_hasBehaviorProblem", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_hasBehaviorProblem', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_hasBehaviorProblem[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_hasBehaviorProblem" data-index="2">No</span>
                             </td>
                         </tr>
                         <tr>
@@ -1805,25 +1519,25 @@
                             </td>
                             <td width="26%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_needSeatonService" value="yes"
-                                    <%=(props.getProperty("radio_needSeatonService", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_needSeatonService', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_needSeatonService[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_needSeatonService" data-index="0">Yes</span>
 
                             </td>
                             <td width="28%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_needSeatonService" value="uncertain"
-                                    <%=(props.getProperty("radio_needSeatonService", "")).equalsIgnoreCase("uncertain")?"checked":""%>>
+                                    ${page.checkedMatch('radio_needSeatonService', 'uncertain') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_needSeatonService[1]);">Uncertain</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_needSeatonService" data-index="1">Uncertain</span>
 
                             </td>
                             <td width="24%" colspan="1" align="left" valign="top"
                                 class="style76"><input type="radio"
                                                        name="radio_needSeatonService" value="no"
-                                    <%=(props.getProperty("radio_needSeatonService", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_needSeatonService', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_needSeatonService[2]);">No</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_needSeatonService" data-index="2">No</span>
                             </td>
                         </tr>
 
@@ -1851,18 +1565,18 @@
                             </td>
                             <td width="10%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_seatonTour" value="yes"
-                                    <%=(props.getProperty("radio_seatonTour", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seatonTour', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seatonTour[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seatonTour" data-index="0">Yes</span>
 
                             </td>
                             <td colspan="4" align="left" valign="top" class="style76"><input
                                     type="radio" name="radio_seatonTour" value="no"
-                                    <%=(props.getProperty("radio_seatonTour", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_seatonTour', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_seatonTour[1]);">No
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_seatonTour" data-index="1">No
 					(If no, give reason)</span> <input type="text" name="seatonNotToured"
-                                                       size="55" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("seatonNotToured", ""))%>">
+                                                       size="55" value="${carlos:forHtmlAttribute(page.values['seatonNotToured'])}">
                             </td>
                         </tr>
                         <tr>
@@ -1871,19 +1585,19 @@
                             </td>
                             <td width="10%" colspan="1" align="left" class="style76"><input
                                     type="radio" name="radio_pamphletIssued" value="yes"
-                                    <%=(props.getProperty("radio_pamphletIssued", "")).equalsIgnoreCase("yes")?"checked":""%>>
+                                    ${page.checkedMatch('radio_pamphletIssued', 'yes') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_pamphletIssued[0]);">Yes</span>
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_pamphletIssued" data-index="0">Yes</span>
 
                             </td>
                             <td colspan="4" align="left" valign="top" class="style76"><input
                                     type="radio" name="radio_pamphletIssued" value="no"
-                                    <%=(props.getProperty("radio_pamphletIssued", "")).equalsIgnoreCase("no")?"checked":""%>>
+                                    ${page.checkedMatch('radio_pamphletIssued', 'no') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickRadio(document.forms[0].radio_pamphletIssued[1]);">No
+                                        data-on-click="clinicalPartB.toggle" data-target="radio_pamphletIssued" data-index="1">No
 					(If no, give reason)</span> <input type="text" name="pamphletNotIssued"
                                                        size="55"
-                                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("pamphletNotIssued", ""))%>">
+                                                       value="${carlos:forHtmlAttribute(page.values['pamphletNotIssued'])}">
                             </td>
                         </tr>
 
@@ -1896,7 +1610,7 @@
                         </tr>
                         <tr>
                             <td colspan="6" align="center" class="style76"><textArea
-                                    name="summary" cols="95" rows="7"><%=SafeEncode.forHtmlContent(props.getProperty("summary", ""))%></textArea>
+                                    name="summary" cols="95" rows="7">${carlos:forHtmlContent(page.values['summary'])}</textArea>
                             </td>
                         </tr>
 
@@ -1910,14 +1624,14 @@
                                 (sign and print name)<br>
                                 <br>
                                 <input type="text" name="completedBy" size="45"
-                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("completedBy", ""))%>"></td>
+                                       value="${carlos:forHtmlAttribute(page.values['completedBy'])}"></td>
                             <td width="28%" colspan="1" align="center" class="style76">
                                 Time Assessment Completed:
                             </td>
                             <td width="22%" colspan="1" align="left" valign="middle"
                                 STYLE="text-align: right" class="style76"><input type="text"
                                                                                  name="assessCompleteTime" size="15"
-                                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessCompleteTime", ""))%>">
+                                                                                 value="${carlos:forHtmlAttribute(page.values['assessCompleteTime'])}">
                                 am/pm
                             </td>
                         </tr>
@@ -1952,9 +1666,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_pamphletIssued" value="Y"
-                                    <%=(props.getProperty("cbox_pamphletIssued", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_pamphletIssued', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_pamphletIssued);">Emergency
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_pamphletIssued">Emergency
 					Hostel Program</span>
                                 <ul>
                                     <li>Homeless man</li>
@@ -1987,9 +1701,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_hostel" value="Y"
-                                    <%=(props.getProperty("cbox_hostel", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_hostel', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_hostel);">Hostel
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_hostel">Hostel
 					- Fusion of Care Team</span>
                                 <ul>
                                     <li>Emergency Hostel Program client</li>
@@ -2010,9 +1724,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_rotaryClub" value="Y"
-                                    <%=(props.getProperty("cbox_rotaryClub", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_rotaryClub', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_rotaryClub);">Rotary
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_rotaryClub">Rotary
 					Club of Toronto Infirmary</span>
                                 <ul>
                                     <li>Client is to be discharged from hospital and requires: <br>
@@ -2059,9 +1773,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_annexHarm" value="Y"
-                                    <%=(props.getProperty("cbox_annexHarm", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_annexHarm', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_annexHarm);">Annex
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_annexHarm">Annex
 					Harm Reduction Program</span>
                                 <ul>
                                     <li>Chronic alcohol, substance use (including non-palatable
@@ -2096,9 +1810,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_longTermProgram" value="Y"
-                                    <%=(props.getProperty("cbox_longTermProgram", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_longTermProgram', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_longTermProgram);">Long
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_longTermProgram">Long
 					Term Program</span>
                                 <ul>
                                     <li>Age 65+ - refer direct from Reception</li>
@@ -2141,9 +1855,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_birchmountResidence" value="Y"
-                                    <%=(props.getProperty("cbox_birchmountResidence", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_birchmountResidence', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_birchmountResidence);">Birchmount
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_birchmountResidence">Birchmount
 					Residence</span>
                                 <ul>
                                     <li>Age 55+ (men aged 50-55 considered)</li>
@@ -2206,9 +1920,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_oNeillHouse" value="Y"
-                                    <%=(props.getProperty("cbox_oNeillHouse", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_oNeillHouse', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_oNeillHouse);">O'Neill
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_oNeillHouse">O'Neill
 					House</span>
                                 <ul>
                                     <li>Severe problems related to street drug use (Crack
@@ -2237,9 +1951,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_fortYork" value="Y"
-                                    <%=(props.getProperty("cbox_fortYork", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_fortYork', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_fortYork);">Fort
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_fortYork">Fort
 					York Residence</span>
                                 <ul>
                                     <li>Willing and able to work</li>
@@ -2268,9 +1982,9 @@
                         <tr>
                             <td colspan="1" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_downsviewDells" value="Y"
-                                    <%=(props.getProperty("cbox_downsviewDells", "")).equalsIgnoreCase("Y")?"checked":""%>>
+                                    ${page.checkedMatch('cbox_downsviewDells', 'Y') ? 'checked' : ''}>
                                 <span
-                                        onClick="javascript:clickCheckBox(document.forms[0].cbox_downsviewDells);">Downsview
+                                        data-on-click="clinicalPartB.toggle" data-target="cbox_downsviewDells">Downsview
 					Dells</span>
                                 <ul>
                                     <li>Chemically dependent now wishing abstinence</li>
@@ -2308,13 +2022,13 @@
                         <tr>
                             <td align="center" class="style76"><input type="submit"
                                                                       value="<fmt:message key='global.save'/>"
-                                                                      onclick="javascript:return onSave();"/> <input
+                                                                      data-on-click="clinicalPartB.save"/> <input
                                     type="submit" value="<fmt:message key='global.saveExit'/>"
-                                    onclick="javascript:return onSaveExit();"/> <input type="submit"
+                                    data-on-click="clinicalPartB.saveExit"/> <input type="submit"
                                                                                        value="<fmt:message key='global.btnExit'/>"
-                                                                                       onclick="javascript:return onExit();"/>
+                                                                                       data-on-click="clinicalPartB.exit"/>
                                 <input
-                                        type="button" value="<fmt:message key="global.btnPrint"/>" onclick="javascript:return onPrint();"/>
+                                        type="button" value="<fmt:message key="global.btnPrint"/>" data-on-click="clinicalPartB.print"/>
 
                             </td>
                         </tr>

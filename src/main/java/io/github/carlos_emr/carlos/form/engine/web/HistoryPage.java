@@ -24,17 +24,24 @@ import java.util.List;
 /**
  * Saved records of one form of one patient, for the page.
  *
+ * @param patientNameAge formatted patient name, sex and age banner text
  * @param form name of the form, null when it is not known or may not be shown
  * @param problems name and sentence of everything that could not be read; without records this does not mean "none saved"
  * @param previousUrl null on the first page
  * @param nextUrl null on the last page
  * @param confidentiality statement of the clinic for the end of the paper, empty when it has set none
  */
-public record HistoryPage(String language, int patient, String form, List<Row> rows, List<Problem> problems, int total, int page, int pages,
+public record HistoryPage(String language, int patient, String patientNameAge, String form, List<Row> rows, List<Problem> problems, int total, int page, int pages,
                           String previousUrl, String nextUrl, String formsUrl, String confidentiality) {
     public HistoryPage {
+        patientNameAge = patientNameAge == null ? "" : patientNameAge;
         rows = List.copyOf(rows);
         problems = List.copyOf(problems);
+    }
+
+    public HistoryPage(String language, int patient, String form, List<Row> rows, List<Problem> problems, int total, int page, int pages,
+                       String previousUrl, String nextUrl, String formsUrl, String confidentiality) {
+        this(language, patient, "", form, rows, problems, total, page, pages, previousUrl, nextUrl, formsUrl, confidentiality);
     }
 
     /**

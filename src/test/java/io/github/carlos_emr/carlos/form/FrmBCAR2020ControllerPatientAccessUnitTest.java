@@ -53,6 +53,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ConcurrentModel;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -172,9 +173,9 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("demographic_no")).thenReturn(patient);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)).thenReturn(true);
         var controller = newController(FrmBCAR2020Controller.class);
-        assertThatThrownBy(() -> controller.openPage(request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> controller.openPage(loggedInInfo, new ConcurrentModel(), request)).isInstanceOf(SecurityException.class);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
-        assertThat(controller.openPage(request)).isEqualTo("form/formBCAR2020pg1");
+        assertThat(controller.openPage(loggedInInfo, new ConcurrentModel(), request)).isEqualTo("form/formBCAR2020pg1");
         verifyNoInteractions(formDao, dataDao, textDao, response);
     }
 

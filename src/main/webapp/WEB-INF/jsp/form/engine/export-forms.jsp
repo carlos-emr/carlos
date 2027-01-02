@@ -23,11 +23,12 @@
     either patient or patientSet, optional includeIncompleteXml and includeSourceFhir, and acknowledged for the download.
     @since 2026-12-29
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="cdsExportMessages"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
@@ -35,7 +36,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="forms.title"/></title>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/export-forms.js" integrity="sha384-vheZTixIgB1PNTLhss7H7i2KWj8dpbVWTPphJYTB1RzEdf95nzHDQdzcpcUH7j7Y"></script>
 </head>
 <body class="bg-body-tertiary">

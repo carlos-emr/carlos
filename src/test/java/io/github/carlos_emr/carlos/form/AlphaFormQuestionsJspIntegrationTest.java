@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.form;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 
 import org.jsoup.nodes.Document;
@@ -17,9 +19,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,14 +49,14 @@ class AlphaFormQuestionsJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static ClinicalPartAFormPageAssembler assembler;
 
     @BeforeAll
     static void startServer() throws Exception {
         ClinicalFormService forms = mock(ClinicalFormService.class);
         when(forms.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x")
-                .bean(ClinicalFormService.class, forms).bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(DemographicExtDao.class, mock(DemographicExtDao.class)).start();
+        assembler = new ClinicalPartAFormPageAssembler(forms, mock(DemographicDao.class), mock(ProviderDao.class));
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x").start();
     }
 
     @AfterAll
@@ -94,11 +99,16 @@ class AlphaFormQuestionsJspIntegrationTest {
     }
 
     private static Document open(String language) throws Exception {
+        Object pageModel = assembler.resolve(new FormPageRequest(
+                new LoggedInInfo(), "formalpha", 101, 0, false, "/carlos",
+                Locale.forLanguageTag(language), Map.of("provNo", "999998"), null, "doctor"))
+                .orElseThrow().pageModel();
         return server.open(PAGE).header("Accept-Language", language)
                 .parameter("demographic_no", "101").parameter("formId", "0").parameter("provNo", "999998")
                 .render(request -> {
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
+                    request.setAttribute("page", pageModel);
                 }).assertOk().document();
     }
 

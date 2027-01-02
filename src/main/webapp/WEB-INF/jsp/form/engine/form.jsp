@@ -31,7 +31,6 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(requestScope.page.language())}">
 <head>
@@ -61,7 +60,7 @@
 </head>
 <body class="native-form-page">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<header class="native-form-patient${requestScope.page.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.page.patient()}"/></header>
+<header class="native-form-patient${requestScope.page.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><carlos:encode value="${requestScope.page.patientNameAge()}"/></header>
 <main id="native-form"></main>
 <%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.page.noScript()}"/></p></noscript>

@@ -28,59 +28,16 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="io.github.carlos_emr.carlos.form.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.form.LastVisitedPageResolver" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_formMentalHealth" rights="o" reverse="<%=true%>">
-
-    <%
-        int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-        int formId = Integer.parseInt(request.getParameter("formId"));
-        //int provNo = Integer.parseInt(request.getParameter("provNo"));
-
-        if (true) {
-            out.clearBuffer();
-            if (formId == 0) {
-                request.getRequestDispatcher("/WEB-INF/jsp/form/formmhreferral.jsp?demographic_no=" + demoNo + "&formId=" + formId).include(request, response);
-            } else {
-                FrmRecord rec = (new FrmRecordFactory()).factory("MentalHealth");
-                java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-                // The stored page names the JSP to include. Rows saved before #4595 hold "referral/" and the
-                // like, so the value is matched against the three pages rather than trusted.
-                String lastVisited = LastVisitedPageResolver.resolve(props.getProperty("c_lastVisited"),
-                        "referral", "assessment", "outcome");
-                request.getRequestDispatcher("/WEB-INF/jsp/form/formmh" + lastVisited
-                        + ".jsp?demographic_no=" + demoNo + "&formId=" + formId).include(request, response);
-            }
-
-            return;
-        }
-    %>
-</security:oscarSec>
-You have no rights to view the page.
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+    <head>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title>Mental Health</title>
+    </head>
+    <body>
+        <p>You have no rights to view the page.</p>
+    </body>
+</html>

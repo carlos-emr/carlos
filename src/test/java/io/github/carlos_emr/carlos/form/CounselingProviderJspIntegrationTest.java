@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 
 import jakarta.servlet.jsp.jstl.core.Config;
@@ -26,10 +27,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.form.web.ClinicalPartAFormPageAssembler;
+import io.github.carlos_emr.carlos.form.web.FormPageRequest;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -40,6 +41,7 @@ class CounselingProviderJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static ClinicalPartAFormPageAssembler assembler;
 
     @BeforeAll
     static void start() throws Exception {
@@ -59,12 +61,8 @@ class CounselingProviderJspIntegrationTest {
         when(forms.load(any(), eq(ClinicalForms.COUNSELING), eq(42), eq(2)))
                 .thenAnswer(_ -> answers("55"));
 
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x")
-                .bean(ClinicalFormService.class, forms)
-                .bean(DemographicDao.class, demographics)
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(DemographicExtDao.class, mock(DemographicExtDao.class))
-                .bean(ProviderDao.class, providers).start();
+        assembler = new ClinicalPartAFormPageAssembler(forms, demographics, providers);
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x").start();
     }
 
     private static Properties answers(String provider) {
@@ -101,15 +99,22 @@ class CounselingProviderJspIntegrationTest {
     }
 
     private static String postedName(String form, String language, Locale chosen) throws Exception {
+        var actor = new LoggedInInfo();
+        actor.setLoggedInProvider(new Provider("999998"));
+        Locale locale = chosen != null ? chosen : Locale.forLanguageTag(language);
+        Object pageModel = assembler.resolve(new FormPageRequest(
+                actor, "formCounseling", 42, Integer.parseInt(form), false, "/carlos",
+                locale, Map.of(), null, "doctor"))
+                .orElseThrow().pageModel();
+
         var page = server.request(PAGE).parameter("formId", form).parameter("demographic_no", "42")
                 .header("Accept-Language", language).render(request -> {
                     var session = request.getSession();
                     if (chosen != null) Config.set(session, Config.FMT_LOCALE, chosen);
                     session.setAttribute("userrole", "doctor");
                     session.setAttribute("user", "999998");
-                    var actor = new LoggedInInfo();
-                    actor.setLoggedInProvider(new Provider("999998"));
                     LoggedInInfo.setLoggedInInfoIntoSession(session, actor);
+                    request.setAttribute("page", pageModel);
                 }).assertOk().document();
 
         var field = page.select("form[action$='/form/SaveForm'] input[type=hidden][name=doc_name]");

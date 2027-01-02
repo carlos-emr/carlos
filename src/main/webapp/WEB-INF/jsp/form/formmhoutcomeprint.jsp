@@ -28,197 +28,121 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.util.EctFileUtil" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
-<html>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/js/global.js"></script>
-        <fmt:setBundle basename="oscarResources"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="form.mhoutcomeprint.title"/></title>
-        <base href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <link rel="stylesheet" type="text/css" media="print" href="form/print.css">
-        <link rel="stylesheet" type="text/css" media="screen"
-              href="form/mhStyles.css">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/form/print.css" media="print"/>
+        <carlos:stylesheet href="/form/mhStyles.css" media="screen"/>
         <style>
             /* Comments comes from a textarea: keep its line breaks on screen and on paper. */
             .mhOutComments { white-space: pre-wrap; }
         </style>
-
-        <%
-            Properties props = new Properties();
-            StringBuffer temp = new StringBuffer("");
-            for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
-                temp = new StringBuffer(e.nextElement().toString());
-                props.setProperty(temp.toString(), request.getParameter(temp.toString()));
-            }
-            EctFileUtil list = new EctFileUtil();
-
-            String projecthome = oscarVariables.getProperty("project_home");
-            String path = "form/dataFiles";
-        %>
-
-        <script type="text/javascript" language="Javascript">
-            function onPrint() {
-                window.print();
-                return true;
-            }
-
-            function onCancel() {
-                window.close();
-                return true;
-            }
-        </script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
-
-    <table class="Head" class="hidePrint">
+    <body>
+    <table class="Head hidePrint">
         <tr>
-            <td align="left"><input type="button" value="<fmt:message key='global.btnExit'/>"
-                                    onclick="javascript:onCancel();"/> <input type="button"
-                                                                              value="<fmt:message key='global.btnPrint'/>"
-                                                                              onclick="javascript:onPrint();"/></td>
+            <td align="left">
+                <input type="button" value="<fmt:message key='global.btnExit'/>" data-on-click="close-window"/>
+                <input type="button" value="<fmt:message key='global.btnPrint'/>" data-on-click="print-page"/>
+            </td>
         </tr>
     </table>
 
     <table cellpadding="5" cellspacing="0">
         <tr>
-            <th align="left"><big><fmt:message key="form.mhoutcomeprint.heading"/></big><br>
-                <br>
-            </th>
+            <th align="left"><big><fmt:message key="form.mhoutcomeprint.heading"/></big><br/><br/></th>
         </tr>
         <tr>
             <td>
-                <table border="0" cellpadding="5" cellspacing="0"
-                       class="tableWithBorder">
+                <table border="0" cellpadding="5" cellspacing="0" class="tableWithBorder">
                     <tr>
                         <td><fmt:message key="form.mhoutcomeprint.name"/></td>
-                        <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_pName", "")) %>&nbsp;</td>
+                        <td align="left"><carlos:encode value="${page.values.c_pName}"/>&nbsp;</td>
                     </tr>
                     <tr>
                         <td><fmt:message key="form.mhoutcomeprint.sex"/></td>
-                        <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_sex", "")) %>&nbsp;</td>
+                        <td align="left"><carlos:encode value="${page.values.c_sex}"/>&nbsp;</td>
                     </tr>
-        </tr>
-        <td><fmt:message key="form.mhoutcomeprint.address"/></td>
-        <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_address", "")) %>&nbsp;</td>
+                    <tr>
+                        <td><fmt:message key="form.mhoutcomeprint.address"/></td>
+                        <td align="left"><carlos:encode value="${page.values.c_address}"/>&nbsp;</td>
+                    </tr>
+                    <tr>
+                        <td><fmt:message key="form.mhoutcomeprint.homePhone"/></td>
+                        <td align="left"><carlos:encode value="${page.values.c_homePhone}"/>&nbsp;</td>
+                    </tr>
+                    <tr>
+                        <td><fmt:message key="form.mhoutcomeprint.birthDate"/> <small>(yyyy/mm/dd)</small>:</td>
+                        <td align="left"><carlos:encode value="${page.values.c_birthDate}"/>&nbsp;</td>
+                    </tr>
+                    <tr>
+                        <td><fmt:message key="form.mhoutcomeprint.referralDate"/><small>(yyyy/mm/dd)</small>:</td>
+                        <td align="left"><carlos:encode value="${page.values.c_referralDate}"/>&nbsp;</td>
+                    </tr>
+                    <tr>
+                        <td><fmt:message key="form.mhoutcomeprint.referredBy"/></td>
+                        <td align="left"><carlos:encode value="${page.values.c_referredBy}"/>&nbsp;</td>
+                    </tr>
+                </table>
+            </td>
         </tr>
         <tr>
-            <td><fmt:message key="form.mhoutcomeprint.homePhone"/></td>
-            <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_homePhone", "")) %>&nbsp;</td>
-        </tr>
-        <tr>
-            <td><fmt:message key="form.mhoutcomeprint.birthDate"/> <small>(yyyy/mm/dd)</small>:</td>
-            <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_birthDate", "")) %>&nbsp;</td>
-        </tr>
-        <tr>
-            <td><fmt:message key="form.mhoutcomeprint.referralDate"/><small>(yyyy/mm/dd)</small>:</td>
-            <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_referralDate", "")) %>&nbsp;</td>
-        </tr>
-        <tr>
-            <td><fmt:message key="form.mhoutcomeprint.referredBy"/></td>
-            <td align="left"><%= SafeEncode.forHtmlContent(props.getProperty("c_referredBy", "")) %>&nbsp;</td>
+            <td>
+                <table>
+                    <tr>
+                        <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.servicesProvided"/><br/>
+                            1. <b><carlos:encode value="${page.selectedLabels.o_sp1}"/></b><br/>
+                            2. <b><carlos:encode value="${page.selectedLabels.o_sp2}"/></b><br/>
+                            3. <b><carlos:encode value="${page.selectedLabels.o_sp3}"/></b>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.problemsEncountered"/><br/>
+                            1. <b><carlos:encode value="${page.selectedLabels.o_pe1}"/></b><br/>
+                            2. <b><carlos:encode value="${page.selectedLabels.o_pe2}"/></b><br/>
+                            3. <b><carlos:encode value="${page.selectedLabels.o_pe3}"/></b>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.disposition"/><br/>
+                            1. <b><carlos:encode value="${page.selectedLabels.o_d1}"/></b><br/>
+                            2. <b><carlos:encode value="${page.selectedLabels.o_d2}"/></b><br/>
+                            3. <b><carlos:encode value="${page.selectedLabels.o_d3}"/></b>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.patientNotSeen"/><br/>
+                            1. <b><carlos:encode value="${page.selectedLabels.o_pns1}"/></b><br/>
+                            2. <b><carlos:encode value="${page.selectedLabels.o_pns2}"/></b><br/>
+                            3. <b><carlos:encode value="${page.selectedLabels.o_pns3}"/></b>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.comments"/><br/>
+                            <span class="mhOutComments"><carlos:encode value="${page.values.o_outComments}"/></span>
+                        </td>
+                    </tr>
+                </table>
+            </td>
         </tr>
     </table>
-    </td>
-    </tr>
-    <tr>
-        <td>
-            <table>
-                <tr>
-                    <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.servicesProvided"/><br>
-                        <% String[] sp = list.loadData("mhOutcome/ServicesProvided.txt", projecthome, path); %>
-                        1.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_sp1", "---").equals("") ? "" : sp[Integer.parseInt(props.getProperty("o_sp1", "---")) - 1]) %>
-                        </b><br>
-                        2.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_sp2", "---").equals("") ? "" : sp[Integer.parseInt(props.getProperty("o_sp2", "---")) - 1]) %>
-                        </b><br>
-                        3.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_sp3", "---").equals("") ? "" : sp[Integer.parseInt(props.getProperty("o_sp3", "---")) - 1]) %>
-                        </b>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.problemsEncountered"/><br>
-                        <% String[] pe = list.loadData("mhOutcome/ProblemsEncountered.txt", projecthome, path); %>
-                        1.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pe1", "---").equals("") ? "" : pe[Integer.parseInt(props.getProperty("o_pe1", "---")) - 1]) %>
-                        </b><br>
-                        2.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pe2", "---").equals("") ? "" : pe[Integer.parseInt(props.getProperty("o_pe2", "---")) - 1]) %>
-                        </b><br>
-                        3.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pe3", "---").equals("") ? "" : pe[Integer.parseInt(props.getProperty("o_pe3", "---")) - 1]) %>
-                        </b>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.disposition"/><br>
-                        <% String[] d = list.loadData("mhOutcome/Disposition.txt", projecthome, path); %>
-                        1.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_d1", "---").equals("") ? "" : d[Integer.parseInt(props.getProperty("o_d1", "---")) - 1]) %>
-                        </b><br>
-                        2.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_d2", "---").equals("") ? "" : d[Integer.parseInt(props.getProperty("o_d2", "---")) - 1]) %>
-                        </b><br>
-                        3.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_d3", "---").equals("") ? "" : d[Integer.parseInt(props.getProperty("o_d3", "---")) - 1]) %>
-                        </b>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.patientNotSeen"/><br>
-                        <% String[] pns = list.loadData("mhOutcome/PatientNotSeen.txt", projecthome, path); %>
-                        1.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pns1", "---").equals("") ? "" : pns[Integer.parseInt(props.getProperty("o_pns1", "---")) - 1]) %>
-                        </b><br>
-                        2.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pns2", "---").equals("") ? "" : pns[Integer.parseInt(props.getProperty("o_pns2", "---")) - 1]) %>
-                        </b><br>
-                        3.
-                        <b><%= SafeEncode.forHtmlContent(props.getProperty("o_pns3", "---").equals("") ? "" : pns[Integer.parseInt(props.getProperty("o_pns3", "---")) - 1]) %>
-                        </b>
-                    </td>
-                </tr>
-                <tr>
-                    <td class="mhSelect"><fmt:message key="form.mhoutcomeprint.comments"/><br>
-                        <span class="mhOutComments"><%= SafeEncode.forHtmlContent(props.getProperty("o_outComments", "")) %></span>
-                    </td>
-                </tr>
-            </table>
-        </td>
-    </tr>
-    </table>
-    <table class="Head" class="hidePrint">
+    <table class="Head hidePrint">
         <tr>
-            <td align="left"><input type="button" value="<fmt:message key='global.btnExit'/>"
-                                    onclick="javascript:onCancel();"/> <input type="button"
-                                                                              value="<fmt:message key='global.btnPrint'/>"
-                                                                              onclick="javascript:onPrint();"/></td>
+            <td align="left">
+                <input type="button" value="<fmt:message key='global.btnExit'/>" data-on-click="close-window"/>
+                <input type="button" value="<fmt:message key='global.btnPrint'/>" data-on-click="print-page"/>
+            </td>
         </tr>
     </table>
-
     </body>
 </html>

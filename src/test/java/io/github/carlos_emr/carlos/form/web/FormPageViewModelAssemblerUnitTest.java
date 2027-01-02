@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.form.web;
 
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +35,22 @@ import static org.mockito.Mockito.when;
 class FormPageViewModelAssemblerUnitTest {
 
     private final RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
-    private final FormPageViewModelAssembler pages = new FormPageViewModelAssembler(questionnaires);
+    private final AnnualAndLabReqFormPageAssembler annualAndLabReq = mock(AnnualAndLabReqFormPageAssembler.class);
+    private final FormPageViewModelAssembler pages = new FormPageViewModelAssembler(
+            questionnaires,
+            annualAndLabReq,
+            mock(BcAr2007FormPageAssembler.class),
+            mock(BcAr2012FormPageAssembler.class),
+            mock(BcAr2020FormPageAssembler.class),
+            mock(BcArClassicFormPageAssembler.class),
+            mock(BcNewbornFormPageAssembler.class),
+            mock(BcPerinatalOtherFormPageAssembler.class),
+            mock(ClinicalPartAFormPageAssembler.class),
+            mock(ClinicalPartBFormPageAssembler.class),
+            mock(MentalHealthFormPageAssembler.class),
+            mock(RehabStudyPartAFormPageAssembler.class),
+            mock(RehabStudyPartBFormPageAssembler.class),
+            mock(RhAndGrowthFormPageAssembler.class));
     private final LoggedInInfo user = new LoggedInInfo();
 
     @ParameterizedTest
@@ -56,7 +74,7 @@ class FormPageViewModelAssemblerUnitTest {
     @Test
     void shouldLeaveOutAPage_thatReadsItsRecordItself() {
         assertThat(pages.assemble(user, "formannual", 42, "7", false)).isEmpty();
-        verifyNoInteractions(questionnaires);
+        verifyNoInteractions(questionnaires, annualAndLabReq);
     }
 
     @Test
@@ -72,5 +90,53 @@ class FormPageViewModelAssemblerUnitTest {
         assertThat(page.checked("Q1Cmt")).isEmpty();
         assertThat(page.checked("Q1F")).isEmpty();
         assertThat(page.viewOnly()).isTrue();
+    }
+
+    @Test
+    void shouldResolveSF36Model_withoutChangingView() {
+        when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
+        FormPageRequest request = new FormPageRequest(user, "formSF36", 42, 7, false, "/clinic",
+                Locale.ENGLISH, Map.of(), null, null);
+
+        FormPageResolution resolution = pages.resolve(request).orElseThrow();
+
+        assertThat(resolution.resolvedView()).isNull();
+        assertThat(resolution.pageModel()).isInstanceOfSatisfying(FormPageViewModel.class, page -> {
+            assertThat(page.link()).isEqualTo("formSF36.jsp");
+            assertThat(page.formId()).isEqualTo(7);
+        });
+    }
+
+    @Test
+    void shouldDelegateAnnualView_toAnnualAndLabReqAssembler() {
+        FormPageRequest request = new FormPageRequest(user, "formannual", 42, 7, false, "/clinic",
+                Locale.ENGLISH, Map.of(), null, null);
+        FormPageResolution expected = FormPageResolution.ofView("form/formannualfemale", new Object());
+        when(annualAndLabReq.resolve(request)).thenReturn(Optional.of(expected));
+
+        assertThat(pages.resolve(request)).containsSame(expected);
+        verify(annualAndLabReq).resolve(request);
+    }
+
+    @Test
+    void shouldPassSessionDraft_forLabReq10Resolution() {
+        FormPageRequest request = new FormPageRequest(user, "formlabreq10", 42, 0, false, "/clinic",
+                Locale.ENGLISH, Map.of(), null, null);
+        Properties sessionDraft = new Properties();
+        sessionDraft.setProperty("testField", "FAKE");
+        FormPageResolution expected = FormPageResolution.ofModel(new Object());
+        when(annualAndLabReq.resolve(request, sessionDraft)).thenReturn(Optional.of(expected));
+
+        assertThat(pages.resolve(request, sessionDraft)).containsSame(expected);
+        verify(annualAndLabReq).resolve(request, sessionDraft);
+    }
+
+    @Test
+    void shouldReturnEmpty_whenResolvingUnknownView() {
+        FormPageRequest request = new FormPageRequest(user, "formUnknown", 42, 0, false, "/clinic",
+                Locale.ENGLISH, Map.of(), null, null);
+
+        assertThat(pages.resolve(request)).isEmpty();
+        verifyNoInteractions(questionnaires, annualAndLabReq);
     }
 }

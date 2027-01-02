@@ -28,83 +28,38 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-<%
-    String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName2$%>" objectName="_form" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_form");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<!DOCTYPE html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-
-<%
-    String formClass = "SelfAssessment";
-    String formLink = "formSelfAssessment.jsp";
-    String projectHome = request.getContextPath().substring(1);
-
-    int formId = Integer.parseInt(request.getParameter("formId"));
-    int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
-
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
-
-    DemographicDao demoDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    Demographic demo = demoDao.getDemographic(request.getParameter("demographic_no"));
-    String demoName = demo.getFormattedName();
-
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    String providerNo = props.getProperty("provider_no", "");
-    String providerName = "";
-    if (providerNo != null && !providerNo.isEmpty() && !providerNo.equals("999998")) {
-        providerName = providerDao.getProviderName(providerNo);
-    } else {
-        providerName = LocaleUtils.getMessage(request.getLocale(), "encounter.formCounseling.notValidated");
-    }
-    props.setProperty("doc_name", providerName);
-
-%>
-
-<html>
-    <% response.setHeader("Cache-Control", "no-cache");%>
-
-    <HEAD>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <META HTTP-EQUIV="CONTENT-TYPE" CONTENT="text/html; charset=iso-8859-1">
-
-        <TITLE><fmt:message key="form.selfAssessment.title"/></TITLE>
-    </HEAD>
-
-    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0" onload="window.resizeTo(768,768)" bgcolor="#eeeeee">
-
-    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post">
-        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <input type="hidden" name="demographic_no" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
-        <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
-        <input type="hidden" name="form_class" value="<%=formClass%>"/>
-        <input type="hidden" name="form_link" value="<%=formLink%>"/>
-        <input type="hidden" name="formId" value="<%=formId%>"/>
-        <input type="hidden" name="demographic_no" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
-        <input type="hidden" name="doc_name" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doc_name", ""))%>"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+    <head>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+        <title><fmt:message key="form.selfAssessment.title"/></title>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/form/carlosClinicalPartB.js" defer="defer"/>
+    </head>
+    <body bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0" bgcolor="#eeeeee">
+    <fmt:message key="global.msgWannaSave" var="msgWannaSave"/>
+    <fmt:message key="global.msgSaveExit" var="msgSaveExit"/>
+    <fmt:message key="global.msgNotSave" var="msgNotSave"/>
+    <form action="${pageContext.request.contextPath}/form/SaveForm" method="post"
+          data-start="clinicalPartB"
+          data-resize="768x768"
+          data-msg-wanna-save="${carlos:forHtmlAttribute(msgWannaSave)}"
+          data-msg-save-exit="${carlos:forHtmlAttribute(msgSaveExit)}"
+          data-msg-not-save="${carlos:forHtmlAttribute(msgNotSave)}">
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
+        <input type="hidden" name="formCreated" value="${carlos:forHtmlAttribute(page.values['formCreated'])}"/>
+        <input type="hidden" name="form_class" value="SelfAssessment"/>
+        <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
+        <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(page.values.getOrDefault('demographic_no', '0'))}"/>
+        <input type="hidden" name="doc_name" value="${carlos:forHtmlAttribute(page.values['doc_name'])}"/>
         <input type="hidden" name="submit" value="exit"/>
 
         <table cellpadding="0" cellspacing="0" border="1" align="center" width="803" bordercolor="#000001">
@@ -119,24 +74,24 @@
             </TR>
             <TR VALIGN=TOP>
                 <TD WIDTH=335>
-                    <p><fmt:message key="form.selfAssessment.name"/> <input type="text" name="name" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("name", ""))%>" readonly></FONT>
+                    <p><fmt:message key="form.selfAssessment.name"/> <input type="text" name="name" value="${carlos:forHtmlAttribute(page.values['name'])}" readonly></FONT>
                     </P>
-                    <p><fmt:message key="form.selfAssessment.sex"/> <input type="text" name="sex" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sex", ""))%>" readonly></FONT>
+                    <p><fmt:message key="form.selfAssessment.sex"/> <input type="text" name="sex" value="${carlos:forHtmlAttribute(page.values['sex'])}" readonly></FONT>
                     </P>
-                    <p><fmt:message key="form.selfAssessment.dob"/> <input type="text" name="p_birthdate" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p_birthdate", ""))%>"
+                    <p><fmt:message key="form.selfAssessment.dob"/> <input type="text" name="p_birthdate" value="${carlos:forHtmlAttribute(page.values['p_birthdate'])}"
                                    readonly></FONT></P>
                 </TD>
                 <TD WIDTH=433>
-                    <p><fmt:message key="form.selfAssessment.faculty"/> <input type="text" name="faculty" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("faculty", ""))%>"></FONT>
+                    <p><fmt:message key="form.selfAssessment.faculty"/> <input type="text" name="faculty" value="${carlos:forHtmlAttribute(page.values['faculty'])}"></FONT>
                     </P>
                     <p><fmt:message key="form.selfAssessment.academicYear"/> <input type="text" name="AcademicYear"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AcademicYear", ""))%>"></FONT></P>
+                                             value="${carlos:forHtmlAttribute(page.values['AcademicYear'])}"></FONT></P>
                     <p><fmt:message key="form.selfAssessment.ptft"/> <input type="text" name="PTFT"
-                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PTFT", ""))%>"></FONT></P>
+                                                      value="${carlos:forHtmlAttribute(page.values['PTFT'])}"></FONT></P>
                     <p><fmt:message key="form.selfAssessment.job"/> <input type="text" name="Job" size="25" maxlength="200"
-                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Job", ""))%>"></FONT></P>
+                                                 value="${carlos:forHtmlAttribute(page.values['Job'])}"></FONT></P>
                     <p><fmt:message key="form.selfAssessment.hoursPerWeek"/> <input type="text" name="Hours" size="25" maxlength="200"
-                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Hours", ""))%>"></FONT></P>
+                                                          value="${carlos:forHtmlAttribute(page.values['Hours'])}"></FONT></P>
                 </TD>
             </TR>
             <TR>
@@ -146,14 +101,14 @@
             <TR>
                 <TD COLSPAN=2 WIDTH=785 VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.livingSituation"/><br>
-                    <fmt:message key="form.selfAssessment.residence"/> <input type="text" name="Residence" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Residence", ""))%>">
+                    <fmt:message key="form.selfAssessment.residence"/> <input type="text" name="Residence" value="${carlos:forHtmlAttribute(page.values['Residence'])}">
                     <br>
-                    <fmt:message key="form.selfAssessment.offCampus"/> <input type="text" name="Campus" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Campus", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.atHome"/> <input type="text" name="Home" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Home", ""))%>"> <br>
+                    <fmt:message key="form.selfAssessment.offCampus"/> <input type="text" name="Campus" value="${carlos:forHtmlAttribute(page.values['Campus'])}"> <br>
+                    <fmt:message key="form.selfAssessment.atHome"/> <input type="text" name="Home" value="${carlos:forHtmlAttribute(page.values['Home'])}"> <br>
                     <fmt:message key="form.selfAssessment.roommates"/> <input type="text" name="Roommates" size="5" maxlength="50"
-                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Roommates", ""))%>"><br>
+                                                value="${carlos:forHtmlAttribute(page.values['Roommates'])}"><br>
                     <fmt:message key="form.selfAssessment.other"/> <input type="text" name="LivingSituationOther" size="100" maxlength="250"
-                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("LivingSituationOther", ""))%>">
+                                  value="${carlos:forHtmlAttribute(page.values['LivingSituationOther'])}">
                 </TD>
             </TR>
             <TR>
@@ -167,48 +122,48 @@
             <TR>
                 <TD COLSPAN=2 WIDTH=785 VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.depressionSelfEsteem"/> <input type="text" name="Depression"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Depression", ""))%>"> <br>
+                                                   value="${carlos:forHtmlAttribute(page.values['Depression'])}"> <br>
                     <fmt:message key="form.selfAssessment.helplessnessHopelessness"/> <input type="text" name="helplessness"
-                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("helplessness", ""))%>">
+                                                                  value="${carlos:forHtmlAttribute(page.values['helplessness'])}">
                     <br>
-                    <fmt:message key="form.selfAssessment.adhd"/> <input type="text" name="ADHD" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ADHD", ""))%>"> <br>
+                    <fmt:message key="form.selfAssessment.adhd"/> <input type="text" name="ADHD" value="${carlos:forHtmlAttribute(page.values['ADHD'])}"> <br>
                     <fmt:message key="form.selfAssessment.obsessionsCompulsions"/> <input type="text" name="Obsessions"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Obsessions", ""))%>"> <br>
+                                                   value="${carlos:forHtmlAttribute(page.values['Obsessions'])}"> <br>
                     <fmt:message key="form.selfAssessment.bipolarMoodDisorder"/> <input type="text" name="Bipolar"
-                                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Bipolar", ""))%>">
+                                                                           value="${carlos:forHtmlAttribute(page.values['Bipolar'])}">
                     <br>
-                    <fmt:message key="form.selfAssessment.anxiety"/> <input type="text" name="Anxiety" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Anxiety", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.selfEsteem"/> <input type="text" name="Esteem" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Esteem", ""))%>"> <br>
+                    <fmt:message key="form.selfAssessment.anxiety"/> <input type="text" name="Anxiety" value="${carlos:forHtmlAttribute(page.values['Anxiety'])}"> <br>
+                    <fmt:message key="form.selfAssessment.selfEsteem"/> <input type="text" name="Esteem" value="${carlos:forHtmlAttribute(page.values['Esteem'])}"> <br>
                     <fmt:message key="form.selfAssessment.relationshipDifficulties"/> <input type="text" name="Relationship"
-                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Relationship", ""))%>"> <br>
+                                                      value="${carlos:forHtmlAttribute(page.values['Relationship'])}"> <br>
 
-                    <fmt:message key="form.selfAssessment.eatingProblems"/> <input type="text" name="Eating" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Eating", ""))%>">
+                    <fmt:message key="form.selfAssessment.eatingProblems"/> <input type="text" name="Eating" value="${carlos:forHtmlAttribute(page.values['Eating'])}">
                     <br>
-                    <fmt:message key="form.selfAssessment.sexualIssues"/> <input type="text" name="Sexual" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Sexual", ""))%>"> <br>
+                    <fmt:message key="form.selfAssessment.sexualIssues"/> <input type="text" name="Sexual" value="${carlos:forHtmlAttribute(page.values['Sexual'])}"> <br>
                     <fmt:message key="form.selfAssessment.suicidalThoughts"/> <input type="text" name="Suicidal"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Suicidal", ""))%>"> <br>
+                                              value="${carlos:forHtmlAttribute(page.values['Suicidal'])}"> <br>
                     <fmt:message key="form.selfAssessment.psychosis"/> <input type="text" name="Psychosis"
-                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Psychosis", ""))%>">
+                                                                      value="${carlos:forHtmlAttribute(page.values['Psychosis'])}">
                     <br>
-                    <fmt:message key="form.selfAssessment.mania"/> <input type="text" name="Mania" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Mania", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.grief"/> <input type="text" name="Grief" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Grief", ""))%>"> <br>
+                    <fmt:message key="form.selfAssessment.mania"/> <input type="text" name="Mania" value="${carlos:forHtmlAttribute(page.values['Mania'])}"> <br>
+                    <fmt:message key="form.selfAssessment.grief"/> <input type="text" name="Grief" value="${carlos:forHtmlAttribute(page.values['Grief'])}"> <br>
                     <fmt:message key="form.selfAssessment.substanceAbuse"/> <input type="text" name="Substance"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Substance", ""))%>"> <br>
+                                            value="${carlos:forHtmlAttribute(page.values['Substance'])}"> <br>
                     <fmt:message key="form.selfAssessment.trauma"/><br>
                     <UL>
                         <LI><fmt:message key="form.selfAssessment.emotional"/> <input type="text" name="TraumaEmotional"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("TraumaEmotional", ""))%>"></LI>
+                                              value="${carlos:forHtmlAttribute(page.values['TraumaEmotional'])}"></LI>
                         <LI><fmt:message key="form.selfAssessment.physical"/> <input type="text" name="TraumaPhysical"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("TraumaPhysical", ""))%>"></LI>
+                                             value="${carlos:forHtmlAttribute(page.values['TraumaPhysical'])}"></LI>
                         <LI><fmt:message key="form.selfAssessment.sexual"/> <input type="text" name="TraumaSexual"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("TraumaSexual", ""))%>"></LI>
+                                           value="${carlos:forHtmlAttribute(page.values['TraumaSexual'])}"></LI>
 
                     </UL>
                     <fmt:message key="form.selfAssessment.academicDifficulties"/> <input type="text" name="Academic"
-                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Academic", ""))%>"> <br>
+                                                  value="${carlos:forHtmlAttribute(page.values['Academic'])}"> <br>
                     <fmt:message key="form.selfAssessment.otherPleaseExplain"/> <br>
                     <input type="text" name="ReasonsOther" size="100" maxlength="200"
-                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ReasonsOther", ""))%>">
+                           value="${carlos:forHtmlAttribute(page.values['ReasonsOther'])}">
                 </TD>
             </TR>
             <TR>
@@ -223,30 +178,30 @@
                     <fmt:message key="form.selfAssessment.hospitalizations"/> <br>
                     <fmt:message key="form.selfAssessment.whenDateWhy"/> <br>
                     <textarea name="Hospitalizations" id="Hospitalizations" rows="0"
-                              cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("Hospitalizations", ""))%></textarea><br>
+                              cols="111">${carlos:forHtmlContent(page.values['Hospitalizations'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.surgery"/> <br>
                     <textarea name="Surgery" id="Surgery" rows="0"
-                              cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("Surgery", ""))%></textarea><br>
+                              cols="111">${carlos:forHtmlContent(page.values['Surgery'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.medicalIllnesses"/> <br><textarea name="Medicalillnesses" id="Medicalillnesses" rows="0"
-                                                     cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("Medicalillnesses", ""))%></textarea><br>
+                                                     cols="111">${carlos:forHtmlContent(page.values['Medicalillnesses'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.currentlyTakingMedication"/> <input type="text" name="CurrentMedications"
-                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("CurrentMedications", ""))%>">
+                                                                value="${carlos:forHtmlAttribute(page.values['CurrentMedications'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.pleaseList"/><br><textarea name="CurrentMedicationsList" id="CurrentMedicationsList" rows="0"
-                                              cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("CurrentMedicationsList", ""))%></textarea><br>
+                                              cols="111">${carlos:forHtmlContent(page.values['CurrentMedicationsList'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.previousPsychiatricMedication"/> <input type="text" name="psychiatricMedications"
-                                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("psychiatricMedications", ""))%>">
+                                                                             value="${carlos:forHtmlAttribute(page.values['psychiatricMedications'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.pleaseList"/><br><textarea name="psychiatricMedicationsList" id="psychiatricMedicationsList" rows="0"
-                                              cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("psychiatricMedicationsList", ""))%></textarea><br>
+                                              cols="111">${carlos:forHtmlContent(page.values['psychiatricMedicationsList'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.additionalInformation"/><br><textarea name="HospitalizationsOther"
                                                                       id="HospitalizationsOther" rows="0"
-                                                                      cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("HospitalizationsOther", ""))%></textarea><br>
+                                                                      cols="111">${carlos:forHtmlContent(page.values['HospitalizationsOther'])}</textarea><br>
                 </TD>
             </TR>
             <TR>
@@ -259,55 +214,55 @@
             <TR>
                 <TD COLSPAN=2 WIDTH=785 VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.substanceAbuse"/> <input type="text" name="PastSubstance"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastSubstance", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.alcohol"/> <input type="text" name="PastAlcohol" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastAlcohol", ""))%>">
+                                            value="${carlos:forHtmlAttribute(page.values['PastSubstance'])}"> <br>
+                    <fmt:message key="form.selfAssessment.alcohol"/> <input type="text" name="PastAlcohol" value="${carlos:forHtmlAttribute(page.values['PastAlcohol'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.prescribedDrugs"/> <input type="text" name="PastPrescribedDrugs"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastPrescribedDrugs", ""))%>"> <br>
+                                             value="${carlos:forHtmlAttribute(page.values['PastPrescribedDrugs'])}"> <br>
                     <fmt:message key="form.selfAssessment.overTheCounterMedications"/> <input type="text" name="PastCounterMedications"
-                                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastCounterMedications", ""))%>">
+                                                         value="${carlos:forHtmlAttribute(page.values['PastCounterMedications'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.streetDrugs"/> <input type="text" name="PastStreetDrugs"
-                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastStreetDrugs", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.tobacco"/> <input type="text" name="PastTobacco" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastTobacco", ""))%>">
+                                         value="${carlos:forHtmlAttribute(page.values['PastStreetDrugs'])}"> <br>
+                    <fmt:message key="form.selfAssessment.tobacco"/> <input type="text" name="PastTobacco" value="${carlos:forHtmlAttribute(page.values['PastTobacco'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.trauma"/>
                     <UL>
                         <LI><fmt:message key="form.selfAssessment.emotional"/> <input type="text" name="PastPSYCHIATRICTraumaEmotional"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastPSYCHIATRICTraumaEmotional", ""))%>">
+                                              value="${carlos:forHtmlAttribute(page.values['PastPSYCHIATRICTraumaEmotional'])}">
                         </LI>
                         <LI><fmt:message key="form.selfAssessment.physical"/> <input type="text" name="PastPSYCHIATRICTraumaPhysical"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastPSYCHIATRICTraumaPhysical", ""))%>"></LI>
+                                             value="${carlos:forHtmlAttribute(page.values['PastPSYCHIATRICTraumaPhysical'])}"></LI>
                         <LI><fmt:message key="form.selfAssessment.sexual"/> <input type="text" name="PastPSYCHIATRICTraumaSexual"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastPSYCHIATRICTraumaSexual", ""))%>"></LI>
+                                           value="${carlos:forHtmlAttribute(page.values['PastPSYCHIATRICTraumaSexual'])}"></LI>
                     </UL>
                     <fmt:message key="form.selfAssessment.legalProblems"/> <input type="text" name="PastLegal"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastLegal", ""))%>"> <br>
+                                           value="${carlos:forHtmlAttribute(page.values['PastLegal'])}"> <br>
                     <fmt:message key="form.selfAssessment.gamblingAddiction"/> <input type="text" name="PastGambling"
-                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastGambling", ""))%>"> <br>
+                                               value="${carlos:forHtmlAttribute(page.values['PastGambling'])}"> <br>
                     <fmt:message key="form.selfAssessment.allergiesReactionsToPsychiatricMedications"/> <input type="text" name="PastReactionsMedication"
-                                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastReactionsMedication", ""))%>">
+                                                                           value="${carlos:forHtmlAttribute(page.values['PastReactionsMedication'])}">
                     <br>
 
                     <fmt:message key="form.selfAssessment.medicationName"/> <br><textarea name="PastReactionsMedicationList" id="PastReactionsMedicationList"
                                                    rows="0"
-                                                   cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("PastReactionsMedicationList", ""))%></textarea><br>
+                                                   cols="111">${carlos:forHtmlContent(page.values['PastReactionsMedicationList'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.suicideAttempts"/> <input type="text" name="PastSuicideAttempts"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastSuicideAttempts", ""))%>"> <br>
+                                             value="${carlos:forHtmlAttribute(page.values['PastSuicideAttempts'])}"> <br>
                     <fmt:message key="form.selfAssessment.howMany"/><br><textarea name="PastSuicideMany" id="PastSuicideMany" rows="0"
-                                           cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("PastSuicideMany", ""))%></textarea><br>
+                                           cols="111">${carlos:forHtmlContent(page.values['PastSuicideMany'])}</textarea><br>
                     <fmt:message key="form.selfAssessment.when"/><br><textarea name="PastSuicideWhen" id="PastSuicideWhen" rows="0"
-                                       cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("PastSuicideWhen", ""))%></textarea><br>
+                                       cols="111">${carlos:forHtmlContent(page.values['PastSuicideWhen'])}</textarea><br>
 
                     <fmt:message key="form.selfAssessment.selfHarmCutting"/> <input type="text" name="PastCutting"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PastCutting", ""))%>"> <br>
+                                              value="${carlos:forHtmlAttribute(page.values['PastCutting'])}"> <br>
                     <fmt:message key="form.selfAssessment.ptsd"/> <input type="text" name="ptsd"
-                                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ptsd", ""))%>"> <br>
+                                                            value="${carlos:forHtmlAttribute(page.values['ptsd'])}"> <br>
 
                     <fmt:message key="form.selfAssessment.additionalInformation"/> <br><textarea name="PastPASTPSYCHIATRICOther"
                                                                        id="PastPASTPSYCHIATRICOther" rows="0"
-                                                                       cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("PastPASTPSYCHIATRICOther", ""))%></textarea><br>
+                                                                       cols="111">${carlos:forHtmlContent(page.values['PastPASTPSYCHIATRICOther'])}</textarea><br>
                 </TD>
             </TR>
             <TR>
@@ -322,14 +277,14 @@
                 <TD COLSPAN=2 WIDTH=785 VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.ages"/>
                     <fmt:message key="form.selfAssessment.mother"/> <input type="text" name="AgesMother" size="5" maxlength="50"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AgesMother", ""))%>"><br>
+                                   value="${carlos:forHtmlAttribute(page.values['AgesMother'])}"><br>
                     <fmt:message key="form.selfAssessment.father"/> <input type="text" name="AgesFather" size="5" maxlength="50"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AgesFather", ""))%>"><br>
+                                   value="${carlos:forHtmlAttribute(page.values['AgesFather'])}"><br>
                     <fmt:message key="form.selfAssessment.siblings"/> <input type="text" name="AgesSiblings" size="30" maxlength="100"
-                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AgesSiblings", ""))%>"><br>
+                                     value="${carlos:forHtmlAttribute(page.values['AgesSiblings'])}"><br>
                     <fmt:message key="form.selfAssessment.others"/> <input type="text" name="AgesOthers" size="100" maxlength="100"
-                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AgesOthers", ""))%>"><br>
-                    <fmt:message key="form.selfAssessment.adopted"/> <input type="text" name="Adopted" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Adopted", ""))%>">
+                                   value="${carlos:forHtmlAttribute(page.values['AgesOthers'])}"><br>
+                    <fmt:message key="form.selfAssessment.adopted"/> <input type="text" name="Adopted" value="${carlos:forHtmlAttribute(page.values['Adopted'])}">
                     <br>
                 </TD>
             </TR>
@@ -345,40 +300,40 @@
             <TR>
                 <TD WIDTH=778 colspan="2" VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.depression"/> <input type="text" name="FamilyDepression"
-                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyDepression", ""))%>"> <br>
+                                       value="${carlos:forHtmlAttribute(page.values['FamilyDepression'])}"> <br>
                     <fmt:message key="form.selfAssessment.anxiety"/> <input type="text" name="FamilyAnxiety"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyAnxiety", ""))%>"> <br>
+                                    value="${carlos:forHtmlAttribute(page.values['FamilyAnxiety'])}"> <br>
                     <fmt:message key="form.selfAssessment.substanceAbuse"/> <input type="text" name="FamilySubstance"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilySubstance", ""))%>"> <br>
+                                            value="${carlos:forHtmlAttribute(page.values['FamilySubstance'])}"> <br>
                     <fmt:message key="form.selfAssessment.alcohol"/> <input type="text" name="FamilyAlcohol"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyAlcohol", ""))%>"> <br>
+                                    value="${carlos:forHtmlAttribute(page.values['FamilyAlcohol'])}"> <br>
                     <fmt:message key="form.selfAssessment.drugsSpecify"/>
                     <br><textarea name="FamilyDrugs" id="FamilyDrugs" rows="0"
-                                  cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("FamilyDrugs", ""))%></textarea><br>
+                                  cols="111">${carlos:forHtmlContent(page.values['FamilyDrugs'])}</textarea><br>
                     <fmt:message key="form.selfAssessment.trauma"/>
                     <UL>
                         <LI><fmt:message key="form.selfAssessment.emotional"/> <input type="text" name="FamilyEmotional"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyEmotional", ""))%>"></LI>
+                                              value="${carlos:forHtmlAttribute(page.values['FamilyEmotional'])}"></LI>
                         <LI><fmt:message key="form.selfAssessment.physical"/> <input type="text" name="FamilyPhysical"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyPhysical", ""))%>"></LI>
+                                             value="${carlos:forHtmlAttribute(page.values['FamilyPhysical'])}"></LI>
                         <LI><fmt:message key="form.selfAssessment.sexual"/> <input type="text" name="FamilySexual"
-                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilySexual", ""))%>"></LI>
+                                           value="${carlos:forHtmlAttribute(page.values['FamilySexual'])}"></LI>
                     </UL>
                     <fmt:message key="form.selfAssessment.suicide"/> <input type="text" name="FamilySuicide"
-                                    value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilySuicide", ""))%>"> <br>
+                                    value="${carlos:forHtmlAttribute(page.values['FamilySuicide'])}"> <br>
                     <fmt:message key="form.selfAssessment.eatingDisorder"/> <input type="text" name="FamilyEating"
-                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyEating", ""))%>"> <br>
+                                            value="${carlos:forHtmlAttribute(page.values['FamilyEating'])}"> <br>
                     <fmt:message key="form.selfAssessment.bipolarDisorder"/> <input type="text" name="FamilyBipolar"
-                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyBipolar", ""))%>"> <br>
+                                             value="${carlos:forHtmlAttribute(page.values['FamilyBipolar'])}"> <br>
                     Psychosis: <input type="text" name="FamilyPsychosis"
-                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyPsychosis", ""))%>"> <br>
+                                      value="${carlos:forHtmlAttribute(page.values['FamilyPsychosis'])}"> <br>
                     <fmt:message key="form.selfAssessment.schizophrenia"/> <input type="text" name="FamilySchizophrenia"
-                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilySchizophrenia", ""))%>"> <br>
-                    <fmt:message key="form.selfAssessment.adhd"/> <input type="text" name="FamilyADHD" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("FamilyADHD", ""))%>"> <br>
+                                          value="${carlos:forHtmlAttribute(page.values['FamilySchizophrenia'])}"> <br>
+                    <fmt:message key="form.selfAssessment.adhd"/> <input type="text" name="FamilyADHD" value="${carlos:forHtmlAttribute(page.values['FamilyADHD'])}"> <br>
 
                     <fmt:message key="form.selfAssessment.additionalInformation"/> <br><textarea name="FamilyPsychiatricOther"
                                                                        id="FamilyPsychiatricOther" rows="0"
-                                                                       cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("FamilyPsychiatricOther", ""))%></textarea><br>
+                                                                       cols="111">${carlos:forHtmlContent(page.values['FamilyPsychiatricOther'])}</textarea><br>
                 </TD>
             </TR>
             <TR>
@@ -388,35 +343,35 @@
             <TR>
                 <TD WIDTH=778 colspan="2" VALIGN=TOP>
                     <fmt:message key="form.selfAssessment.smokerAtPresent"/> <input type="text" name="Smoker"
-                                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Smoker", ""))%>"> <br>
+                                                        value="${carlos:forHtmlAttribute(page.values['Smoker'])}"> <br>
                     <fmt:message key="form.selfAssessment.howMuchSmoke"/> <input type="text" name="SmokeQty" size="100" maxlength="100"
-                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SmokeQty", ""))%>"> <br>
+                                                  value="${carlos:forHtmlAttribute(page.values['SmokeQty'])}"> <br>
                     <fmt:message key="form.selfAssessment.streetDrugsAnyKind"/> <input type="text" name="StreetDrugs"
-                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("StreetDrugs", ""))%>"> <br>
+                                                                value="${carlos:forHtmlAttribute(page.values['StreetDrugs'])}"> <br>
                     <fmt:message key="form.selfAssessment.drinkAlcohol"/> <input type="text" name="DrinkAlcohol"
-                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("DrinkAlcohol", ""))%>"> <br>
+                                                 value="${carlos:forHtmlAttribute(page.values['DrinkAlcohol'])}"> <br>
                     <fmt:message key="form.selfAssessment.drinksPerOccasion"/> <input type="text" name="DrinkAlcoholMany"
                                                                                 size="100" maxlength="100"
-                                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("DrinkAlcoholMany", ""))%>"><br>
+                                                                                value="${carlos:forHtmlAttribute(page.values['DrinkAlcoholMany'])}"><br>
                     <fmt:message key="form.selfAssessment.drinksPerWeek"/> <input type="text" name="DrinkAlcoholWeekly"
                                                                             size="100" maxlength="150"
-                                                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("DrinkAlcoholWeekly", ""))%>"><br>
+                                                                            value="${carlos:forHtmlAttribute(page.values['DrinkAlcoholWeekly'])}"><br>
                     <fmt:message key="form.selfAssessment.exerciseWeekly"/> <input type="text" name="Exercise"
-                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Exercise", ""))%>"> <br>
+                                                   value="${carlos:forHtmlAttribute(page.values['Exercise'])}"> <br>
                     <fmt:message key="form.selfAssessment.eatThreeMeals"/> <input type="text" name="Meals"
-                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Meals", ""))%>"> <br>
+                                                     value="${carlos:forHtmlAttribute(page.values['Meals'])}"> <br>
                     <fmt:message key="form.selfAssessment.inRelationship"/> <input type="text" name="InRelationship"
-                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("InRelationship", ""))%>"> <br>
+                                                      value="${carlos:forHtmlAttribute(page.values['InRelationship'])}"> <br>
                     <fmt:message key="form.selfAssessment.academicPerformanceOkay"/> <input type="text" name="AcademicPerformance"
-                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("AcademicPerformance", ""))%>">
+                                                              value="${carlos:forHtmlAttribute(page.values['AcademicPerformance'])}">
                     <br>
                     <fmt:message key="form.selfAssessment.sexualOrientation"/><input type="text" name="SexualOrientation"
-                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("SexualOrientation", ""))%>"> <br>
+                                              value="${carlos:forHtmlAttribute(page.values['SexualOrientation'])}"> <br>
                     <br>
                     <fmt:message key="form.selfAssessment.religiousAffiliation"/> <input type="text" name="ReligiousAffiliation" size="100" maxlength="150"
-                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ReligiousAffiliation", ""))%>"> <br>
+                                                  value="${carlos:forHtmlAttribute(page.values['ReligiousAffiliation'])}"> <br>
                     <fmt:message key="form.selfAssessment.additionalInformation"/> <br><textarea name="GeneralOther" id="GeneralOther" rows="0"
-                                                                       cols="111"><%= SafeEncode.forHtmlContent(props.getProperty("GeneralOther", ""))%></textarea><br>
+                                                                       cols="111">${carlos:forHtmlContent(page.values['GeneralOther'])}</textarea><br>
 
                 </TD>
             </TR>
@@ -432,37 +387,13 @@
 
 
         <div align="center" id="buttons">
-            <input id="savebut" type="submit" value="<fmt:message key="global.save"/>" onclick="javascript: return onSave();"/>
-            <input id="saveexitbut" type="submit" value="<fmt:message key="global.saveExit"/>" onclick="javascript: return onSaveExit();"/>
-            <input id="exitbut" type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript: return onExit();"/>
+            <input id="savebut" type="submit" value="<fmt:message key="global.save"/>" data-on-click="clinicalPartB.save"/>
+            <input id="saveexitbut" type="submit" value="<fmt:message key="global.saveExit"/>" data-on-click="clinicalPartB.saveExit"/>
+            <input id="exitbut" type="submit" value="<fmt:message key="global.btnExit"/>" data-on-click="clinicalPartB.exit"/>
 
         </div>
 
-        </body>
 
-        <script type="text/javascript">
-
-            function onSave() {
-                document.forms[0].submit.value = "save";
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveForm";
-                ret = confirm("<fmt:message key='global.msgWannaSave'/>");
-                return ret;
-            }
-
-            function onSaveExit() {
-                document.forms[0].submit.value = "exit";
-                document.forms[0].action = "${pageContext.request.contextPath}/form/SaveFormAndClose";
-                ret = confirm("<fmt:message key='global.msgSaveExit'/>");
-                return ret;
-            }
-
-            function onExit() {
-                if (confirm("<fmt:message key='global.msgNotSave'/>") == true) {
-                    window.close();
-                }
-                return (false);
-            }
-
-        </script>
     </form>
+    </body>
 </html>

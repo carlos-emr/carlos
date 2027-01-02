@@ -75,6 +75,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
 
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path FORM_JSP_DIR = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form");
+    private static final Path FORM_JS_DIR = Path.of("src", "main", "webapp", "js", "form");
     private static final Path FRM2ACTION_JAVA = Path.of("src", "main", "java", "io", "github",
             "carlos_emr", "carlos", "form", "FrmController.java");
 
@@ -87,7 +88,9 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
      * ({@code document.forms["frmP1"].action += "&submit=printAll"}). Single and double quotes.</p>
      */
     private static final Pattern SUBMIT_VALUE =
-            Pattern.compile("submit\\.value\\s*=\\s*[\"']([A-Za-z]+)[\"']");
+            Pattern.compile("submit(?:Input\\(form\\)|Field)?\\.value\\s*=\\s*([^;]+)");
+    private static final Pattern SUBMIT_HELPER =
+            Pattern.compile("setSubmit(?:Mode|Value)\\([^)]*[\"']([A-Za-z]+)[\"']");
 
     /**
      * The token appended to the form's own action instead of assigned to the field.
@@ -216,36 +219,61 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
         assertThat(resolveProjectPath(FORM_JSP_DIR).resolve("formlabreqprint.jsp")).doesNotExist();
     }
 
-    /** Every distinct token any form JSP writes into the submit field. */
+    /** Every distinct token any form JSP or form script writes into the submit field. */
     private static Set<String> submitTokensEmittedByFormJsps() throws IOException {
         Set<String> tokens = new LinkedHashSet<>();
+        List<Path> sources = new java.util.ArrayList<>();
         try (Stream<Path> jsps = Files.list(resolveProjectPath(FORM_JSP_DIR))) {
             List<Path> files = jsps.filter(path -> path.toString().endsWith(".jsp")).toList();
             assertThat(files)
                     .as("the form JSP directory holds JSPs at all (guards against a vacuous pass)")
                     .isNotEmpty();
-            for (Path jsp : files) {
-                for (String line : Files.readAllLines(jsp, StandardCharsets.UTF_8)) {
-                    // Several JSPs keep a commented-out print token from the Struts 1 days; it is
-                    // not emitted, so matching it would fail this test on dead text.
-                    if (line.stripLeading().startsWith("//")) {
-                        continue;
-                    }
-                    Matcher matcher = SUBMIT_VALUE.matcher(line);
-                    while (matcher.find()) {
-                        tokens.add(matcher.group(1));
-                    }
-                    if (line.contains(".action")) {
-                        Matcher appended = SUBMIT_IN_ACTION.matcher(line);
-                        while (appended.find()) {
-                            tokens.add(appended.group(1));
+            sources.addAll(files);
+        }
+        Path jsDir = resolveProjectPath(FORM_JS_DIR);
+        assertThat(jsDir)
+                .as("the form script directory exists (guards against a vacuous pass)")
+                .isDirectory();
+        try (Stream<Path> scripts = Files.list(jsDir)) {
+            sources.addAll(scripts.filter(path -> path.toString().endsWith(".js")).toList());
+        }
+        Pattern plainToken = Pattern.compile("^[\"']([A-Za-z]+)[\"']$");
+        Pattern ternaryTokens = Pattern.compile("\\?\\s*[\"']([A-Za-z]+)[\"']\\s*:\\s*[\"']([A-Za-z]+)[\"']$");
+        for (Path source : sources) {
+            for (String line : Files.readAllLines(source, StandardCharsets.UTF_8)) {
+                // Several JSPs and scripts keep a commented-out print token; it is
+                // not emitted, so matching it would fail this test on dead text.
+                if (line.stripLeading().startsWith("//")) {
+                    continue;
+                }
+                Matcher matcher = SUBMIT_VALUE.matcher(line);
+                while (matcher.find()) {
+                    String rhs = matcher.group(1).trim();
+                    Matcher plain = plainToken.matcher(rhs);
+                    if (plain.matches()) {
+                        tokens.add(plain.group(1));
+                    } else {
+                        Matcher ternary = ternaryTokens.matcher(rhs);
+                        if (ternary.find()) {
+                            tokens.add(ternary.group(1));
+                            tokens.add(ternary.group(2));
                         }
+                    }
+                }
+                Matcher helper = SUBMIT_HELPER.matcher(line);
+                while (helper.find()) {
+                    tokens.add(helper.group(1));
+                }
+                if (line.contains(".action")) {
+                    Matcher appended = SUBMIT_IN_ACTION.matcher(line);
+                    while (appended.find()) {
+                        tokens.add(appended.group(1));
                     }
                 }
             }
         }
         assertThat(tokens)
-                .as("the form JSPs emit submit tokens (guards against a vacuous pass)")
+                .as("the form JSPs and form scripts emit submit tokens (guards against a vacuous pass)")
                 .isNotEmpty();
         return tokens;
     }
