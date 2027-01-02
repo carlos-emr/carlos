@@ -90,7 +90,10 @@ run_flyway() {
 }
 
 $MYSQL -e "CREATE DATABASE carlos_${PROV};"
-run_flyway "carlos_${PROV}" migrate
+# This minimal classpath has no SLF4J provider. Check the runner's own count
+# before log delegation so a silent backend cannot make a noisy install pass.
+run_flyway "carlos_${PROV}" migrate | tee "$work/fresh.log"
+grep -Fq 'guarded table operation(s) skipped, 0 migration warning(s).' "$work/fresh.log"
 run_flyway "carlos_${PROV}" validate
 
 # History validation cannot detect physical index/collation drift.

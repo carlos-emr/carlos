@@ -136,7 +136,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         lockedClaim.setBillingNo(40);
         lockedClaim.setBillingmasterNo(41);
         lockedClaim.setDemographicNo(42);
-        when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(43);
+        when(mockBillingmasterDao.lockWcbCorrection(41)).thenReturn(new BillingmasterDAO.WcbCorrection(43, "a".repeat(64)));
         when(mockWcbDao.find(43)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb());
         var chart = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
         chart.setYearOfBirth("1990");
@@ -171,6 +171,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         request.addParameter("id", "41");
         request.addParameter("billingNo", "40");
         request.addParameter("submit", submit);
+        request.addParameter("correctionVersion", "a".repeat(64));
         TeleplanCorrectionActionWCB2Action action = new TeleplanCorrectionActionWCB2Action();
         // Struts binds the posted fields to the action's setters.
         action.setId("41");
@@ -288,10 +289,11 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
         action.setId("999");
         action.setBillingNo("998");
+        action.setBillingUnit("2");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(mockBillingDao).findForUpdate(40);
-        verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+        assertThat(lockedClaim.getBillingUnit()).isEqualTo("2");
         assertThat(action.getId()).isEqualTo("41");
         assertThat(action.getBillingNo()).isEqualTo("40");
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
@@ -482,7 +484,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingDao, never()).merge(any(Billing.class));
         verifyNoInteractions(mockWcbDao);
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
     }
 
     @ParameterizedTest
@@ -561,12 +563,50 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(form.getClinicInfo()).isEqualTo("FAKE fracture seen. No numbness.");
     }
 
+    @Test
+    void shouldRejectSettlement_whenLockedReportCannotBeLoaded() throws Exception {
+        when(mockWcbDao.find(43)).thenReturn(null);
+
+        postedSave("Settle Bill").execute();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(transactions).rollback(transaction);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"stale", "duplicate"})
+    void shouldRollbackBeforeAnyWrite_whenVersionIsMissingStaleOrRepeated(String version) throws Exception {
+        var action = postedSave("Submit");
+        action.setAdjAmount("5.00");
+        lockedClaim.setBillingUnit("3");
+        action.setBillingUnit("2");
+        if (version == null) {
+            request.removeParameter("correctionVersion");
+        } else if ("duplicate".equals(version)) {
+            request.addParameter("correctionVersion", "a".repeat(64));
+        } else {
+            request.setParameter("correctionVersion", version);
+        }
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getErrorMessage()).contains("Reopen");
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(transactions).rollback(transaction);
+        assertThat(lockedClaim.getBillingUnit()).isEqualTo("3");
+        verifyNoInteractions(mockWcbDao, mockDemographicManager);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRefuseAChangedOrAmbiguousForm_beforeSettlement(boolean ambiguous) throws Exception {
         var action = postedSave("Settle Bill");
         request.addParameter("correctionFormId", "44");
-        if (ambiguous) when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(null);
+        if (ambiguous) when(mockBillingmasterDao.lockWcbCorrection(41)).thenReturn(null);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -600,7 +640,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReportSaveFailure_whenPersistenceThrows() throws Exception {
         TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
         org.mockito.Mockito.doThrow(new IllegalStateException("Database unavailable"))
-                .when(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+                .when(mockBillingmasterDao).lockWcbCorrection(41);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

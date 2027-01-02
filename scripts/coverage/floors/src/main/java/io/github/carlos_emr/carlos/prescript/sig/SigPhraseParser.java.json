@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 348,
-    "lines": 99.71264367816092,
-    "instructions": 99.49612403100775,
-    "branches": 95.09803921568627,
-    "sourceBlob": "5a6e9085aa83d91fadbc77c8b50277763dc64ecd"
+    "executableLines": 355,
+    "lines": 99.71830985915493,
+    "instructions": 99.50532724505327,
+    "branches": 95.75471698113208,
+    "sourceBlob": "2d8b0366bbdcc21db05830eb5639778aba90c24e"
   },
-  "evidenceSha256": "b0bece8f5894d31239f6a061cc03301cf783d728c40f10ddbd59a289ac8213ed"
+  "evidenceSha256": "70a090be16d37174b5a562c90901aadf3439133960e8ef6b0e1fec86b4767746"
 }

@@ -157,7 +157,7 @@
         out.println("************No EDB, no check list!**************");
     } else {
         riskDataBean.setProperty("finalEDB", finalEDB);
-        String checklistName = "desantenatalplannerchecklist_99_12.xml";
+        String checklistName = AntenatalConfigLocation.CHECKLIST_FILE_NAME;
         String checklistLocation = AntenatalConfigLocation.readableResourceLocation(checklistName,
                 application.getResource("/decision/antenatal/" + checklistName));
         out.println(checklist.doStuff(checklistLocation, riskDataBean));

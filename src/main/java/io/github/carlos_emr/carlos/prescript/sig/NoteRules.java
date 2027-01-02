@@ -50,7 +50,13 @@ final class NoteRules {
     private static final Set<String> PURPOSE_WORDS = Set.of("increase", "decrease", "reduce", "adjust");
     private static final Set<String> PROHIBITION_WORDS = Set.of("do", "don't", "dont", "never", "avoid", "no", "not",
             "cannot", "can't", "without");
+    private static final Set<String> SITE_EXCLUSIONS = Set.of("skip", "omit", "exclude", "excluding", "except",
+            "avoid", "éviter", "évitez", "eviter", "evitez");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "unless", "when", "should", "while");
+    private static final Set<String> OMISSION_QUALIFIERS = PhraseRuleTable.union(
+            PhraseRuleTable.union(CONDITION_WORDS, SigVocabulary.WEEKDAYS.keySet()), SigVocabulary.DAY_PARTS.keySet(),
+            "on", "for", "every", "except", "until", "today", "tomorrow", "tonight", "after", "before", "during",
+            "at", "once", "in", "this", "each");
 
     static final Spec PURPOSE_SPEC = PhraseRuleTable.specWords("NoteRules.purpose", NoteRules::purpose, PURPOSE_WORDS);
     static final Spec REST_BETWEEN_DOSES_SPEC = PhraseRuleTable.specWords("NoteRules.restBetweenDoses",
@@ -78,6 +84,7 @@ final class NoteRules {
     static final Spec CHANGE_INSIDE_NOTE_SPEC = PhraseRuleTable.specAny("NoteRules.changeInsideNote",
             NoteRules::changeInsideNote);
     static final Spec EXCLUDED_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.excludedSite", NoteRules::excludedSite);
+    static final Spec DIRECT_SITE_EXCLUSION_SPEC = EXCLUDED_SITE_SPEC.onlyWords(SITE_EXCLUSIONS);
     static final Spec LATE_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.lateSite", NoteRules::lateSite);
     static final Spec LATE_LENGTH_SPEC = PhraseRuleTable.specWords("NoteRules.lateLength",
             NoteRules::lateLength, "x", "for");
@@ -180,15 +187,72 @@ final class NoteRules {
         return i + 1;
     }
 
-    /** {@code not in the left eye}. */
+    /** Read “On Monday, omit left eye” before Monday can become a second schedule for the dose. */
+    static int qualifiedSiteOmissionEnd(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (scan.isInName() || i != tokens.clauseStart(i) && !tokens.is(i - 1, ",")
+                || !qualifiesOmission(tokens, i) || tokens.is(i, "once") && scan.schedules.schedule(i) != null) {
+            return NOT_MINE;
+        }
+        // Only the local clause can qualify an omission. Never jump over a dose or a maximum.
+        int verb = i + 1;
+        while (verb < tokens.sentenceEnd(i) && !tokens.in(verb, SITE_EXCLUSIONS)) {
+            if (tokens.is(verb, ",", "then", "max", "maximum")) {
+                break;
+            }
+            if (tokens.isNumber(verb) && scan.doses.dose(verb) != null) {
+                return NOT_MINE;
+            }
+            verb++;
+        }
+        verb = tokens.skip(verb, ",", "please", "also", "temporarily", "kindly");
+        if (!tokens.in(verb, SITE_EXCLUSIONS)) {
+            return NOT_MINE;
+        }
+        PhraseMatch<Site> site = scan.sites.site(verb + 1);
+        return site != null && site.phrase().isDropOrSpraySite() ? site.next() : NOT_MINE;
+    }
+
+    private static boolean qualifiesOmission(SigTokens tokens, int i) {
+        return tokens.in(i, OMISSION_QUALIFIERS)
+                || tokens.is(i, "the", "le") && tokens.in(i + 1, SigVocabulary.DAY_PARTS.keySet());
+    }
+
+    /** {@code not in the left eye}, {@code omit left eye}, {@code sauf l’œil gauche}. */
     static int excludedSite(SigPhraseScan scan, int i) {
-        PhraseMatch<Site> site = scan.hasStarted() && scan.isNegated() && scan.conditions.isDenied(i)
-                ? scan.sites.site(i) : null;
+        PhraseMatch<Site> site;
+        if (scan.tokens.in(i, SITE_EXCLUSIONS) && !scan.isInName()) {
+            site = scan.sites.site(i + 1);
+            if (site == null || !site.phrase().isDropOrSpraySite()) {
+                return NOT_MINE;
+            }
+            if (qualifiedOmission(scan, i, site.next())) {
+                return site.next();
+            }
+        } else {
+            site = scan.hasStarted() && scan.isNegated() && scan.conditions.isDenied(i)
+                    ? scan.sites.site(i) : null;
+        }
         if (site == null || !site.phrase().side().isCertain() && !site.phrase().side().isPair()) {
             return NOT_MINE;
         }
-        scan.add(new SigPhrase.ExcludedSite(site.phrase()));
+        scan.add(new SigPhrase.ExcludedSite(site.phrase(), scan.tokens.span(i, site.next())));
         return site.next();
+    }
+
+    /** A conditional, time-limited or negated omission is not a ban throughout the course. */
+    private static boolean qualifiedOmission(SigPhraseScan scan, int i, int next) {
+        int clause = scan.tokens.clauseStart(i);
+        boolean prefix = scan.conditions.isDenied(i)
+                || scan.tokens.is(clause, "once") && scan.schedules.schedule(clause) == null
+                || scan.conditions.isConditionalClause(i) && scan.conditions.opensWithCondition(i);
+        if (!prefix && !qualifiesOmission(scan.tokens, next)) {
+            return false;
+        }
+        int start = prefix ? clause : i;
+        scan.doubt(SigDoubt.UNRESOLVED_OMISSION, start, scan.tokens.sentenceEnd(i));
+        scan.openNegatedNote();
+        return true;
     }
 
     /** {@code shake well both eyes}, {@code For redness in both eyes instill 1 drop}: a drop or spray site in a note. */

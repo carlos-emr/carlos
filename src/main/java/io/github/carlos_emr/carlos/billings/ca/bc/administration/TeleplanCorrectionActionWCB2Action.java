@@ -218,7 +218,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                             saveCorrection(serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
-                    "Check the WorkSafeBC form and reopen the claim for the fee item you want to correct.");
+                    "The WorkSafeBC claim or report may have changed. Reopen the claim and review it before saving.");
             return NONE;
         } catch (Exception ex) {
             log.error("WCB Teleplan Correction Query Error", ex);
@@ -249,15 +249,19 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         Billing billing = billingDao.findForUpdate(invoice);
         var claim = masters.lockForRemittance(Integer.parseInt(getId()));
         if (claim == null || claim.getBillingNo() != invoice) {
-            throw new IllegalStateException("The WorkSafeBC claim no longer belongs to this invoice");
-        }
-        Integer formId = masters.lockWcbCorrectionFormId(claim.getBillingmasterNo());
-        String opened = request.getParameter("correctionFormId");
-        // An already-open pre-upgrade page lacks the form ID. It still requires a unique match.
-        if (formId == null || (opened != null && !opened.equals(formId.toString()))) {
             throw new FormChanged();
         }
-        Wcb w = wcbDao.find(formId.intValue());
+        var current = masters.lockWcbCorrection(claim.getBillingmasterNo());
+        String opened = request.getParameter("correctionFormId");
+        String[] versions = request.getParameterValues("correctionVersion");
+        if (current == null || (opened != null && !opened.equals(Integer.toString(current.formId())))
+                || versions == null || versions.length != 1 || !current.version().equals(versions[0])) {
+            throw new FormChanged();
+        }
+        Wcb w = wcbDao.find(current.formId());
+        if (w == null) {
+            throw new FormChanged();
+        }
         correctFeeItem(w, claim, fee, extra);
         if (claim.getBillingCode().equals(w.getFeeItem())) {
             w.setBillAmount(claim.getBillAmount());
@@ -308,7 +312,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
         if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
 
-        masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
+        // The page displays only this line's units. Other claims on the invoice may have their own edits.
+        claim.setBillingUnit(getBillingUnit());
 
         if (billing != null) {
             boolean billingChanged = false;

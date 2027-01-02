@@ -26,9 +26,13 @@
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String userroleName = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -40,7 +44,12 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%
-    String demo = ((Integer) request.getAttribute("demographicNo")).toString();
+    Integer patientNumber = (Integer) request.getAttribute("demographicNo");
+    if (patientNumber == null) {
+        ScreenInput.badRequest(response, out, "Open measurement history from a patient chart.");
+        return;
+    }
+    String demo = patientNumber.toString();
 %>
 <!DOCTYPE html>
 <html>

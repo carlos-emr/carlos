@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -54,6 +55,11 @@
 </security:oscarSec>
 <%
     if (!authed) {
+        return;
+    }
+    String scriptNo = request.getParameter("scriptNo");
+    if (scriptNo == null || scriptNo.isBlank()) {
+        ScreenInput.badRequest(response, out, "A prescription scriptNo is required.");
         return;
     }
 %>
@@ -90,7 +96,6 @@
     </head>
     <%
         RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
-        String scriptNo = request.getParameter("scriptNo");
         //load prescription
         RxPrescriptionData.Prescription[] prescribedDrugs = patient.getPrescribedDrugScripts();
         RxPrescriptionData.Prescription prescription = null;
@@ -98,6 +103,10 @@
             if (prescribedDrugs[x].getScript_no() != null && prescribedDrugs[x].getScript_no().equals(scriptNo)) {
                 prescription = prescribedDrugs[x];
             }
+        }
+        if (prescription == null) {
+            ScreenInput.badRequest(response, out, "Select a prescription for this patient.");
+            return;
         }
         ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
 

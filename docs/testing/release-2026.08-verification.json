@@ -1800,7 +1800,7 @@
         "CdsExportDataSummaryMariaDbIntegrationTest": 8,
         "CdsExportHospitalReportReadMariaDbIntegrationTest": 6,
         "BillingOnFormInpatientMariaDbIntegrationTest": 3,
-        "JdbcConnectorMariaDbIntegrationTest": 27
+        "JdbcConnectorMariaDbIntegrationTest": 28
       },
       "requireCoverage": true,
       "routedSkips": {
@@ -3059,6 +3059,10 @@
             },
             {
               "name": "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepConvertedNullsLocal_whenResultSetsUseDifferentZeroDatePolicies",
               "container": ""
             },
             {
@@ -9970,7 +9974,7 @@
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
         "DemographicMergeMariaDbIntegrationTest": 9,
-        "JdbcConnectorMariaDbIntegrationTest": 51,
+        "JdbcConnectorMariaDbIntegrationTest": 52,
         "BilledProviderReportDaoIntegrationTest": 2,
         "MariaDbDaoHarnessIntegrationTest": 1,
         "MeasurementDaoIntegrationTest": 1,
@@ -16695,12 +16699,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
-      "reason": "Authorized revision reads and PDF first-byte disclosure require a patient-associated audit, with no clinical output after audit failure. Linked-group histories audit the authorized recipient. Remaining full lifecycle requirements are unchanged.",
+      "reason": "Authorized revision reads and PDF first-byte disclosure require a patient-associated audit, with no clinical output after audit failure. Linked-group histories audit the authorized recipient. Remaining full lifecycle requirements are unchanged. Compact and full saves retain the stored diagnosis and apply only authorized flag edits, including pending edits during deletion.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementNoteHistoryAccessUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementGroupNoteHistoryIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/ChartPrintReadAccessUnitTest.java",
-        "scripts/audit-log-chart-read-playwright-checks.js"
+        "scripts/audit-log-chart-read-playwright-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -16708,7 +16713,8 @@
       ],
       "workstreams": [
         "T23",
-        "T18"
+        "T18",
+        "T13"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
@@ -17845,13 +17851,15 @@
       ]
     },
     "src/main/webapp/js/newCaseManagementView.js": {
-      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The script reads from the rendered tag to show the localized warning for a save interrupted by sign-in. A failed submission is never repeated. Chart autocomplete uses template callbacks and reads form and popup arguments as data.",
+      "reason": "A failed or superseded signing action leaves the next ordinary encounter save unsigned. Successful deferred signing retains its own flags. The script reads from the rendered tag to show the localized warning for a save interrupted by sign-in. A failed submission is never repeated. Chart autocomplete uses template callbacks and reads form and popup arguments as data. The retained editor uses the committed issue summary as its saved text and preserves subsequent typing.",
       "tests": [
         "scripts/echart-note-save-signed-out.test.js",
         "scripts/echart-autosave-status.test.js",
         "scripts/echart-template-dispatch.test.js",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java",
-        "scripts/chart-downloads.test.js"
+        "scripts/chart-downloads.test.js",
+        "scripts/echart-issue-delete-editor.test.js",
+        "scripts/echart-note-save-order.test.js"
       ],
       "checks": [
         "node-all",
@@ -19804,10 +19812,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
-      "reason": "Pins the lease-guarded draft replacement contract: a draft is replaced only when the observed note lock is still owned, so a takeover's newer draft is kept and a stale editor's replacement is refused (#6279).",
+      "reason": "Pins the lease-guarded draft replacement contract: a draft is replaced only when the observed note lock is still owned, so a takeover's newer draft is kept and a stale editor's replacement is refused (#6279). Note saves lock the revision and reuse a diagnosis inserted by another clinician during the patient lock wait.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementTmpSaveTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementAutosaveContextUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementAutosaveContextUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -19817,10 +19826,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
-      "reason": "Pins draft replacement happening only while the observed note lease is still owned (a newer takeover draft survives a stale editor) and chart-print header name, sex and health number printing blank rather than 'null' (#6279, #6174).",
+      "reason": "Pins draft replacement happening only while the observed note lease is still owned (a newer takeover draft survives a stale editor) and chart-print header name, sex and health number printing blank rather than 'null' (#6279, #6174). Note saves lock the revision and reuse a diagnosis inserted by another clinician during the patient lock wait.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementTmpSaveTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/casemgmt/service/ChartPrintHeaderBlankValuesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/service/ChartPrintHeaderBlankValuesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementCppRevisionTransactionIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -22906,11 +22917,12 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp": {
-      "reason": "The modern chart's note form renders the changeDiagnosisIssueId input the Change flow fills, empty by default and echoing the action's changeDiagnosisIssueId attribute-encoded, with no deleteId, lineId or change_diagnosis_id input and the retired change_diagnosis_id attribute ignored.",
+      "reason": "The modern chart's note form renders the changeDiagnosisIssueId input the Change flow fills, empty by default and echoing the action's changeDiagnosisIssueId attribute-encoded, with no deleteId, lineId or change_diagnosis_id input and the retired change_diagnosis_id attribute ignored. The chart script integrity value matches the shipped JavaScript.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/ChartIssueIdentityJspIntegrationTest.java",
         "scripts/echart-issues-filter.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementIssueWriteAuthorizationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementIssueWriteAuthorizationUnitTest.java",
+        "scripts/chart-script-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -22955,11 +22967,12 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp": {
-      "reason": "The rendered modern chart layout loads newCaseManagementView.js, whose alert helper uses the localized encounter.sessionEndedNotSaved.msg from the script tag (en, fr-CA, es, pt-BR, pl). The save tests verify the warning and text retention when the sign-in page answers a save.",
+      "reason": "The rendered modern chart layout loads newCaseManagementView.js, whose alert helper uses the localized encounter.sessionEndedNotSaved.msg from the script tag (en, fr-CA, es, pt-BR, pl). The save tests verify the warning and text retention when the sign-in page answers a save. The chart script integrity value matches the shipped JavaScript.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutSessionEndedMessageJspIntegrationTest.java",
         "scripts/echart-note-save-signed-out.test.js",
-        "scripts/echart-cpp-issue-refresh.test.js"
+        "scripts/echart-cpp-issue-refresh.test.js",
+        "scripts/chart-script-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -30945,6 +30958,57 @@
       "workstreams": [
         "T20",
         "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": {
+      "reason": "A note save locks only the listed patient's issue rows and matches staged diagnoses against current rows, even with a stale persistence context.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": {
+      "reason": "A note save locks only the listed patient's issue rows and matches staged diagnoses against current rows, even with a stale persistence context.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CheckBoxBean.java": {
+      "reason": "Compact and full saves retain the stored diagnosis and apply only authorized flag edits, including pending edits during deletion.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T13"
+      ]
+    },
+    "src/main/webapp/js/chartNotes.js": {
+      "reason": "The retained editor uses the committed issue summary as its saved text and preserves subsequent typing.",
+      "tests": [
+        "scripts/echart-issue-delete-editor.test.js",
+        "scripts/echart-note-save-order.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T13"
       ]
     }
   },

@@ -67,6 +67,12 @@ class FormProseWafExclusionRegressionTest {
     private static final Path MAIN_CONF = resolveProjectPath(Path.of("debian", "assets", "modsecurity", "main.conf"));
     private static final Path DEBIAN_RULES = resolveProjectPath(Path.of("debian", "rules"));
 
+    private static final String PRINT_ROUTE = "/carlos/form/createpdf";
+    // Independently pin the pages with a live Print submission. BCINR and DischargeSummary
+    // have unused PDF functions. Neither their fields nor other save-only cells belong here.
+    private static final Pattern PRINT_PAGE = Pattern.compile(
+            "form(?:bcar(?:2007|2012)?pg[123]|bcbirthsummo(?:2008)?|bcnewbornpg[123]|BCNewBorn2008pg[123]|Invoice|PositionHazard)\\.jsp");
+
     private static final int FIRST_RULE_ID = 1200;
     private static final int LAST_ALLOWED_RULE_ID = 1399;
     /** The six tag families that misread prose; attack-xss stays inspected on every cell. */
@@ -391,6 +397,10 @@ class FormProseWafExclusionRegressionTest {
             }
         }
         Map<List<String>, List<String>> groups = new TreeMap<>((a, b) -> {
+            int byPrint = Boolean.compare(a.get(0).equals(PRINT_ROUTE), b.get(0).equals(PRINT_ROUTE));
+            if (byPrint != 0) {
+                return byPrint;
+            }
             int byRoute = a.get(0).compareTo(b.get(0));
             return byRoute != 0 ? byRoute : a.get(1).compareTo(b.get(1));
         });
@@ -402,15 +412,25 @@ class FormProseWafExclusionRegressionTest {
             if (key[0] == null) {
                 continue;
             }
-            List<String> names = groups.computeIfAbsent(
-                    List.of(key[0], key[1] == null ? "" : key[1]), k -> new ArrayList<>());
-            for (String n : e.getValue().names) {
-                if (!names.contains(n)) {
-                    names.add(n);
-                }
+            addNames(groups, key[0], key[1], e.getValue().names);
+            if (PRINT_PAGE.matcher(e.getKey()).matches()) {
+                assertThat(key[0]).isEqualTo("/carlos/form/formname");
+                assertThat(key[1]).isNotBlank();
+                addNames(groups, PRINT_ROUTE, key[1], e.getValue().names);
             }
         }
         return groups;
+    }
+
+    private static void addNames(Map<List<String>, List<String>> groups, String route,
+                                 String formClass, List<String> fields) {
+        List<String> names = groups.computeIfAbsent(
+                List.of(route, formClass == null ? "" : formClass), k -> new ArrayList<>());
+        for (String name : fields) {
+            if (!names.contains(name)) {
+                names.add(name);
+            }
+        }
     }
 
     private static String render(Map<List<String>, List<String>> groups) {

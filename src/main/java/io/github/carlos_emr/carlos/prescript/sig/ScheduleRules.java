@@ -514,23 +514,63 @@ final class ScheduleRules {
     /** A side named only in the limit must never become the site of the prescribed dose. */
     private static int unresolvedScopeEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {
         int next = limit.next();
-        int end;
-        if (limit.phrase().perSite() != null && scan.tokens.is(next, "left", "right")) {
-            end = next + 1;                                                        // "par œil droit"
-        } else if (scan.tokens.is(next, "per", "each", "/")) {
-            PhraseMatch<Site> site = scan.sites.site(next);
-            if (site != null) {
-                end = site.next();                                                 // "per right eye"
-            } else if (limit.phrase().scope() != null && scan.tokens.isWord(next + 1)) {
-                end = next + 2;                                                    // an extra or unsupported window
-            } else {
-                return next;
-            }
-        } else {
+        // The first supported window was already consumed, including for a shared limit.
+        ScheduleParser.Period extra = scan.schedules.period(next);
+        if (extra != null) {
+            return extra.next();
+        }
+        int interval = unsupportedIntervalEnd(scan, next);
+        if (interval > next) {
+            return interval;
+        }
+        int end = unresolvedQualifierEnd(scan, limit);
+        if (end == next) {
             return next;
         }
+        end = scan.tokens.skip(end, "only");
         ScheduleParser.Period period = scan.schedules.period(end);
         return period == null ? end : period.next();
+    }
+
+    /** Preserve the complete wording of unsupported windows such as “in any 12-hour period”. */
+    private static int unsupportedIntervalEnd(SigPhraseScan scan, int next) {
+        int count = scan.schedules.afterPeriodOpener(next);
+        if (count == next) {
+            return next;
+        }
+        SigTokens tokens = scan.tokens;
+        int unit = tokens.isNumber(count) ? tokens.skip(count + 1, "-") : count;
+        if (tokens.in(unit, SigVocabulary.HOUR_WORDS) || tokens.in(unit, SigVocabulary.SHORT_TIME_WORDS)) {
+            return tokens.skip(unit + 1, "period", "window");
+        }
+        return next;
+    }
+
+    private static int unresolvedQualifierEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {
+        int next = limit.next();
+        int qualifier = scan.tokens.skip(next, ",");
+        if (scan.tokens.is(qualifier, "except", "excluding")) {
+            // “Max 2 drops per day excluding left eye” qualifies the cap, not the prescribed site.
+            PhraseMatch<Site> exception = scan.sites.site(qualifier + 1);
+            return exception == null ? next : exception.next();
+        }
+        if (limit.phrase().perSite() != null && scan.tokens.is(next, "left", "right")) {
+            return next + 1;                                                       // "par œil droit"
+        }
+        if (scan.supplies.sitePreposition(next) || scan.tokens.is(next, "left", "right", "both")) {
+            // “in the left eye” or “in both eyes” cannot assign the dose to that site.
+            PhraseMatch<Site> site = scan.sites.site(scan.tokens.is(next, "at") ? next + 1 : next);
+            return site != null && site.phrase().isDropOrSpraySite() ? site.next() : next;
+        }
+        if (!scan.tokens.is(next, "per", "each", "/")) {
+            return next;
+        }
+        PhraseMatch<Site> site = scan.sites.site(next);
+        if (site != null) {
+            return site.next();                                                    // "per right eye"
+        }
+        // An extra or unsupported window such as “per eye per hour”.
+        return limit.phrase().scope() != null && scan.tokens.isWord(next + 1) ? next + 2 : next;
     }
 
     /** {@code 1 tab daily, up to 2 tabs daily}: the second amount is a limit, or what may be used. */

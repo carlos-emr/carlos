@@ -4420,8 +4420,8 @@
     "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "de112aa42f82a670c46eaf78f336f2557d5824e243c07da8433a4c83f17811bd",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "482bd75c742ebf8ba89de317057f61b5722dc2bf7578f2345f1275bbdccf3651",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "e11c62853f781262c971057ef80e5e756a070704bf4af338f8857012b954aea9",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "a0d426fcf4251da46093bc18ee8c9de1f4a58171562116685c2a97bcc5697b9b",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",

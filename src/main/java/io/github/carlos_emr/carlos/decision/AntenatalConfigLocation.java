@@ -39,6 +39,9 @@ public final class AntenatalConfigLocation {
     /** Shared filename for the antenatal risk-list override and packaged default. */
     public static final String RISK_FILE_NAME = "desantenatalplannerrisks_99_12.xml";
 
+    /** Shared filename for the antenatal checklist override and packaged default. */
+    public static final String CHECKLIST_FILE_NAME = "desantenatalplannerchecklist_99_12.xml";
+
     private AntenatalConfigLocation() {
     }
 

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3db45acb646a03323d3ed4103a62eea09b8acba1",
+  "comparisonSha256": "3442856db3c7c2ed19f104a69616adbc239d118cebe9d0d26c7d428e077e1016",
+  "baselineCommit": "9557cc98c6be9c5e40a85789d0f1cd2eb20e1903",
+  "baselineSourceTree": "3db45acb646a03323d3ed4103a62eea09b8acba1",
+  "baselineReportSha256": "a82af5af11f5002a901eb18d769d785905e27a1c10415c11bf8c251e59c8fe5a",
+  "baselineLane": "Issue 7691 expanded action, authorization, JSP, CSV and configuration tests (JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java": {
+      "executableLines": 197,
+      "lines": 89.34010152284264,
+      "instructions": 91.21447028423772,
+      "branches": 87.03703703703704,
+      "sourceBlob": "e8f7a2a9362211df6a1dd85171608637c6275348"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ScreenInput.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7b90dc6404dd45d315cd5b4ce9c6cde0af06bf70"
+    }
+  }
+}

@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ page import="org.w3c.dom.*, io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
@@ -49,6 +50,11 @@
 </security:oscarSec>
 <%
     if (!authed) {
+        return;
+    }
+    String setId = (String) request.getAttribute("setId");
+    if (ScreenInput.positiveId(setId) == null) {
+        ScreenInput.badRequest(response, out, "An immunization setId is required.");
         return;
     }
 %>
@@ -129,10 +135,13 @@
 
     <form name="schedule">
         <%
-            String setId = (String) request.getAttribute("setId");
             EctImmImmunizationSetData setData = new EctImmImmunizationSetData();
             String xmlString = setData.getSetXMLDoc(setId);
 
+            if (xmlString == null || xmlString.isBlank()) {
+                ScreenInput.badRequest(response, out, "Select an existing immunization set.");
+                return;
+            }
             Document xmlDoc = UtilXML.parseXML(xmlString);
             Element set = xmlDoc.getDocumentElement();
             String setNamed = set.getAttribute("name");

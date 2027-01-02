@@ -189,7 +189,7 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.save(new Billingmaster())))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.updateWcbCorrectionUnits("1", 40)))
+        assertThatThrownBy(() -> outside.executeWithoutResult(status -> dao.lockWcbCorrection(40)))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -229,8 +229,10 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.executeWithoutResult(status -> {
-            dao.lockForRemittance(master.getBillingmasterNo()).setBillingstatus("S");
-            assertThat(dao.updateWcbCorrectionUnits("2", master.getBillingNo())).isOne();
+            Billingmaster locked = dao.lockForRemittance(master.getBillingmasterNo());
+            locked.setBillingstatus("S");
+            locked.setBillingUnit("2");
+            status.flush();
             status.setRollbackOnly();
         });
 

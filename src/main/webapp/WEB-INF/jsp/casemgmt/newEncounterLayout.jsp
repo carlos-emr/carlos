@@ -364,7 +364,7 @@
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-Cer4P2L8CYxkawbURSRiN8X+U0bb4rEeBXkbeCiQyeX2WPdOg9hSHFabLlf2DxQY"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-TUcbZoBn9PAhM4OEvgDftMVfLcL2AFRJo7otxeqQtkKDa3t7rwKaniJT/K0gkY8m"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-i0o0hqVwymr6rNGwOsiXDUmOhcJSfyR31EWyw8HuuRzu/QONxBhXUMqmSQ7LSbfc"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,

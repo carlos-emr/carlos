@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CheckBoxBean.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
+    "executableLines": 42,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4d41915a7d441a31675dc60ae3b554979f994a9b"
+    "sourceBlob": "26cf41309e1a0c4039cc72ab868da5018adcd8e7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "bd0da28cd4b01440829e6c87187d893c704601f42bff04442bf4b2c66f3f366f"
 }

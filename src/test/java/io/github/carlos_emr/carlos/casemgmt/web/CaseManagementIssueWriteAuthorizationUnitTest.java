@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
@@ -25,6 +26,39 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("release-review")
 class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
+    @Test
+    void shouldIgnorePostedFlags_whenTheEditorHasNoRenderedIssue() {
+        CheckBoxBean box = new CheckBoxBean();
+        box.setIssue(null);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("issueCheckList[0].issueDisplay.major", "not major");
+        CaseManagementIssue stored = new CaseManagementIssue();
+        stored.setMajor(true);
+
+        box.applyFlagEdits(stored, request, 0);
+
+        assertThat(stored.isMajor()).isTrue();
+    }
+
+    @Test
+    void shouldIgnoreDisplayDefaults_whenAnUnpersistedIssueMatchesAnExistingRow() {
+        CheckBoxBean box = new CheckBoxBean();
+        CaseManagementIssue staged = new CaseManagementIssue();
+        staged.setId(0L);
+        box.setIssue(staged);
+        box.getIssueDisplay().setWriteAccess(true);
+        box.getIssueDisplay().setResolved("resolved");
+        CaseManagementIssue stored = new CaseManagementIssue();
+        stored.setId(41L);
+        stored.setMajor(true);
+
+        box.applyFlagEdits(stored, new MockHttpServletRequest(), 0);
+        box.publishSavedIssue(stored);
+
+        assertThat(stored.isResolved()).isFalse();
+        assertThat(box.getIssueDisplay().getMajor()).isEqualTo("major");
+    }
+
     @Test
     void shouldRefuseIssueChangeBeforePersistence_whenCallerHasOnlyDemographicRead() throws Exception {
         var action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
@@ -379,6 +413,9 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void shouldPersistDiagnosisReplacement_whenCurrentIssueWriteIsAllowed(boolean ajax) {
         var fixture = diagnosisFixture();
+        var clicked = fixture.form.getIssueCheckList().getFirst();
+        clicked.getIssue().setResolved(true);
+        clicked.getIssueDisplay().setResolved("unresolved");
         var replacement = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
         replacement.setId(52L);
         replacement.setRole("nurse");
@@ -394,6 +431,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(fixture.manager).saveCaseIssue(issue);
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
+        assertThat(fixture.form.getIssueCheckList().getFirst().getIssueDisplay().getResolved()).isEqualTo("resolved");
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
     }
 

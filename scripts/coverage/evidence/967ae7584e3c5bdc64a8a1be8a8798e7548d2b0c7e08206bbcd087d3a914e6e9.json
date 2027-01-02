@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ca275ca1fc0b65f1da2962580d108056c05bc5db",
+  "comparisonSha256": "aec42c4b1d9434d13bd0267bcc4cc38e2b4d177034e74970911e24cea6e4e786",
+  "baselineCommit": "618f459717733205eb3dfe4cb36eef016befac7a",
+  "baselineSourceTree": "ca275ca1fc0b65f1da2962580d108056c05bc5db",
+  "baselineReportSha256": "9d63b94e996bd16e71164c8c257695d0b85de80dbc2f33e8cfe0ada29dd92ac9",
+  "baselineLane": "Issue #7760, PR #8041. Focused JDK 25 and MariaDB 11.8.6 run with JaCoCo 0.8.16, one fork. All 353 tests passed with no skips in JdbcConnectorMariaDbIntegrationTest, MariaDbCompatibilityDriverUnitTest, MariaDbCompatibilityDriverNumberUnitTest, MariaDbJdbcCompatibilityUnitTest, MariaDbLegacyBooleanOptionUnitTest, JdbcMetadataDefaultUnitTest and ReportConnectionLeaseIntegrationTest. Retain higher existing floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbCompatibilityDriver.java": {
+      "executableLines": 504,
+      "lines": 95.83333333333333,
+      "instructions": 94.5945945945946,
+      "branches": 88.74388254486134,
+      "sourceBlob": "92f039e8965a9f39473d2f87345642c35d3969e3"
+    }
+  }
+}

@@ -84,6 +84,15 @@ public final class LegacyBillingCorrectionVersion {
         return digest(state);
     }
 
+    /** Native claim and report columns in the same order on display and under the save locks. */
+    public static String bcWcbCorrection(List<?> fields) {
+        StringBuilder state = new StringBuilder();
+        for (Object field : fields) {
+            appendField(state, field);
+        }
+        return digest(state);
+    }
+
     private static String digest(StringBuilder state) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

@@ -576,6 +576,10 @@ async function workflow(s) {
     for (const [text, route, quantity, clarify = false] of [
       ['1 drop per eye BID x 1 day. Maximum 2 drops per eye per day', 'OU', '4'],
       ['Maximum 2 gouttes par œil par jour. 1 goutte par œil BID pendant 1 jour', 'OU', '4'],
+      ['1 drop per eye BID x 1 day. Maximum 2 drops in each eye per day', 'OU', '4'],
+      ['Maximum 2 gouttes par jour dans chaque œil. 1 drop per eye BID x 1 day', 'OU', '4'],
+      ['1 drop in right eye BID x 1 day. Éviter l’œil gauche. Max 2 drops in each eye per day', 'OD', '2'],
+      ['1 drop per eye BID x 1 day. Exclude left eye. Max 2 drops in each eye per day', '', '', true],
       ['1 drop per eye BID x 1 day. Maximum 2 drops per administration', 'OU', '4'],
       ['1 drop per eye BID x 1 day. Maximum 2 drops at once', 'OU', '4'],
       ['OU 1 goutte BID x 7 jours', 'OU', '28'],
@@ -608,6 +612,16 @@ async function workflow(s) {
     }
     await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
+    const sideLimit = 'Max 2 gouttes/jour dans l’œil gauche';
+    const disputed = `1 drop per eye BID x 1 day. ${sideLimit}`;
+    const review = await enterInstructions(rx, card, disputed);
+    await waitForCalculation(rx, card, review);
+    h.assert(review.clearCalculatedQuantity && !review.policyViolations.length
+      && await rx.locator(`#quantity_${card}`).inputValue() === ''
+      && await rx.locator(`#instructions_${card}`).inputValue() === disputed
+      && await rx.locator(`#route_${card}`).inputValue() === 'OU'
+      && await rx.locator(`#rxCalculationStatus_${card} mark`).textContent() === sideLimit,
+    'A side in the limit changed the prescribed sites or lost the wording to review');
     const shared = await enterInstructions(rx, card, 'Instill 1 drop twice daily in the right and left eyes for 7 days');
     h.assert(shared.route === 'OU' && shared.calQuantity === '28', 'The shared schedule lost a treated eye');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditInstitutions2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 3,
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f226e9b8d1beef7b9d6f21473b3a142f0e186c7f"
+    "sourceBlob": "4f201c2a8130efcaeac305721557d542fc48b166"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "c5c88ae97236fea911d5b6e969c30c5391860d80b0271025e415f75449080c28"
 }

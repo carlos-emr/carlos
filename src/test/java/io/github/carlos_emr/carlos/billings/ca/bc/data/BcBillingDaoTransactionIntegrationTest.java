@@ -101,6 +101,36 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldVersionClaimAndReportIndependently_whenTheLinkedFormStaysTheSame() {
+        var tx = new TransactionTemplate(transactionManager);
+        var jdbc = new JdbcTemplate(dataSource);
+        var missing = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(missing).isNull();
+        jdbc.update("insert into wcb (billing_no, demographic_no, provider_no, status, w_feeitem, formCreated, formEdited, "
+                + "w_dob, w_servicedate, w_doi) values (?, 985560, '0', 'O', '19937', '2026-11-01 09:00:00', "
+                + "'2026-11-01 09:00:00', '2000-01-01', '2026-11-01', '2026-11-01')", billId);
+        var opened = tx.execute(status -> masters.lockWcbCorrection(masterId));
+
+        jdbc.update("update wcb set w_diagnosis='FAKE diagnosis A' where billing_no=?", billId);
+        var revised = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(revised.formId()).isEqualTo(opened.formId());
+        assertThat(revised.version()).isNotEqualTo(opened.version());
+
+        jdbc.update("update billingmaster set dx_code1='724' where billingmaster_no=?", masterId);
+        var adjusted = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(adjusted.formId()).isEqualTo(opened.formId());
+        assertThat(adjusted.version()).isNotEqualTo(revised.version());
+
+        jdbc.update("update wcb set w_city='Victoria' where billing_no=?", billId);
+        var moved = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(moved.version()).isNotEqualTo(adjusted.version());
+
+        jdbc.update("update billing set provider_no='BC55' where billing_no=?", billId);
+        var reassigned = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(reassigned.version()).isNotEqualTo(moved.version());
+    }
+
+    @Test
     void shouldLoadClaimComment_forTheTeleplanWriter() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
                 entityManager.createQuery("update Billingmaster b set b.claimComment = :comment, b.correspondenceCode = '0', "

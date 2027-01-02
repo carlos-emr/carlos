@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d6c3a30f0345c8d1fda5435e38ac8eedfeb7aa27",
+  "comparisonSha256": "66d816d12dfffd62752c1d49e139661cf81868bf3666afb6b6943d700edc2b1c",
+  "baselineCommit": "542b144822180a4af6dcc7d6046225795eb37cf2",
+  "baselineSourceTree": "d6c3a30f0345c8d1fda5435e38ac8eedfeb7aa27",
+  "baselineReportSha256": "20cd8b4ced31c0e5bbba681771755039fee7e1a98aee6939a2d4815319cc2b53",
+  "baselineLane": "Issue 7691 focused checklist, planner, configuration and JSP tests (JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalConfigLocation.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "09752a7271e28983d45152ef01feea1496e2c5e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java": {
+      "executableLines": 197,
+      "lines": 89.34010152284264,
+      "instructions": 91.21447028423772,
+      "branches": 87.03703703703704,
+      "sourceBlob": "1e83c04744c26c24b072afa84886c1ad0c4758de"
+    }
+  }
+}

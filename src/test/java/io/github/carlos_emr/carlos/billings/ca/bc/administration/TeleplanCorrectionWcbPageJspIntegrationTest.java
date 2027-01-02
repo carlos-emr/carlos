@@ -119,6 +119,24 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
         return (selected != null ? selected : list.selectFirst("option")).attr("value");
     }
 
+    @Test
+    void shouldPostOneVersionOfBothRows_whenOpeningACorrection() throws Exception {
+        Object[] claim = claimWithoutAnswers();
+        String version = BillingmasterDAO.WcbCorrection.fromDisplay(claim).version();
+        String selector = "form input[type=hidden][name=correctionVersion]";
+
+        assertThat(version).matches("[0-9a-f]{64}");
+        assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(version);
+        claim[38] = "FAKE diagnosis A";
+        String revised = BillingmasterDAO.WcbCorrection.fromDisplay(claim).version();
+        assertThat(revised).isNotEqualTo(version);
+        assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(revised);
+        claim[15] = "2";
+        String adjusted = BillingmasterDAO.WcbCorrection.fromDisplay(claim).version();
+        assertThat(adjusted).isNotEqualTo(revised);
+        assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(adjusted);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"w_capability", "w_rehab", "w_rehabtype", "w_tofollow", "w_wcbadvisor", "w_rphysician",
             "w_duration", "w_side", "w_work", "w_estimate", "serviceLocation"})

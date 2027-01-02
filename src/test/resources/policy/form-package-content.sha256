@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
-# SHA-256 of files that left CARLOS for a form package (carlos-forms, carlos-forms-rourke), and the path they had.
+# SHA-256 of retired form files supplied by clinics or separate form packages, and their original paths.
 # LicensedFormContentPolicyUnitTest fails when one of them comes back under any name. Add lines; do not remove them.
 736acdd2396ca1ed0d4e92582091f9c06203fa555f50d1234875358191c73ba2  release/RourkeEform.sql
 d6f4a057e3715c15447f816209949961735801e99d58c99080a8c619f26bd440  release/rbr2014.zip
@@ -276,3 +276,39 @@ d413351d0caab760ff66dc4b1a302fd63b31785a5935dde44d24dd4d86ad6d0f  src/main/resou
 cd72b5ba77a40025dd41c7c096d2bb8f297c9d89641865009bb3e5691a7aa2de  src/main/resources/oscar/form/dataFiles/mhReferral/MedPhyIssues.txt
 544f49d65ad7e74ed915cbdebe42c88d4371fe3c6ec0766e0817729014ee4ab4  src/main/resources/oscar/form/dataFiles/mhReferral/PsychiatricSymptoms.txt
 b2358abdffa77741535d788b54d7ce7a7d3547ce7c99e8578430d8968cc76953  src/main/resources/oscar/form/dataFiles/mhReferral/PsychosocialIssues.txt
+# Optional eForm assets removed in #7662. Include both the Nipissing archive and its unpacked files.
+e572d939e906a8d57a6d18dc840a6a8542278ee0744aef6ad9bd2b57ce414f63  release/4422-84v9-1.png
+a0a8d6e740a65e1bc219899b96418b27212462ebc4ace8f4046eff10500f0b48  release/OPR-2017a.png
+d3ea38abae1a8d440505b66c167e63361db4cbcb475342b55014ef9d5f8423ce  release/OPR-2017b.png
+21db39a06a648f6777beb9ccbf576f1a4784c2d1ea09c2cdb5e75699349a6284  release/OPR-2017c.png
+a67ad2bdfc009125c654917960eabe61873fe25077dd2070ad4a38244d61de0f  release/OPR-2017d.png
+da314f65b9b5afe03d71a67e28f640e49c762ed5c110a66666ac47be76813e8b  release/OPR-2017e.png
+b9c554eadbf793325603650c589b4f5ee0674e3b3b6d3715f94868096a6affe3  release/ndss.zip
+ac6898b93e77943fb35754082e59557d4775b24a20758282be56a0832592b96b  release/ndss.zip!/NDDS_12month.png
+fda6910ddcd81d50ce460716a6bf12acfa07a229ee72f685a9a3a882c93fa1d0  release/ndss.zip!/NDDS_15month.png
+df7079db6b62829a3e1ecd50523e7e160ec3afe1b95a177213aff34b4ebce313  release/ndss.zip!/NDDS_18month.png
+dde9c30f8d84c53cb582ea37e2b066b1c75533240ad0b6f553f1ef2279f07f8a  release/ndss.zip!/NDDS_1_2month.png
+ec4a4cf028d25adce8302ead5f14a9986a80bd44b9ec3b445c9616b844429aca  release/ndss.zip!/NDDS_24month.png
+a7d2c9d285cc0e1a111d810aac1c8598b8d5ca773a9f99e7187cdf641d24c5ed  release/ndss.zip!/NDDS_30month.png
+a1f4ace8c6a0589106a094876f6f027dc6b87acf67313c5341a1b239cc7c3a36  release/ndss.zip!/NDDS_3year.png
+7636acba3f4faf3c91e6f4025db96252c624b696b6496c3e8cda1a223ea7590d  release/ndss.zip!/NDDS_4month.png
+cc331fffd6014c3e134d3c1f36e02d996cc7258b8d016cd6272295116d4641ad  release/ndss.zip!/NDDS_4year2.png
+9e979867aafed2ad8df2e9125309ad7af8a770f4644a5d872bdb34b516d881ba  release/ndss.zip!/NDDS_5year.png
+cae8f654a778c3abe6b83ea1490c8c19270d4acf965e2268d566b6c8ae94cb18  release/ndss.zip!/NDDS_6month.png
+2112516fea1160adc4bb0a3702dde6db9213a3d4a1451ca4b52c201700da94f6  release/ndss.zip!/NDDS_6year.png
+c014097b05bada1b16d829f2aae0afbe1fb421ab637bc7880c53e8ec2872eb22  release/ndss.zip!/NDDS_9month.png
+f4d58eaf9e217c9e4d51aa9b2558a7562f79161234d1bf1b8a4c618a2fa90b4b  release/ndss.zip!/NDDS_new.css
+15b05fc748a3ccaa8bfd908a6cac28b3d99a030f41dbed99d6eba33ca971218c  release/ndss.zip!/NDDS_prompts.js
+6be1d9b6694e08159f7f1f7a97deacc51ee7cca15d6356681bbe11ae88aeb762  release/ndss.zip!/ndds_12m_Eng_CDN.png
+494b68023e238d8851ddd5567b6e1ba98f5f983eb290327de84427e3a0c522f9  release/ndss.zip!/ndds_15m_Eng_CDN.png
+64935f934ea39208acae320461f222a2e0ff97d304919ad91cf64fa50fe692cf  release/ndss.zip!/ndds_18m_Eng_CDN.png
+d529bafe273073be926f509c8049d3743b7f80cade074de25ecfe3be56bcf434  release/ndss.zip!/ndds_1m2m_Eng_CDN.png
+ef3a52a1d22a8e8df9000ac1469311e9b2ce69329b60a4434bcd08e938a5ddb9  release/ndss.zip!/ndds_2y_Eng_CDN.png
+13e3cc632288aaae6c2a181b4971cf486aff2f04c0b096037388528fa7ea726b  release/ndss.zip!/ndds_30m_Eng_CDN.png
+22bee46168d1489ef3d81ae4ec496fda8507b5153e9590dd4cca99ff56ea8447  release/ndss.zip!/ndds_3y_Eng_CDN.png
+7e44dec9c90fdbfd7cdde2f64a7749e7b42dd5edf78a893af4634ee5dce10c47  release/ndss.zip!/ndds_4m_Eng_CDN.png
+a6e38d3069ac55b4bf93825682d766a8f2b2e55ee02f545beb7d66e7b237dc77  release/ndss.zip!/ndds_4y_Eng_CDN.png
+209fc6f2eb84c3224199407fdefb573894fa7898ff7b9c76a7e103a1a83c5da3  release/ndss.zip!/ndds_5y_Eng_CDN.png
+813a7dd5c248c3e67bab17fc515b31cadbc64da51f1efa3e5017ffa5c5933c28  release/ndss.zip!/ndds_6m_Eng_CDN.png
+5cbb5f765c3ce6e7335a2f72614b624d66520358d9d14c2fee100e3fa8f68516  release/ndss.zip!/ndds_6y_Eng_CDN.png
+ef9fcd74b936d0ebf866886c7866c5ac72947cb9d0249758c1a63e453a731ba8  release/ndss.zip!/ndds_9m_Eng_CDN.png
