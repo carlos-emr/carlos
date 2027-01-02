@@ -363,8 +363,8 @@ async function workflow(session) {
     const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/writeScript`, {
       headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
     });
-    h.assert(response.status() === 409 && (await response.text()).includes('NOT saved'),
-      'rx/writeScript did not explicitly refuse a stale legacy submission');
+    h.assert(response.status() === 405,
+      'rx/writeScript did not reject a stale legacy POST with HTTP 405');
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0',
       'A retired editor submission persisted a medication');
     await h.gotoApp(pad, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);

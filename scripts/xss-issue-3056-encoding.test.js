@@ -202,9 +202,6 @@ test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OW
   assert.match(prescribe, /name="atcCode"\s+value="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
   assert.match(prescribe, /data-atc="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
 
-  const writeScript = read('src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp');
-  assert.match(writeScript, /name="atcCode"\s+id="atcCode"\s+value="\$\{carlos:forHtmlAttribute\(writeScriptView\.atcCode\)\}"/);
-
   const referralChecklist = read('src/main/webapp/js/referral-label-checklist.js');
   assert.match(referralChecklist, /textContent\s*=\s*row\.formattedName/);
 });

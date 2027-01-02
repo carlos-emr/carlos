@@ -548,30 +548,6 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("stash cursor from a request")
     class StashCursor {
 
-        @Test
-        @DisplayName("should move only the named patient's cursor with two patients open")
-        void shouldMoveOnlyNamedPatientsCursor_withTwoPatientsOpen() throws Exception {
-            RxSessionBean other = new RxSessionBean();
-            other.setDemographicNo(2002);
-            other.setProviderNo(PROVIDER_NO);
-            RxPrescriptionData.Prescription otherCard = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 2002);
-            otherCard.setRandomId(777777L);
-            other.getStashList().add(otherCard);
-            other.getStashList().add(new RxPrescriptionData.Prescription(0, PROVIDER_NO, 2002));
-            other.setStashIndex(1);
-            // Registering the second bean makes 2002 the active (fallback) patient.
-            RxSessionBeanResolver.register(request.getSession(), other);
-            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
-            namePatient();
-            request.setParameter("randomId", "111111");
-            request.setParameter("draftRevision", "rendered-revision");
-
-            new PrescribingPage().editCard(request, response);
-
-            assertThat(bean.getStashIndex()).isZero();
-            assertThat(other.getStashIndex()).isEqualTo(1);
-        }
-
         @ParameterizedTest(name = "randomId={0}")
         @ValueSource(strings = {"999999", "abc", "-5", ""})
         @DisplayName("should leave the cursor and the cards alone for a stale or malformed card key")
@@ -579,7 +555,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("randomId", randomId);
 
-            for (String operation : List.of("editCard", "deleteCard")) {
+            for (String operation : List.of("deleteCard")) {
                 response = new MockHttpServletResponse();
 
                 assertThat(new PrescribingPage().send(operation, request, response)).isNull();
@@ -632,16 +608,6 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(new PrescribingPage().deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
 
             assertThat(bean.getStashSize()).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("should refuse to move the cursor when the request names no patient")
-        void shouldRefuseCursorMove_whenRequestNamesNoPatient() throws Exception {
-            int originalIndex = bean.getStashIndex();
-
-            assertThat(new PrescribingPage().editCard(request, response)).isEqualTo("redirect:/rx/error.html");
-
-            assertThat(bean.getStashIndex()).isEqualTo(originalIndex);
         }
     }
 }

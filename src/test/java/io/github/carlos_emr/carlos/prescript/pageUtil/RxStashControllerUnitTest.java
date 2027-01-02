@@ -150,18 +150,6 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
 
-    @Test
-    @DisplayName("should put the cursor of the retired editor on the card that was drawn")
-    void shouldMoveCursor_whenTheRetiredEditorNamesACard() throws Exception {
-        request.setParameter("randomId", "111111");
-        request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-
-        assertThat(page.editCard(request, response)).isEqualTo("rx/SearchDrug3");
-
-        assertThat(bean.getStashIndex()).isZero();
-        assertThat(bean.getStashSize()).isEqualTo(2);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"0", "1"})
     void shouldRequireCurrentCalculation_onWorkspaceClose(String acknowledgement) throws Exception {
@@ -389,10 +377,9 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"editCard", "deleteCard"})
+    @Test
     @DisplayName("should target the rendered legacy card after another window removes a preceding card")
-    void shouldUseStableCardIdentity_whenLegacyIndexShifts(String operation) throws Exception {
+    void shouldUseStableCardIdentity_whenLegacyIndexShifts() throws Exception {
         RxPrescriptionData.Prescription selected = bean.getStashItem(1);
         RxPrescriptionData.Prescription third = staged(333333L, 0);
         bean.getStashList().add(third);
@@ -400,19 +387,13 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", selected.getDraftRevision());
         bean.removeStashItem(0); // Another card stands at the place that the page showed.
 
-        assertThat(page.send(operation, request, response)).isEqualTo("rx/SearchDrug3");
-        if ("editCard".equals(operation)) {
-            assertThat(bean.getCurrentStashItem()).isSameAs(selected);
-            assertThat(bean.getStash()).containsExactly(selected, third);
-        } else {
-            assertThat(bean.getStash()).containsExactly(third);
-        }
+        assertThat(page.deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
+        assertThat(bean.getStash()).containsExactly(third);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"editCard", "deleteCard"})
+    @Test
     @DisplayName("should refuse a legacy card identity after its numeric key is reused")
-    void shouldRefuseReusedKey_whenLegacyCardWasRemoved(String operation) throws Exception {
+    void shouldRefuseReusedKey_whenLegacyCardWasRemoved() throws Exception {
         String previousRevision = bean.getStashItem(0).getDraftRevision();
         bean.removeStashItem(0);
         RxPrescriptionData.Prescription replacement = staged(111111L, 0);
@@ -421,20 +402,19 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", previousRevision);
         int cursor = bean.getStashIndex();
 
-        assertThat(page.send(operation, request, response)).isNull();
+        assertThat(page.deleteCard(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(bean.getStashIndex()).isEqualTo(cursor);
         assertThat(bean.getStash()).contains(replacement).hasSize(2);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"editCard", "deleteCard"})
+    @Test
     @DisplayName("should refuse positional-only legacy forms instead of acting on an unknown card")
-    void shouldRefuseUnidentifiedCard_whenLegacyFormOnlySuppliesIndex(String operation) throws Exception {
+    void shouldRefuseUnidentifiedCard_whenLegacyFormOnlySuppliesIndex() throws Exception {
 
-        assertThat(page.send(operation, request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo("editCard".equals(operation) ? 409 : 400);
+        assertThat(page.deleteCard(request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
         assertThat(bean.getStashIndex()).isEqualTo(1);
         assertThat(bean.getStashSize()).isEqualTo(2);
     }

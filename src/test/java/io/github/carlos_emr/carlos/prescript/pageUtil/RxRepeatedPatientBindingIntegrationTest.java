@@ -98,7 +98,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
                         ? "carlosrx/SearchDrug" : "rx/SearchDrug3");
         replaceSpringUtilsBean(RxSearchDrugViewModelAssembler.class, searchDrugViewAssembler);
         pages = PageServletFixture.withRegisteredMocks(RxStashController.class, RxSavePrescriptionController.class,
-                RxRetiredEditorController.class, PatientSelectionController.class,
+                PatientSelectionController.class,
                 RxSearchDrugController.class);
     }
 
@@ -122,37 +122,6 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
                 WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, applicationContext);
         request.setParameters(form);
         return request;
-    }
-
-    @Test
-    void shouldRefuseRetiredEditorPost_withoutSavingOrChangingTheMainDraft() throws Exception {
-        MockHttpServletRequest request = post("/rx/writeScript", Map.of());
-        RxSessionBean bean = RxSessionBeanResolver.activate(request, 1001, "999998");
-        var selected = new RxPrescriptionData.Prescription(0, "999998", 1001);
-        selected.setRandomId(1);
-        selected.setBrandName("SYNTHETIC PRODUCT");
-        var other = new RxPrescriptionData.Prescription(0, "999998", 1001);
-        other.setRandomId(2);
-        other.setBrandName("OTHER PRODUCT");
-        other.setSpecial("Take one capsule daily");
-        bean.getStashList().add(selected);
-        bean.getStashList().add(other);
-        request.setParameters(Map.of(
-                "action", "updateAndPrint",
-                "demographicNo", "1001",
-                "randomId", "1",
-                "draftRevision", selected.getDraftRevision(),
-                "draftRevision_1", selected.getDraftRevision(),
-                "draftRevision_2", other.getDraftRevision(),
-                "special", "Changed directions"));
-
-        MockHttpServletResponse response = pages.send(request);
-
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("NOT saved", "/rx/choosePatient?demographicNo=1001");
-        assertThat(bean.getStashList()).containsExactly(selected, other);
-        assertThat(selected.getSpecial()).isNotEqualTo("Changed directions");
-        assertThat(other.getSpecial()).isEqualTo("Take one capsule daily");
     }
 
     @ParameterizedTest

@@ -47,8 +47,7 @@ import java.util.Objects;
  * derivation, and product-change re-evaluation.
  *
  * <p>Deliberately free of servlet and UI dependencies; localized card notices and save-time policy
- * blockers live in {@link StagedSigNoticeFormatter}, and non-mutating legacy editor previews live in
- * {@link LegacySigPreviewService}.
+ * blockers live in {@link StagedSigNoticeFormatter}.
  *
  * @since 2026-12-24
  */
@@ -373,7 +372,7 @@ public final class StagedSigCalculator {
 
     /**
      * Maps a DrugRef or staged {@code drugForm} string to the canonical administration unit label
-     * used when redrawing single-step directions in {@code WriteScript.jsp} (S14).
+     * used when redrawing single-step directions.
      *
      * @param drugForm String drug form name (e.g. {@code TABLET}, {@code ORAL SUSPENSION}, {@code SOLUTION})
      * @return String administration unit label, or empty string when none is safe

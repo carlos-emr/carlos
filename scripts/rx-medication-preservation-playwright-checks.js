@@ -188,10 +188,8 @@ async function workflow(s) {
 
   // Step 2: Stale-draft 409 conflict shows Reopen button (and keeps Retry hidden)
   let staleKey;
-  let staleRealRevision;
   await s.step('stale-draft 409 calculation conflict surfaces Reopen button and blocks Save', async () => {
     staleKey = await stageCustomDrugSettled(rx, `${marker}-stale`);
-    staleRealRevision = await rx.locator(`#draftRevision_${staleKey}`).inputValue();
     await rx.locator(`#draftRevision_${staleKey}`).evaluate(el => { el.value = 'stale-revision-check'; });
     const responseStart = recorder.badResponses.length;
     const consoleStart = recorder.consoleIssues.length;
@@ -216,24 +214,6 @@ async function workflow(s) {
   await s.step('the Edit link of the retired editor returns to the prescribing card and accepts a decimal quantity', async () => {
     const page = await context.newPage();
     await h.gotoApp(page, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
-    // The editor sends the card and its version with a form of its own.
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'load', timeout: TIMEOUT }),
-      page.evaluate(({ card, revision, demographicNo }) => {
-        const form = document.createElement('form');
-        form.method = 'post';
-        form.action = `${ctx}/rx/editStashCard`;
-        for (const [name, value] of Object.entries({ randomId: card, draftRevision: revision, demographicNo })) {
-          const field = document.createElement('input');
-          field.type = 'hidden';
-          field.name = name;
-          field.value = value;
-          form.append(field);
-        }
-        document.body.append(form);
-        form.requestSubmit();
-      }, { card: staleKey, revision: staleRealRevision, demographicNo: patient }),
-    ]);
     await h.assertNotErrorPage(page, 'Rx prescribing page');
     const qty = page.locator(`#quantity_${staleKey}`);
     await qty.waitFor({ state: 'visible', timeout: TIMEOUT });
