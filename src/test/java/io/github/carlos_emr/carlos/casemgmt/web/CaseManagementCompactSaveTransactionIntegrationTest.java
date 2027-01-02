@@ -163,13 +163,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             issue.setUpdate_date(new Date(1_700_000_000_000L));
             entityManager.persist(issue);
             caseIssueId = issue.getId();
-            CaseManagementNote source = new CaseManagementNote();
+            CaseManagementNote source = newNoteFixture();
             source.setDemographic_no("1");
             source.setProviderNo("999998");
             source.setProgram_no("8");
             source.setReporter_program_team("83");
             source.setReporter_caisi_role("801");
             source.setUuid(UUID.randomUUID().toString());
+            source.setEncounter_type("office");
             source.setNote(marker + " original");
             source.setHistory("Original compact history");
             source.setRevision("1"); // The database Formula also counts this sole UUID row as revision 1.
@@ -192,6 +193,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         target.setCaseManagementNoteExtDAO(extensions);
         target.setCaseManagementNoteLinkDAO(links);
         target.setCaseManagementIssueDAO(caseManagementIssueDAO);
+        target.setIssueDAO(issueDAO);
         target.setCaseManagementTmpSaveDao(drafts);
         target.setCaseManagementCPPDAO(cpps);
         target.seteChartDao(mock(io.github.carlos_emr.carlos.commn.dao.EChartDao.class));
@@ -956,6 +958,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         tx().executeWithoutResult(status -> {
             CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
             assertThat(saved.getNote()).startsWith(submittedText).doesNotContain("Compact transaction issue");
+            assertThat(saved.getEncounter_type()).isEqualTo("office");
             if (!compact && linked) assertThat(saved.getNote()).contains("FAKE croup");
             assertThat(saved.getIssues()).extracting(CaseManagementIssue::getId)
                     .containsExactlyElementsOf(linked ? List.of(caseIssueId) : List.of());
@@ -1027,6 +1030,37 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(snapshot().issues()).isEqualTo(before.issues());
         assertThat(form.getCaseNote().getNote()).isEqualTo(submittedText);
         assertThat(form.getIssueCheckList().getFirst().getIssue().isResolved()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSaveTextAndOnlyLinkAnAuthorizedNewIssue_whenTheCompactEditorStagesOne(boolean allowed) throws Exception {
+        prepareFullIssueSave(true, true);
+        doReturn(allowed).when(target).canWriteIssue(eq(login), any(), eq(7));
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+        tx().executeWithoutResult(status -> {
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            assertThat(saved.getNote()).isEqualTo(submittedText);
+            assertThat(saved.getIssues()).hasSize(allowed ? 1 : 0);
+            CaseManagementIssue stored = caseManagementIssueDAO.getIssuebyId("1", pendingLookupId.toString());
+            if (allowed) assertThat(saved.getIssues()).containsExactly(stored);
+            else assertThat(stored).isNull();
+        });
+    }
+
+    @Test
+    void shouldRejectAnUnauthorizedNewIssue_whenCompactSaveIsCalledDirectly() {
+        CaseManagementIssue staged = prepareFullIssueSave(true, true).getIssue();
+        original.setIssues(Set.of(staged));
+        doReturn(false).when(target).canWriteIssue(eq(login), any(), eq(7));
+        Snapshot before = snapshot();
+
+        assertThatThrownBy(() -> manager.saveCompactNoteRevision(login, original, List.of(staged), "7"))
+                .isInstanceOf(SecurityException.class).hasMessageContaining("Cannot add this issue");
+
+        assertThat(snapshot()).isEqualTo(before);
     }
 
     /**

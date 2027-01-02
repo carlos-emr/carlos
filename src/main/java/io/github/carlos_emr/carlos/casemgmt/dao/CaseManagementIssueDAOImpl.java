@@ -174,6 +174,11 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<CaseManagementIssue> lockForNoteSave(int demographicNo, List<Long> ids) {
         if (ids.isEmpty()) return List.of();
+        // A locking query can reuse a stale managed instance. As for getNoteForUpdate,
+        // evict just these identities before the read. getReference avoids a SELECT per ID.
+        for (Long id : ids) {
+            entityManager().detach(entityManager().getReference(CaseManagementIssue.class, id));
+        }
         // Only lock patient rows. Joining the shared diagnosis catalogue under FOR UPDATE
         // would serialize saves for unrelated patients with the same diagnosis.
         List<CaseManagementIssue> issues = entityManager().createQuery(

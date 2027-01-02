@@ -2156,6 +2156,15 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             CaseManagementIssue copy = new CaseManagementIssue(source);
             copy.setId(source.getId() != null && source.getId() > 0 ? source.getId() : null);
             copy.setProgram_id(source.getProgram_id());
+            if (copy.getId() == null) {
+                // A staged issue has no patient row to lock. Authorize its catalogue role,
+                // even for callers outside the chart action.
+                copy.setIssue(issueDAO.getIssue(copy.getIssue_id()));
+                Integer programId = isPositiveProgram(originatingProgram) ? Integer.valueOf(originatingProgram) : 0;
+                if (copy.getIssue() == null || !canWriteIssue(login, copy, programId)) {
+                    throw new SecurityException("Cannot add this issue to the note");
+                }
+            }
             copy.setNotes(new HashSet<>());
             copies.put(source, copy);
             issues.add(copy);

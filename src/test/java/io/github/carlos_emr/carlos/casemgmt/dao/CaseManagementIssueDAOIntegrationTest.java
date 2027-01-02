@@ -101,6 +101,27 @@ public class CaseManagementIssueDAOIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
     }
 
+    @Test
+    void shouldLockTheCurrentPatientRow_whenAnEarlierReadCachedTheOldDiagnosis() {
+        Long id = createCaseManagementIssue("20500", testIssue1).getId();
+        CaseManagementIssue other = createCaseManagementIssue("20501", testIssue1);
+        entityManager.clear();
+        CaseManagementIssue cached = entityManager.find(CaseManagementIssue.class, id);
+        // A bulk write changes the row without refreshing this persistence context.
+        entityManager.createQuery("update CaseManagementIssue i set i.issue_id=:replacement, i.major=true where i.id=:id")
+                .setParameter("replacement", testIssue2.getId()).setParameter("id", cached.getId()).executeUpdate();
+        assertThat(entityManager.contains(cached)).isTrue();
+        assertThat(cached.getIssue_id()).isEqualTo(testIssue1.getId());
+
+        assertThat(caseManagementIssueDAO.lockForNoteSave(20500, List.of(other.getId(), cached.getId())))
+                .singleElement().satisfies(current -> {
+                    assertThat(current.getId()).isEqualTo(cached.getId());
+                    assertThat(current.getIssue_id()).isEqualTo(testIssue2.getId());
+                    assertThat(current.getIssue().getCode()).isEqualTo(testIssue2.getCode());
+                    assertThat(current.isMajor()).isTrue();
+                });
+    }
+
     private CaseManagementIssue createCaseManagementIssue(String demographicNo, Issue issue) {
         CaseManagementIssue cmi = new CaseManagementIssue();
         cmi.setType("");

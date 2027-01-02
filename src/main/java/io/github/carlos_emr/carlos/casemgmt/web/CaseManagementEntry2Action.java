@@ -2436,10 +2436,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             box.applyFlagEdits(copy, compact);
             if (copy.isAcute() != stored.isAcute() || copy.isCertain() != stored.isCertain()
                     || copy.isMajor() != stored.isMajor() || copy.isResolved() != stored.isResolved()) {
-                LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-                if (!caseManagementMgr.canWriteIssue(login, stored, currentIssueProgram(login))) {
-                    copy = copyIssueForRevision(stored);
-                }
+                if (!mayWriteNoteIssue(stored)) copy = copyIssueForRevision(stored);
             }
             copies.put(stored.getId(), copy);
         }
@@ -2784,7 +2781,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         List<CheckBoxBean> stagedCheckboxes = new ArrayList<>();
         note.setUpdate_date(now);
         if (note.getCreate_date() == null) note.setCreate_date(now);
-        note.setEncounter_type(request.getParameter("caseNote.encounter_type"));
+        // Like the full editor, keep the encounter type if its control was not serialized.
+        String encounterType = request.getParameter("caseNote.encounter_type");
+        if (encounterType != null) note.setEncounter_type(encounterType);
         times.applyTo(note);
 
         CaseManagementManager.CompactSaveResult saved;
@@ -2835,6 +2834,20 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return ISSUE_LIST_AJAX_RESULT;
     }
 
+    private boolean mayWriteNoteIssue(CaseManagementIssue issue) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        return caseManagementMgr.canWriteIssue(login, issue, currentIssueProgram(login));
+    }
+
+    private CaseManagementIssue newCompactIssue(CheckBoxBean box) {
+        if (!box.getIssueDisplay().isWriteAccess()) return null;
+        CaseManagementIssue candidate = copyIssueForRevision(box.getIssue());
+        Issue diagnosis = issueDao.getIssue(candidate.getIssue_id());
+        if (diagnosis == null) return null;
+        candidate.setIssue(diagnosis);
+        return mayWriteNoteIssue(candidate) ? candidate : null;
+    }
+
     private List<CaseManagementIssue> prepareCompactIssues(String demo, List<CheckBoxBean> listed,
             List<CheckBoxBean> stagedCheckboxes, CaseManagementNote note) {
         Map<Long, CaseManagementIssue> current = currentIssues(demo, listed, true);
@@ -2843,7 +2856,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         for (int i = 0; i < listed.size(); i++) {
             CheckBoxBean original = listed.get(i);
             CaseManagementIssue rendered = original.getIssue();
-            CaseManagementIssue issue = persisted(rendered) ? current.get(rendered.getId()) : copyIssueForRevision(rendered);
+            CaseManagementIssue issue = persisted(rendered) ? current.get(rendered.getId()) : newCompactIssue(original);
             if (issue == null) continue;
             boolean checked = "on".equalsIgnoreCase(request.getParameter("issue" + i));
             if (checked) selected.add(issue);
