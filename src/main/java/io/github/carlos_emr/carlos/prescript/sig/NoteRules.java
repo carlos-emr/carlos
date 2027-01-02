@@ -207,14 +207,16 @@ final class NoteRules {
 
     /** A conditional, time-limited or negated omission is not a ban throughout the course. */
     private static boolean qualifiedOmission(SigPhraseScan scan, int i, int next) {
+        int clause = scan.tokens.clauseStart(i);
         boolean prefix = scan.conditions.isDenied(i)
+                || scan.tokens.is(clause, "once") && scan.schedules.schedule(clause) == null
                 || scan.conditions.isConditionalClause(i) && scan.conditions.opensWithCondition(i);
         if (!prefix && !scan.tokens.in(next, CONDITION_WORDS) && !scan.tokens.in(next, SigVocabulary.WEEKDAYS.keySet())
                 && !scan.tokens.is(next, "on", "for", "every", "except", "until", "today", "tomorrow", "tonight",
-                        "after", "before", "during", "at")) {
+                        "after", "before", "during", "at", "once")) {
             return false;
         }
-        int start = prefix ? scan.tokens.clauseStart(i) : i;
+        int start = prefix ? clause : i;
         scan.doubt(SigDoubt.UNRESOLVED_OMISSION, start, scan.tokens.sentenceEnd(i));
         scan.openNegatedNote();
         return true;
