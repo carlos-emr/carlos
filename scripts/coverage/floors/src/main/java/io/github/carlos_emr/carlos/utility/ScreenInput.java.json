@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ScreenInput.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 97.14285714285714,
+    "branches": 50.0,
+    "sourceBlob": "7b90dc6404dd45d315cd5b4ce9c6cde0af06bf70"
+  },
+  "evidenceSha256": "c5c88ae97236fea911d5b6e969c30c5391860d80b0271025e415f75449080c28"
+}
