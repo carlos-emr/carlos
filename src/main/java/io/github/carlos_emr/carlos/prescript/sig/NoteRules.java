@@ -205,7 +205,7 @@ final class NoteRules {
             }
             verb++;
         }
-        verb = tokens.skip(verb, ",");
+        verb = tokens.skip(verb, ",", "please", "also", "temporarily", "kindly");
         if (!tokens.in(verb, SITE_EXCLUSIONS)) {
             return NOT_MINE;
         }

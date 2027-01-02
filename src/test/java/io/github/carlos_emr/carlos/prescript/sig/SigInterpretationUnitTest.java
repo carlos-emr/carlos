@@ -404,7 +404,7 @@ class SigInterpretationUnitTest {
                 "If painful, omit the left eye", "Do not skip the left eye", "Omit the left eye on Monday",
                 "Omit left eye Monday", "Skip the left eye at night", "Éviter l’œil gauche si douleur",
                 "If irritated, exclude left eye", "Omit left eye once pain improves", "Once pain improves, omit left eye",
-                "Once pain improves, please omit left eye")) {
+                "Once pain improves, please omit left eye", "Once pain improves, you may omit left eye")) {
             ParsedSig answer = SigParser.parse(course + exclusion + ". Max 2 drops in each eye per day", drops);
             assertThat(answer.unreadText()).as(exclusion).isEqualTo(exclusion);
             assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
@@ -426,6 +426,8 @@ class SigInterpretationUnitTest {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String course = "1 drop per eye BID x 2 days";
         for (String omission : List.of("if irritated, exclude left eye", "On Monday, omit left eye",
+                "On Monday, please omit left eye", "On Monday, also skip the left eye",
+                "If irritated, temporarily avoid left eye", "At night, kindly omit left eye",
                 "Skip the left eye in the morning", "In the morning, skip left eye", "On day 2, omit left eye",
                 "If irritated exclude left eye", "At night, skip left eye", "Monday, exclude left eye",
                 "Le matin, éviter l’œil gauche", "En cas de douleur, éviter l’œil gauche")) {
@@ -443,7 +445,8 @@ class SigInterpretationUnitTest {
         }
         ParsedSig independent = SigParser.parse(course + ", if irritated, exclude left eye. Max 1 drop per day", drops);
         assertThat(independent.saveBlocker()).isEqualTo(SigClarification.COURSE);
-        for (String omission : List.of("On Monday, omit left eye", "In the morning, skip left eye",
+        for (String omission : List.of("On Monday, omit left eye", "On Monday, please omit left eye",
+                "In the morning, skip left eye",
                 "If irritated, exclude left eye")) {
             ParsedSig leading = SigParser.parse(omission + ". " + course, drops);
             assertThat(leading.action()).as(omission).isEqualTo(ParsedSig.Action.REVIEW);
