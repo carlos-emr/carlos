@@ -23,20 +23,28 @@ a packaged write behaves.
 
 ### Check released migrations
 
-The [beta 8 through 12 migrations](https://github.com/carlos-emr/carlos/pull/7473)
-are covered by `scripts/flyway-released-migrations.txt`. All 11 available
+[#7473](https://github.com/carlos-emr/carlos/pull/7473) recorded the beta 10
+and 11 migrations in `scripts/flyway-released-migrations.txt`. All 11 available
 2026.08 beta tags matched by path and normalized checksum at this revision.
 Beta 12 ships the same 131 migrations as beta 11. A migration can be recorded
 under an earlier or later tag that shipped the same content.
 
-Before promotion, use a checkout with the release history and fetched tags.
-Run the first command for each published tag on this line. It checks from
-the tag to the ledger, including Java migrations, without writing files.
-The second checks from the ledger to the working tree and verifies ordering.
+Before promotion, fetch the full release history and tags. Compare the local
+list with published releases so a partial checkout cannot hide missing tags.
+The loop checks each beta's SQL and Java migrations against the ledger without
+writing files. Repeat for other published tags on this line. The final tests
+compare the ledger to the working tree and verify ordering.
 
 ```sh
-node scripts/flyway-record-release.js --check 2026.08.0-beta12
-node --test scripts/flyway-upgrade-check.test.js scripts/flyway-migration-order.test.js
+(
+  set -e
+  tags=$(git tag --list --sort=version:refname '2026.08.0-beta*')
+  test -n "$tags" || { echo "No 2026.08 beta tags found" >&2; exit 1; }
+  for tag in $tags; do
+    node scripts/flyway-record-release.js --check "$tag"
+  done
+  node --test scripts/flyway-upgrade-check.test.js scripts/flyway-migration-order.test.js
+)
 ```
 
 Stop on a mismatch. If a published migration is missing from the ledger,

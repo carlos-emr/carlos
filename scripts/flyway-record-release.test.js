@@ -21,8 +21,12 @@ function fixture(t) {
   }
   const file = 'scripts/flyway-released-migrations.txt';
   write(file, 'floor 2026.08 1.0.60\n');
+  // Run both the fixture and the recorder against the temporary repo, even inside a Git hook.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  env.GIT_CONFIG_GLOBAL = os.devNull;
+  env.GIT_CONFIG_NOSYSTEM = '1';
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
-    '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { cwd });
+    '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', ...args], { cwd, env });
   git('init', '-q');
   function tag(name) {
     git('add', '.');
@@ -30,12 +34,12 @@ function fixture(t) {
     git('tag', '-a', name, '-m', name);
   }
   function run(expected, ...args) {
-    const result = spawnSync(process.execPath, ['scripts/flyway-record-release.js', ...args], { cwd, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['scripts/flyway-record-release.js', ...args], { cwd, env, encoding: 'utf8' });
     if (result.error) throw result.error;
     assert.equal(result.status, expected, result.stdout + result.stderr);
     return result.stdout + result.stderr;
   }
-  return { write, tag, run, ledger: () => fs.readFileSync(path.join(cwd, file), 'utf8') };
+  return { write, tag, run, git, ledger: () => fs.readFileSync(path.join(cwd, file), 'utf8') };
 }
 
 test('checks tagged SQL and Java against earlier pins, independently of the working tree', t => {
@@ -80,4 +84,28 @@ test('rejects migration paths that cannot be recorded in a whitespace-delimited 
   assert.match(run(1, '--check', 'space'), /Cannot represent migration path/);
   assert.match(run(1, 'space'), /Cannot represent migration path/);
   assert.equal(ledger(), before);
+});
+
+test('refuses tags outside the current history and names that are only branches', t => {
+  const { write, tag, run, git, ledger } = fixture(t);
+  tag('base');
+  write('database/mysql/migration/common/V1__baseline.sql', 'SELECT 1;\n');
+  tag('future');
+  git('checkout', '-q', '--detach', 'base');
+  git('branch', 'branch-only');
+  const before = ledger();
+  assert.match(run(1, '--check', 'future'), /not in this branch's history/);
+  run(1, '--check', 'branch-only');
+  assert.equal(ledger(), before);
+});
+
+test('a matching last entry cannot hide a conflicting checksum', t => {
+  const { write, tag, run, ledger } = fixture(t);
+  write('database/mysql/migration/common/V1__baseline.sql', 'SELECT 1;\n');
+  tag('initial');
+  run(0, 'initial');
+  const conflict = `earlier common/V1__baseline.sql ${'0'.repeat(64)}\n` + ledger();
+  write('scripts/flyway-released-migrations.txt', conflict);
+  assert.match(run(1, '--check', 'initial'), /conflicting checksums/);
+  assert.equal(ledger(), conflict);
 });

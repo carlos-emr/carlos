@@ -41,8 +41,14 @@ function main(args) {
     // A newer line's tag recorded on an older branch would fail there as "missing" for good.
     throw new Error(`${tag} is not in this branch's history; record it on its own line and on newer lines only`);
   }
-  const listed = new Map(readLedger(LEDGER).filter(([first]) => first !== 'floor')
-    .map(([, file, hash]) => [file, hash]));
+  const listed = new Map();
+  for (const [release, file, hash] of readLedger(LEDGER)) {
+    if (release === 'floor') continue;
+    if (listed.has(file) && listed.get(file) !== hash) {
+      throw new Error(`${file} has conflicting checksums in the ledger`);
+    }
+    listed.set(file, hash);
+  }
   const added = [];
   const errors = [];
   let count = 0;
