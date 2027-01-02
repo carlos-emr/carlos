@@ -37,24 +37,18 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
-import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -70,9 +64,6 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #review} prices each date at the fees in force that day, shows every date's charge and names a date on which a
  * code has no fee (#7283, #7300). {@link #save} prices the dates again and refuses the bill, before anything is written, if
  * one of them cannot be priced. All claims of a bill are stored, or none.
- *
- * <p>Without the Ontario billing ({@code isNewONbilling}) the claims go into the older tables {@code billing} and
- * {@code billingdetail}.
  *
  * @since 2026-04-26
  */
@@ -109,8 +100,6 @@ public class BillingShortcutPg2Service {
     /** The unit count beside a grid code: this prefix, then the code as the checkbox names it. */
     private static final String FORM_UNIT_PARAMETER = "unit_xml_";
 
-    private final BillingDao billingDao;
-    private final BillingDetailDao billingDetailDao;
     private final ProviderDao providerDao;
     private final DemographicDao demographicDao;
     private final BillingServiceDao billingServiceDao;
@@ -118,16 +107,12 @@ public class BillingShortcutPg2Service {
     private final BillingClaimSubmissionService saveObj;
     private final BillingPatientNameLoader patientNames;
 
-    public BillingShortcutPg2Service(BillingDao billingDao,
-                                    BillingDetailDao billingDetailDao,
-                                    ProviderDao providerDao,
+    public BillingShortcutPg2Service(ProviderDao providerDao,
                                     DemographicDao demographicDao,
                                     BillingServiceDao billingServiceDao,
                                     BillingPercLimitDao billingPercLimitDao,
                                     BillingClaimSubmissionService saveObj,
                                     BillingPatientNameLoader patientNames) {
-        this.billingDao = billingDao;
-        this.billingDetailDao = billingDetailDao;
         this.providerDao = providerDao;
         this.demographicDao = demographicDao;
         this.billingServiceDao = billingServiceDao;
@@ -164,8 +149,7 @@ public class BillingShortcutPg2Service {
         if (!review.errors.isEmpty()) {
             throw new BillingValidationException(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         }
-        Provider provider = providerDao.getProvider(request.getParameter(PROVIDER_PARAMETER));
-        persistBills(request, review.claims, loadDemographic(request.getParameter(PATIENT_PARAMETER)), provider, providerNo);
+        persistBills(request, review.claims);
     }
 
     private BillingShortcutPg2ViewModel confirmation(HttpServletRequest request, Provider provider, DemoContext patient,
@@ -810,143 +794,24 @@ public class BillingShortcutPg2Service {
      * checked every date first, so a date that cannot be priced never leaves the earlier dates'
      * claims behind.
      */
-    private void persistBills(HttpServletRequest request, List<DatedClaim> claims,
-                              DemoContext demo, Provider provider, String userNo) {
-        boolean isNewBilling = CarlosProperties.getInstance().getProperty("isNewONbilling", "")
-                .equals("true");
-
+    private void persistBills(HttpServletRequest request, List<DatedClaim> claims) {
         for (DatedClaim claim : claims) {
             String dateStr = claim.serviceDate();
             CalcResult calc = claim.calc();
-            if (isNewBilling) {
-                List<BillingServiceLine> claimLines = new ArrayList<>(calc.lines);
-                for (int index = 0; index < calc.size; index++) {
-                    PercentageCodeRow row = calc.percentageRows.get(index);
-                    claimLines.add(new BillingServiceLine(
-                            row.code(), row.description(), "1", calc.bdPercs[index].toPlainString()));
-                }
-                BillingClaimSubmissionService.BillingClaimSubmission submission =
-                        saveObj.getHospitalSubmission(request, dateStr, calc.total, claimLines);
-                if (!saveObj.addBillingRecord(submission).saved()) {
-                    // Throw inside the transaction, so the earlier dates' claims roll back
-                    // too, rather than the page reporting a bill that was not saved.
-                    throw new BillingValidationException(
-                            "Bill save rolled back: a hospital claim header was not written");
-                }
-            } else {
-                persistLegacyBillingRecord(request, dateStr, calc, demo, provider, userNo);
+            List<BillingServiceLine> claimLines = new ArrayList<>(calc.lines);
+            for (int index = 0; index < calc.size; index++) {
+                PercentageCodeRow row = calc.percentageRows.get(index);
+                claimLines.add(new BillingServiceLine(
+                        row.code(), row.description(), "1", calc.bdPercs[index].toPlainString()));
             }
-        }
-    }
-
-    private void persistLegacyBillingRecord(HttpServletRequest request, String dateStr,
-                                             CalcResult calc, DemoContext demo,
-                                             Provider provider, String userNo) {
-        Billing b = new Billing();
-        // FK fields: must be valid integers. A 0 in place of an unreadable
-        // number would silently persist bills keyed to demographic_no=0 /
-        // clinic_no=0 / appointment_no=0 — orphan rows that contaminate
-        // downstream reports. Throw, so that the operator gets the validation
-        // page.
-        b.setClinicNo(parseRequiredInt(CLINIC_NO, request.getParameter(CLINIC_NO)));
-        b.setDemographicNo(parseRequiredInt(PATIENT_PARAMETER, request.getParameter(PATIENT_PARAMETER)));
-        b.setProviderNo(request.getParameter(PROVIDER_PARAMETER));
-        b.setAppointmentNo(parseRequiredInt("appointment_no", request.getParameter("appointment_no")));
-        b.setOrganizationSpecCode(request.getParameter("ohip_version"));
-        b.setDemographicName(patientNames.requiredName(request));
-        b.setHin(request.getParameter("hin"));
-        b.setUpdateDate(new java.util.Date());
-        b.setUpdateTime(new java.util.Date());
-        b.setBillingDate(MyDateFormat.getSysDate(dateStr));
-        b.setBillingTime(MyDateFormat.getSysTime(request.getParameter("start_time")));
-        b.setClinicRefCode(splitOnPipeFirst(request.getParameter("xml_location")));
-        b.setContent(buildContent(request, demo));
-        b.setTotal(calc.total);
-        String billtype = request.getParameter(BILL_TYPE_PARAMETER);
-        b.setStatus(billtype != null && billtype.length() >= 1 ? billtype.substring(0, 1) : "");
-        b.setDob(request.getParameter("demographic_dob"));
-        b.setVisitDate(MyDateFormat.getSysDate(request.getParameter("xml_vdate")));
-        String visitType = request.getParameter("xml_visittype");
-        b.setVisitType(visitType != null && visitType.length() >= 2 ? visitType.substring(0, 2) : "");
-        b.setProviderOhipNo(provider == null ? "" : nullToEmpty(provider.getOhipNo()));
-        b.setProviderRmaNo(provider == null ? "" : nullToEmpty(provider.getRmaNo()));
-        b.setApptProviderNo(request.getParameter("apptProvider_no"));
-        b.setAsstProviderNo("");
-        b.setCreator(userNo);
-        billingDao.persist(b);
-
-        int nBillNo = b.getId();
-
-        List<BillingServiceLine> detailLines = new ArrayList<>(calc.lines);
-        for (int i = 0; i < calc.percentageRows.size(); i++) {
-            PercentageCodeRow premium = calc.percentageRows.get(i);
-            detailLines.add(new BillingServiceLine(premium.code(), premium.description(), "1", calc.bdPercs[i].toPlainString()));
-        }
-        for (int i = 0; i < detailLines.size(); i++) {
-            BillingServiceLine line = detailLines.get(i);
-            BigDecimal bdEachPrice = BillingMoney.amount(line.price());
-            BigDecimal bdEachUnit = BillingMoney.amount(line.unit());
-            BigDecimal bdEachTotal = bdEachPrice.multiply(bdEachUnit).setScale(2, RoundingMode.HALF_UP);
-
-            BillingDetail bd = new BillingDetail();
-            bd.setBillingNo(nBillNo);
-            bd.setServiceCode(line.code());
-            bd.setServiceDesc(line.description());
-            bd.setBillingAmount(("" + bdEachTotal).replaceAll("\\.", ""));
-            bd.setDiagnosticCode(request.getParameter("dxCode"));
-            bd.setAppointmentDate(MyDateFormat.getSysDate(dateStr));
-            bd.setStatus(billtype != null && billtype.length() >= 1 ? billtype.substring(0, 1) : "");
-            bd.setBillingUnit(line.unit());
-            billingDetailDao.persist(bd);
-
-            if (bd.getId() == 0) {
-                // Throw inside the transaction so rollback covers
-                // BOTH the parent Billing AND every successfully-persisted
-                // detail in this loop. Marking the parent "D" + break would
-                // leave earlier detail rows pointing at a now-deleted bill.
+            BillingClaimSubmissionService.BillingClaimSubmission submission =
+                    saveObj.getHospitalSubmission(request, dateStr, calc.total, claimLines);
+            if (!saveObj.addBillingRecord(submission).saved()) {
+                // Throw inside the transaction, so the earlier dates' claims roll back
+                // too, rather than the page reporting a bill that was not saved.
                 throw new BillingValidationException(
-                        "Bill save rolled back: detail persist failed at row " + i
-                                + " for bill " + nBillNo);
+                        "Bill save rolled back: a hospital claim header was not written");
             }
-        }
-    }
-
-    private String buildContent(HttpServletRequest request, DemoContext demo) {
-        String content = "";
-        String referralCode = (request.getParameter(REFERRAL_CODE_PARAMETER) != null
-                && request.getParameter(REFERRAL_CODE_PARAMETER).length() == 6)
-                ? request.getParameter(REFERRAL_CODE_PARAMETER) : null;
-        if (referralCode != null) {
-            content += "<xml_referral>checked</xml_referral>";
-            content += "<rdohip>" + referralCode + "</rdohip>";
-        }
-        content += "<hctype>" + demo.hcType + "</hctype>";
-        content += "<demosex>" + demo.sex + "</demosex>";
-        return content;
-    }
-
-    private static String splitOnPipeFirst(String s) {
-        if (s == null || !s.contains("|")) return "";
-        return s.substring(0, s.indexOf("|")).trim();
-    }
-
-    /**
-     * Strict parse for FK fields (demographic_no, clinic_no, appointment_no).
-     * Throws {@link BillingValidationException} so the missing or malformed
-     * value rolls back the persist path rather than silently writing a row
-     * keyed to 0.
-     */
-    private static int parseRequiredInt(String paramName, String value) {
-        if (value == null || value.isEmpty()) {
-            throw new BillingValidationException(
-                    "Bill save rejected: required parameter [" + paramName + "] is missing");
-        }
-        try {
-            return Integer.parseInt(value.trim());
-        } catch (NumberFormatException ex) {
-            throw new BillingValidationException(
-                    "Bill save rejected: parameter [" + paramName
-                            + "] is not a valid integer", ex);
         }
     }
 

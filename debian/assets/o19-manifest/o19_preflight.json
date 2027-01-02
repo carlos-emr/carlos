@@ -816,6 +816,7 @@
   "faxURI",
   "groupModuleEnabled",
   "hl7_a04_fail_dir",
+  "isNewONbilling",
   "l7_a04_sent_dir",
   "labreq_CKD",
   "log.purge.minDays",

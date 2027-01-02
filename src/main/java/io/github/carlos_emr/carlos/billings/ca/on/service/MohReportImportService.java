@@ -292,10 +292,7 @@ public class MohReportImportService {
     private Result parse(LoggedInInfo user, FileInputStream content, String name) {
         switch (name.charAt(0)) {
             case 'E', 'F' -> {
-                boolean isImported = "true".equals(CarlosProperties.getInstance().getProperty("isNewONbilling", ""));
-                BillingClaimsErrorReportParser errors = isImported
-                        ? claimsErrorReportImportService.importStream(content, name)
-                        : new BillingClaimsErrorReportParser(content, name);
+                BillingClaimsErrorReportParser errors = claimsErrorReportImportService.importStream(content, name);
                 return errors.isVerdict()
                         ? new Report(name, "Claims Error Report", false, errors, null, null, null, null) : wrongFormat();
             }

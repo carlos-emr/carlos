@@ -175,7 +175,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
         Files.writeString(archive.resolve("Loutside.txt"), "outside report");
 
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox(), archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox(), archive)) {
             assertThat(open("Loutside.txt")).isEqualTo(OUTSIDE_USE_REPORT);
         }
 
@@ -184,7 +184,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldShowConfigurationError_whenMohReportDirectoryMissing() throws Exception {
-        try (MockedStatic<CarlosProperties> _ = storedReports(null, null, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(null, null)) {
             assertThat(open("B12345.txt")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("directory is not configured"));
@@ -195,7 +195,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldShowFileAccessError_whenMohReportMissingFromInboxAndArchive() throws Exception {
         Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive)) {
             assertThat(open("Bmissing.txt")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("could not be read"));
@@ -211,7 +211,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         when(mockImportService.importStream(any(), eq("Eclaims.err")))
                 .thenThrow(new BillingFileImportException("malformed Eclaims.err", new RuntimeException("bad row")));
 
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "true")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive)) {
             assertThat(open("Eclaims.err")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("import failed"));
@@ -230,7 +230,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         when(mockImportService.importStream(any(), eq("Eboth.err")))
                 .thenThrow(new BillingFileImportException("malformed Eboth.err", new RuntimeException("bad row")));
 
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "true")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive)) {
             assertThat(open("Eboth.err")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("import failed"));
@@ -250,7 +250,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
                 fixedWidthLine("1234567890", "AB", "05", "20261231", "Second") + "\n"
                         + "9999999999AB05too-short\n");
 
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive)) {
             assertThat(open("Rpartial.txt")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("Invalid record length at record 2. No records applied (2 read).");
             verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
@@ -270,7 +270,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         doThrow(new RuntimeException("db failed"))
                 .when(mockApplyService).applyOutputSpec(any(LoggedInInfo.class), anyList());
 
-        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive)) {
             assertThat(open("Rvalid.txt")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly(
                     "Output specification apply rolled back. No records applied (1 read).");
@@ -564,11 +564,10 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     }
 
     /** CarlosProperties naming the two folders a stored report is looked for in; {@code null} leaves one unset. */
-    private static MockedStatic<CarlosProperties> storedReports(Path inboxDir, Path archiveDir, String newBilling) {
+    private static MockedStatic<CarlosProperties> storedReports(Path inboxDir, Path archiveDir) {
         CarlosProperties props = mock(CarlosProperties.class);
         when(props.getProperty("ONEDT_INBOX")).thenReturn(inboxDir == null ? "" : inboxDir.toString());
         when(props.getProperty("ONEDT_ARCHIVE")).thenReturn(archiveDir == null ? null : archiveDir.toString());
-        when(props.getProperty("isNewONbilling", "")).thenReturn(newBilling);
         MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class);
         propsMock.when(CarlosProperties::getInstance).thenReturn(props);
         return propsMock;
@@ -579,7 +578,6 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         CarlosProperties props = mock(CarlosProperties.class);
         when(props.getProperty("DOCUMENT_DIR")).thenReturn(documentDir == null ? null : documentDir.toString());
         when(props.getProperty("ONEDT_INBOX")).thenReturn(inboxDir == null ? null : inboxDir.toString());
-        when(props.getProperty("isNewONbilling", "")).thenReturn("");
         MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class);
         propsMock.when(CarlosProperties::getInstance).thenReturn(props);
         return propsMock;

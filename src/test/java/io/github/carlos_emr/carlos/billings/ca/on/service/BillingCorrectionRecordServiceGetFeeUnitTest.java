@@ -53,9 +53,8 @@ import static org.mockito.Mockito.when;
  * opaque money-parse failure.
  *
  * <p>Reflection-driven so the test pins the private contract directly.
- * The public callers ({@code addItem}, {@code updateBillingClaimHeader})
- * each pull in 10+ DAO collaborators — far more setup than this contract
- * warrants.</p>
+ * The public caller ({@code updateBillingItem}) pulls in 10+ DAO
+ * collaborators — far more setup than this contract warrants.</p>
  */
 @DisplayName("BillingCorrectionRecordService.getFee null-fee guard")
 @Tag("unit")

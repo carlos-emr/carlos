@@ -22,31 +22,20 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
-import java.util.List;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Marks the bill as deleted that a new bill replaces.
+ * Marks the claim as deleted that a new bill replaces.
  *
- * <p>A bill that the form names is a claim, a {@code billing_on_cheader1} id, whatever {@code isNewONbilling} says: the page
- * that opens the bill of an appointment again reads claims only. The older table {@code billing} counts its own numbers, so
- * the same number there is a bill of somebody else. {@link BillingCorrectionRecordService#unbillClaim(int, String)} reads the
- * stored status under a row lock and refuses a claim that is billed or settled.
- *
- * <p>Where the form names none, a clinic without the Ontario billing ({@code isNewONbilling} other than {@code true}) may
- * have an older bill of the appointment. It is searched by the number of the appointment, and the bill that is found is the
- * one that is deleted. Appointment {@code 0} (a bill made without an appointment) would match every such bill.
+ * <p>A bill that the form names is a claim, a {@code billing_on_cheader1} id.
+ * {@link BillingCorrectionRecordService#unbillClaim(int, String)} reads the stored status under a row lock and refuses a
+ * claim that is billed or settled. Where the form names no claim, there is nothing to replace.</p>
  *
  * @since 2026-04-08
  */
@@ -65,19 +54,17 @@ public class ReplacedBillRemovalService {
         FAILED
     }
 
-    private final BillingDao olderBills;
     private final BillingCorrectionRecordService claims;
 
-    public ReplacedBillRemovalService(BillingDao olderBills, BillingCorrectionRecordService claims) {
-        this.olderBills = olderBills;
+    public ReplacedBillRemovalService(BillingCorrectionRecordService claims) {
         this.claims = claims;
     }
 
     /**
-     * Deletes the replaced bill, in the transaction of the new bill if there is one.
+     * Deletes the replaced claim, in the transaction of the new bill if there is one.
      *
-     * @param claimNo       the bill as the form names it; missing or empty when the form names none
-     * @param appointmentNo the appointment of the new bill; may be missing
+     * @param claimNo       the claim as the form names it; missing or empty when the form names none
+     * @param appointmentNo the appointment of the new bill; retained for callers, unused once legacy billing is retired
      * @param providerNo    who replaces the bill, for the record of the change
      */
     @Transactional
@@ -85,8 +72,7 @@ public class ReplacedBillRemovalService {
         if (StringUtils.isNotEmpty(claimNo) && !"null".equals(claimNo)) {
             return removeClaim(claimNo, providerNo);
         }
-        boolean usesClaims = "true".equals(CarlosProperties.getInstance().getProperty("isNewONbilling", ""));
-        return usesClaims ? Outcome.GONE : removeOlderBillOf(appointmentNo);
+        return Outcome.GONE;
     }
 
     private Outcome removeClaim(String claimNo, String providerNo) {
@@ -106,36 +92,5 @@ public class ReplacedBillRemovalService {
             case REFUSED_BILLED_OR_SETTLED -> Outcome.REFUSED;
             case NOT_FOUND -> Outcome.FAILED;
         };
-    }
-
-    private Outcome removeOlderBillOf(String appointmentNo) {
-        if (StringUtils.isEmpty(appointmentNo)) {
-            return Outcome.GONE;
-        }
-        int number;
-        try {
-            number = Integer.parseInt(appointmentNo);
-        } catch (NumberFormatException _) {
-            LOGGER.error("Invalid appointment_no: {}", LogSafe.sanitize(appointmentNo));
-            return Outcome.FAILED;
-        }
-        // Appointment 0 is a bill made without an appointment: it identifies no earlier bill.
-        if (number <= 0) {
-            return Outcome.GONE;
-        }
-        List<Billing> bills = olderBills.findForUpdateByAppointmentNo(number);
-        if (bills.isEmpty()) {
-            return Outcome.GONE;
-        }
-        // Locked, so a bill that is sent to the Ministry at this moment is seen as billed.
-        Billing last = bills.getLast();
-        String status = StringUtils.defaultString(last.getStatus());
-        // A bill without a status counts as billed: nobody can tell that it was not sent.
-        if (status.isEmpty() || status.startsWith("B") || BillingStatus.isSubmittedOrSettled(status)) {
-            return Outcome.REFUSED;
-        }
-        last.setStatus("D");
-        olderBills.merge(last);
-        return Outcome.GONE;
     }
 }

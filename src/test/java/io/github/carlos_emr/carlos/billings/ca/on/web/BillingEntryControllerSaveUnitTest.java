@@ -36,7 +36,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.TransactionDefinition;
@@ -44,7 +43,6 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
@@ -60,7 +58,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPer
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -78,7 +75,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -103,7 +99,7 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
     private final BillingEntryController controller = new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
             mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingOnReviewDiagPersister.class),
             mock(BillingOnReviewViewModelAssembler.class),
-            new ReviewedBillService(claims, new ReplacedBillRemovalService(mock(BillingDao.class), corrections), transactions),
+            new ReviewedBillService(claims, new ReplacedBillRemovalService(corrections), transactions),
             preferences, mock(SecurityInfoManager.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/ON/BillingONSave");
     private MockHttpServletResponse response = new MockHttpServletResponse();
@@ -398,20 +394,15 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
     void shouldSaveNothing_whenTheOldBillCannotBeReplaced(UnbillOutcome outcome) {
         request.setParameter("billNo_old", "9");
         when(corrections.unbillClaim(9, "999998")).thenReturn(outcome, UnbillOutcome.DELETED);
-        CarlosProperties settings = mock(CarlosProperties.class);
-        when(settings.getProperty("isNewONbilling", "")).thenReturn("true");
-        try (MockedStatic<CarlosProperties> clinic = mockStatic(CarlosProperties.class)) {
-            clinic.when(CarlosProperties::getInstance).thenReturn(settings);
 
-            assertNotSaved(save());
-            assertThat(model.getAttribute("billingFailureReason"))
-                    .isEqualTo("The original bill could not be replaced. The new bill was not saved.");
-            assertThat(transactions.rollbacks).isEqualTo(1);
+        assertNotSaved(save());
+        assertThat(model.getAttribute("billingFailureReason"))
+                .isEqualTo("The original bill could not be replaced. The new bill was not saved.");
+        assertThat(transactions.rollbacks).isEqualTo(1);
 
-            assertSaved(save());
-            assertThat(transactions.commits).isEqualTo(1);
-            verify(corrections, times(2)).unbillClaim(9, "999998");
-        }
+        assertSaved(save());
+        assertThat(transactions.commits).isEqualTo(1);
+        verify(corrections, times(2)).unbillClaim(9, "999998");
     }
 
     @Test

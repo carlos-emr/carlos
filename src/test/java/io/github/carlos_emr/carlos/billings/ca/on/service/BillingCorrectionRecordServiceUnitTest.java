@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
-import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -42,7 +41,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.ArrayList;
@@ -66,7 +64,7 @@ import static org.mockito.Mockito.when;
 /**
  * Behavioral tests for {@link BillingCorrectionRecordService}, the
  * orchestration service behind the correction-page workflow. The full
- * surface is large (836 LOC, 18 public methods, request-driven branches);
+ * surface is large (request-driven branches across claim/item edits);
  * this suite covers the high-leverage shapes:
  *
  * <ul>
@@ -77,9 +75,9 @@ import static org.mockito.Mockito.when;
  *       and sibling query methods</li>
  * </ul>
  *
- * <p>The complex {@code updateBillingClaimHeader} / {@code updateBillingItem}
- * paths require an HttpServletRequest fixture with 20+ parameters and
- * are exercised end-to-end via {@code BillingCorrectionServiceIntegrationTest}.</p>
+ * <p>The complex {@code updateBillingItem} path requires an HttpServletRequest
+ * fixture and is exercised end-to-end via
+ * {@code BillingCorrectionServiceIntegrationTest}.</p>
  */
 @DisplayName("BillingCorrectionRecordService")
 @Tag("unit")
@@ -363,224 +361,6 @@ class BillingCorrectionRecordServiceUnitTest {
                 .isEqualTo(BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND);
     }
 
-    // ---- updateBillingClaimHeader: direct coverage --------------------
-
-    @Test
-    void shouldUpdateChangedHeader_whenOldStatusParameterIsMissing() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("222")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("provider_no", "222");
-        // No oldStatus parameter: replayed/non-legacy clients should still
-        // update a non-third-party header instead of NPEing after the write.
-
-        boolean updated = service.updateBillingClaimHeader(header, request);
-
-        assertThat(updated).isTrue();
-        verify(correctionPersister).updateBillingClaimHeader(any(BillingClaimHeaderDto.class));
-        verify(billOnTransDao).persist(any(BillingOnTransaction.class));
-    }
-
-    @Test
-    void shouldUpdateTheHeader_whenOnlyTheSiteChanges() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("site", "SITE2");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        ArgumentCaptor<BillingClaimHeaderDto> captor = ArgumentCaptor.forClass(BillingClaimHeaderDto.class);
-        verify(correctionPersister).updateBillingClaimHeader(captor.capture());
-        assertThat(captor.getValue().getClinic()).isEqualTo("SITE2");
-    }
-
-    @Test
-    void shouldNormalizePayProgramToNot_whenStatusIsN() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("status", "N");
-        request.setParameter("payProgram", "HCP");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        ArgumentCaptor<BillingClaimHeaderDto> captor = ArgumentCaptor.forClass(BillingClaimHeaderDto.class);
-        verify(correctionPersister).updateBillingClaimHeader(captor.capture());
-        assertThat(captor.getValue().payProgram()).isEqualTo("NOT");
-    }
-
-    @Test
-    void shouldReturnTrue_whenPayProgramMissingFromHeaderAndRequest() {
-        BillingClaimHeaderDto header = baseHeader().withPayProgram(null);
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.removeParameter("payProgram");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        verify(correctionPersister, never()).updateBillingClaimHeader(any(BillingClaimHeaderDto.class));
-    }
-
-    @Test
-    void shouldCascadeDeletedStatusToItems_whenHeaderStatusChangesToDeleted() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-        BillingONItem item = new BillingONItem();
-        item.setStatus("O");
-        when(billOnItemDao.getBillingItemByCh1Id(42)).thenReturn(List.of(item));
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("status", "D");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        assertThat(item.getStatus()).isEqualTo("D");
-        verify(billOnItemDao).merge(item);
-    }
-
-    @Test
-    void shouldUpdatePayDateExt_whenStatusChangesToSettled() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnExtDao.isNumberKey(BillingONExtDao.KEY_PAY_DATE)).thenReturn(false);
-        when(thirdPartyService.keyExists("42", BillingONExtDao.KEY_PAY_DATE)).thenReturn(true);
-        when(thirdPartyService.updateKeyValue("42", BillingONExtDao.KEY_PAY_DATE, "2026-05-02"))
-                .thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("status", "S");
-        request.setParameter(BillingONExtDao.KEY_PAY_DATE, "2026-05-02");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        verify(thirdPartyService)
-                .updateKeyValue("42", BillingONExtDao.KEY_PAY_DATE, "2026-05-02");
-    }
-
-    @Test
-    void shouldDeactivateThirdPartyKeys_whenSwitchingBackToOhip() {
-        BillingClaimHeaderDto header = baseHeader().withPayProgram("PAT");
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("oldStatus", "thirdParty");
-        request.setParameter("payProgram", "HCP");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_PAYMENT, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_TOTAL, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_DISCOUNT, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_REFUND, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_PAY_DATE, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", BillingONExtDao.KEY_CREDIT, BillingThirdPartyService.INACTIVE);
-        verify(thirdPartyService).updateKeyStatus("42", "billTo", BillingThirdPartyService.INACTIVE);
-    }
-
-    @Test
-    void shouldReturnFalse_whenAnyThirdPartyPaymentKeyUpdateFails() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(billOnExtDao.isNumberKey(anyString())).thenReturn(true);
-        when(thirdPartyService.keyExists(org.mockito.ArgumentMatchers.eq("42"), anyString()))
-                .thenReturn(true);
-        when(thirdPartyService.updateKeyValue(org.mockito.ArgumentMatchers.eq("42"), anyString(), anyString()))
-                .thenReturn(true);
-        when(thirdPartyService.updateKeyValue("42", BillingONExtDao.KEY_REFUND, "2.00"))
-                .thenReturn(false);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("payProgram", "PAT");
-        request.setParameter(BillingONExtDao.KEY_PAYMENT, "10.00");
-        request.setParameter(BillingONExtDao.KEY_DISCOUNT, "1.00");
-        request.setParameter(BillingONExtDao.KEY_TOTAL, "13.00");
-        request.setParameter(BillingONExtDao.KEY_REFUND, "2.00");
-        request.setParameter(BillingONExtDao.KEY_PAY_DATE, "2026-05-02");
-        request.setParameter(BillingONExtDao.KEY_CREDIT, "0.00");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isFalse();
-    }
-
-    @Test
-    void shouldUpdateBillTo_whenThirdPartyBillToSubmitted() {
-        BillingClaimHeaderDto header = baseHeader();
-        BillingProviderDto provider = new BillingProviderDto();
-        provider.setOhipNo("OHIP2");
-        provider.setRmaNo("RMA2");
-        when(lookupService.getProviderObj("111")).thenReturn(provider);
-        when(correctionPersister.updateBillingClaimHeader(any(BillingClaimHeaderDto.class))).thenReturn(true);
-        when(thirdPartyService.keyExists("42", "billTo")).thenReturn(false);
-        when(thirdPartyService.add3rdBillExt("42", "123", "billTo", "Acme"))
-                .thenReturn(true);
-        when(billOnTransDao.getUpdateCheader1TransTemplate(
-                any(BillingClaimHeaderDto.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(new BillingOnTransaction());
-
-        MockHttpServletRequest request = baseHeaderRequest();
-        request.setParameter("payProgram", "PAT");
-        request.setParameter("billTo", "Acme");
-
-        assertThat(service.updateBillingClaimHeader(header, request)).isTrue();
-
-        verify(thirdPartyService).add3rdBillExt("42", "123", "billTo", "Acme");
-    }
-
     // ---- updateBillingItem strict-date contract ------------------------
     //
     // A malformed xml_appointment_date must abort the @Transactional
@@ -700,45 +480,5 @@ class BillingCorrectionRecordServiceUnitTest {
         } catch (Exception e) {
             return e;
         }
-    }
-
-    private static BillingClaimHeaderDto baseHeader() {
-        return new BillingClaimHeaderDto()
-                .withId("42")
-                .withStatus("O")
-                .withPayProgram("HCP")
-                .withReferralNumber("REF001")
-                .withVisitType("00")
-                .withAdmissionDate("2026-01-01")
-                .withFacilityNumber("FAC1")
-                .withManualReview("")
-                .withBillingDate("2026-04-28")
-                .withProviderNo("111")
-                .withProviderOhipNo("OHIP1")
-                .withProviderRmaNo("RMA1")
-                .withComment("old")
-                .withClinic("SITE1")
-                .withProvince("ON")
-                .withLocation("LOC1")
-                .withBillto("");
-    }
-
-    private static MockHttpServletRequest baseHeaderRequest() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("status", "O");
-        request.setParameter("payProgram", "HCP");
-        request.setParameter("rdohip", "REF001");
-        request.setParameter("visittype", "00");
-        request.setParameter("xml_vdate", "2026-01-01");
-        request.setParameter("clinic_ref_code", "FAC1");
-        request.setParameter("xml_appointment_date", "2026-04-28");
-        request.setParameter("provider_no", "111");
-        request.setParameter("comment", "old");
-        request.setParameter("site", "SITE1");
-        request.setParameter("hc_type", "ON");
-        request.setParameter("xml_slicode", "LOC1");
-        request.setParameter("xml_billing_no", "42");
-        request.setParameter("demoNo", "123");
-        return request;
     }
 }
