@@ -10739,7 +10739,8 @@
       "packaged": true,
       "requiresEnvironment": [
         "BASE_URL",
-        "MYSQL_HOST"
+        "MYSQL_HOST",
+        "LAB_UPLOAD_DOCUMENT_STORE"
       ],
       "timeoutSeconds": 43200,
       "runtimeConstraints": {
