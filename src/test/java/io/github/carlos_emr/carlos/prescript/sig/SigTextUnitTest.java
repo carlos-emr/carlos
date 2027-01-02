@@ -90,10 +90,21 @@ class SigTextUnitTest {
 
     @Test
     void shouldNormaliseInLinearTime_forLongLineBreakRuns() {
-        String raw = "Take 1 tab" + "\r\n \t".repeat(250_000) + "BID";
+        String raw = "Take 1 tab" + "\r\n \t".repeat(7_900) + "BID";
         SigText sig = assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigText.of(raw));
 
         assertThat(sig.text()).isEqualTo("Take 1 tab\nBID");
+    }
+
+    @Test
+    void shouldKeepRawTextWithoutParsing_whenWhitespaceExceedsTheInputBudget() {
+        String raw = "Take 1 tab" + "\r\n \t".repeat(250_000) + "BID";
+        SigText sig = assertTimeoutPreemptively(Duration.ofMillis(500), () -> SigText.of(raw));
+
+        assertThat(sig.text()).isSameAs(raw);
+        assertThat(sig.tooLong()).isTrue();
+        assertThat(SigParser.parse(raw, ProductContext.ofForm("TABLET")).noQuantityReason())
+                .isEqualTo(NoQuantityReason.TOO_LONG);
     }
 
     @Test

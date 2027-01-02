@@ -215,7 +215,7 @@ class AddEForm2ActionPrintAliasUnitTest extends CarlosUnitTestBase {
                 .renderEFormPacketWithCompleteness(eq(mockRequest), eq(mockResponse), isNull());
         // Same as every other download/fax/email path: no chart-note template write.
         eFormUtilMock.verify(
-                () -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
+                () -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
                 never());
     }
 

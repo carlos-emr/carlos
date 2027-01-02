@@ -206,6 +206,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(chartOpen);
         when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(true);
         when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "w", String.valueOf(PATIENT))).thenReturn(true);
     }
 
     private String selected() {
@@ -244,6 +245,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(security.isAllowedAccessToPatientRecord(user, OTHER_PATIENT)).thenReturn(true);
         when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
         when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "w", String.valueOf(OTHER_PATIENT))).thenReturn(true);
     }
 
     /** Whether this thread is waiting inside H2 for a row lock another transaction holds. */

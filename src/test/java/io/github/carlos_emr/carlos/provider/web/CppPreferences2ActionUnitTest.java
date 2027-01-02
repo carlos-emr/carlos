@@ -65,6 +65,17 @@ class CppPreferences2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLeavePreferencesUnchanged_whenSaveIsRequestedByGet() {
+        when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter("method", "save");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(ServletActionContext.getResponse().getStatus()).isEqualTo(405);
+        assertThat(ServletActionContext.getResponse().getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(properties);
+    }
+
+    @Test
     void shouldReadCurrentPreferences_whenOpeningTheForm() throws Exception {
         when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
         when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));

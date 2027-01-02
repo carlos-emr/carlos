@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.List;
@@ -162,7 +163,10 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         HashMap<String, Object> eformData = new HashMap<>();
         eformData.put("formName", "TestForm");
-        eformData.put("formHtml", "");
+        eformData.put("formHtml", "<!--<template>chart</template>-->");
+        registerMock(EFormInstanceService.class, mock(EFormInstanceService.class));
+        eFormUtilMock.when(() -> EFormUtil.findIgnoreCase(anyString(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt())).thenCallRealMethod();
         eformData.put("formSubject", "");
         eformData.put("formDate", "");
         eformData.put("formFileName", "test.html");
@@ -236,7 +240,7 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
 
     private void verifyTemplateWrites(int expected) {
         eFormUtilMock.verify(
-                () -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
+                () -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
                 times(expected));
     }
 
@@ -559,17 +563,17 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should say the eForm was saved but its chart entries were not written when the template write fails")
-    void shouldNameChartEntries_whenTemplateWriteFailsAfterEFormIsStored() throws Exception {
-        eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
+    @DisplayName("should roll back the saved form with its chart entries when the template write fails")
+    void shouldRollBackForm_whenChartWriteFails() throws Exception {
+        eFormUtilMock.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException(PRIVATE_DETAIL));
 
-        assertThat(action().execute()).isEqualTo("none");
-
-        assertNonSuccessPlainText();
-        assertThat(mockResponse.getContentAsString())
-                .startsWith("The eForm was saved, but writing its chart notes, ticklers and other entries did not complete.")
-                .doesNotContain(REPLAY_FIRST_SENTENCE, PRIVATE_DETAIL);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action().execute())
+                .isInstanceOf(IllegalStateException.class).hasMessage(PRIVATE_DETAIL);
+        verify(mockEformDataManager).saveEformData(any(), any());
+        assertThat(transactions.rollbacks).isOne();
+        assertThat(transactions.commits).isZero();
+        assertThat(mockResponse.getContentAsString()).doesNotContain(PRIVATE_DETAIL);
     }
 
     @Test

@@ -18,6 +18,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import java.util.HashMap;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -145,7 +146,10 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         HashMap<String, Object> eformData = new HashMap<>();
         eformData.put("formName", "TestForm");
-        eformData.put("formHtml", "");
+        eformData.put("formHtml", "<!--<template>chart</template>-->");
+        registerMock(EFormInstanceService.class, mock(EFormInstanceService.class));
+        eFormUtilMock.when(() -> EFormUtil.findIgnoreCase(anyString(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt())).thenCallRealMethod();
         eformData.put("formSubject", "");
         eformData.put("formDate", "");
         eformData.put("formFileName", "test.html");
@@ -239,7 +243,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         eFormUtilMock.when(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()))
                 .then(invocation -> null);
-        eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
+        eFormUtilMock.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .then(invocation -> null);
         HashMap<String, Object> template = new HashMap<>();
         template.put("formName", "Clear defaults");
@@ -281,7 +285,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         eFormUtilMock.when(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()))
                 .then(invocation -> null);
-        eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
+        eFormUtilMock.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .then(invocation -> null);
         HashMap<String, Object> template = new HashMap<>();
         template.put("formName", "Select restore");
@@ -332,7 +336,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         eFormUtilMock.when(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()))
                 .then(invocation -> null);
-        eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
+        eFormUtilMock.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .then(invocation -> null);
         HashMap<String, Object> template = new HashMap<>();
         template.put("formName", "Boxes");
@@ -457,7 +461,7 @@ class AddEForm2ActionTemplateWriteUnitTest extends CarlosUnitTestBase {
 
     private void verifyTemplateWritten(boolean expected) {
         eFormUtilMock.verify(
-                () -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
+                () -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()),
                 expected ? times(1) : never());
     }
 

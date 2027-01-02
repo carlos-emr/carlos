@@ -133,7 +133,7 @@ class PrescriptionSignatureStampServiceUnitTest {
 
         // By default the caller may write the persisted prescription's own patient.
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), anyString())).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), anyInt())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
         service = new PrescriptionSignatureStampService(digitalSignatureManager, prescriptionManager, prescriptionDao,
                 securityInfoManager);
@@ -339,10 +339,12 @@ class PrescriptionSignatureStampServiceUnitTest {
         bean.setDemographicNo(DEMOGRAPHIC_NO);
         when(prescriptionDao.find(Integer.parseInt(SCRIPT_ID)))
                 .thenReturn(unsignedPrescriptionFor(persistedPatient, PROVIDER_NO));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient)).thenReturn(true);
 
         service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", "w", String.valueOf(persistedPatient));
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, persistedPatient);
     }
 
     @Test

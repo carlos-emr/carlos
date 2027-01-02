@@ -49,6 +49,7 @@
 %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action" %>
 <%@ page
         import="java.sql.*, java.util.*, io.github.carlos_emr.carlos.commn.OtherIdManager, io.github.carlos_emr.carlos.demographic.data.*, io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.event.EventService" %>
@@ -69,6 +70,11 @@
     OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
 
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
+            || loggedInInfo.getLoggedInProviderNo().isBlank()) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        return;
+    }
 %>
 <html>
     <head>
@@ -84,15 +90,8 @@
             </tr>
         </table>
         <%
-            int demographicNo = 0;
-            Demographic demo = null;
-            String createDateTime = UtilDateUtilities.DateToString(new java.util.Date(), "yyyy-MM-dd HH:mm:ss");
-            if (request.getParameter("demographic_no") != null && !(request.getParameter("demographic_no").equals(""))) {
-                demographicNo = Integer.parseInt(request.getParameter("demographic_no"));
-                DemographicData demData = new DemographicData();
-                demo = demData.getDemographic(loggedInInfo, request.getParameter("demographic_no"));
-            }
 
+            String createDateTime = UtilDateUtilities.DateToString(new java.util.Date(), "yyyy-MM-dd HH:mm:ss");
             Appointment a = new Appointment();
             a.setProviderNo(request.getParameter("provider_no"));
             a.setAppointmentDate(ConversionUtils.fromDateString(request.getParameter("appointment_date")));
@@ -108,21 +107,27 @@
             a.setBilling(request.getParameter("billing"));
             a.setStatus(request.getParameter("status"));
             a.setCreateDateTime(ConversionUtils.fromTimestampString(createDateTime));
-            a.setCreator(request.getParameter("creator"));
+            a.setCreator(loggedInInfo.getLoggedInProviderNo());
             a.setRemarks(request.getParameter("remarks"));
             a.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
-            //the keyword(name) must match the demographic_no if it has been changed
-            demo = null;
-            if (request.getParameter("demographic_no") != null && !(request.getParameter("demographic_no").equals(""))) {
+            int demographicNo = io.github.carlos_emr.carlos.demographic.PatientReadAccess.requestedPatient(request, false);
+            if (demographicNo > 0) {
+                ViewAppointmentWrite2Action.requirePatient(request, demographicNo);
                 DemographicMerged dmDAO = new DemographicMerged();
-                a.setDemographicNo(Integer.parseInt(dmDAO.getHead(request.getParameter("demographic_no"))));
-
-                DemographicData demData = new DemographicData();
-                demo = demData.getDemographic(loggedInInfo, String.valueOf(a.getDemographicNo()));
-                a.setName(demo.getLastName() + "," + demo.getFirstName());
+                int head = Integer.parseInt(dmDAO.getHead(Integer.toString(demographicNo)));
+                if (head <= 0) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return;
+                }
+                a.setDemographicNo(head);
             } else {
                 a.setDemographicNo(0);
-                a.setName(request.getParameter("keyword"));
+            }
+            ViewAppointmentWrite2Action.requireAppointment(request, a);
+            if (a.getDemographicNo() > 0) {
+                DemographicData demData = new DemographicData();
+                Demographic demo = demData.getDemographic(loggedInInfo, Integer.toString(a.getDemographicNo()));
+                a.setName(demo.getLastName() + "," + demo.getFirstName());
             }
 
             a.setProgramId(Integer.parseInt((String) request.getSession().getAttribute("programId_oscarView")));
@@ -146,11 +151,8 @@
         </script>
         <%
 
-            Appointment appt1 = appointmentDao.search_appt_no(request.getParameter("provider_no"), ConversionUtils.fromDateString(request.getParameter("appointment_date")),
-                    ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")),
-                    ConversionUtils.fromTimestampString(createDateTime), request.getParameter("creator"), demographicNo);
-            if (appt1 != null) {
-                Integer apptNo = appt1.getId();
+            Integer apptNo = a.getId();
+            if (apptNo != null) {
                 String mcNumber = request.getParameter("appt_mc_number");
                 OtherIdManager.saveIdAppointment(apptNo, "appt_mc_number", mcNumber);
 

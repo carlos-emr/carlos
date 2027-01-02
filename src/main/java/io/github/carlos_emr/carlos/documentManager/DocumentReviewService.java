@@ -176,6 +176,10 @@ public class DocumentReviewService {
         }
         if ("demographic".equals(edit.getModule())) IncomingDocumentCapacityResponse
                 .requirePatientDocumentWriteAccess(security, info, edit.getModuleId());
+        // Both the document and the signed system note must name the uploader.
+        String creator = info.getLoggedInProviderNo();
+        if (creator == null || creator.isBlank()) throw new SecurityException("Missing document creator");
+        edit.setCreatorId(creator);
         if (!EDocUtil.getDoctypes(edit.getModule()).contains(edit.getType())) {
             EDocUtil.addDocTypeSQL(edit.getType(), edit.getModule());
         }

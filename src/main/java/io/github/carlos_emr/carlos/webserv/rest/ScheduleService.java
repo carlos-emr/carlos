@@ -652,7 +652,11 @@ public class ScheduleService extends AbstractServiceImpl {
             }
 
             if (!securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), "_appointment", "r", null)) throw new RestForbiddenException("Appointment access denied");
-            List<Object[]> items = scheduleManager.listAppointmentsByPeriodProvider(getLoggedInInfo(), sDate, eDate, providers);
+            LoggedInInfo actor = getLoggedInInfo();
+            if (!securityInfoManager.hasPrivilegeReadOnly(actor, "_demographic", "r", null)) {
+                throw new RestForbiddenException("Patient contact access denied");
+            }
+            List<Object[]> items = scheduleManager.listAppointmentsByPeriodProvider(actor, sDate, eDate, providers);
 
             items = io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.readable(getLoggedInInfo(), securityInfoManager, items, row -> {
                 if (row.length <= 4 || !(row[4] instanceof Integer)) throw new IllegalStateException("Appointment row has no patient identity");
@@ -662,6 +666,9 @@ public class ScheduleService extends AbstractServiceImpl {
             if (items != null && items.size() > 0) {
                 if (response.getContent() == null) response.setContent(new ArrayList<AppointmentExtTo>());
                 for (Object[] obj : items) {
+                    Integer patient = (Integer) obj[4];
+                    if (patient > 0 && !securityInfoManager.hasPrivilegeReadOnly(
+                            actor, "_demographic", "r", patient.toString())) continue;
                     Integer appointmentNo = (Integer) obj[0];
                     String providerNo = (String) obj[1];
                     // This native query returns appointment_date (SQL DATE) and start_time

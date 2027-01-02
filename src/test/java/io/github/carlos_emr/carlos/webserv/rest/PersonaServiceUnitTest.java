@@ -113,6 +113,28 @@ class PersonaServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseOtherSettings_whenUpdatingOnePreference() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_pref"), eq("u"), isNull())).thenReturn(true);
+        service.updatePreference(com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                .put("key", "offerFileForOthers").put("value", "true"));
+        verify(mockUserPropertyDao, never()).getProp(any(), any());
+        verify(mockUserPropertyDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldSaveWarning_whenUpdatingOwnPreventionPreference() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_pref"), eq("u"), isNull())).thenReturn(true);
+        UserProperty warning = new UserProperty();
+        warning.setProviderNo(PROVIDER_NO);
+        warning.setName(UserProperty.PREVENTION_ISPA_WARNING);
+        when(mockUserPropertyDao.getProp(PROVIDER_NO, warning.getName())).thenReturn(warning);
+        service.updatePreference(com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+                .put("key", warning.getName()).put("value", "true"));
+        assertThat(warning.getValue()).isEqualTo("true");
+        verify(mockUserPropertyDao).merge(warning);
+    }
+
+    @Test
     @Tag("create")
     @DisplayName("should persist provider preferences when caller has _pref update privilege")
     void shouldPersistProviderPreferences_whenCallerHasPrefUpdatePrivilege() {

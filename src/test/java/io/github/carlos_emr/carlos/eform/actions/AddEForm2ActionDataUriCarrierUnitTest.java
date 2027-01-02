@@ -18,6 +18,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import java.util.Set;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
@@ -157,7 +158,10 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         eFormUtilMock = mockStatic(EFormUtil.class);
         HashMap<String, Object> eformData = new HashMap<>();
         eformData.put("formName", "TestForm");
-        eformData.put("formHtml", "");
+        eformData.put("formHtml", "<!--<template>chart</template>-->");
+        registerMock(EFormInstanceService.class, mock(EFormInstanceService.class));
+        eFormUtilMock.when(() -> EFormUtil.findIgnoreCase(anyString(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt())).thenCallRealMethod();
         eformData.put("formSubject", "");
         eformData.put("formDate", "");
         eformData.put("formFileName", "test.html");
@@ -377,7 +381,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         new AddEForm2Action().execute();
 
         ArgumentCaptor<ArrayList<String>> values = ArgumentCaptor.forClass(ArrayList.class);
-        eFormUtilMock.verify(() -> EFormUtil.writeEformTemplate(any(), any(), values.capture(), any(),
+        eFormUtilMock.verify(() -> EFormUtil.writeInstanceTemplate(any(), any(), values.capture(), any(),
                 anyString(), anyString(), anyString()));
         assertThat(values.getValue()).contains(PNG).doesNotContain(ref(0));
     }

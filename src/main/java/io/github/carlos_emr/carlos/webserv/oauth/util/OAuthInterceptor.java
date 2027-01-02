@@ -518,7 +518,8 @@ public class OAuthInterceptor implements RestRequestFilter {
             return;
         }
         List<String> granted = grantedScopes(accessToken);
-        if (!OAuthScopes.isSatisfiedBy(requiredScope, granted)) {
+        if (!OAuthScopes.isSatisfiedBy(requiredScope, granted)
+                || !OAuthScopes.coversResponse(method, path, matrixParameters, granted)) {
             if (granted.isEmpty()) {
                 warnScopelessTokenOnce(consumerKey);
             }
