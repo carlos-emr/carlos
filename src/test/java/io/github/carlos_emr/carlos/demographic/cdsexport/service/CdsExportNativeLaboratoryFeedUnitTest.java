@@ -436,9 +436,7 @@ class CdsExportNativeLaboratoryFeedUnitTest {
 
     @Test
     void shouldRefuseAnOruWithoutItsTrigger_asCarlosOwnLabHandlersDo() throws Exception {
-        // The only such sample (HL7-CML/dummy.hl7) also lacks two encoding characters. HAPI
-        // cannot tell a message structure from "ORU" alone, so CMLHandler could never have
-        // stored it; the exporter refuses it the same way, before any type rule.
+        // Isolate the missing trigger with all four MSH-2 encoding characters intact.
         String text =
                 fixture("HL7-CML/HT05038.hl7").getFirst().replace("||ORU^R01||", "||ORU||");
         assertThatThrownBy(
@@ -446,7 +444,12 @@ class CdsExportNativeLaboratoryFeedUnitTest {
                 .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class);
         assertThatThrownBy(() -> source(text))
                 .hasMessage("CDS_EXPORT_NATIVE_LAB_MESSAGE_REQUIRES_REVIEW");
+    }
+
+    @Test
+    void shouldRejectIncompleteEncodingCharacters_whenTheOruTriggerIsAlsoMissing() throws Exception {
         String dummy = fixture("HL7-CML/dummy.hl7").getFirst();
+        assertThat(dummy).startsWith("MSH|^~|").contains("||ORU|");
         assertThatThrownBy(
                         () -> new io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler().init(dummy))
                 .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class);

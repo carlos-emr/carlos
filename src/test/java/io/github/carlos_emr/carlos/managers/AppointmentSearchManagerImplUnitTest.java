@@ -1,6 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -387,6 +388,9 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
             var other = appointmentSearchManager.getProviderSearchConfig("1000");
             assertThat(other).isNotSameAs(config);
             assertThat(other.getAppointmentTypeId(token)).isEqualTo(8L);
+            assertThat(other.getProvidersForAppointmentType(123, 8L, "1000").values())
+                    .singleElement().satisfies(codes -> assertThat(codes).containsExactly('Q'));
+            assertThat(other.getAppointmentDuration("1000", 8L, 'Q')).isEqualTo(20);
             Long confirmed = appointmentSearchManager.withBookingConfig("1000", locked -> locked.getAppointmentTypeId(token));
             assertThat(confirmed).isEqualTo(8L);
             org.mockito.Mockito.verify(store).lockForBooking("1000");

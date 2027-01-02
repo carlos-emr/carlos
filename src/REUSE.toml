@@ -698,6 +698,17 @@ path = "main/webapp/share/javascript/csrfTokenFetch.js"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Original synthetic replacements at the existing test resource paths.
+# The booking loader takes the first XML node as the clinic. HL7 must start with MSH.
+[[annotations]]
+path = [
+  "test/resources/bookingconfig.xml",
+  "test/resources/io/github/carlos_emr/carlos/decisionSupport/prevention/guidelineExample.xml",
+  "test/resources/labs/HL7-CML/dummy.hl7",
+]
+SPDX-FileCopyrightText = "2027 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Test data written for CARLOS in 2026. A notice inside would change the input under test, or a
 # checksum that a test or the clean-room evidence holds. A new sample is added here by name.
 [[annotations]]
