@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageFirstNationsModule2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 12,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "03a737ff5de0e133ca4ca060af594e743a6396b8"
+    "sourceBlob": "412d69ad3d5ba76baba1037e9061926811d9d585"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "c5c88ae97236fea911d5b6e969c30c5391860d80b0271025e415f75449080c28"
 }

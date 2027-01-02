@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6712983b8b5d14c1ca6184e1d05d5af94afe364f",
+  "comparisonSha256": "137179eae691861cc6583f2317ab8dd87ed63b3d0489fc3eb2277f17c3d1a917",
+  "baselineCommit": "9350c925a12c9abbdb50226cc45aea25974cf68f",
+  "baselineSourceTree": "6712983b8b5d14c1ca6184e1d05d5af94afe364f",
+  "baselineReportSha256": "fd23587e2d3be9b5e87c21f37fc54631754c93fab95fda270e76ec13d7408dfd",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 prescribing and CDS medication suites with SIG, RxUtil and interpretation reruns",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 463,
+      "lines": 99.13606911447084,
+      "instructions": 98.89078498293516,
+      "branches": 95.46485260770974,
+      "sourceBlob": "292e00e4bb587e46998d8cd0993febd16fecaa65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 337,
+      "lines": 97.92284866468843,
+      "instructions": 96.00253807106598,
+      "branches": 86.30952380952381,
+      "sourceBlob": "c62e0858a15f285560a526afb62def1fd22c1b8e"
+    }
+  }
+}

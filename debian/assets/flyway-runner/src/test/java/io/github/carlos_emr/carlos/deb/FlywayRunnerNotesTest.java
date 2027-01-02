@@ -8,9 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.callback.Event;
 import org.flywaydb.core.api.configuration.Configuration;
 import org.flywaydb.core.api.logging.Log;
 import org.flywaydb.core.api.logging.LogFactory;
+import org.flywaydb.core.internal.callback.SimpleContext;
+import org.flywaydb.core.internal.jdbc.WarningImpl;
 import org.flywaydb.core.internal.proprietaryStubs.ErrorOverridesSupportStub;
 
 /** Test launcher without a test-framework dependency, run against the deployed WAR's Flyway API during packaging. */
@@ -37,6 +41,7 @@ public final class FlywayRunnerNotesTest {
             "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
 
     public static void main(String[] args) {
+        testFreshInstallNotes();
         RecordingLog sink = new RecordingLog();
         FlywayRunner.ExistingObjectNotes notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
         Log logger = notes.createLogger(ErrorOverridesSupportStub.class);
@@ -174,6 +179,113 @@ public final class FlywayRunnerNotesTest {
         require(resetSink.events.equals(List.of("warn:retained warning after reset")),
                 "real warnings must still pass through after a reset");
         System.out.println("PASS Flyway existing-object notes, warnings, errors, delegation and configuration resets");
+    }
+
+    private static void callback(FlywayRunner.FreshInstallNotes install, Event event, String name, String sql, int count) {
+        MigrationInfo migration = (MigrationInfo) Proxy.newProxyInstance(
+                MigrationInfo.class.getClassLoader(), new Class<?>[] {MigrationInfo.class},
+                (proxy, method, args) -> {
+                    if ("getScript".equals(method.getName())) return name;
+                    throw new AssertionError("Unexpected migration access: " + method.getName());
+                });
+        var context = new SimpleContext(null, null, migration, sql,
+                java.util.Collections.nCopies(count, new WarningImpl(0, "", "")), List.of());
+        require(install.supports(event, context), "missing callback: " + event);
+        install.handle(event, context);
+    }
+
+    private static void statement(FlywayRunner.FreshInstallNotes install, String name, String sql) {
+        callback(install, Event.AFTER_EACH_MIGRATE_STATEMENT, name, sql, 1);
+    }
+
+    private static void testFreshInstallNotes() {
+        RecordingLog sink = new RecordingLog();
+        var notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
+        Log log = notes.createLogger(ErrorOverridesSupportStub.class);
+        var install = notes.install;
+        String limit = "DB: Row size too large (> 8126). Changing some columns to TEXT or BLOB may help. "
+                + "In current row format, BLOB prefix of 0 bytes is stored inline. (SQL State:  - Error Code: 139)";
+        String bc = "V1.0.1__bc_schema.sql";
+        String create = "CREATE TABLE `formBCAR` (";
+        String capacity = "V1.0.59.50__cds_preparation_payload_capacity.sql";
+        String call = "CALL carlos_cds_preparation_capacity_1_0_59_50();";
+        String noData = "DB: No data - zero rows fetched, selected, or processed (SQL State:  - Error Code: 1329)";
+        String smart = "V1.0.59.114__smart_fhir_common_foundation.sql";
+        String alter = "ALTER TABLE IF EXISTS ereferral_request";
+        String missing = "DB: Table 'carlos.ereferral_request' doesn't exist (SQL State:  - Error Code: 1146)";
+
+        statement(install, bc, create);
+        log.warn(limit);
+        statement(install, capacity, call);
+        log.warn(noData);
+        require(sink.events.equals(List.of("warn:" + limit, "warn:" + noData)) && summary(notes).isEmpty(),
+                "without V1, keep upgrade and adoption warnings verbatim");
+
+        notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
+        install = notes.install;
+        log = notes.createLogger(ErrorOverridesSupportStub.class);
+        sink.events.clear();
+        callback(install, Event.AFTER_EACH_MIGRATE, "V1__baseline_schema.sql", null, 0);
+        statement(install, bc, create);
+        log.warn(limit);
+        callback(install, Event.AFTER_EACH_MIGRATE, bc, null, 0);
+        statement(install, "V1.0.59.29__preserve_oscar19_text_capacity.sql", "ALTER TABLE `formBCAR`");
+        log.warn(limit);
+        statement(install, "V1.0.59.29__preserve_oscar19_text_capacity.sql", "ALTER TABLE `formBCAR2007`");
+        log.warn(limit.replace("8126", "16318"));
+        statement(install, capacity, call);
+        log.warn(noData);
+        statement(install, smart, "-- Ontario only\n" + alter);
+        log.warn(missing);
+        statement(install, "V1.0.59.81__fix_hibernate_schema_drift.sql",
+                "DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;");
+        log.warn("DB: Unknown table 'carlos.carlos_6912_provider_ids' (SQL State:  - Error Code: 1051)");
+        require(sink.events.isEmpty() && summary(notes).contains("InnoDB row limit (139) in formBCAR (> 8126 bytes)")
+                && summary(notes).contains("formBCAR2007 (> 16318 bytes)")
+                && summary(notes).contains("no legacy CDS payload size checks remain")
+                && summary(notes).contains("2 guarded table operation(s) skipped, 0 migration warning(s)"),
+                "fresh setup must explain the known limitations and guarded DDL");
+
+        log.warn(missing);
+        statement(install, bc, "CREATE TABLE `formBCAR_local` (");
+        log.warn(limit);
+        statement(install, "other.sql", call);
+        log.warn(noData);
+        statement(install, capacity, "CALL other();");
+        log.warn(noData);
+        statement(install, capacity, call);
+        log.warn(noData.replace("1329", "1265"));
+        statement(install, smart, alter);
+        log.warn(missing.replace("ereferral_request", "ereferral_request_local"));
+        statement(install, bc, create);
+        log.error(limit);
+        require(sink.events.size() == 7 && sink.events.getLast().equals("error:" + limit)
+                && summary(notes).contains("6 migration warning(s)"),
+                "keep unrelated diagnostics, repeated warnings and all errors visible");
+
+        callback(install, Event.AFTER_EACH_MIGRATE_STATEMENT, capacity, call, 2);
+        require(!install.summarize(noData), "keep all warnings from multi-warning statements");
+        statement(install, capacity, call);
+        callback(install, Event.AFTER_EACH_MIGRATE_STATEMENT_ERROR, capacity, call, 1);
+        require(!install.summarize(noData), "a failure must clear previous context");
+        statement(install, capacity, call);
+        callback(install, Event.AFTER_EACH_MIGRATE_STATEMENT, capacity, call, 0);
+        require(!install.summarize(noData), "a clean statement must clear previous context");
+        statement(install, bc, create);
+        require(install.summarize(limit.replace("8126", "4030")), "preserve custom page limits");
+        statement(install, bc, create);
+        require(!install.summarize(limit.replace("8126", "unknown")), "keep unexpected row diagnostics");
+
+        var on = new FlywayRunner.FreshInstallNotes();
+        callback(on, Event.AFTER_EACH_MIGRATE, "V1__baseline_schema.sql", null, 0);
+        callback(on, Event.AFTER_EACH_MIGRATE, "V1.0.1__on_schema.sql", null, 0);
+        statement(on, smart, alter);
+        require(!on.summarize(missing), "Ontario requires ereferral_request");
+        statement(on, smart, "CREATE TABLE IF NOT EXISTS `fhir_smart_client` (");
+        String exists = "DB: Table 'fhir_smart_client' already exists (SQL State:  - Error Code: 1050)";
+        require(on.summarize(exists), "Ontario already created the SMART tables");
+        statement(on, smart, "CREATE TABLE IF NOT EXISTS `fhir_smart_config` (");
+        require(!on.summarize(exists), "a different table must not match");
     }
 
     private static String summary(FlywayRunner.ExistingObjectNotes notes) {

@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -56,6 +57,10 @@
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
+    if (!io.github.carlos_emr.CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) {
+        ScreenInput.badRequest(response, out, "PathNET reports require a BC installation.");
+        return;
+    }
     Hl7LinkDao dao = SpringUtils.getBean(Hl7LinkDao.class);
 
     String startParam = Misc.check(request.getParameter("start"), "").trim();

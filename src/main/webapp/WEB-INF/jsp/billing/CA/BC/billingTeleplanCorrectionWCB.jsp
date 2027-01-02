@@ -85,7 +85,7 @@
         response.sendError(409, "Cannot identify one WorkSafeBC form for this claim. Check the invoice and patient.");
         return;
     }
-    int correctionFormId = ((Number) results.getFirst()[61]).intValue();
+    BillingmasterDAO.WcbCorrection correction = BillingmasterDAO.WcbCorrection.fromDisplay(results.getFirst());
     TeleplanCorrectionFormWCB form = new TeleplanCorrectionFormWCB(results);
     Properties codes = new MspErrorCodes();
     BillingFormData billform = new BillingFormData();
@@ -673,7 +673,8 @@
         </table>
         <table width="100%">
         </table>
-        <input type="hidden" name="correctionFormId" value="<carlos:encode value='<%= String.valueOf(correctionFormId) %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="correctionFormId" value="<carlos:encode value='<%= String.valueOf(correction.formId()) %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="correctionVersion" value="<carlos:encode value='<%= correction.version() %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="billingNo" id="billingNo" value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingNo()) %>' context="htmlAttribute"/>"/>
         <%-- The page's only id field: Struts joins a repeated field ("41, 41"), which the save cannot read. --%>
         <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= StringUtils.noNull(form.getId()) %>' context="htmlAttribute"/>"/>

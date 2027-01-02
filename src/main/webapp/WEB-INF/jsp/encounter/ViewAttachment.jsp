@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -62,6 +63,10 @@
     String thesubject = (String) request.getAttribute("thesubject");
     String sentBy = (String) request.getAttribute("sentBy");
 
+    if (attachment == null || attachment.isBlank()) {
+        ScreenInput.badRequest(response, out, "Select a message attachment.");
+        return;
+    }
     Document xmlDoc = null;
 
     xmlDoc = UtilXML.parseXML(attachment);

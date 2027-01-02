@@ -16,7 +16,9 @@ import java.io.PrintStream;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -190,7 +192,7 @@ public final class FlywayRunner {
                 .cleanDisabled(true);
         if ("migrate".equals(command)) {
             // The replacement runs on Flyway's migration connection, one statement at a time.
-            configuration.batch(false).callbacks(new GenesisNotesCompatibility());
+            configuration.batch(false).callbacks(new GenesisNotesCompatibility(), notes.install);
         }
         final Flyway flyway = configuration.load();
 
@@ -304,6 +306,129 @@ public final class FlywayRunner {
     }
 
     /**
+     * Only a run that applied V1 itself has known empty legacy tables. Adoption, restart
+     * and upgrade runs must keep their diagnostics, including row-size warnings.
+     * Flyway calls AFTER_EACH_MIGRATE_STATEMENT before logging the statement's warnings.
+     * With batching off we can require a single warning from one successful statement
+     * and consume that context once. A change in logging order fails open.
+     */
+    static final class FreshInstallNotes implements Callback {
+        private static final Pattern ROW_LIMIT = Pattern.compile(
+                "DB: Row size too large \\(> ([1-9][0-9]{0,4})\\)\\. Changing some columns to TEXT or BLOB may help\\. "
+                + "In current row format, BLOB prefix of 0 bytes is stored inline\\. \\(SQL State:  - Error Code: 139\\)");
+        private static final Pattern SMART_TABLE = Pattern.compile(
+                "CREATE TABLE IF NOT EXISTS `(fhir_smart_(?:client|launch_context|authorization|jti_replay|signing_key))` \\(");
+        private static final Pattern PROVIDER_IDS = Pattern.compile(
+                "DB: Unknown table '[^'\\r\\n]+\\.carlos_6912_provider_ids' \\(SQL State:  - Error Code: 1051\\)");
+        private static final Pattern ONTARIO_REQUEST = Pattern.compile(
+                "DB: Table '[^'\\r\\n]+\\.ereferral_request' doesn't exist \\(SQL State:  - Error Code: 1146\\)");
+        private final Map<String, String> wideForms = new TreeMap<>();
+        private boolean fresh;
+        private boolean bc;
+        private boolean ontario;
+        private String script;
+        private String firstLine;
+        private int guardedTables;
+        private boolean capacityChecked;
+
+        @Override public boolean supports(Event event, Context context) {
+            return event == Event.AFTER_EACH_MIGRATE || event == Event.AFTER_EACH_MIGRATE_STATEMENT
+                    || event == Event.AFTER_EACH_MIGRATE_STATEMENT_ERROR;
+        }
+
+        @Override public boolean canHandleInTransaction(Event event, Context context) { return true; }
+
+        @Override public String getCallbackName() { return "CARLOS fresh schema diagnostics"; }
+
+        @Override public void handle(Event event, Context context) {
+            script = null;
+            if (context.getMigrationInfo() == null) return;
+            String name = context.getMigrationInfo().getScript();
+            if (event == Event.AFTER_EACH_MIGRATE) {
+                if ("V1__baseline_schema.sql".equals(name)) fresh = true;
+                if ("V1.0.1__bc_schema.sql".equals(name)) bc = true;
+                if ("V1.0.1__on_schema.sql".equals(name)) ontario = true;
+                return;
+            }
+            if (!fresh || event != Event.AFTER_EACH_MIGRATE_STATEMENT) return;
+            var statement = context.getStatement();
+            var diagnostics = statement.getWarnings();
+            if (diagnostics == null || diagnostics.size() != 1) return;
+            script = name;
+            firstLine = statement.getSql().lines().map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("--")).findFirst().orElse("");
+        }
+
+        boolean summarize(String message) {
+            String name = script;
+            script = null;
+            if (!fresh || name == null || message == null) return false;
+            var limit = ROW_LIMIT.matcher(message);
+            if (limit.matches()) {
+                String form = wideForm(name, firstLine);
+                if (form == null) return false;
+                wideForms.put(form, limit.group(1));
+                return true;
+            }
+            // V1.0.59.50 leaves the removal loop when SELECT INTO finds no more payload checks.
+            if (name.equals("V1.0.59.50__cds_preparation_payload_capacity.sql")
+                    && firstLine.equals("CALL carlos_cds_preparation_capacity_1_0_59_50();")
+                    && message.equals("DB: No data - zero rows fetched, selected, or processed (SQL State:  - Error Code: 1329)")) {
+                capacityChecked = true;
+                return true;
+            }
+            boolean guarded = switch (name) {
+                case "V1.0.59.81__fix_hibernate_schema_drift.sql", "V1.0.59.84__align_wcb_provider_no.sql" ->
+                        firstLine.equals("DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;")
+                                && PROVIDER_IDS.matcher(message).matches();
+                case "V1.0.59.83__appointment_search.sql" ->
+                        firstLine.equals("CREATE TABLE IF NOT EXISTS AppointmentSearch (")
+                                && alreadyExists(message, "AppointmentSearch");
+                case "V1.0.59.114__smart_fhir_common_foundation.sql" -> {
+                    var table = SMART_TABLE.matcher(firstLine);
+                    yield bc ? firstLine.equals("ALTER TABLE IF EXISTS ereferral_request")
+                            && ONTARIO_REQUEST.matcher(message).matches()
+                            : ontario && table.matches() && alreadyExists(message, table.group(1));
+                }
+                default -> false;
+            };
+            if (guarded) guardedTables++;
+            return guarded;
+        }
+
+        private static boolean alreadyExists(String message, String table) {
+            return message.equals("DB: Table '" + table + "' already exists (SQL State:  - Error Code: 1050)");
+        }
+
+        private static String wideForm(String name, String ddl) {
+            return switch (name) {
+                case "V1.0.1__bc_schema.sql" -> ddl.matches("CREATE TABLE `formBCAR(?:2007|2012)?` \\(")
+                        ? ddl.split("`")[1] : null;
+                case "V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql" -> switch (ddl) {
+                    case "CREATE TABLE IF NOT EXISTS `formBCClientChartChecklist` (" -> "formBCClientChartChecklist";
+                    case "CREATE TABLE IF NOT EXISTS formBCNewBorn(" -> "formBCNewBorn";
+                    default -> null;
+                };
+                case "V1.0.59.29__preserve_oscar19_text_capacity.sql" -> ddl.matches("ALTER TABLE `formBCAR(?:2007|2012)?`")
+                        ? ddl.split("`")[1] : null;
+                case "V1.0.59.31__restore_bcar2007_urine_culture_text.sql" ->
+                        ddl.equals("ALTER TABLE `formBCAR2007`") ? "formBCAR2007" : null;
+                default -> null;
+            };
+        }
+
+        void printSummary(PrintStream output, int warnings) {
+            if (!fresh) return;
+            if (capacityChecked) output.println("schema setup: no legacy CDS payload size checks remain.");
+            wideForms.forEach((form, limit) -> output.printf(
+                    "schema setup: fully populated rows can exceed the InnoDB row limit (139) in %s "
+                    + "(> %s bytes). Check row sizes before importing legacy forms.%n", form, limit));
+            output.printf("schema setup: %d guarded table operation(s) skipped, %d migration warning(s).%n",
+                    guardedTables, warnings);
+        }
+    }
+
+    /**
      * Summarize the SQL warnings for idempotent DDL. MariaDB Connector/J omits
      * SQL states from warnings. Errors and all other warnings retain their levels.
      */
@@ -327,6 +452,8 @@ public final class FlywayRunner {
                 + "|carlos_check_native_form_store|carlos_seed_native_form_source|carlos_index_form_patients) does not exist "
                 + "\\(SQL State: (?:42000)? - Error Code: 1305\\)");
         private final LogCreator delegate;
+        final FreshInstallNotes install = new FreshInstallNotes();
+        private int warnings;
         private int indexes;
         private int columns;
         private int procedures;
@@ -353,6 +480,7 @@ public final class FlywayRunner {
                     original.error(message, exception);
                 }
                 @Override public void warn(String message) {
+                    if (install.summarize(message)) return;
                     if (message != null && INDEX.matcher(message).matches()) {
                         indexes++;
                     } else if (message != null && COLUMN.matcher(message).matches()) {
@@ -360,6 +488,7 @@ public final class FlywayRunner {
                     } else if (message != null && PROCEDURE.matcher(message).matches()) {
                         procedures++;
                     } else {
+                        warnings++;
                         original.warn(message);
                     }
                 }
@@ -375,6 +504,7 @@ public final class FlywayRunner {
                 output.printf("schema setup: %d temporary procedure(s) were already absent before creation.%n",
                         procedures);
             }
+            install.printSummary(output, warnings);
         }
     }
 

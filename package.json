@@ -248,6 +248,7 @@
     "test:measurement-validation-playwright": "node scripts/measurement-validation-playwright-checks.js",
     "test:application-health-playwright": "node scripts/application-health-playwright-checks.js",
     "test:application-health-routes-playwright": "node scripts/application-health-routes-playwright-checks.js",
+    "test:missing-screen-inputs-playwright": "node scripts/missing-screen-inputs-playwright-checks.js",
     "test:consultation-list-filters-playwright": "node scripts/consultation-list-filters-playwright-checks.js",
     "test:consultation-overdue-tickler-playwright": "node scripts/consultation-overdue-tickler-playwright-checks.js",
     "test:consultation-nullable-fields-playwright": "node scripts/consultation-nullable-fields-playwright-checks.js",

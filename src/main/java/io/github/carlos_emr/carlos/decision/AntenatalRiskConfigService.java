@@ -53,7 +53,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.DomXml;
 
 /**
- * Validates and atomically stores the editable antenatal risk configuration.
+ * Validates and atomically stores the editable antenatal risk and checklist configurations.
  *
  * <p>The legacy editor copied the request body directly to a shared XML file.
  * This service instead parses with external resources and DTDs disabled,
@@ -119,6 +119,16 @@ public final class AntenatalRiskConfigService {
         validateDocument(document);
         dropIgnorableWhitespace(document);
         store(document, true);
+    }
+
+    /** Save the checklist through the same atomic writer without reindenting inline item text. */
+    public static void saveChecklist(String submittedXml) throws InvalidConfigurationException, IOException {
+        Document document = parse(submittedXml);
+        if (!"checklist".equals(document.getDocumentElement().getTagName())) {
+            throw new InvalidConfigurationException("Expected an antenatal checklist.");
+        }
+        Path target = AntenatalConfigLocation.configuredPath(AntenatalConfigLocation.CHECKLIST_FILE_NAME);
+        new AntenatalRiskConfigService(target).store(document, false);
     }
 
     void store(Document document, boolean indent) throws InvalidConfigurationException, IOException {

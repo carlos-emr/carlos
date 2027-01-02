@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -72,26 +73,34 @@ public class EctConEditDepartments2Action extends ActionSupport {
         // The button posts this word in every language; only its label is translated.
         boolean deleteRequested = "Delete".equals(delete);
 
-        DepartmentDao DepartmentDao = SpringUtils.getBean(DepartmentDao.class);
+        DepartmentDao departmentDao = SpringUtils.getBean(DepartmentDao.class);
 
         if (deleteRequested) {
             if (specialists.length > 0) {
                 for (int i = 0; i < specialists.length; i++) {
-                    DepartmentDao.remove(Integer.parseInt(specialists[i]));
+                    departmentDao.remove(Integer.parseInt(specialists[i]));
                 }
             }
             return "delete";
         }
 
-        // not delete request, just update one entry
-        Department Department = DepartmentDao.find(Integer.parseInt(id));
+        Integer selectedId = ScreenInput.positiveId(id);
+        if (selectedId == null) {
+            ScreenInput.badRequest(response, "A positive department id is required.");
+            return NONE;
+        }
+        Department department = departmentDao.find(selectedId.intValue());
+        if (department == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
 
         int updater = 0;
-        request.setAttribute("name", Department.getName());
+        request.setAttribute("name", department.getName());
 
         request.setAttribute("id", id);
 
-        request.setAttribute("annotation", Department.getAnnotation());
+        request.setAttribute("annotation", department.getAnnotation());
 
 
         request.setAttribute("upd", Integer.valueOf(updater));

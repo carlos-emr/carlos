@@ -117,6 +117,7 @@ JDBC_REQUIRED_CASES = {
     "shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst",
     "shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease",
     "shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions",
+    "shouldKeepConvertedNullsLocal_whenResultSetsUseDifferentZeroDatePolicies",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[1]",
     "shouldPreserveConnectorJValues_forFloatingAndBitColumns(boolean)[2]",
     "shouldCheckFloatRange_inBothPreparedProtocols(boolean)[1]",

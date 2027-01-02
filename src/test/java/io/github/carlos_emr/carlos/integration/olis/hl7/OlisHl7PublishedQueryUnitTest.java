@@ -11,19 +11,17 @@ import ca.uhn.hl7v2.DefaultHapiContext;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.v231.message.SPQ_Q08;
 import ca.uhn.hl7v2.util.Terser;
+import io.github.carlos_emr.carlos.integration.olis.OlisSyntheticMessages;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes.ConsentBasis;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.TimeZone;
 import org.junit.jupiter.api.AfterEach;
@@ -34,20 +32,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** The queries that CARLOS asks, compared with the examples printed in the OLIS Interface Specification R01.33. */
+/** Synthetic requests for the HL7 query profiles and fields in OLIS R01.33 §§10.2.4–10.2.5. */
 @Tag("unit")
-@DisplayName("OLIS HL7 queries in the published format")
+@DisplayName("OLIS HL7 queries against synthetic expectations")
 class OlisHl7PublishedQueryUnitTest {
 
-    private static final String EMR = "2.16.840.1.113883.3.239.14:AZ123";
-    private static final String PRODUCT = "SampleConformanceID1";
+    private static final String EMR = "2.16.840.1.113883.3.239.14:TEST77";
+    private static final String PRODUCT = "CARLOS-TEST";
     private static final String QUANTITY = "~@QRD.7.1^100~@QRD.7.2.1^RD~@QRD.7.2.3^HL70126";
     private static final OlisHl7InitiatingPerson STAFF =
-            new OlisHl7InitiatingPerson("FAKE-USER-1", "FAKE-JOHN FAKE-EVERYMAN");
+            new OlisHl7InitiatingPerson("test-desk-8", "TEST Maple");
     private static final OlisHl7RequestingHic PRACTITIONER =
-            OlisHl7RequestingHic.practitioner("900001", "MDL", "FAKE-RICHARDS", "FAKE-REED", null);
+            OlisHl7RequestingHic.practitioner("990017", "MDL", "TEST-PINE", "ELM", null);
     private static final OlisHl7RequestingHic HOSPITAL =
-            OlisHl7RequestingHic.organization("2.16.840.1.113883.3.59.1:4004", "FAKE District Hospital");
+            OlisHl7RequestingHic.organization("2.16.840.1.113883.3.59.1:9912", "TEST Ash & Oak");
     private TimeZone before;
 
     @BeforeEach
@@ -63,74 +61,77 @@ class OlisHl7PublishedQueryUnitTest {
 
     @Test
     void shouldAskForAPatientsResults_onBehalfOfAPractitioner() throws Exception {
-        assertSent(patient("0000000001", "M", LocalDate.of(1931, 3, 8), "2009-08-17T00:00:00-04:00").build(),
-                "2009-08-17T13:45:00-04:00", "TAG000007", PRACTITIONER, STAFF, "query-z01-practitioner.hl7", QUANTITY);
+        assertSent(patient("0000000417", "F", LocalDate.of(1996, 2, 29), "2026-03-08T01:45:00-05:00").build(),
+                "2026-03-08T04:20:15-04:00", "TEST-PAT-17", PRACTITIONER, STAFF, "z01-clinician.hl7");
     }
 
     @Test
     void shouldAskForAPatientsResults_onBehalfOfAnOrganization() throws Exception {
-        assertSent(patient("0000000001", "M", LocalDate.of(1931, 3, 8), "2009-08-17T00:00:00-04:00").build(),
-                "2009-08-17T13:45:00-04:00", "TAG000008", HOSPITAL, STAFF, "query-z01-organization.hl7", QUANTITY);
+        assertSent(patient("0000000421", "M", LocalDate.of(1974, 11, 30), "2026-02-12T07:00:00-05:00")
+                        .maxQuantity(16).build(),
+                "2026-02-12T18:00:00-05:00", "TEST-ORG-21", HOSPITAL, STAFF, "z01-clinic.hl7");
     }
 
     @Test
     void shouldStateThePatientsConsent_inThePublishedParameter() throws Exception {
         OlisHl7QueryRequest request =
-                patient("0000000002", "F", LocalDate.of(1987, 2, 18), "2009-05-06T09:56:26-04:00")
-                        .inlineConsentOverride("900002", "DDSL", null, ConsentBasis.PATIENT_EXPRESS, "FAKE reason")
+                patient("0000000408", "F", LocalDate.of(1980, 10, 12), "2026-06-01T00:00:00-04:00")
+                        .inlineConsentOverride("990008", "DDSL", null, ConsentBasis.PATIENT_EXPRESS, "TEST consent")
                         .build();
 
-        assertSent(request, "2009-08-05T09:05:00-04:00", "TAG000028b",
-                OlisHl7RequestingHic.practitioner("900002", "DDSL", "FAKE-LU", "FAKE-CHEN", ""), STAFF,
-                "query-z01-consent.hl7", QUANTITY);
+        assertSent(request, "2026-06-10T13:15:00-04:00", "TEST-OVERRIDE-8",
+                OlisHl7RequestingHic.practitioner("990008", "DDSL", "TEST-FIR", "BEECH", "A"), STAFF,
+                "z01-express-consent.hl7");
     }
 
     @Test
     void shouldAskForAPractitionersUpdates_inThePublishedFormat() throws Exception {
         OlisHl7QueryRequest request = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
-                .practitioner("900001", "MDL")
-                .startTimestamp(at("2009-08-17T00:00:00-04:00"))
+                .practitioner("990017", "MDL")
+                .startTimestamp(at("2026-01-15T08:00:00-05:00"))
+                .resultCodes(List.of("2951-2", "2823-3"))
                 .build();
 
-        assertSent(request, "2009-08-21T10:00:00-04:00", "TAG000022", PRACTITIONER,
-                new OlisHl7InitiatingPerson("FAKE-EMR\\Reed", "FAKE-REED FAKE-RICHARDS"), "query-z04.hl7", QUANTITY);
+        assertSent(request, "2026-01-15T11:35:20-05:00", "TEST-UPDATE-17", PRACTITIONER,
+                new OlisHl7InitiatingPerson("TEST\\pine", "ELM TEST-PINE"), "z04-provider-updates.hl7");
     }
 
     @Test
     void shouldAskForALaboratorysOrders_inThePublishedFormat() throws Exception {
         OlisHl7QueryRequest request = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z05)
-                .destinationLabLicense("2.16.840.1.113883.3.59.1:5028")
-                .startTimestamp(at("2009-05-19T23:09:14-04:00"))
-                .endTimestamp(at("2009-05-20T12:22:12-04:00"))
+                .destinationLabLicense("2.16.840.1.113883.3.59.1:9941")
+                .startTimestamp(at("2026-04-11T22:00:00-04:00"))
+                .endTimestamp(at("2026-04-12T08:00:00-04:00"))
                 .build();
 
-        assertSent(request, "2009-05-20T12:22:24-04:00", "20090520-000004", null, STAFF, "query-z05.hl7", QUANTITY);
+        assertSent(request, "2026-04-12T08:01:00-04:00", "TEST-LAB-41", null, STAFF, "z05-lab-orders.hl7");
     }
 
     @Test
     void shouldAskForAFacilitysUpdates_inThePublishedFormat() throws Exception {
+        // The clinic sees 01:30 twice when daylight saving time ends.
         OlisHl7QueryRequest request = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z06)
-                .facilityId("2.16.840.1.113883.3.59.1:4004")
-                .startTimestamp(at("2009-05-20T09:00:00-04:00"))
-                .endTimestamp(at("2009-05-21T09:00:00-04:00"))
+                .facilityId("2.16.840.1.113883.3.59.1:9912")
+                .startTimestamp(at("2026-11-01T01:30:00-04:00"))
+                .endTimestamp(at("2026-11-01T01:30:00-05:00"))
                 .build();
 
-        assertSent(request, "2009-05-21T11:10:34-04:00", "LR_0003a", null, STAFF, "query-z06.hl7", QUANTITY);
+        assertSent(request, "2026-11-01T03:30:00-05:00", "TEST-SITE-12", null, STAFF, "z06-facility-updates.hl7");
     }
 
     @Test
     void shouldAskForAPatientsIdentity_inThePublishedFormat() throws Exception {
         OlisHl7QueryRequest request = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z50)
-                .patientName("FAKE-STORM", "FAKE-SUSAN")
-                .patientSecondName("S")
-                .patientDob(LocalDate.of(1987, 2, 18))
+                .patientName("TEST-SPRUCE", "LARK")
+                .patientSecondName("J")
+                .patientDob(LocalDate.of(1996, 2, 29))
                 .patientSex("F")
                 .build();
 
-        assertSent(request, "2009-08-21T10:00:00-04:00", "TAG000025", null, null, "query-z50.hl7", "");
+        assertSent(request, "2026-01-15T12:00:00-05:00", "TEST-MATCH-17", null, null, "z50-identity.hl7");
     }
 
-    /** No example of this query is printed; Table 60 names its parameters and Table 61 writes each of them. */
+    /** R01.33 Tables 60 and 61 specify the parameters for a single order. */
     @Test
     void shouldAskForOneOrder_withOnlyTheParametersOfThatQuery() {
         OlisHl7QueryRequest request = OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z02)
@@ -144,8 +145,8 @@ class OlisHl7PublishedQueryUnitTest {
 
         assertThat(segments(request, "2009-08-17T13:45:00-04:00", "TAG1", HOSPITAL, STAFF).getLast()).isEqualTo(
                 "SPR|TAG1|R|Z_QryLabInfoForOrderID^^HL70471|@PID.3.1^123456~@PID.3.4.2^2.16.840.1.113883.3.59.3:1234"
-                        + "~@PID.3.4.3^ISO~@PID.3.5^MR~@PID.3.9.1~@PID.3.9.3~@ZRP.1.1^2.16.840.1.113883.3.59.1:4004"
-                        + "~@ZRP.1.13^ISO~@ZRP.1.22.1^~@ZRP.1.22.3^~@ZRP.1.2^FAKE District Hospital~@ZRP.1.3^~@ZRP.1.4^"
+                        + "~@PID.3.4.3^ISO~@PID.3.5^MR~@PID.3.9.1~@PID.3.9.3~@ZRP.1.1^2.16.840.1.113883.3.59.1:9912"
+                        + "~@ZRP.1.13^ISO~@ZRP.1.22.1^~@ZRP.1.22.3^~@ZRP.1.2^TEST Ash \\T\\ Oak~@ZRP.1.3^~@ZRP.1.4^"
                         + "~@ORC.4.1^ABC13579~@ORC.4.3^2.16.840.1.113883.3.59.3:7999~@ORC.4.4^ISO");
     }
 
@@ -342,10 +343,10 @@ class OlisHl7PublishedQueryUnitTest {
 
     private static void assertSent(
             OlisHl7QueryRequest request, String now, String controlId, OlisHl7RequestingHic hic,
-            OlisHl7InitiatingPerson person, String example, String addition) throws IOException {
-        List<String> expected = new ArrayList<>(published(example));
-        expected.set(expected.size() - 1, expected.getLast() + addition);
-        assertThat(segments(request, now, controlId, hic, person)).containsExactlyElementsOf(expected);
+            OlisHl7InitiatingPerson person, String fixture) throws IOException {
+        String expected = OlisSyntheticMessages.read("queries/" + fixture);
+        assertThat(message(request, now, controlId, EMR, hic, person))
+                .as(fixture).endsWith("\r").doesNotContain("\n").isEqualTo(expected);
     }
 
     private static void assertRefused(
@@ -366,12 +367,6 @@ class OlisHl7PublishedQueryUnitTest {
             String sendingApplication, OlisHl7RequestingHic hic, OlisHl7InitiatingPerson person) {
         return new OlisHl7QueryBuilder(Clock.fixed(at(now), ZoneOffset.UTC))
                 .buildQuery(request, sendingApplication, PRODUCT, controlId, hic, person);
-    }
-
-    private static List<String> published(String name) throws IOException {
-        try (InputStream in = OlisHl7PublishedQueryUnitTest.class.getResourceAsStream("/olis/published/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
-        }
     }
 
     private static Instant at(String local) {

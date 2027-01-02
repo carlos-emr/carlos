@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f818e02f14a5a9b48845836a1bda4aa05ae8a524",
+  "comparisonSha256": "95aa08def9a1fcc4cb8c45af18994e9dec8597f421caa87ef290572ca3fd3258",
+  "baselineCommit": "ac2541fb77a2102b694623748790dafc9c822808",
+  "baselineSourceTree": "f818e02f14a5a9b48845836a1bda4aa05ae8a524",
+  "baselineReportSha256": "a168d470f2510b3c5e0b48c140f85c36c9b3287d6404edac60aef75aea1df619",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 complete SIG parser, interpretation, audit and architecture package",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 465,
+      "lines": 99.13978494623656,
+      "instructions": 98.895966029724,
+      "branches": 95.48532731376976,
+      "sourceBlob": "c00f6d355c3e7516866e54ebe7e780d1b6dd8fb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleParser.java": {
+      "executableLines": 375,
+      "lines": 98.4,
+      "instructions": 95.70121302404768,
+      "branches": 90.35769828926905,
+      "sourceBlob": "16008126f18fb24c21a00b5c99e4401e717a3b70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 340,
+      "lines": 99.11764705882354,
+      "instructions": 96.792632581772,
+      "branches": 88.13056379821958,
+      "sourceBlob": "1af967014a7b59c35c0ca0007b69985abf12150b"
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bd0e12845a519e1a2a210f55b14ab5e7070ebc62",
+  "comparisonSha256": "1cc112f5e266fb1079a7c5f2c528346a937d4447436d8a2d520438cf0eb3c1ef",
+  "baselineCommit": "be1ea2e0d7bbd2e828ad189789f789c056c41870",
+  "baselineSourceTree": "bd0e12845a519e1a2a210f55b14ab5e7070ebc62",
+  "baselineReportSha256": "55bbc02ef6b56b9c026477484d457fb452ed53f99b001acf97c0ba4c1bf9b192",
+  "baselineLane": "Issue 7691 focused action, authorization, JSP and CSV tests (JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/clinical/gate/ViewFlowSheetPrint2Action.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "36926e480a80b9e1a778ea0091f6e59348dbe415"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SearchProviderAutoComplete2Action.java": {
+      "executableLines": 47,
+      "lines": 59.57446808510638,
+      "instructions": 57.142857142857146,
+      "branches": 65.0,
+      "sourceBlob": "1d4c39e336e0f0c01ada2f251466acab364b28ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewDisplayFirstNationsModule2Action.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f9778376af73cc304311481bdd9f0a6a135be555"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/gate/ViewManageFirstNationsModule2Action.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "412d69ad3d5ba76baba1037e9061926811d9d585"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/ManageDocument2Action.java": {
+      "executableLines": 1285,
+      "lines": 79.06614785992218,
+      "instructions": 81.22328181519237,
+      "branches": 66.75531914893617,
+      "sourceBlob": "861846a3cf1ca562d48eec80dcf5543cc21c78f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchLoadQuickListItems2Action.java": {
+      "executableLines": 21,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "07816b5a3125916001a991caac59cd1252b67e50"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditDepartments2Action.java": {
+      "executableLines": 52,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.83333333333333,
+      "sourceBlob": "537b1d47644192b9e2d22f4874ec9aa6d7b2efe0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditInstitutions2Action.java": {
+      "executableLines": 65,
+      "lines": 96.92307692307692,
+      "instructions": 96.60377358490567,
+      "branches": 95.83333333333333,
+      "sourceBlob": "4f201c2a8130efcaeac305721557d542fc48b166"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConEditSpecialists2Action.java": {
+      "executableLines": 83,
+      "lines": 97.59036144578313,
+      "instructions": 96.88385269121812,
+      "branches": 87.5,
+      "sourceBlob": "3b17f0257b0b755f316147f0b192305dec12c102"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewSegmentDisplay2Action.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fbcc276db5ac8be551477b45acec5a2da0ae5231"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewShowPreviousPrints2Action.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f0e0201169c5096a6ee4a376ad3c6da4c89476da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ScreenInput.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 97.14285714285714,
+      "branches": 50.0,
+      "sourceBlob": "7b90dc6404dd45d315cd5b4ce9c6cde0af06bf70"
+    }
+  }
+}

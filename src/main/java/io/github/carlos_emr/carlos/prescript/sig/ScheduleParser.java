@@ -380,11 +380,17 @@ final class ScheduleParser {
                 return new Period(30, i + 1);
             }
             default -> {
-                return tokens.is(i, "a", "an", "per", "/", "each", "every", "in", "within", "any")
-                        ? namedPeriod(i, tokens.skip(i + 1, "a", "any", "one", "the", "each"))
+                int at = afterPeriodOpener(i);
+                return at > i ? namedPeriod(i, at)
                         : tokens.is(i, "day", "week", "month", "fortnight") ? namedPeriod(i, i) : null;
             }
         }
+    }
+
+    /** Start of the count or time unit in e.g. “within each 12 hours”, or the original position. */
+    int afterPeriodOpener(int i) {
+        return tokens.is(i, "a", "an", "per", "/", "each", "every", "in", "within", "any")
+                ? tokens.skip(i + 1, "a", "any", "one", "the", "each") : i;
     }
 
     private Period namedPeriod(int i, int at) {

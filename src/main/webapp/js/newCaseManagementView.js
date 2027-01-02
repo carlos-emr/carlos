@@ -3999,7 +3999,7 @@ function updateCPPNote() {
                         var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
                         if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
                         $(div).update(request.responseText);
-                        if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
+                        if (typeof initializeNoteIssues === 'function') initializeNoteIssues(noteTxt);
                         saveConfirmed = String(updatedNoteId) === savedId;
                     },
                     onComplete: function (request) {

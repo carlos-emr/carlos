@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -306,7 +309,7 @@ class CmlVersionFilingIntegrationTest extends CarlosTestBase {
         });
     }
 
-    // dummy.hl7 is a field-name template with incomplete MSH-2 encoding characters; no handler parses it.
+    // The synthetic dummy.hl7 intentionally lacks a trigger and two encoding characters. Only file valid reports here.
     @ParameterizedTest
     @ValueSource(strings = {"AJ19819", "CC63171", "CC63208", "CT71691", "HT05038"})
     void shouldFileRealCmlReports_withDateOnlyTimesAndLongComments(String sample) throws Exception {

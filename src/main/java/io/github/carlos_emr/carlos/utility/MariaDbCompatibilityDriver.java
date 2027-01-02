@@ -200,6 +200,11 @@ public final class MariaDbCompatibilityDriver implements Driver {
     }
 
     private static final class JdbcHandler implements InvocationHandler {
+        private static final java.util.Set<String> CURSOR_MOVES =
+                java.util.Set.of("next", "previous", "absolute", "relative");
+        private static final java.util.Set<String> TEMPORAL_GETTERS =
+                java.util.Set.of("getDate", "getTimestamp", "getTime", GET_OBJECT);
+
         private final Object target;
         private final Connection connection;
         private final Statement statement;
@@ -337,7 +342,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
                 convertedWasNull = null;
                 return columnValue(rows, name, args);
             }
-            if (java.util.Set.of("next", "previous", "absolute", "relative").contains(name)) convertedWasNull = null;
+            if (CURSOR_MOVES.contains(name)) convertedWasNull = null;
             return NO_CONVERSION;
         }
 
@@ -357,7 +362,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
             if (legacyNumber != NO_CONVERSION) return legacyNumber;
             Object text = textValue(rows, name, args);
             if (text != NO_CONVERSION) return text;
-            if (java.util.Set.of("getDate", "getTimestamp", "getTime", GET_OBJECT).contains(name)) {
+            if (TEMPORAL_GETTERS.contains(name)) {
                 return temporalValue(rows, name, args);
             }
             return NO_CONVERSION;

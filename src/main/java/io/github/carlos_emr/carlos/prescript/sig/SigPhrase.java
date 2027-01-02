@@ -328,8 +328,9 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * A place that must not be treated: {@code not the left eye}.
      *
      * @param site Site the place
+     * @param source original words consumed by the exclusion rule
      */
-    record ExcludedSite(Site site) implements SigPhrase {
+    record ExcludedSite(Site site, SigText.Span source) implements SigPhrase {
     }
 
     /**

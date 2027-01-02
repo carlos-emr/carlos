@@ -683,6 +683,6 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-TUcbZoBn9PAhM4OEvgDftMVfLcL2AFRJo7otxeqQtkKDa3t7rwKaniJT/K0gkY8m"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-i0o0hqVwymr6rNGwOsiXDUmOhcJSfyR31EWyw8HuuRzu/QONxBhXUMqmSQ7LSbfc"></script>
 <%-- Only a fully rendered panel may replace the live editor. --%>
 <!--carlos-chart-panel-end-->

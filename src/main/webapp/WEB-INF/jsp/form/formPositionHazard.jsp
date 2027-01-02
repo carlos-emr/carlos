@@ -87,39 +87,12 @@
 
 
     <script type="text/javascript" language="Javascript">
-        var temp;
-        temp = "";
-
-        function onPrintPDF() {
-            var form = document.forms[0];
-            var url = 'form/createpdf' +
-                    '?__title=Position+Hazard' +
-                    '&__cfgfile=PositionHazardPrint_pg1' +
-                    '&__cfgfile=PositionHazardPrint_pg2' +
-                    '&__template=PositionHazardForm';
-            
-            var params = new URLSearchParams(new FormData(form));
-            
-            var printWindow = window.open(url + '&' + params.toString(), '_blank');
-            printWindow.focus();
-            
-            return false;
-        }
-
         function onSave() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
-            document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
             return true;
         }
 
         function onSaveExit() {
-            if (temp != "") {
-                document.forms[0].action = temp;
-            }
-            document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
 
             ret = confirm("<fmt:message key='global.msgSaveExit'/>");
@@ -150,7 +123,9 @@
                                                                                                  value="<fmt:message key='global.saveExit'/>"
                                                                                                  onclick="javascript:return onSaveExit();"/> <% } %>
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
-                           onclick="javascript:return onExit();"/> <input type="button" value="Print Pdf" onclick="onPrintPDF();"/>
+                           onclick="javascript:return onExit();"/>
+                    <input type="submit" value="Print Pdf" formtarget="_blank"
+                           formaction="form/createpdf?__title=Position+Hazard&amp;__cfgfile=PositionHazardPrint_pg1&amp;__cfgfile=PositionHazardPrint_pg2&amp;__template=PositionHazardForm"/>
                 </td>
             </tr>
         </table>
@@ -928,7 +903,8 @@
                     <input type="submit" value="<fmt:message key="global.saveExit"/>" onclick="javascript:return onSaveExit();"/>
                     <% } %>
                     <input type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
-                    <input type="button" value="Print Pdf" onclick="onPrintPDF();"/>
+                    <input type="submit" value="Print Pdf" formtarget="_blank"
+                           formaction="form/createpdf?__title=Position+Hazard&amp;__cfgfile=PositionHazardPrint_pg1&amp;__cfgfile=PositionHazardPrint_pg2&amp;__template=PositionHazardForm"/>
                 </td>
             </tr>
         </table>

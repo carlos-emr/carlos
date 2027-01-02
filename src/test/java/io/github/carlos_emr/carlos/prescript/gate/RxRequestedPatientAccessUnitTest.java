@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.stream.Stream;
 
@@ -72,6 +73,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     private static final int DEMOGRAPHIC_NO = 42;
 
     private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<ServletActionContext> servletActionContextMock;
@@ -107,8 +109,10 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
+        response = new MockHttpServletResponse();
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -201,8 +205,14 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                                                    String privilege) throws Exception {
         request.removeParameter("demographicNo");
 
-        if (gate == ViewPrint2Action.class) assertThat(run(gate)).isEqualTo(ActionSupport.SUCCESS);
-        else assertThatThrownBy(() -> run(gate)).isInstanceOf(SecurityException.class);
+        if (gate == ViewPrint2Action.class) {
+            assertThat(run(gate)).isEqualTo(ActionSupport.SUCCESS);
+        } else if (gate == ViewShowPreviousPrints2Action.class) {
+            assertThat(run(gate)).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+        } else {
+            assertThatThrownBy(() -> run(gate)).isInstanceOf(SecurityException.class);
+        }
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -223,6 +233,10 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
             verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, object, privilege, DEMOGRAPHIC_NO);
             verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
             assertThat(RxSessionBeanResolver.find(request.getSession(), DEMOGRAPHIC_NO)).isSameAs(active);
+        } else if (gate == ViewShowPreviousPrints2Action.class) {
+            assertThat(run(gate)).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
         } else {
             assertThatThrownBy(() -> run(gate)).isInstanceOf(SecurityException.class);
             verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -235,6 +249,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", demographicNo);
 
         assertThatThrownBy(() -> run(ViewPrint2Action.class)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> run(ViewShowPreviousPrints2Action.class)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -244,6 +259,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(false);
 
         assertThatThrownBy(() -> run(ViewPrint2Action.class)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> run(ViewShowPreviousPrints2Action.class)).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 

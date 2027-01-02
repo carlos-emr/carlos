@@ -48,6 +48,7 @@
         import="java.util.Date, io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Tickler" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <table width="100%" border="0" cellpadding="0" cellspacing="1"
@@ -65,7 +66,7 @@
             <%int index=0;
 			String bgcolor;
 		%>
-        <c:forEach var="tickler" items="${ticklers}">
+        <c:forEach var="tickler" items="${requestScope.ticklers}">
                 <%
 				if(index++%2!=0) {
 					bgcolor="white";
@@ -126,7 +127,7 @@
     </c:forEach>
     </tr>
     <tr>
-        <td colspan="9"><%=((java.util.List) request.getAttribute("ticklers")).size() %>
+        <td colspan="9">${fn:length(requestScope.ticklers)}
             ticklers found.
         </td>
     </tr>
