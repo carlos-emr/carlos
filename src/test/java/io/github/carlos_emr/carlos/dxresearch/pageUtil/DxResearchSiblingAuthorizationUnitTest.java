@@ -110,4 +110,27 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
         }
     }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"bad\nname", "12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901"})
+    void shouldReturnBadRequestWithoutChangingSelection_whenQuickListNameIsInvalid(String name) throws Exception {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        var login = mock(LoggedInInfo.class);
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.getSession().setAttribute("quickListName", "original");
+        when(security.hasPrivilege(login, "_dxresearch", "r", null)).thenReturn(true);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var restoredSecurity = replaceSecurity(true, security)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            var action = new dxResearchLoadQuickListItems2Action();
+            action.setQuickListName(name);
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(request.getSession().getAttribute("quickListName")).isEqualTo("original");
+        }
+    }
 }

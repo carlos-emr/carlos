@@ -82,7 +82,7 @@
 
 <%
     String demo = request.getParameter("de");
-    if (demo == null || demo.isBlank()) {
+    if (ScreenInput.positiveId(demo) == null) {
         ScreenInput.badRequest(response, out, "A patient number (de) is required.");
         return;
     }
@@ -94,6 +94,10 @@
 
     Demographic demographic = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demo);
 
+    if (demographic == null) {
+        ScreenInput.badRequest(response, out, "Select an existing patient.");
+        return;
+    }
     EctConsultationFormRequestUtil consultUtil;
     consultUtil = new EctConsultationFormRequestUtil();
     consultUtil.estPatient(LoggedInInfo.getLoggedInInfoFromSession(request), demo);

@@ -36,7 +36,7 @@
 <%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="javax.xml.parsers.SAXParser" %>
 <%@ page import="javax.xml.parsers.ParserConfigurationException" %>
 <%@ page import="org.xml.sax.InputSource" %>
@@ -46,7 +46,6 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.nio.charset.StandardCharsets" %>
@@ -75,6 +74,7 @@
     <%
         String checklistName = "desantenatalplannerchecklist_99_12.xml";
         String saveError = null;
+        String submittedChecklist = null;
         if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {
             // Security check — only admins may overwrite the shared checklist template
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -97,7 +97,11 @@
                         inf.write(checklist);
                     }
                 } catch (SAXException | ParserConfigurationException e) {
+                    submittedChecklist = checklist;
                     saveError = "Save failed: submitted content is not valid XML or contains unsafe constructs. Please correct the XML and try again.";
+                } catch (IOException storageFailure) {
+                    submittedChecklist = checklist;
+                    saveError = "Save failed: unable to write the checklist. Check the document directory.";
                 }
             }
         }
@@ -128,16 +132,20 @@
                     face="Times New Roman, Times, serif"> <textarea
                     name="checklist" cols="100" rows="38" style="width: 100%">
 <%
-    // As in the planner, prefer the clinic override to the default bundled in the WAR.
-    File override = AntenatalConfigLocation.readableOverride(checklistName);
-    try (InputStream source = override != null
-            ? new FileInputStream(override)
-            : application.getResourceAsStream("/decision/antenatal/" + checklistName)) {
-        if (source != null) {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                out.println(SafeEncode.forHtml(line));
+    if (submittedChecklist != null) {
+        SafeEncode.forHtmlContent(out, submittedChecklist);
+    } else {
+        // As in the planner, prefer the clinic override to the default bundled in the WAR.
+        File override = AntenatalConfigLocation.readableOverride(checklistName);
+        try (InputStream source = override != null
+                ? new FileInputStream(override)
+                : application.getResourceAsStream("/decision/antenatal/" + checklistName)) {
+            if (source != null) {
+                BufferedReader reader = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    out.println(SafeEncode.forHtmlContent(line));
+                }
             }
         }
     }

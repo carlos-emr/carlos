@@ -53,7 +53,7 @@
         return;
     }
     String setId = (String) request.getAttribute("setId");
-    if (!ScreenInput.isInteger(setId)) {
+    if (ScreenInput.positiveId(setId) == null) {
         ScreenInput.badRequest(response, out, "An immunization setId is required.");
         return;
     }
@@ -138,6 +138,10 @@
             EctImmImmunizationSetData setData = new EctImmImmunizationSetData();
             String xmlString = setData.getSetXMLDoc(setId);
 
+            if (xmlString == null || xmlString.isBlank()) {
+                ScreenInput.badRequest(response, out, "Select an existing immunization set.");
+                return;
+            }
             Document xmlDoc = UtilXML.parseXML(xmlString);
             Element set = xmlDoc.getDocumentElement();
             String setNamed = set.getAttribute("name");

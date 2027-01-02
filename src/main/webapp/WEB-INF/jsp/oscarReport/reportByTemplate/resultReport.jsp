@@ -30,6 +30,7 @@
         response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
+    boolean authed = true;
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 %>
 
@@ -53,10 +54,20 @@
 <security:oscarSec roleName="<%=roleName$%>"
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
     <%
+        authed = false;
         response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
     %>
 </security:oscarSec>
+<%
+    if (!authed) {
+        return;
+    }
+    ReportObjectGeneric curreport = (ReportObjectGeneric) request.getAttribute("reportobject");
+    if (curreport == null) {
+        ScreenInput.badRequest(response, out, "Run a report template first.");
+        return;
+    }
+%>
 <!DOCTYPE html>
 
 <html>
@@ -101,11 +112,6 @@
     </head>
     <%
 
-        ReportObjectGeneric curreport = (ReportObjectGeneric) request.getAttribute("reportobject");
-        if (curreport == null) {
-            ScreenInput.badRequest(response, out, "Run a report template first.");
-            return;
-        }
         Integer sequenceLength = (Integer) request.getAttribute("sequenceLength");
         List<String> sqlList = new ArrayList<String>();
         List<String> htmlList = new ArrayList<String>();

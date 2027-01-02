@@ -10,26 +10,31 @@ import jakarta.servlet.jsp.JspWriter;
 public final class ScreenInput {
     private ScreenInput() { }
 
-    /** True when the downstream integer lookup can parse this value. */
-    public static boolean isInteger(String value) {
+    /** Parse a database identifier, returning null for absent, malformed or non-positive values. */
+    public static Integer positiveId(String value) {
         try {
-            Integer.parseInt(value);
-            return true;
+            int id = Integer.parseInt(value);
+            return id > 0 ? id : null;
         } catch (NumberFormatException invalid) {
-            return false;
+            return null;
         }
+    }
+
+    private static void prepareBadRequest(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("text/plain;charset=UTF-8");
     }
 
     /** Discard any JSP preamble before writing the refusal. Call before flushing the page. */
     public static void badRequest(HttpServletResponse response, JspWriter out, String message) throws IOException {
         out.clearBuffer();
-        badRequest(response, message);
+        prepareBadRequest(response);
+        out.write(message);
     }
 
     /** Return a fixed explanation without dispatching to the application's generic error page. */
     public static void badRequest(HttpServletResponse response, String message) throws IOException {
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.setContentType("text/plain;charset=UTF-8");
+        prepareBadRequest(response);
         response.getWriter().write(message);
     }
 }

@@ -55,6 +55,10 @@
         ScreenInput.badRequest(response, out, "Supply a numeric year and month and, optionally, a numeric delta.");
         return;
     }
+    if (month < 1 || month > 12) {
+        ScreenInput.badRequest(response, out, "Calendar month must be between 1 and 12.");
+        return;
+    }
     GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
     String openerForm = request.getParameter("openerForm");
     String openerElement = request.getParameter("openerElement");

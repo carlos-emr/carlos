@@ -84,7 +84,8 @@ public class SearchProviderAutoComplete2Action extends ActionSupport {
             searchStr = request.getParameter("name");
         }
 
-        List provList = searchStr == null ? List.of() : ProviderData.searchProvider(searchStr, true);
+        List<?> provList = searchStr == null || searchStr.isBlank()
+                ? List.of() : ProviderData.searchProvider(searchStr, true);
         Hashtable d = new Hashtable();
         d.put("results", provList);
 
@@ -100,6 +101,11 @@ public class SearchProviderAutoComplete2Action extends ActionSupport {
     public String labSearch() throws Exception {
 
         String searchStr = request.getParameter("term");
+        if (searchStr == null || searchStr.isBlank()) {
+            response.setContentType("application/json");
+            response.getWriter().write("[]");
+            return NONE;
+        }
         String firstName, lastName;
 
         if (searchStr.indexOf(",") != -1) {

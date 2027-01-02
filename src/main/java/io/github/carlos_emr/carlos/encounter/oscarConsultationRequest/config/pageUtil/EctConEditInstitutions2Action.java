@@ -94,14 +94,12 @@ public class EctConEditInstitutions2Action extends ActionSupport {
             return "delete";
         }
 
-        // not delete request, just update one entry
-        Institution institution;
-        try {
-            institution = institutionDao.find(Integer.parseInt(id));
-        } catch (NumberFormatException e) {
-            ScreenInput.badRequest(response, "A numeric institution id is required.");
+        Integer selectedId = ScreenInput.positiveId(id);
+        if (selectedId == null) {
+            ScreenInput.badRequest(response, "A positive institution id is required.");
             return NONE;
         }
+        Institution institution = institutionDao.find(selectedId);
         if (institution == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

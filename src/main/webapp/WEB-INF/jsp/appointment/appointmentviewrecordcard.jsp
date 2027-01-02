@@ -42,11 +42,9 @@
     if (!authed2) {
         return;
     }
-    int appointmentNo;
-    try {
-        appointmentNo = Integer.parseInt(request.getParameter("appointment_no"));
-    } catch (NumberFormatException invalid) {
-        ScreenInput.badRequest(response, out, "A numeric appointment_no is required.");
+    Integer appointmentNo = ScreenInput.positiveId(request.getParameter("appointment_no"));
+    if (appointmentNo == null) {
+        ScreenInput.badRequest(response, out, "A positive appointment_no is required.");
         return;
     }
 %>
@@ -104,6 +102,10 @@
                 OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
                 Appointment appt = appointmentDao.find(appointmentNo);
 
+                if (appt == null) {
+                    ScreenInput.badRequest(response, out, "Select an existing appointment.");
+                    return;
+                }
                 ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
                 //get clinic info for address

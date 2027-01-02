@@ -34,6 +34,9 @@ class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
             context.when(ServletActionContext::getResponse).thenReturn(response);
             ActionSupport gate = Class.forName(getClass().getPackageName() + "." + type)
                     .asSubclass(ActionSupport.class).getConstructor().newInstance();
+            request.getSession().invalidate();
+            assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
             assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
             assertThat(response.getContentAsString()).isEmpty();
 

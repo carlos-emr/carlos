@@ -99,14 +99,12 @@ public class EctConEditSpecialists2Action extends ActionSupport {
             return "delete";
         }
 
-        // not delete request, just update one entry
-        ProfessionalSpecialist professionalSpecialist;
-        try {
-            professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(specId));
-        } catch (NumberFormatException e) {
-            ScreenInput.badRequest(response, "A numeric specialist specId is required.");
+        Integer selectedId = ScreenInput.positiveId(specId);
+        if (selectedId == null) {
+            ScreenInput.badRequest(response, "A positive specialist specId is required.");
             return NONE;
         }
+        ProfessionalSpecialist professionalSpecialist = professionalSpecialistDao.find(selectedId);
         if (professionalSpecialist == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

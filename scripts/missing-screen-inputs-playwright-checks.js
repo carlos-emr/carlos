@@ -34,10 +34,25 @@ const missingInput = [
   '/rx/ViewShowPreviousPrints',
 ];
 
+// Keep malformed selections out of the lookups and the CSV forward too.
+const invalidInput = [
+  '/appointment/appointmentviewrecordcard?appointment_no=0',
+  '/calendar/oscarCalendarPopup?type=caisi&year=2026&month=13',
+  '/eform/efmpatientformlistsingle?fdid=-1',
+  '/encounter/EditDepartments?id=0',
+  '/encounter/EditInstitutions?id=abc',
+  '/encounter/EditSpecialists?specId=2147483648',
+  '/encounter/immunization/config/ImmunizationSetDisplay?setId=0',
+  '/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=abc',
+  '/report/ViewReportResult?submit=Report%20in%20CSV',
+];
+
 const landingPages = [
   ['/casemgmt/ViewTicklers', /\b0\s+ticklers found/],
   ['/decision/antenatal/obarchecklistedit_99_12', /<textarea\s+name="checklist"/],
   ['/form/cdsExport', /<form id="exportForm"/],
+  ['/provider/SearchProvider?query=%20', /^\s*\{"results":\[\]\}\s*$/],
+  ['/provider/SearchProvider?method=labSearch', /^\s*\[\]\s*$/],
   ['/provider/SearchProvider', /^\s*\{"results":\[\]\}\s*$/],
 ];
 
@@ -48,7 +63,8 @@ async function run({ throwIfCancelled }) {
   try {
     const context = await h.newContext(browser, config);
     await h.login(context, config, recorder);
-    for (const [path, expected] of [...missingInput.map(path => [path]), ...landingPages]) {
+    const refusals = [...missingInput, ...invalidInput].map(path => [path]);
+    for (const [path, expected] of [...refusals, ...landingPages]) {
       throwIfCancelled();
       const response = await authenticatedProbe({ context, config }, h.appUrl(config.baseUrl, path));
       try {

@@ -43,7 +43,7 @@
     String country = request.getLocale().getCountry();
 
     String fdid = request.getParameter("fdid");
-    if (!ScreenInput.isInteger(fdid)) {
+    if (ScreenInput.positiveId(fdid) == null) {
         ScreenInput.badRequest(response, out, "A numeric fdid is required.");
         return;
     }

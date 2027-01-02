@@ -58,7 +58,7 @@
                  class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayServiceUtil"/>
     <%
         String serviceId = (String) request.getAttribute("serviceId");
-        if (!ScreenInput.isInteger(serviceId)) {
+        if (ScreenInput.positiveId(serviceId) == null) {
             ScreenInput.badRequest(response, out, "Select a consultation service.");
             return;
         }
