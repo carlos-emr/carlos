@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4b8ee12c92a418facd326946efe872dac56454b0",
+  "comparisonSha256": "02ff623712ba152eeb933f1dc91d0d8d0255eff56674ee790d93445c185b2892",
+  "baselineCommit": "b5af3f09cc931784b71163146a9b6ca52406b175",
+  "baselineSourceTree": "4b8ee12c92a418facd326946efe872dac56454b0",
+  "baselineReportSha256": "c992510b0dd5d3d1d27649a370a569fa1ba0ebca572b6cebecc4d77e764b0f2e",
+  "baselineLane": "Focused billing correction, rendered JSP, H2 and BC Flyway MariaDB tests on JDK 25 with JaCoCo 0.8.16, 700 passed (572 + 128). Retain higher existing thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 387,
+      "lines": 91.21447028423772,
+      "instructions": 91.34312696747115,
+      "branches": 88.60759493670886,
+      "sourceBlob": "a05b9b535620b071457b731c5cfda7c35ba6cf49"
+    }
+  }
+}
