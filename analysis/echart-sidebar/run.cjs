@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
 const h = require('../../scripts/lib/playwright-harness');
-const { releaseChartLocks } = require('../../scripts/lib/chart-lock-cleanup');
+const { releaseChartLocks, closeBrowserWithChartCleanup } = require('../../scripts/lib/chart-lock-cleanup');
 const baseUrl = 'http://127.0.0.1:8095/carlos';
+if (process.argv.length > 3 || (process.argv.length === 3 && !/^[123]$/.test(process.argv[2]))) {
+    throw new Error('usage: node run.cjs [1|2|3]');
+}
 const start = Number(process.argv[2]);
 const debug = !start;
 const modes = ['stock', 'local', 'group'];
@@ -57,6 +59,7 @@ async function prepare(user, patient, mode, id) {
     const pending = new Set();
     const errors = [];
     page.on('request', r => {
+        if (new URL(r.url()).pathname === '/carlos/status/SessionHeartbeat') return;
         if (r.url().startsWith(baseUrl + '/') && ['document', 'xhr', 'fetch'].includes(r.resourceType())) {
             requests.push(r);
             pending.add(r);
@@ -75,7 +78,7 @@ async function prepare(user, patient, mode, id) {
         try {
             await page.waitForFunction(() => window.lab?.notes && window.lab.sidebar, null, {timeout: 60000});
         } catch (e) {
-            console.error(await page.evaluate(() => [location.pathname, window.lab, document.title,
+            console.error(await page.evaluate(() => [location.pathname, window.lab,
                 window.carlosNavbarLoadState?.failed, document.querySelectorAll('.note-contents').length,
                 document.querySelector('textarea[name=caseNote_note]')?.offsetHeight]), errors);
             throw e;
@@ -96,7 +99,7 @@ async function prepare(user, patient, mode, id) {
             const t = r.timing();
             return [new URL(r.url()).pathname.split('/').pop(), Math.round(t.startTime - result.origin + t.responseEnd)];
         });
-        if (debug || id % 1000 <= 6) console.error(mode, provider, patient, result.failed, result.issues, ends.length, errors);
+        if (debug || id % 1000 <= 6) console.error(mode, provider, patient, result.failed, ends.length, errors);
         assert.equal(result.patient, String(patient));
         assert.deepEqual(result.failed, []);
         assert.deepEqual(errors, []);
@@ -104,6 +107,7 @@ async function prepare(user, patient, mode, id) {
         assert(result.issues[0][0].includes(expected[0]));
         if (provider === '1') assert.equal(result.issues[1][0], '');
         else assert(result.issues[1][0].includes(expected[1]));
+        assert.equal(ends.filter(([name]) => name === 'displayIssues').length, 1);
         assert.equal(ends.filter(([name]) => name === 'displayResolvedIssues').length, mode === 'group' ? 0 : 1);
         if ((debug || id % 1000 <= 6) && mode === 'group') {
             for (const [idx, key] of ['unresolvedIssues', 'resolvedIssues'].entries()) {
@@ -117,6 +121,7 @@ async function prepare(user, patient, mode, id) {
                 assert.equal((await page.locator('#' + key).innerText()).trim(), result.issues[idx][0]);
             }
         }
+        assert.deepEqual(errors, []);
         const [tail, last] = ends.sort((a,b) => b[1]-a[1])[0];
         const {history, notes, load, sidebar, panels} = result;
         return {id, mode, provider, patient, history, notes, load, sidebar, last, tail, panels,
@@ -131,20 +136,26 @@ async function prepare(user, patient, mode, id) {
 }
 
 async function main() {
-    const browser = await chromium.launch({executablePath: '/usr/bin/chromium'});
+    const chromePath = process.env.CHROME_PATH || process.env.CHROMIUM_PATH || '/usr/bin/chromium';
+    const browser = await h.launchBrowser({chromePath, headless: true}, {logoutOnClose: false});
     try {
         const users = [await signIn(browser, true), await signIn(browser, false)];
         let seq = (start || 0) * 1000;
         async function batch(mode, cases, warm = false) {
             const pages = await Promise.all(cases.map(([user, patient]) =>
                 prepare(users[user], patient, mode, ++seq)));
-            const before = counters();
-            const t = performance.now();
-            const rows = await Promise.all(pages.map(p => p.open()));
-            const elapsed = Math.round(performance.now() - t);
-            const [java, db, throttled] = counters().map((n,i) => Math.round(n - before[i]));
-            if (!warm) console.log(JSON.stringify({start, java, db, throttled, elapsed, rows}));
-            await Promise.all(pages.map(p => p.close()));
+            try {
+                const before = counters();
+                const t = performance.now();
+                const rows = await Promise.all(pages.map(p => p.open()));
+                const elapsed = Math.round(performance.now() - t);
+                const [java, db, throttled] = counters().map((n,i) => Math.round(n - before[i]));
+                if (!warm) console.log(JSON.stringify({start, java, db, throttled, elapsed, rows}));
+            } finally {
+                const closed = await Promise.allSettled(pages.map(p => p.close()));
+                const failure = closed.find(r => r.status === 'rejected');
+                if (failure) throw failure.reason;
+            }
         }
         for (const mode of modes) {
             await batch(mode, [[0,1]], true);
@@ -163,7 +174,7 @@ async function main() {
             }
         }
     } finally {
-        await browser.close();
+        await closeBrowserWithChartCleanup(browser, new URL(baseUrl));
     }
 }
 main().catch(e => {console.error(e); process.exitCode = 1;});

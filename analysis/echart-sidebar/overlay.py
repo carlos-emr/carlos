@@ -27,7 +27,10 @@ def replace(text, before, after):
 
 
 xml = web / "web.xml"
-xml.write_text(xml.read_text().replace("    <filter>", """    <filter>
+descriptor = xml.read_text()
+if "    <filter>" not in descriptor:
+    raise ValueError("Check release revision for the first servlet filter")
+xml.write_text(descriptor.replace("    <filter>", """    <filter>
         <filter-name>lab</filter-name><filter-class>lab.Probe</filter-class>
     </filter>
     <filter-mapping>

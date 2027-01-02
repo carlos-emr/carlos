@@ -52,10 +52,27 @@ def reduce(trace, batches, output):
                         raise ValueError(f"Incomplete open {row['id']}")
                     rows.append(dict(**batch, clients=len(group), **row,
                                      **profile(lines), **dict(sorted(panels.items()))))
+    # Smoke IDs 1..6 and the first six opens per start are intentionally unmeasured.
+    unmatched = [key for key in requests if not 1 <= key % 1000 <= 6 or key // 1000 not in range(4)]
+    if unmatched:
+        raise ValueError(f"Unmatched trace IDs: {sorted(unmatched)}")
+    if not rows:
+        raise ValueError("No measured opens")
     with open(output, 'w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
+
+
+def paired(rows, baseline, metric):
+    """Pair by start, width, chart, actor and encounter order within each case."""
+    buckets = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        key = tuple(row[k] for k in ('start', 'clients', 'actor', 'patient'))
+        buckets[key][row['mode']].append(int(row[metric]))
+    diffs = [group - control for modes in buckets.values()
+             for group, control in zip(modes['group'], modes[baseline], strict=True)]
+    return statistics.median(diffs), sum(d < 0 for d in diffs), len(diffs)
 
 
 def report(output):
@@ -81,9 +98,24 @@ def report(output):
               'worker ms/open', round(statistics.mean(values('threadMs')), 1),
               'MB/open', round(statistics.mean(values('allocation')) / 1e6, 1))
 
+    for clients in sorted({k[0] for k in groups}):
+        for baseline in ['local', 'stock']:
+            rows = groups[clients, 'group'] + groups[clients, baseline]
+            print(clients, 'group minus', baseline, '(median ms, faster, total)',
+                  {k: paired(rows, baseline, k) for k in ('notes', 'sidebar', 'last')})
+
 
 if __name__ == '__main__':
     output = Path(__file__).with_name('results.csv')
-    if len(sys.argv) > 2:
+    if len(sys.argv) > 1:
+        if len(sys.argv) != 5:
+            raise SystemExit('Expected trace and three complete runs')
+        for start, path in enumerate(sys.argv[2:], 1):
+            with open(path) as f:
+                batches = [json.loads(line) for line in f]
+            ids = [row['id'] for batch in batches for row in batch['rows']]
+            if (len(batches) != 36 or any(batch['start'] != start for batch in batches)
+                    or ids != [1000 * start + i for i in range(7, 55)]):
+                raise ValueError(f"Incomplete or out-of-order run {start}")
         reduce(sys.argv[1], sys.argv[2:], output)
     report(output)

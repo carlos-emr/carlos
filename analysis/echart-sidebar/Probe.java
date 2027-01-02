@@ -35,6 +35,10 @@ public final class Probe implements Filter, Driver {
             throws IOException, ServletException {
         String id = ((HttpServletRequest) req).getHeader("X-Open");
         String dest = ((HttpServletRequest) req).getHeader("Sec-Fetch-Dest");
+        if ("/status/SessionHeartbeat".equals(((HttpServletRequest) req).getServletPath())) {
+            chain.doFilter(req, res);
+            return;
+        }
         if (id == null || !id.matches("[0-9]+") || !("document".equals(dest)
                 || "iframe".equals(dest) || "empty".equals(dest))) {
             chain.doFilter(req, res);

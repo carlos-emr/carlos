@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from summarize import profile, reduce
+from summarize import paired, profile, reduce
 
 
 class TraceTest(unittest.TestCase):
@@ -33,6 +33,19 @@ class TraceTest(unittest.TestCase):
             with output.open() as f:
                 saved = next(csv.DictReader(f))
             self.assertEqual(('999998', '2'), (saved['actor'], saved['provider']))
-            trace.write_text(trace.read_text() * 2)
+            original = trace.read_text()
+            trace.write_text(original + '1008 10 3 1 provider/a\n')
+            with self.assertRaisesRegex(ValueError, 'Unmatched trace'):
+                reduce(trace, [batch], output)
+            trace.write_text(original * 2)
             with self.assertRaisesRegex(ValueError, 'Trace count mismatch'):
                 reduce(trace, [batch], output)
+
+    def test_pairs_preserve_round_and_provider(self):
+        rows = [dict(start=1, clients=2, actor=a, patient=1, mode=m, notes=n)
+                for a, m, n in [(1, 'group', 50), (2, 'local', 100),
+                                (2, 'group', 99), (1, 'local', 40),
+                                (1, 'local', 45), (1, 'group', 46)]]
+        self.assertEqual((1, 1, 3), paired(rows, 'local', 'notes'))
+        with self.assertRaises(ValueError):
+            paired(rows[:-1], 'local', 'notes')

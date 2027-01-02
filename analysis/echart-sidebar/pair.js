@@ -13,7 +13,7 @@ function labRequest(state, div, retry, url, options) {
     if (!state.pair) {
         state.pair = [];
         queueMicrotask(() => {
-            const parts = state.pair;
+            const parts = state.pair.filter(part => !part.handle.cancelled);
             delete state.pair;
             const finish = (part, response) => {
                 if (part.handle.cancelled) return;
@@ -30,7 +30,17 @@ function labRequest(state, div, retry, url, options) {
                 === new URLSearchParams(second.options.postBody).get(key);
             if (parts.length !== 2 || first.div !== 'unresolvedIssues' || second.div !== 'resolvedIssues'
                 || !['demographicNo', 'appointmentNo', 'chartContext'].every(sameContext)) {
-                for (const part of parts) finish(part, {status: 0, networkError: true});
+                // A preference may hide one box. Send each remaining original request once.
+                for (const part of parts) {
+                    try {
+                        CarlosAjax.request(part.url, {
+                            method: 'post', postBody: part.options.postBody,
+                            onComplete: response => finish(part, response)
+                        });
+                    } catch {
+                        finish(part, {status: 0, networkError: true});
+                    }
+                }
                 return;
             }
             try {
@@ -38,7 +48,7 @@ function labRequest(state, div, retry, url, options) {
                     method: 'post', postBody: first.options.postBody,
                     requestHeaders: {'X-Pair': new URL(second.url, location.href).searchParams.get('hC')},
                     onComplete(response) {
-                        const results = response.responseJSON;
+                        const results = response.status === 200 && response.responseJSON;
                         parts.forEach((part, i) => {
                             const item = Array.isArray(results) && results[i];
                             finish(part, item && typeof item.responseText === 'string'

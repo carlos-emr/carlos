@@ -116,7 +116,7 @@ public final class Panels {
         var res = action.response;
         String color = req.getHeader("X-Pair");
         if (!(action instanceof EctDisplayIssues2Action) || !"group".equals(req.getHeader("X-Mode"))
-                || color == null || !color.matches("[0-9a-fA-F]{6}")
+                || !EctDisplayAction.validHeadingColour(color)
                 || !"unresolvedIssues".equals(req.getParameter("cmd")) || req.getParameter("json") != null) {
             return single(action);
         }
