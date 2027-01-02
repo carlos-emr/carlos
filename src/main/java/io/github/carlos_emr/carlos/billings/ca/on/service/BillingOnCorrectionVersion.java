@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONItem;
  * change it, and the bill-to, due-date and use-bill-to extension rows. It leaves out
  * {@code paid}: a payment recorded in the Payments window while the page is open is not a
  * conflict, and payment rows and payment extension rows are not read at all. Each field is
- * length-prefixed, as {@code BillingCorrectionSubmitService.rowState} does for BC, so no field's
+ * length-prefixed, as {@code LegacyBillingCorrectionVersion} does for BC, so no field's
  * text can be read as a boundary between two fields.</p>
  *
  * <p>The digest is derived from patient billing data; it is never logged.</p>
