@@ -82,10 +82,16 @@ says the same. The correction stays the current version.
 - The HL7/SOAP connection.
 - Automatic and manual polling, which runs on that connection only.
 
-The code follows the Ontario Health *OLIS Interface Specification* (`R01.33`): HL7 v2.3.1 `SPQ^Znn^SPQ_Q08` queries,
-signed with PKCS#7 and carried as `SignedRequest`/`SignedData` in a `HIALRequest`, and `ERP^Z99` or `TBR^Z98` answers
-in `SignedResponse`/`SignedData`. It was tried against the printed examples, the printed schemas and a stand-in for OLIS
-on the test computer. It was never tried against a system of Ontario Health, which is why it stays closed.
+The HL7 client implements the message formats in Ontario Health’s
+[OLIS Interface Specification R01.33](https://www.ontariohealth.ca/digital/standards/data/lab/olis-hl7-v2-standard-r01-33).
+It signs HL7 v2.3.1 `SPQ^Znn^SPQ_Q08` queries with PKCS#7 and sends them in `SignedRequest`/`SignedData` inside a
+`HIALRequest`. It expects `ERP^Z99` or `TBR^Z98` replies in `SignedResponse`/`SignedData`.
+
+Earlier tests compared messages with examples and schemas from the specification. The current tests use synthetic
+queries and replies for the profiles and fields in §§10.2.4–10.2.5, including the fixed Z50 columns in Table 88.
+A local HTTPS stand-in captures the SOAP request and returns signed test replies. The tests check the structure of
+the envelopes and signed messages used in these scenarios (§§11.7.1, 11.7.2.2 and 11.7.7.2). They do not perform
+general XSD validation or establish conformance. The connection stays disabled pending testing with Ontario Health.
 
 Before an answer is read, its signature and the certificate of its signer are checked against the trusted certificates
 of the OLIS settings, and it has to belong to the query. An answer that fails is refused with a category in the
@@ -122,4 +128,4 @@ connection against the provincial test system.
 | OLIS03 | Not offered. |
 | OLIS04 | Consent override over FHIR only. The HL7 inline override is closed. |
 | OLIS05 | HL7 answers have the form `ERP^Z99`, not `RSP^K11`, and cannot arrive while the connection is closed. Results from FHIR and stored HL7 results are read as described. |
-| Conformance fixtures | The `RSP^K11` fixtures are synthetic and do not follow the published format. The files in `src/test/resources/olis/published` do. A passing test of a closed class is not evidence of conformance. |
+| Conformance fixtures | The `RSP^K11` fixtures under `src/test/resources/olis/conformance/` cover a different message format. The synthetic R01.33 scenarios live under `src/test/resources/olis/synthetic/`. |
