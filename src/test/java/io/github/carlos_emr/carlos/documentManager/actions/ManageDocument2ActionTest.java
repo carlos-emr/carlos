@@ -665,6 +665,27 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseBeforeReportingMissingMethod_whenSessionIsAbsent() throws Exception {
+        request.setMethod("GET");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(response.getContentAsString()).isEmpty();
+        verifyNoInteractions(securityInfoManager);
+    }
+
+    @Test
+    void shouldKeepBadRequestStatus_whenDocumentRefusalCannotBeWritten() throws Exception {
+        request.setMethod("GET");
+        LoggedInInfo actor = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        when(securityInfoManager.hasPrivilege(actor, "_edoc", "r", null)).thenReturn(true);
+        doThrow(new IOException("writer unavailable")).when(response).getWriter();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
     void shouldCheckReadAccessBeforeReportingMissingMethod_whenOpeningWithoutDocument() throws Exception {
         request.setMethod("GET");
         LoggedInInfo actor = new LoggedInInfo();
