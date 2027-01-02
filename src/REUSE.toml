@@ -415,6 +415,13 @@ path = "main/webapp/noRights.html"
 SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# Michael Yingbull added this layer in #7808 and updated it in #7872.
+# EFormLegacyLayout inserts the stylesheet verbatim, starting with @layer.
+[[annotations]]
+path = "main/resources/eform/legacy-layout.css"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Colcamex extracted medication styles from McMaster's GPL-2.0-or-later
 # SearchDrug3.jsp in b6c7ba823ad and 8b9f0babd02. Both stylesheet entries
 # below follow the GPL-3.0-or-later release choice in NOTICE.md.
@@ -689,6 +696,17 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 [[annotations]]
 path = "main/webapp/share/javascript/csrfTokenFetch.js"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Original synthetic replacements at the existing test resource paths.
+# The booking loader takes the first XML node as the clinic. HL7 must start with MSH.
+[[annotations]]
+path = [
+  "test/resources/bookingconfig.xml",
+  "test/resources/io/github/carlos_emr/carlos/decisionSupport/prevention/guidelineExample.xml",
+  "test/resources/labs/HL7-CML/dummy.hl7",
+]
+SPDX-FileCopyrightText = "2027 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Test data written for CARLOS in 2026. A notice inside would change the input under test, or a

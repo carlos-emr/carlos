@@ -2,6 +2,7 @@
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -62,10 +63,7 @@ class PreventionGuideLineUnitTest {
             KieBase kieBase = DSPreventionDrools.createRuleBase(ruleSet);
             assertThat(kieBase).isNotNull();
             assertThat(kieBase.getKiePackages()).isNotEmpty();
-            int totalRules = kieBase.getKiePackages().stream()
-                    .mapToInt(p -> p.getRules().size())
-                    .sum();
-            assertThat(totalRules).isGreaterThan(0);
+            assertThat(kieBase.getRule("preventions", "TestBeacon-0")).isNotNull();
         }
     }
 }
