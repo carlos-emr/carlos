@@ -4,6 +4,11 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
+import io.github.carlos_emr.carlos.lab.FileUploadCheck;
+import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -27,7 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Sends PHS/STAR hospital messages through the HL7 Lab Upload page, with the real reader and the real
+ * Sends PHS/STAR hospital messages through the integration reader and checksum service with the real
  * DAOs, and looks at what they leave in the chart and in the list of files already received.
  *
  * @since 2026-12-25
@@ -43,6 +48,33 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     private final List<Integer> patients = new ArrayList<>();
     private String chartNo;
     private Object originalOtherIdDao;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PHS", "PDFDOC", "FHIR_COMMUNICATION_REQUEST"})
+    void shouldRefuseIntegrationReadersOnTheInteractiveUploadPage(String type) throws Exception {
+        String message = adt("A08", mrn(), "FAKE-BLOCKED^FAKE-Chart", "19500203");
+        assertThat(submitUpload(type, message, StandardCharsets.UTF_8)).isEqualTo("input");
+        assertThat(request.getAttribute("filesStatusMap")).isNull();
+        assertThat(storedMessages()).isEmpty();
+    }
+
+    private String deliver(String content) throws Exception {
+        var saved = Files.writeString(documentDir.resolve(fileName), content, StandardCharsets.UTF_8);
+        var login = AuthUtils.initLoginContext();
+        var handler = HandlerClassFactory.getHandler("PHS");
+        FileUploadCheck.StoreOutcome outcome;
+        try {
+            outcome = FileUploadCheck.storeSavedFileIfNew(saved.toFile(), documentDir.toFile(), fileName,
+                    "999998", checksumId -> handler.parse(login, "PHS", saved.toString(), checksumId, "127.0.0.1") != null);
+        } catch (RuntimeException rejected) {
+            return "FAILED";
+        }
+        return switch (outcome) {
+            case ALREADY_RECORDED -> "EXISTS";
+            case STORED -> "COMPLETED";
+            default -> handler.isNotApplied() ? "NOT_APPLIED" : "INVALID";
+        };
+    }
 
     @BeforeEach
     void usePresentBeans() throws Exception {
@@ -143,7 +175,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldKeepWhatTheMessageLeavesOut_forAnUpdate(String event) throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt(event, mrn(), "FAKE-CORRECTED^FAKE-Chart", "19500203"))).isEqualTo("COMPLETED");
+        assertThat(deliver(adt(event, mrn(), "FAKE-CORRECTED^FAKE-Chart", "19500203"))).isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
         assertThat(updated.getLastName()).isEqualTo("FAKE-CORRECTED");
@@ -164,7 +196,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldKeepTheNameAndBirthDate_whenTheMessageLeavesThemOut() throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A08", mrn(), "", "|M"))).isEqualTo("COMPLETED");
+        assertThat(deliver(adt("A08", mrn(), "", "|M"))).isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
         assertThat(updated.getSex()).isEqualTo("M");
@@ -177,7 +209,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldStoreEveryValue_whenTheMessageCarriesThem() throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A08", mrn() + "~9000000002^^^ON^JHN^^^20300131^^CD", "FAKE-MOVED^FAKE-New",
+        assertThat(deliver(adt("A08", mrn() + "~9000000002^^^ON^JHN^^^20300131^^CD", "FAKE-MOVED^FAKE-New",
                 "19510304|M|||2 FAKE Road^Unit 5^Newtown^BC^B2B 2B2^CAN||6045550110|6045550111"))).isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
@@ -212,7 +244,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
                                                         String postal) throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A08", mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F|||" + sent)))
+        assertThat(deliver(adt("A08", mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F|||" + sent)))
                 .isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
@@ -228,7 +260,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldClearTheWholeAddress_whenTheNullStandsForAllOfIt(String sent) throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A08", mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F|||" + sent)))
+        assertThat(deliver(adt("A08", mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F|||" + sent)))
                 .isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
@@ -242,7 +274,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldClearTheValues_forTheExplicitNullOfHl7() throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A31", mrn() + "~\"\"^^^ON^JHN", "\"\"^\"\"",
+        assertThat(deliver(adt("A31", mrn() + "~\"\"^^^ON^JHN", "\"\"^\"\"",
                 "\"\"|\"\"|||\"\"^\"\"^\"\"^\"\"^\"\"||\"\"|\"\""))).isEqualTo("COMPLETED");
 
         Demographic updated = chart(patient);
@@ -263,7 +295,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldKeepTheReplacedVersion_whenAMessageChangesTheChart() throws Exception {
         Demographic patient = storedPatient();
 
-        assertThat(upload("PHS", adt("A08", mrn(), "FAKE-MOVED^FAKE-Chart",
+        assertThat(deliver(adt("A08", mrn(), "FAKE-MOVED^FAKE-Chart",
                 "19500203|F|||2 FAKE Road^^Newtown^BC^B2B 2B2||6045550110"))).isEqualTo("COMPLETED");
 
         assertThat(chart(patient).getCity()).isEqualTo("Newtown");
@@ -290,11 +322,11 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
         Demographic patient = storedPatient();
         String temporary = "T" + chartNo;
 
-        assertThat(upload("PHS", adt("A08", mrn() + "~" + temporary + "^^^TEST^TMR", "FAKE-STORED^FAKE-Chart",
+        assertThat(deliver(adt("A08", mrn() + "~" + temporary + "^^^TEST^TMR", "FAKE-STORED^FAKE-Chart",
                 "19500203|F"))).isEqualTo("COMPLETED");
         assertThat(temporaryNumber(patient)).isEqualTo(temporary);
 
-        assertThat(upload("PHS", adt("A08", temporary + "^^^TEST^TMR", "FAKE-SECOND^FAKE-Chart", "19500203|F")))
+        assertThat(deliver(adt("A08", temporary + "^^^TEST^TMR", "FAKE-SECOND^FAKE-Chart", "19500203|F")))
                 .isEqualTo("COMPLETED");
         assertThat(chart(patient).getLastName()).isEqualTo("FAKE-SECOND");
     }
@@ -304,9 +336,9 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
         Demographic patient = storedPatient();
         String update = adt("A08", mrn() + "~T1" + chartNo + "^^^TEST^TMR", "FAKE-STORED^FAKE-Chart", "19500203|F");
 
-        assertThat(upload("PHS", update)).isEqualTo("COMPLETED");
-        assertThat(upload("PHS", update.replace("~T1", "~T2"))).isEqualTo("COMPLETED");
-        assertThat(upload("PHS", update.replace("~T1" + chartNo + "^^^TEST^TMR", "")))
+        assertThat(deliver(update)).isEqualTo("COMPLETED");
+        assertThat(deliver(update.replace("~T1", "~T2"))).isEqualTo("COMPLETED");
+        assertThat(deliver(update.replace("~T1" + chartNo + "^^^TEST^TMR", "")))
                 .as("an update without a temporary number").isEqualTo("COMPLETED");
 
         assertThat(temporaryNumber(patient)).isEqualTo("T2" + chartNo);
@@ -317,14 +349,14 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldApplyTheSameFileLater_whenThePatientWasNotOnFile(String event) throws Exception {
         String update = adt(event, mrn(), "FAKE-CORRECTED^FAKE-Chart", "19500203|F");
 
-        assertThat(upload("PHS", update)).as("nothing was stored, and it is not said to be").isEqualTo("NOT_APPLIED");
+        assertThat(deliver(update)).as("nothing was stored, and it is not said to be").isEqualTo("NOT_APPLIED");
         assertNothingLeftBehind();
-        assertThat(upload("PHS", update)).as("a second try before the patient is added").isEqualTo("NOT_APPLIED");
+        assertThat(deliver(update)).as("a second try before the patient is added").isEqualTo("NOT_APPLIED");
 
         Demographic patient = storedPatient();
-        assertThat(upload("PHS", update)).as("the same file, now that the patient is on file").isEqualTo("COMPLETED");
+        assertThat(deliver(update)).as("the same file, now that the patient is on file").isEqualTo("COMPLETED");
         assertThat(chart(patient).getLastName()).isEqualTo("FAKE-CORRECTED");
-        assertThat(upload("PHS", update)).as("an applied file is still remembered").isEqualTo("EXISTS");
+        assertThat(deliver(update)).as("an applied file is still remembered").isEqualTo("EXISTS");
     }
 
     @ParameterizedTest
@@ -335,9 +367,9 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
                 + "SCH|1|FAKE-PLACER~FAKE-BOOKING|||UNIT^FAKE Unit||FAKE review|FUP^Follow up|30|MIN|^^^202612291000\n"
                 + "PID|1||" + mrn() + "||FAKE-STORED^FAKE-Chart||19500203|F||||||||||ACC" + chartNo + "^^^TEST^AN\n";
 
-        assertThat(upload("PHS", change)).as("the change of an appointment nobody has booked").isEqualTo("FAILED");
+        assertThat(deliver(change)).as("the change of an appointment nobody has booked").isEqualTo("FAILED");
         assertNothingLeftBehind();
-        assertThat(upload("PHS", change)).as("the file is not refused as a duplicate").isEqualTo("FAILED");
+        assertThat(deliver(change)).as("the file is not refused as a duplicate").isEqualTo("FAILED");
     }
 
     @ParameterizedTest
@@ -345,7 +377,7 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
     void shouldAcceptTheMessage_forAWalkInWithoutABooking(String event) throws Exception {
         storedPatient();
 
-        assertThat(upload("PHS", adt(event, mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F||||||||||ACC" + chartNo
+        assertThat(deliver(adt(event, mrn(), "FAKE-STORED^FAKE-Chart", "19500203|F||||||||||ACC" + chartNo
                 + "^^^TEST^AN"))).isEqualTo("COMPLETED");
     }
 }

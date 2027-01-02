@@ -209,6 +209,7 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         eformOwner(42);
         var info = new LoggedInInfo();
         var security = mock(SecurityInfoManager.class);
+        when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         when(security.hasPrivilege(info, "_lab", "r", "42")).thenReturn(canRead);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security, null, null, null, null));
         var secured = new DocumentAttach(info, 42, false);

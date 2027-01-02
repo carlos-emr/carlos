@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -55,7 +56,9 @@ class IncomingDocsJspIntegrationTest {
         CarlosProperties properties = CarlosProperties.getInstance();
         String previous = properties.getProperty("INCOMINGDOCUMENT_DIR");
         properties.setProperty("INCOMINGDOCUMENT_DIR", directory.toString());
-        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x")
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "x", security)
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class)).bean(CtlDocTypeDao.class, dao).start()) {
             assertThat(EDocUtil.getDoctypes("demographic")).contains("Retired");
             for (String mode : List.of("Normal", "Fast")) {

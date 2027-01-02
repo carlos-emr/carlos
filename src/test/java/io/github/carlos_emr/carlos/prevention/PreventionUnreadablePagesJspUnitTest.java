@@ -76,12 +76,15 @@ class PreventionUnreadablePagesJspUnitTest {
         int unreadable = jsp.indexOf("recordUnavailableKey = \"prevention.unreadable.record\";");
         int messagePage = jsp.indexOf("<fmt:message key=\"<%= recordUnavailableKey %>\"/>");
         int stop = jsp.indexOf("return;", messagePage);
-        int firstUse = jsp.indexOf("existingPrevention.get(");
+        // Access is checked against the stored patient before any record fields are presented.
+        int firstUse = jsp.indexOf("existingPrevention.get(\"preventionDate\")");
+        assertThat(jsp.substring(read, messagePage)).contains("PatientRecordAccess.require(",
+                "existingPrevention.get(\"demographicNo\")");
         assertThat(read).isPositive();
         assertThat(notFound).isGreaterThan(read);
         assertThat(unreadable).isGreaterThan(notFound);
         assertThat(messagePage).isGreaterThan(unreadable);
-        // The page ends there: the entry form, and every use of the record, comes after.
+        // The page ends there: the entry form and displayed fields come after.
         assertThat(stop).isGreaterThan(messagePage).isLessThan(firstUse);
     }
 }

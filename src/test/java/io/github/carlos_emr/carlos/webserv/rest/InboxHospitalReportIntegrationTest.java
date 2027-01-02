@@ -80,6 +80,8 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         when(user.getLocale()).thenReturn(Locale.ENGLISH);
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilegeReadOnly(user, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(user, "_hrm", "r", null)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(user, "_demographic", "r", null)).thenReturn(true);
 
         var lab = new LabResultData("HL7");
         lab.setSegmentID(String.valueOf(LAB));

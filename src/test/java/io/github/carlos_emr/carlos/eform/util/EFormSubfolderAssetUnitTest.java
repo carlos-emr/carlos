@@ -302,7 +302,8 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
             EFormPdfAssetUrlRewriter.rewriteDocument(document, CONTEXT);
             EForm form = mock(EForm.class);
             when(form.getProviderNo()).thenReturn(PROVIDER);
-            return EFormPdfRenderGrantScanner.populateRenderGrants(document.outerHtml(), form, List.of(), token);
+            return EFormPdfRenderGrantScanner.populateRenderGrants(
+                    document.outerHtml(), form, List.of(), java.util.Set.of(), document.outerHtml(), token);
         }
     }
 

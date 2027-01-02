@@ -1,6 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
@@ -69,6 +72,9 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             return true;
         });
         var corrections = mock(BillingCorrectionRecordService.class);
+        var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
+        when(headers.findForUpdate(9)).thenReturn(new BillingONCHeader1());
+        createAndRegisterMock(BillingCorrectionAccessService.class);
         when(corrections.unbillClaimOfPatient(9, 101, "999998")).thenAnswer(call -> {
             boolean firstAttempt = inject.getAndSet(false);
             if (firstAttempt && failure.equals("cleanup-refused")) {

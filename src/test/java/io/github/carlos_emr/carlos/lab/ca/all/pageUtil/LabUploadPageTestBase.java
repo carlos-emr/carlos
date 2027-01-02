@@ -127,6 +127,11 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
     }
 
     protected String upload(String type, String content, Charset charset) throws IOException {
+        assertThat(submitUpload(type, content, charset)).isEqualTo("success");
+        return ((Map<?, ?>) request.getAttribute("filesStatusMap")).get(fileName).toString();
+    }
+
+    protected String submitUpload(String type, String content, Charset charset) throws IOException {
         Path file = Files.writeString(uploads.resolve(fileName), content, charset);
         request = new MockHttpServletRequest("POST", "/lab/CA/ALL/insideLabUpload");
         request.addPreferredLocale(Locale.ENGLISH);
@@ -140,9 +145,8 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
             action.setImportFiles(List.of(file.toFile()));
             action.setImportFilesFileName(List.of(fileName));
             action.setImportFilesContentType(List.of("text/plain"));
-            assertThat(action.execute()).isEqualTo("success");
+            return action.execute();
         }
-        return ((Map<?, ?>) request.getAttribute("filesStatusMap")).get(fileName).toString();
     }
 
     protected List<Hl7TextMessage> storedMessages() {

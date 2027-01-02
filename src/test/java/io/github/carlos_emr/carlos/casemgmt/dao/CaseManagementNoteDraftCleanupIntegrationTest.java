@@ -549,6 +549,8 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         storedAdmission.setTeamId(83);
         when(admissions.getAdmission("8", 1)).thenReturn(storedAdmission);
         target.setProgramManager(programs);
+        LoggedInInfo viewer = mock(LoggedInInfo.class);
+        when(viewer.getLoggedInProviderNo()).thenReturn("999998");
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originMembership));
         target.setProgramProviderDao(memberships);
@@ -570,7 +572,7 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
             access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(Map.of("read stored doctor notes", sharedRead));
             // The Y-only provider can already read this explicitly selected X note.
             CaseManagementNote original = tx().execute(status -> caseManagementNoteDAO.getNote(submitted.getId()));
-            assertThat(service.filterNotes(null, "999998", List.of(original), "7")).containsExactly(original);
+            assertThat(service.filterNotes(viewer, "999998", List.of(original), "7")).containsExactly(original);
 
             CaseManagementNote saved = save("7", "verify".equals(operation));
 
@@ -578,7 +580,7 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
             assertThat(readback.getProgram_no()).isEqualTo("8");
             assertThat(readback.getReporter_program_team()).isEqualTo("83");
             assertThat(readback.getReporter_caisi_role()).isEqualTo(expectedRole);
-            assertThat(service.filterNotes(null, "999998", List.of(readback), "7")).containsExactly(readback);
+            assertThat(service.filterNotes(viewer, "999998", List.of(readback), "7")).containsExactly(readback);
             assertThat(readback.getNote()).isEqualTo("save".equals(operation) ? "Revised shared assessment"
                     : "Revised shared assessment\n" + ("verify".equals(operation) ? "Verified as " : "Signed as ") + expectedRoleName);
             if (!"save".equals(operation)) verify(target).getSignature(eq("999998"), eq("Doctor"), eq(expectedRoleName),

@@ -236,7 +236,8 @@ class HrmDigestAndSftpSecurityUnitTest {
         doThrow(new JSchException("FAKE channel connect failed")).when(mockChannel).connect(anyInt());
 
         HrmSftpConnectionSpec spec = new HrmSftpConnectionSpec(
-                "sftp.example.invalid", 22, "fakeuser", null, "SHA256:FAKEPIN",
+                // A literal avoids DNS and reaches the mocked session and channel.
+                "93.184.216.34", 22, "fakeuser", null, "SHA256:FAKEPIN",
                 "FAKE-PRIVATE-KEY".getBytes(StandardCharsets.UTF_8),
                 "FAKE-PASS".getBytes(StandardCharsets.UTF_8), 1000, 1000);
 

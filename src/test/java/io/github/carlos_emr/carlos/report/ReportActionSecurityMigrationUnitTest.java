@@ -774,6 +774,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "ignored");
         Reporter reporter = mock(Reporter.class);
         when(reporter.generateReport(request)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         try (MockedStatic<ReportFactory> reportFactoryMock = org.mockito.Mockito.mockStatic(ReportFactory.class)) {
             reportFactoryMock.when(() -> ReportFactory.getReporter("mock")).thenReturn(reporter);
 
