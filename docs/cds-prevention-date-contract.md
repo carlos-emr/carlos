@@ -2,7 +2,7 @@
 
 ## New CDS imports
 
-For immunizations, the importer writes an editable full date without a `partial_date` row.
+For a dated immunization, the importer writes an editable full date without a `partial_date` row.
 The source precision determines the projection. A first day alone says nothing about precision.
 
 | CDS source | Date in the editor | `cdsDatePrecision` | Added comment |
@@ -12,7 +12,8 @@ The source precision determines the projection. A first day alone says nothing a
 | FullDate `2019-01-01` | `2019-01-01` | `FULL_DATE` | None |
 | Absent | Empty (null in storage) | `UNKNOWN` | None |
 
-The importer keeps `cdsDateOriginal` and appends the source date and uncertainty to
+The importer keeps `cdsDateOriginal` whenever the source supplies a date. Only year and
+year-month dates add a notice about the source date and uncertainty to
 `preventionsExt.comments` after any Notes. It skips a notice already present in the text.
 The import unit receipts the comment along with the other extensions. Retrying a committed
 unit verifies its receipt. A clinician can save a comment-only edit with the date already

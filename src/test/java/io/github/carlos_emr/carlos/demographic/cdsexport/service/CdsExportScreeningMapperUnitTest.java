@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAsses
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.*;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -574,17 +575,23 @@ class CdsExportScreeningMapperUnitTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @org.junit.jupiter.params.provider.CsvSource({
+        "2024-02-29, ,       FULL_DATE, 2024-02-29, false",
+        "2019-01-01, YYYY,   YEAR,      2019,       false",
+        "2019-05-01, YYYY-MM, MONTH,     2019-05,    false",
+        "2019-01-01, YYYY,   YEAR,      2019,       true"
+    })
     void shouldImportTheExportedScreeningAsPastHealthHistory_throughTheReceivingPersister(
-            boolean yearOnly) throws Exception {
+            String day, String format, String precision, String original, boolean exceedsCapacity)
+            throws Exception {
         var mapped =
                 map(
                         parent(31, Map.of("refused", "2", "prevention_date",
-                                yearOnly ? "2019-01-01 00:00:00" : "2024-02-29 00:00:00")),
+                                day + " 00:00:00")),
                         List.of(
                                 extension(41, 31, "reason", "Hysterectomy"),
                                 extension(42, 31, "comments", "Recorded by clinic")),
-                        yearOnly ? List.of(precision(51, 31, "YYYY")) : List.of());
+                        format == null ? List.of() : List.of(precision(51, 31, format)));
         Path directory = Files.createTempDirectory(root, "roundtrip-");
         var records = new ArrayList<CdsRecordDto>();
         new CdsXmlParser()
@@ -604,7 +611,9 @@ class CdsExportScreeningMapperUnitTest {
         var prepared = new AtomicReference<CdsHistoryNativeDto>();
         doAnswer(
                         call -> {
-                            prepared.set(call.getArgument(5));
+                            var previous = prepared.getAndSet(call.getArgument(5));
+                            if (exceedsCapacity && previous == null)
+                                throw new CdsImportException("NATIVE_PREPARATION_CAPACITY_EXCEEDED");
                             return null;
                         })
                 .when(preparation)
@@ -645,11 +654,13 @@ class CdsExportScreeningMapperUnitTest {
                 .when(patientIssues)
                 .saveIssue(any());
         var extensions = mock(CaseManagementNoteExtDAO.class);
+        var savedExtensions = new HashMap<String, String>();
         var extensionId = new java.util.concurrent.atomic.AtomicLong(101);
         doAnswer(
                         call -> {
                             CaseManagementNoteExt extension = call.getArgument(0);
                             extension.setId(extensionId.getAndIncrement());
+                            savedExtensions.put(extension.getKeyVal(), extension.getValue());
                             return null;
                         })
                 .when(extensions)
@@ -686,19 +697,28 @@ class CdsExportScreeningMapperUnitTest {
         var references =
                 writer.write("run", 1, "unit", 28, record, command, ignored -> {});
         String description = "PAP\nIneligible\nReason:Hysterectomy";
-        if (yearOnly) {
-            assertThat(written.get().getNote()).isEqualTo(description
-                    + "\nImported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.");
-            assertThat(written.get().getObservation_date()).isNull();
-        } else {
-            assertThat(written.get().getNote()).isEqualTo(description);
-            assertThat(written.get().getObservation_date()).isNotNull();
-        }
+        String notice = switch (precision) {
+            case "YEAR" -> "\nImported date was year-only: 2019. January 1 is a placeholder; the exact date is unknown.";
+            case "MONTH" -> "\nImported date was year and month only: 2019-05."
+                    + " The first day of the month is a placeholder; the exact date is unknown.";
+            default -> "";
+        };
+        if (exceedsCapacity) {
+            assertThat(written.get().getNote()).contains("Read the complete original").endsWith(notice);
+            assertThat(prepared.get().diagnostics()).extracting(CdsClinicalDiagnosticDto::code)
+                    .contains("CDS_NOTE_COMPLETE_TEXT_SOURCE_VIEW");
+        } else assertThat(written.get().getNote()).isEqualTo(description + notice);
+        if (format == null) assertThat(written.get().getObservation_date()).isNotNull();
+        else assertThat(written.get().getObservation_date()).isNull();
+        assertThat(savedExtensions).containsEntry("cdsDateOriginal", original)
+                .containsEntry("cdsDatePrecision", precision)
+                .containsEntry("cdsDateField", "ProcedureDate");
         verify(notes).saveNote(any());
         assertThat(written.get().isArchived()).isFalse();
         assertThat(prepared.get().issueCode()).isEqualTo("MedHistory");
         assertThat(prepared.get().observationField()).isEqualTo("ProcedureDate");
-        assertThat(prepared.get().observationDate().original()).isEqualTo(yearOnly ? "2019" : "2024-02-29");
+        assertThat(prepared.get().observationDate().original()).isEqualTo(original);
+        assertThat(prepared.get().observationDate().earliest().toString()).isEqualTo(day);
         assertThat(references).containsKeys("casemgmt_note", "casemgmt_issue");
         assertThat(
                         fields.firstToken(

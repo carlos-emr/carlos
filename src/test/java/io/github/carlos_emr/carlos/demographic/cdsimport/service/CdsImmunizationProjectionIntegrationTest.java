@@ -162,6 +162,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
         return java.util.stream.Stream.of(
                 Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", "Source notes", annotated),
                 Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", annotated, annotated),
+                Arguments.of("YearOnly", "2019", "YEAR", "2019-01-01", "", YEAR_NOTE),
                 Arguments.of("YearMonth", "2019-05", "MONTH", "2019-05-01", null, MONTH_NOTE),
                 Arguments.of("FullDate", "2019-01-01", "FULL_DATE", "2019-01-01", "Source notes", "Source notes"));
     }

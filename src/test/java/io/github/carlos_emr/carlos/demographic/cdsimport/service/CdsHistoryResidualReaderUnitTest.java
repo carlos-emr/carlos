@@ -78,6 +78,27 @@ class CdsHistoryResidualReaderUnitTest {
     }
 
     @Test
+    void shouldRecognizeScreenings_onlyForCompletePastHealthStringMarkers() throws Exception {
+        var reader = new CdsHistoryResidualReader(fields);
+        String marker = CdsNativeExtensionContract.PREVENTION_SOURCE_CONTEXT;
+        String valid = "<ResidualInfo>" + element(marker, "string", "{}") + "</ResidualInfo>";
+        assertThat(reader.read(parsed("PastHealth", valid)).screening()).isTrue();
+        assertThat(reader.read(parsed("ProblemList", valid)).screening()).isFalse();
+        for (String other : List.of(
+                element("Other.Vendor.Prevention", "string", "{}"),
+                element(marker, "boolean", "true"),
+                element(marker, "unrecognized", "{}"),
+                element(marker + ".Other".repeat(20), "string", "{}"))) {
+            var record = parsed("PastHealth", "<ResidualInfo>" + other + "</ResidualInfo>");
+            assertThat(reader.read(record).screening()).isFalse();
+        }
+        var incomplete = CdsClinicalFixture.record(directory, "PastHealth", java.util.Map.of(
+                "ResidualInfo/DataElement/Name", marker,
+                "ResidualInfo/DataElement/DataType", "string"));
+        assertThat(reader.read(incomplete).screening()).isFalse();
+    }
+
+    @Test
     void shouldPreserveExplicitArchivedAndActiveStates_forAllSixCppCategories() throws Exception {
         for (String category :
                 List.of(

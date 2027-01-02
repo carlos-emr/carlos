@@ -10,6 +10,15 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsTemporalDto;
 public final class CdsPreventionDateNote {
     private CdsPreventionDateNote() {}
 
+    /**
+     * Appends a notice for a year or year-month date unless the text already contains
+     * the complete notice. Other date precisions leave the text unchanged.
+     *
+     * @param text String containing the original comments or chart text, possibly null or empty
+     * @param date CdsTemporalDto with the source precision and original date, never null
+     * @return String with the notice on a new line, the notice alone for null or empty text,
+     *         or the original text when no notice is needed
+     */
     public static String append(String text, CdsTemporalDto date) {
         String note =
                 switch (date.precision()) {

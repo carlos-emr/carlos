@@ -962,6 +962,9 @@ class CdsClinicalPersisterUnitTest {
                                         "YearOnly", "2019", "CDS_IMMUNIZATION_DATE_PLACEHOLDER"
                                     },
                                     new String[] {
+                                        "YearMonth", "2019-05", "CDS_IMMUNIZATION_DATE_PLACEHOLDER"
+                                    },
+                                    new String[] {
                                         "FullDate",
                                         "1500-01-01",
                                         "CDS_CALENDAR_STORAGE_ANCHOR_NORMALIZED"

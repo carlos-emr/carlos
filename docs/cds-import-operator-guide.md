@@ -34,7 +34,7 @@ Check in particular:
 
 - Patient identity, authority-qualified health numbers, DOB, exact name and active/merged-chart restrictions. Same health number under different known authorities is distinct; unknown/conflicting authorities cannot be resolved by guessing from a name.
 - Medication currentness, strength/dose, prescribing authority, substitution, private notes and source author; source history does not authorize a new prescription. Incomplete projections are barred from renewal.
-- Immunization refusal and unknown/year/month/full-date timing. For `CDS_IMMUNIZATION_DATE_PLACEHOLDER`, review the prevention comments. Reminders and dose rules use January 1 or the first of the month even though the source lacks the exact day. A supplied full January 1 gets no notice.
+- Immunization refusal and unknown/year/month/full-date timing. For `CDS_IMMUNIZATION_DATE_PLACEHOLDER`, review the prevention comments. Reminders and dose rules use January 1 or the first of the month for these new imports even though the source lacks the exact day. A supplied full January 1 gets no notice. Older CDS imports with a `partial_date` row and imports with unknown timing still trigger a review warning and stop the rules.
 - Unknown source note timestamps/authors, date-only notes, repeated contacts and nullable consent, care units, performed examinations and full goals.
 - Report bytes and media/encoding warnings; both supplied representations and discrete observations. Source review metadata never creates a new local acknowledgement/signature.
 - Laboratory flags/status, fractional/offset timestamps, original comments and blocked results. Source-blocked results require the separate sensitivity privilege and stay out of unrestricted legacy mirrors.
