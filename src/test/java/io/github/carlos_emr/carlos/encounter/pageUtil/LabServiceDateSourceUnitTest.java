@@ -14,12 +14,15 @@ import java.util.Map;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
+import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,16 +42,16 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         report.segmentID = "invalid";
         report.setDateObj(new Date(1000));
         Date individual = new Date(2000);
-        assertThat(LabServiceDateCache.forDisplay(List.of(report), ignored -> individual).apply(report))
+        assertThat(LabServiceDateCache.forDisplay(null, List.of(report), ignored -> individual).apply(report))
                 .isEqualTo(report.getDateObj());
         report.segmentID = "42";
-        assertThat(LabServiceDateCache.forDisplay(List.of(report), ignored -> individual).apply(report))
+        assertThat(LabServiceDateCache.forDisplay(null, List.of(report), ignored -> individual).apply(report))
                 .isEqualTo(individual);
     }
 
     @Test
     void shouldKeepSingleReportDatesAcrossPanelInstances_whenCacheIsUnavailableOrCold() {
-        createAndRegisterMock(SecurityInfoManager.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
         LabResultData lab = new LabResultData("HL7");
         lab.segmentID = "42";
         lab.dateTime = "2026-07-30 14:30:00";
@@ -58,8 +61,10 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         MessageHandler handler = mock(MessageHandler.class);
         when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
         try (var factory = mockStatic(Factory.class)) {
-            var panel = newController(EctDisplayLabController.class);
-            var otherPanel = newController(EctDisplayLabController.class);
+            var panel = new EctDisplayLabController(mock(OscarLogDao.class), ControllerFactory.providerOf(null),
+                    security, mock(OscarAppointmentDao.class), null);
+            var otherPanel = new EctDisplayLabController(mock(OscarLogDao.class), ControllerFactory.providerOf(null),
+                    security, mock(OscarAppointmentDao.class), null);
             assertThat(panel.getServiceDate(null, null)).isNull();
             assertThat(otherPanel.getServiceDate(null, null)).isNull();
             var snapshot = mock(Factory.MappingSnapshot.class);
@@ -68,12 +73,14 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
             assertThat(panel.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
             assertThat(otherPanel.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
-            registerMock(LabServiceDateCache.class, new LabServiceDateCache(mock(Hl7TextMessageDao.class)));
+            var cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
+            var cachedPanel = newController(EctDisplayLabController.class, cache);
+            var otherCachedPanel = newController(EctDisplayLabController.class, cache);
             Date expected = java.sql.Date.valueOf("2026-08-04");
-            assertThat(panel.getServiceDate(null, lab)).isEqualTo(expected);
-            assertThat(otherPanel.getServiceDate(null, lab)).as("the second time from the cache").isEqualTo(expected);
-            assertThat(panel.getServiceDate(null, other)).isEqualTo(new Date(1000));
-            assertThat(otherPanel.getServiceDate(null, other)).isEqualTo(new Date(1000));
+            assertThat(cachedPanel.getServiceDate(null, lab)).isEqualTo(expected);
+            assertThat(otherCachedPanel.getServiceDate(null, lab)).as("the second time from the cache").isEqualTo(expected);
+            assertThat(cachedPanel.getServiceDate(null, other)).isEqualTo(new Date(1000));
+            assertThat(otherCachedPanel.getServiceDate(null, other)).isEqualTo(new Date(1000));
             factory.verify(() -> Factory.getHandler("42"), times(2));
             verify(snapshot).getHandler("42");
         }
@@ -82,7 +89,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @Test
     void shouldPackSmallMessagesAndIsolateAttachments_whenRenderingLargeCharts() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         List<LabResultData> labs = new ArrayList<>();
         var lengths = new java.util.HashMap<Integer, Integer>();
         for (int id = 1; id <= 1180; id++) {
@@ -92,7 +99,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             if (id <= 1000) lengths.put(id, id == 500 ? 10_000_000 : 1000);
         }
         when(messages.findEncodedLengths(anyList())).thenReturn(lengths);
-        LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+        cache.forDisplay(labs, LabResultData::getDateObj);
         verify(messages).findEncodedLengths(anyList());
         org.mockito.ArgumentCaptor<List<Integer>> batches = org.mockito.ArgumentCaptor.captor();
         verify(messages, times(3)).findByIds(batches.capture());
@@ -108,7 +115,6 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         var messages = mock(Hl7TextMessageDao.class);
         var cache = new LabServiceDateCache(messages);
         cache.invalidate("17"); // A delivery may arrive before the first render initializes the cache.
-        registerMock(LabServiceDateCache.class, cache);
         List<LabResultData> labs = new ArrayList<>();
         for (int id = 1; id <= 17; id++) {
             var lab = new LabResultData("HL7");
@@ -125,13 +131,13 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
             when(snapshot.serviceDate(stored)).thenReturn("2026-10-01");
 
-            var first = LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+            var first = cache.forDisplay(labs, LabResultData::getDateObj);
             for (var lab : labs) {
                 assertThat(first.apply(lab)).isNotNull().isEqualTo(lab.getDateObj());
             }
             verify(messages, never()).findByIds(anyList());
 
-            var retry = LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+            var retry = cache.forDisplay(labs, LabResultData::getDateObj);
             assertThat(retry.apply(labs.getLast())).isEqualTo(java.sql.Date.valueOf("2026-10-01"));
             assertThat(retry.apply(labs.getFirst())).isEqualTo(labs.getFirst().getDateObj());
             verify(messages, times(2)).findEncodedLengths(argThat(ids -> ids.size() == 17 && ids.contains(17)));
@@ -143,7 +149,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @Test
     void shouldReparseLiveMessagesOnEachRender_whenIndividualRetryHasNoHandler() {
         var messages = mock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         var lab = new LabResultData("HL7");
         lab.segmentID = "42";
         lab.dateTime = "2026-10-08 11:00:00";
@@ -158,10 +164,10 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             factory.when(() -> Factory.getHandler("42")).thenReturn(null);
             factory.when(() -> Factory.getHandler(stored)).thenReturn(handler);
 
-            var first = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            var first = cache.forDisplay(List.of(lab), LabResultData::getDateObj);
             assertThat(first.apply(lab)).isNotNull().isEqualTo(lab.getDateObj());
             for (String date : List.of("2026-10-01", "2026-10-02")) {
-                var next = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+                var next = cache.forDisplay(List.of(lab), LabResultData::getDateObj);
                 assertThat(next.apply(lab)).isEqualTo(java.sql.Date.valueOf(date));
             }
             verify(messages, times(3)).findByIds(List.of(42));
@@ -173,7 +179,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @Test
     void shouldFetchOnlyMissingVisibleHl7MessagesInSmallBatches_whenRenderingLabDates() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         List<LabResultData> labs = new ArrayList<>();
         for (int id = 1; id <= 33; id++) {
             LabResultData lab = new LabResultData("HL7");
@@ -202,7 +208,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
                 Hl7TextMessage message = call.getArgument(0);
                 return start.plusDays(message.getId() - 1L).toString();
             });
-            var dates = LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
+            var dates = cache.forDisplay(labs, lab -> { throw new AssertionError(); });
             for (int index = 0; index < 32; index++) {
                 assertThat(dates.apply(labs.get(index))).isEqualTo(java.sql.Date.valueOf(start.plusDays(index)));
             }
@@ -212,7 +218,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             assertThat(dates.apply(labs.get(32))).isNull();
             verify(messages, times(3)).findByIds(anyList());
             clearInvocations(messages);
-            LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
+            cache.forDisplay(labs, lab -> { throw new AssertionError(); });
             verify(messages).findByIds(List.of(33));
             verifyNoMoreInteractions(messages);
             verify(snapshot, times(32)).serviceDate(any(Hl7TextMessage.class));
@@ -226,7 +232,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @ValueSource(booleans = {false, true})
     void shouldKeepBundledDates_whenOverrideAppearsDuringBatchOrRetry(boolean retry, @TempDir Path dir) throws Exception {
         Hl7TextMessageDao messages = createAndRegisterMock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         LabResultData lab = new LabResultData("HL7");
         lab.segmentID = "42";
         Hl7TextMessage message = mock(Hl7TextMessage.class);
@@ -245,12 +251,12 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
                 return List.of(message);
             });
             if (retry) when(messages.find(42)).thenReturn(message);
-            var dates = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            var dates = cache.forDisplay(List.of(lab), LabResultData::getDateObj);
             Date expected = java.sql.Date.valueOf("2026-09-01");
             assertThat(Factory.getHandler(message).getServiceDate()).isEmpty();
             assertThat(dates.apply(lab)).isEqualTo(expected);
             when(properties.getProperty("LAB_TYPES")).thenReturn(null);
-            var next = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            var next = cache.forDisplay(List.of(lab), LabResultData::getDateObj);
             assertThat(next.apply(lab)).isEqualTo(expected);
             verify(messages).findByIds(List.of(42));
             verify(messages, times(retry ? 1 : 0)).find(42);
@@ -261,7 +267,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @ValueSource(strings = {"", "FAKE malformed delivery"})
     void shouldRetryTheSelectedDynacareDate_whenTheStoredMessageIsInitiallyUnreadable(String initial) {
         var messages = mock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         var report = new LabResultData("HL7");
         report.segmentID = "42";
         report.dateTime = "2026-10-08 11:00:00";
@@ -278,10 +284,10 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         var properties = mock(CarlosProperties.class);
         try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
-            var first = LabServiceDateCache.forDisplay(List.of(report), LabResultData::getDateObj);
+            var first = cache.forDisplay(List.of(report), LabResultData::getDateObj);
             assertThat(first.apply(report)).isNotNull().isEqualTo(report.getDateObj());
             for (int render = 0; render < 2; render++) {
-                var retry = LabServiceDateCache.forDisplay(List.of(report), LabResultData::getDateObj);
+                var retry = cache.forDisplay(List.of(report), LabResultData::getDateObj);
                 assertThat(retry.apply(report)).isEqualTo(java.sql.Date.valueOf("2026-10-01"));
             }
             verify(messages, times(2)).findByIds(List.of(42));
@@ -291,7 +297,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     @Test
     void shouldRetryFailedBatchAndKeepReportDate_whenOneParserFails() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
-        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var cache = new LabServiceDateCache(messages);
         LabResultData first = new LabResultData("HL7");
         first.segmentID = "1";
         LabResultData second = new LabResultData("HL7");
@@ -302,7 +308,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         when(handler.getServiceDate()).thenReturn("2026-09-01").thenThrow(new IllegalStateException("parser unavailable"));
         try (var factory = mockStatic(Factory.class)) {
             factory.when(() -> Factory.getHandler(anyString())).thenReturn(handler);
-            var dates = LabServiceDateCache.forDisplay(List.of(first, second), LabResultData::getDateObj);
+            var dates = cache.forDisplay(List.of(first, second), LabResultData::getDateObj);
             assertThat(dates.apply(first)).isEqualTo(LabServiceDateCache.parseServiceDate("2026-09-01"));
             assertThat(dates.apply(second)).isNotNull().isEqualTo(second.getDateObj());
             factory.verify(() -> Factory.getHandler("1"));

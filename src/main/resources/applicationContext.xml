@@ -213,6 +213,8 @@
 		<property name="flowSheetUserCreatedDao" ref="flowSheetUserCreatedDaoImpl" />
 		<property name="measurementTypeImportService" ref="measurementTypeImportService" />
 		<property name="flowsheetConfigPersistenceService" ref="flowsheetConfigPersistenceService" />
+		<property name="measurementTypeBeanHandler" ref="ectMeasurementTypeBeanHandler" />
+		<property name="validationsDao" ref="validationsDaoImpl" />
 		<property name="flowSheets">
 			<list>
 				<!--value>classpath:oscar/encounter/oscarMeasurements/flowsheets/diabetesFlowsheet.xml</value-->

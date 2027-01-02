@@ -106,6 +106,7 @@ class GroupNoteVersionsJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static GroupNoteCopies groupNoteCopies;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -117,6 +118,7 @@ class GroupNoteVersionsJspIntegrationTest {
         when(SECURITY.isAllowedAccessToPatientRecord(any(), eq(2004))).thenReturn(false);
         CaseManagementManager notes = mock(CaseManagementManager.class);
         when(notes.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        groupNoteCopies = new GroupNoteCopies(links, SECURITY, notes, PREFERENCES);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, NOTES, GROUP_WINDOW, GROUP_SAVED)
                 .grantRole("doctor", "x", SECURITY)
@@ -423,11 +425,11 @@ class GroupNoteVersionsJspIntegrationTest {
             SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
             when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"),
                     eq(SecurityInfoManager.UPDATE))).thenReturn(true);
-            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles));
+            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles, groupNoteCopies));
         } else {
             request.setAttribute("page", ChartNotesAjaxViewModel.assemble(
                     request, login, PATIENT, shown, moreNotes,
-                    staleDate, null, PREFERENCES, PROGRAMS, LINK_LOADER, DISPLAY_PREFERENCES));
+                    staleDate, null, PREFERENCES, PROGRAMS, LINK_LOADER, DISPLAY_PREFERENCES, groupNoteCopies));
         }
     }
 

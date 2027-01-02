@@ -488,7 +488,7 @@ class DxresearchReportControllerTest extends CarlosUnitTestBase {
 
         @Test
         void shouldLeaveTheListsOfThePatientRegistryAlone_whenTheReportOpens() throws Exception {
-            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(USER);
+            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(quickLists, USER);
             session.setAttribute("allQuickLists", registryLists);
 
             assertPage(send("GET", OPEN, Map.of()));
@@ -499,7 +499,7 @@ class DxresearchReportControllerTest extends CarlosUnitTestBase {
 
         @Test
         void shouldAddOnlyTheTypedCode_whenNoListIsPosted() throws Exception {
-            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(USER);
+            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(quickLists, USER);
             assertThat(registryLists.getDxQuickListBeanVector()).as("the registry marks a default list")
                     .extracting("lastUsed").contains("Selected");
             session.setAttribute("allQuickLists", registryLists);

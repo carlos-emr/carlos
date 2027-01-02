@@ -40,6 +40,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo actor;
     private SecurityInfoManager security;
     private ProviderDao providerDao;
+    private io.github.carlos_emr.carlos.commn.dao.ProviderDataDao providerDataDao;
     private MockHttpServletResponse response;
     private void request(MockHttpServletRequest request) {
         response = new MockHttpServletResponse();
@@ -51,11 +52,19 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_dashboardChgUser"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
         providerDao = createAndRegisterMock(ProviderDao.class);
+        providerDataDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
         when(providerDao.providerExists(LOGIN_PROVIDER)).thenReturn(true);
         when(providerDao.providerExists(PROVIDER_A)).thenReturn(true);
         when(providerDao.providerExists(PROVIDER_B)).thenReturn(true);
         manager = new DashboardManagerImpl();
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "cohortAccessResolver",
+                new io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver(
+                        security,
+                        providerDataDao,
+                        mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                        io.github.carlos_emr.carlos.commn.IsPropertiesOn::isMultisitesEnable));
         manager.setProviderDao(providerDao);
     }
     @AfterEach void leaveThePageRequest() {
@@ -164,8 +173,6 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         assertEquals("%", manager.getRequestedProviderNo(actor));
 
         when(security.hasPrivilegeReadOnly(actor, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
-        var providerDataDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class, providerDataDao);
         when(providerDataDao.findByProviderTeam(LOGIN_PROVIDER)).thenReturn(java.util.List.of());
         assertThrows(SecurityException.class, () -> manager.getRequestedProviderNo(actor));
 

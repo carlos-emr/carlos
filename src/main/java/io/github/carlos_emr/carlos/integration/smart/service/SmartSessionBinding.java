@@ -6,7 +6,7 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionBindingEvent;
 import jakarta.servlet.http.HttpSessionBindingListener;
@@ -17,6 +17,7 @@ import java.io.Serializable;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Supplier;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -24,10 +25,11 @@ import org.springframework.web.util.WebUtils;
  * No HTTP session, session ID or raw credential is retained. Logout and timeout both
  * unbind this attribute, even for sessions outside the node's user registry.
  */
-final class SmartSessionBinding implements HttpSessionBindingListener, Serializable {
+public final class SmartSessionBinding implements HttpSessionBindingListener, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
     private static final String ATTRIBUTE = SmartSessionBinding.class.getName();
+    private static final String REVOKER_ATTRIBUTE = SmartSessionBinding.class.getName() + ".revoker";
     // Preserve identifiers and expiry times during session passivation. Caffeine serializes
     // cache configuration only, which would lose the identifiers needed at logout.
     private final LinkedHashMap<String, Instant> launches = new LinkedHashMap<>();
@@ -35,6 +37,20 @@ final class SmartSessionBinding implements HttpSessionBindingListener, Serializa
     private volatile boolean ended;
 
     private SmartSessionBinding() {
+    }
+
+    /**
+     * Registers a lazy revocation collaborator supplier on the servlet context without storing
+     * any Spring bean in static state or on serializable session bindings.
+     *
+     * @param servletContext ServletContext receiving the supplier attribute
+     * @param revoker        Supplier resolving {@link SmartGrantRevocationCollaborator} on session end
+     */
+    public static void registerRevoker(ServletContext servletContext,
+            Supplier<SmartGrantRevocationCollaborator> revoker) {
+        if (servletContext != null) {
+            servletContext.setAttribute(REVOKER_ATTRIBUTE, revoker);
+        }
     }
 
     @Serial
@@ -111,9 +127,19 @@ final class SmartSessionBinding implements HttpSessionBindingListener, Serializa
         if (grantIds.isEmpty() && launchHashes.isEmpty()) {
             return;
         }
+        ServletContext ctx = event == null || event.getSession() == null ? null : event.getSession().getServletContext();
+        Object attr = ctx == null ? null : ctx.getAttribute(REVOKER_ATTRIBUTE);
+        if (!(attr instanceof Supplier<?> supplier)) {
+            MiscUtils.getLogger().warn("SMART session cleanup skipped: revoker is not registered");
+            return;
+        }
         try {
-            SpringUtils.getBean(SmartGrantRevocationCollaborator.class)
-                    .revokeSessionOnLogout(grantIds, launchHashes);
+            Object resolved = supplier.get();
+            if (!(resolved instanceof SmartGrantRevocationCollaborator revoker)) {
+                MiscUtils.getLogger().warn("SMART session cleanup skipped: revoker is unavailable");
+                return;
+            }
+            revoker.revokeSessionOnLogout(grantIds, launchHashes);
         } catch (RuntimeException failure) {
             // Bearer and code checks already see the ended binding even during an outage.
             MiscUtils.getLogger().warn("SMART session cleanup failed: {}", failure.getClass().getName());

@@ -42,6 +42,7 @@ public class PatientSetDenominator implements Denominator {
     private String id = null;
     private String name = null;
     private Hashtable replaceableValues = null;
+    private DemographicSets demographicSets;
 
     /**
      * Creates a new instance of PatientSetDenominator
@@ -49,6 +50,20 @@ public class PatientSetDenominator implements Denominator {
     public PatientSetDenominator() {
         replaceKeys = new String[1];
         replaceKeys[0] = "patientSet";
+    }
+
+    /**
+     * Creates a new instance backed by the provided patient-set lookup service.
+     *
+     * @param demographicSets DemographicSets service used to resolve set names and members
+     */
+    public PatientSetDenominator(DemographicSets demographicSets) {
+        this();
+        this.demographicSets = demographicSets;
+    }
+
+    public void setDemographicSets(DemographicSets demographicSets) {
+        this.demographicSets = demographicSets;
     }
 
     public String getId() {
@@ -60,7 +75,7 @@ public class PatientSetDenominator implements Denominator {
     }
 
     public PatientSetDenominator copy() {
-        PatientSetDenominator clone = new PatientSetDenominator();
+        PatientSetDenominator clone = new PatientSetDenominator(this.demographicSets);
         clone.id = this.id;
         clone.name = this.name;
         clone.replaceKeys = this.replaceKeys == null ? null : this.replaceKeys.clone();
@@ -68,17 +83,19 @@ public class PatientSetDenominator implements Denominator {
     }
 
     public List getDenominatorList() {
+        if (this.demographicSets == null) {
+            throw new IllegalStateException("DemographicSets is required");
+        }
         List<String> list = new ArrayList<String>();
-        DemographicSets demoSets = new DemographicSets();
         List<String> strNames = null;
         if (this.hasReplaceableValues()) {
             if (replaceableValues == null) {
                 return List.of();
             }
             strNames = new ArrayList<String>(replaceableValues.values());
-            list = demoSets.getDemographicSet(strNames);
+            list = this.demographicSets.getDemographicSet(strNames);
         } else {
-            list = demoSets.getDemographicSets();
+            list = this.demographicSets.getDemographicSets();
         }
 
         return list;

@@ -117,8 +117,22 @@ class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
     }
 
     private ConsultationLetterDataAssembler.Dependencies letterDependencies() {
+        ConsultationRequestDetailsFactory detailsFactory = new ConsultationRequestDetailsFactory(
+                consultationRequestDao,
+                consultationRequestExtDao,
+                consultationServiceDao,
+                demographicManager,
+                contactDao,
+                faxClientLogDao,
+                providerDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class),
+                mock(io.github.carlos_emr.carlos.managers.LookupListManager.class),
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                professionalSpecialistDao,
+                clinicDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class));
         return new ConsultationLetterDataAssembler.Dependencies(
-                null, clinicDao, providerDao, demographicManager, digitalSignatureManager, null);
+                null, clinicDao, providerDao, demographicManager, digitalSignatureManager, null, detailsFactory);
     }
 
     @Test

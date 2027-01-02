@@ -487,18 +487,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# The CAISI import added caisirole-tag.tld (88f2e8c0526) and SecurityAccess.java
-# (a1f2bdd9558) in 2006. The licence and attribution follow the handler's notice
-# in 447465f6151 and b1000fc7ac8. CARLOS updated the handler namespace in 2026.
-[[annotations]]
-path = "main/webapp/WEB-INF/caisirole-tag.tld"
-precedence = "aggregate"
-SPDX-FileCopyrightText = [
-  "2005-2012 Centre for Research on Inner City Health, St. Michael's Hospital, Toronto",
-  "2026 CARLOS Contributors",
-]
-SPDX-License-Identifier = "GPL-3.0-or-later"
-
 # Spring bean definitions inherited from OSCAR through OpenO. The original
 # definitions predate CARLOS (69c9d5578d6, e7b3410e905, 35e70db49f5,
 # 0c21373b36a and 29483e00657). Retain the GPL for the combined files.

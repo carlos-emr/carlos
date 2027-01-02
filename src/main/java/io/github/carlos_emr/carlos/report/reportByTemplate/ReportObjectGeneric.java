@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -57,6 +58,16 @@ public class ReportObjectGeneric implements ReportObject {
     private String uuid;
 
     private boolean sequence;
+    private ReportManager reportManager;
+
+    /**
+     * Associates the {@link ReportManager} used to load this template's SQL on demand.
+     *
+     * @param reportManager ReportManager serving template SQL for this request
+     */
+    public void setReportManager(ReportManager reportManager) {
+        this.reportManager = reportManager;
+    }
 
 
     public ReportObjectGeneric() {
@@ -122,7 +133,7 @@ public class ReportObjectGeneric implements ReportObject {
     }
 
     public String getPreparedSQL(Map parameters) {
-        String sql = (new ReportManager()).getSQL(this.templateId);
+        String sql = Objects.requireNonNull(this.reportManager, "ReportManager is required").getSQL(this.templateId);
         int cursor1 = 0;
         while ((cursor1 = sql.indexOf("{")) != -1) {
             int cursor2 = sql.indexOf("}", cursor1);
@@ -154,7 +165,7 @@ public class ReportObjectGeneric implements ReportObject {
     }
 
     public String getPreparedSQL(int sequenceNo, Map parameters) {
-        String sql = (new ReportManager()).getSQL(this.templateId);
+        String sql = Objects.requireNonNull(this.reportManager, "ReportManager is required").getSQL(this.templateId);
 
         String parts[] = sql.split(";");
 
@@ -222,7 +233,19 @@ public class ReportObjectGeneric implements ReportObject {
      * @return parameterized SQL and bind parameters
      */
     public ParameterizedSql buildParameterizedSql(Map<String, String[]> parameters) {
-        String sql = (new ReportManager()).getSQL(this.templateId);
+        return buildParameterizedSql(Objects.requireNonNull(this.reportManager, "ReportManager is required"), parameters);
+    }
+
+    /**
+     * Builds parameterized SQL using the supplied {@link ReportManager}.
+     * Returns {@code new ParameterizedSql("", List.of())} when template SQL is missing.
+     *
+     * @param reportManager ReportManager serving template SQL for this request
+     * @param parameters    the HTTP request parameter map
+     * @return parameterized SQL and bind parameters
+     */
+    public ParameterizedSql buildParameterizedSql(ReportManager reportManager, Map<String, String[]> parameters) {
+        String sql = Objects.requireNonNull(reportManager, "ReportManager is required").getSQL(this.templateId);
         if (sql == null) {
             MiscUtils.getLogger().error("Template SQL not found for templateId: {}", LogSafe.sanitize(this.templateId)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             return new ParameterizedSql("", List.of());
@@ -254,7 +277,21 @@ public class ReportObjectGeneric implements ReportObject {
      * @return parameterized SQL and bind parameters, or {@code null} when the sequence entry is out of range
      */
     public ParameterizedSql buildParameterizedSql(int sequenceNo, Map<String, String[]> parameters) {
-        String sql = (new ReportManager()).getSQL(this.templateId);
+        return buildParameterizedSql(Objects.requireNonNull(this.reportManager, "ReportManager is required"), sequenceNo, parameters);
+    }
+
+    /**
+     * Builds parameterized SQL for one sequenced template entry using the supplied {@link ReportManager}.
+     * Returns {@code new ParameterizedSql("", List.of())} when template SQL is missing, or {@code null}
+     * when {@code sequenceNo} is out of range.
+     *
+     * @param reportManager ReportManager serving template SQL for this request
+     * @param sequenceNo    zero-based index of the SQL statement within the template
+     * @param parameters    the HTTP request parameter map
+     * @return parameterized SQL and bind parameters, or {@code null} when the sequence entry is out of range
+     */
+    public ParameterizedSql buildParameterizedSql(ReportManager reportManager, int sequenceNo, Map<String, String[]> parameters) {
+        String sql = Objects.requireNonNull(reportManager, "ReportManager is required").getSQL(this.templateId);
         if (sql == null) {
             MiscUtils.getLogger().error("Template SQL not found for templateId: {}", LogSafe.sanitize(this.templateId)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             return new ParameterizedSql("", List.of());

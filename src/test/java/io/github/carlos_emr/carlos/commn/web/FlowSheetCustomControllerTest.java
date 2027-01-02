@@ -20,7 +20,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,7 +41,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -81,7 +79,6 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private PageServletFixture pages;
     private MockHttpServletRequest request;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypes;
     private MockedStatic<MeasurementTemplateFlowSheetConfig> templateLookup;
 
     @BeforeEach
@@ -95,9 +92,9 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
         allow("_demographic");
         lenient().when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         // The clinic's measurement type table: weight is the only type it defines.
-        measurementTypes = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
-                when(types.getMeasurementType("WT"))
-                        .thenReturn(new EctMeasurementTypesBean(1, "WT", "Weight", "Weight", "in kg", "1")));
+        var measurementTypes = createAndRegisterMock(EctMeasurementTypeBeanHandler.class);
+        lenient().when(measurementTypes.getMeasurementType("WT"))
+                .thenReturn(new EctMeasurementTypesBean(1, "WT", "Weight", "Weight", "in kg", "1"));
         templateLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class);
         templateLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(templates);
         lenient().when(templates.getFlowSheet(eq("tracker"), any(), any())).thenReturn(new MeasurementFlowSheet());
@@ -110,7 +107,6 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
     void release() {
         pages.close();
         templateLookup.close();
-        measurementTypes.close();
     }
 
     private void allow(String object) {

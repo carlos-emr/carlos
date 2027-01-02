@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionExcepti
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
@@ -122,10 +123,13 @@ public class QueryByExampleService {
 
     private final QueryByExampleHistoryService history;
     private final SecurityInfoManager rights;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
-    public QueryByExampleService(QueryByExampleHistoryService history, SecurityInfoManager rights) {
+    public QueryByExampleService(QueryByExampleHistoryService history, SecurityInfoManager rights,
+            ReportCohortAccessResolver cohortAccessResolver) {
         this.history = history;
         this.rights = rights;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /** What the user should know before typing a query. Reads the settings only, not the database. */
@@ -175,7 +179,8 @@ public class QueryByExampleService {
     /** {@link RptByExampleData} has already logged each of these failures. */
     private Run execute(LoggedInInfo user, String sql, Properties settings) {
         try {
-            QueryResult result = new RptByExampleData(user, rights).execute(sql, settings, user.getLoggedInProviderNo());
+            QueryResult result = new RptByExampleData(user, rights, cohortAccessResolver)
+                    .execute(sql, settings, user.getLoggedInProviderNo());
             return new Run(Objects.requireNonNull(result), null, false);
         } catch (QueryByExampleValidationException _) {
             return Run.without(Problem.INVALID);

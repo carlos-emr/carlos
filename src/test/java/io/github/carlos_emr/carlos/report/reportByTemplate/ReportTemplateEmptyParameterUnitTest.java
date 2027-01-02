@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
+import io.github.carlos_emr.carlos.commn.dao.RBTGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,6 +42,9 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     private final Map<Integer, ReportTemplates> rows = new HashMap<>();
     private final AtomicInteger nextId = new AtomicInteger(17);
     private ReportTemplatesDao dao;
+    private RBTGroupDao groups;
+    private SecurityInfoManager security;
+    private PlatformTransactionManager transactions;
     @TempDir Path directory;
 
     @BeforeEach
@@ -49,12 +53,10 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         nextId.set(17);
         stored.set(null);
         dao = mock(ReportTemplatesDao.class);
-        var security = mock(SecurityInfoManager.class);
-        registerMock(ReportTemplatesDao.class, dao);
-        registerMock(SecurityInfoManager.class, security);
-        var transactions = mock(PlatformTransactionManager.class);
+        groups = mock(RBTGroupDao.class);
+        security = mock(SecurityInfoManager.class);
+        transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
-        registerMock(PlatformTransactionManager.class, transactions);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(dao.find(anyInt())).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
         when(dao.find(any(Object.class))).thenAnswer(call -> rows.get((Integer) call.getArgument(0)));
@@ -67,9 +69,13 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         }).when(dao).persist(any(ReportTemplates.class));
     }
 
+    private ReportManager newManager() {
+        return new ReportManager(dao, groups, security, transactions);
+    }
+
     @Test
     void shouldRefuseIncompleteTemplates_beforeWritingAnyRow() {
-        var manager = new ReportManager();
+        var manager = newManager();
         assertThat(manager.addTemplate(null, "<report description='Follow-up'><query>SELECT 1</query></report>", info))
                 .isEqualTo("Error: Attribute 'title' missing in <report> tag");
         assertThat(manager.addTemplate(null, "<report title='Follow-up' description='Appointments'></report>", info))
@@ -86,7 +92,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         XmlElement report = new XmlElement("report").setAttribute("title", "Follow-up report")
                 .setAttribute("description", overCapacity).addContent(query);
         XmlDocument upload = new XmlDocument(new XmlElement("report-list").addContent(report));
-        var manager = new ReportManager();
+        var manager = newManager();
 
         assertThat(manager.addUpdateTemplate(null, null, upload, info))
                 .isEqualTo("Error: The report description is too large to store");
@@ -108,7 +114,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
                 : "<param id='pick' type='text' description='Choice'></param>";
         String xml = "<report title='FAKE empty parameter' description='Synthetic only' active='1'>"
                 + "<query>SELECT '{pick}' AS chosen</query>" + parameter + "</report>";
-        var manager = new ReportManager();
+        var manager = newManager();
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(stored.get()).isNotNull();
         var report = manager.getReportTemplate("17");
@@ -126,7 +132,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"<param/>", "Literal <param note='placeholder'> text", "Literal <param id='documentation'/> text", "Literal <param id='documentation' type='text'/> text", "Literal <param id='x' type='text' description='X' missing:hint='literal'/> text"})
     void shouldRetainLiteralReportText_withoutInventingParameterMetadata(String text) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE literal text' description='Synthetic only'><query>SELECT 1</query>" + text + "</report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getReportTemplate("17").getParameters()).isEmpty();
@@ -142,7 +148,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRestoreRealMetadata_besideLiteralParameterText() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE mixed text' description='Synthetic only'><query>SELECT '{pick}'</query>"
                 + "Literal <param note='placeholder'> and <param/> text "
                 + "<param id='pick' type='text' description='Choice'/></report>";
@@ -154,7 +160,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecoverRealParameter_whenAnAdjacentLegacyLiteralHasAnUnclosedQuote() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE mixed text' description='Synthetic only'><query>SELECT '{pick}'</query>"
                 + "Old example: <param note=\"unfinished "
                 + "<param id='pick' type='text' description='Length in \"'/>"
@@ -167,7 +173,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"' OR 1=1 --", "x'; DELETE FROM FAKE_table; --"})
     void shouldBindSubmittedSqlSyntax_afterReopeningAnEmptyTextParameter(String submitted) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE bound text' description='Synthetic only'><query>SELECT '{pick}' AS chosen</query>"
                 + "<param id='pick' type='text' description='Choice'/></report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
@@ -180,7 +186,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"\n", "\t", "\r", "\r\n"})
     void shouldRestoreEmptyMetadata_whenTheTagNameEndsWithXmlWhitespace(String whitespace) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE whitespace' description='Synthetic only'><query>SELECT '{pick}'</query>"
                 + "<param" + whitespace + "id='pick' type='text' description='Choice'/></report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
@@ -196,7 +202,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
             "<param id='real' type='text' description='Real'/><!-- <param id='fake' type='text' description='Fake'/> -->",
             "<!-- <param id='fake' type='text' description='Fake'/> --><!-- <param id='fake2' type='text' description='Fake'/> --><param id='real' type='text' description='Real'/>"})
     void shouldRestoreOnlyActiveMetadata_whenCommentsSurroundRealParameters(String metadata) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE comments' description='Synthetic only'><query>SELECT '{real}'</query>" + metadata + "</report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getReportTemplate("17").getParameters()).singleElement()
@@ -208,7 +214,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainUnclosedCommentText_withoutActivatingItsParameterLiteral() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE literal comment' description='Synthetic only'><query>SELECT 1</query>"
                 + "<!-- <param id='fake' type='text' description='Fake'/></report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
@@ -218,7 +224,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRestoreEmptyMetadata_withoutRecursiveMatchingOfLongWhitespace() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE long parameter' description='Synthetic only'><query>SELECT '{pick}'</query>"
                 + "<param" + " ".repeat(50_000) + "id='pick' type='text' description='Choice'/></report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
@@ -229,7 +235,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepSiblingChoicesAndAnotherTemplate_whenEditingAnEmptyParameter() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String mixed = "<report title='FAKE mixed' description='Synthetic only'><query>SELECT '{pick}' AS chosen</query>"
                 + "<param id='pick' type='text' description='Choice'/><param id='list' type='list' description='List'>"
                 + "<choice id='a'>Alpha</choice></param></report>";
@@ -252,7 +258,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"SELECT 1 < 2 AS chosen", "SELECT 'A&B' AS chosen", "SELECT '<param/>' AS chosen"})
     void shouldKeepLegacyUnescapedSql_whenLoadingAndSaving(String sql) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE raw query' description='Synthetic only'><type>SQL</type><query>" + sql + "</query></report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getSQL("17")).isEqualTo(sql);
@@ -267,7 +273,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
                 : "<!DOCTYPE report [<!ENTITY secret 'FAKE-5813-SECRET'>]>";
         String xml = declaration + "<report title='FAKE entity' description='Synthetic only'><type>SQL</type>"
                 + "<query>SELECT '&secret;' AS chosen</query></report>";
-        var manager = new ReportManager();
+        var manager = newManager();
         assertThatThrownBy(() -> manager.readXml(xml)).isInstanceOf(org.xml.sax.SAXException.class);
         assertThat(manager.addTemplate(null, xml, info)).startsWith("Error").doesNotContain("FAKE-5813-SECRET");
         verify(dao, never()).persist(any(ReportTemplates.class));
@@ -275,7 +281,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainTheSelectOnlyPolicy_whenParsingAnOrdinaryXmlTemplate() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE refused' description='Synthetic only'><type>SQL</type>"
                 + "<query>DELETE FROM demographic</query></report>";
         assertThat(manager.addTemplate(null, xml, info)).startsWith("Error: The <query> was refused");
@@ -285,7 +291,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"SELECT 'A&B', '{pick}' AS chosen", "SELECT 1 < 2, '{pick}' AS chosen"})
     void shouldRetainTheEmptyParameter_whenLegacySqlNeedsEscaping(String sql) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE combined' description='Synthetic only'>\n<type>SQL</type>\n<query>" + sql
                 + "</query>\n<param id='pick' type='text' description='Choice'/>\n</report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
@@ -297,7 +303,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRestoreEmptyParameters_inEachReportOfAReportList() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report-list><report title='FAKE first' description='One'><query>SELECT 'A&B'</query>"
                 + "<param id='one' type='text' description='One'/><param id='two' type='text' description='Two'/></report>"
                 + "<report title='FAKE second' description='Two'><query>SELECT 2</query>"
@@ -314,7 +320,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRetainLegacyRefusal_forRootCdataContainingParameterText() {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE cdata' description='Synthetic only'><query>SELECT 1</query>"
                 + "<![CDATA[<param id='fake'/>]]></report>";
         assertThat(manager.addTemplate(null, xml, info)).startsWith("Error");
@@ -324,7 +330,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"<parameter-placeholder ignored='yes'/> ", "<!-- <param id='fake'/> -->", "<!-- <param id='fake' type='text' description='Fake'/> -->"})
     void shouldNotInventParameters_fromCommentsOrLookalikeMetadata(String metadata) {
-        var manager = new ReportManager();
+        var manager = newManager();
         String xml = "<report title='FAKE metadata' description='Synthetic only'><query>SELECT 1</query>" + metadata + "</report>";
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getReportTemplate("17").getParameters()).isEmpty();
@@ -337,7 +343,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
                 + "><query>SELECT 'A&amp;B', '{pick}' AS chosen</query>"
                 + "<param id='pick' type='text' description='Choice' m:hint='optional'/></report>";
         if (onList) xml = "<report-list" + namespace + ">" + xml + "</report-list>";
-        var manager = new ReportManager();
+        var manager = newManager();
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getReportTemplate("17").getParameters()).hasSize(1);
         assertThat(manager.updateTemplate(null, "17", rows.get(17).getTemplateXml(), info))
@@ -356,7 +362,7 @@ class ReportTemplateEmptyParameterUnitTest extends CarlosUnitTestBase {
         if ("prefixed-list".equals(arrangement)) {
             xml = "<r:report-list xmlns:r='urn:report'>" + xml + "</r:report-list>";
         }
-        var manager = new ReportManager();
+        var manager = newManager();
         assertThat(manager.addTemplate(null, xml, info)).isEqualTo("Saved Successfully");
         assertThat(manager.getReportTemplate("17").getParameters()).hasSize(1);
         assertThat(manager.updateTemplate(null, "17", rows.get(17).getTemplateXml(), info))

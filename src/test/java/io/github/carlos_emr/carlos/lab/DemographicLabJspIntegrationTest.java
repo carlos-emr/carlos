@@ -163,7 +163,8 @@ class DemographicLabJspIntegrationTest {
         DemographicLabViewModelAssembler assembler = new DemographicLabViewModelAssembler(
                 allowLabReads(),
                 io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PatientLabRoutingDao.class),
-                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(CdsSourceFieldPresenceResolver.class));
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(CdsSourceFieldPresenceResolver.class),
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(LabServiceDateCache.class));
         request.setAttribute("page", assembler.assemble(
                 user,
                 request,

@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
@@ -56,19 +55,19 @@ public class EctMeasurementTypesBeanHandler {
     Vector measurementsDataVector = new Vector();
 
     /** All types of the clinic, as {@link MeasurementTypeLoader#all} gives them. */
-    public EctMeasurementTypesBeanHandler() {
-        measurementTypeVector.addAll(SpringUtils.getBean(MeasurementTypeLoader.class).all());
+    public EctMeasurementTypesBeanHandler(MeasurementTypeLoader loader) {
+        measurementTypeVector.addAll(loader.all());
     }
 
-    public EctMeasurementTypesBeanHandler(String groupName, String demo) {
-        init(groupName, demo);
+    public EctMeasurementTypesBeanHandler(MeasurementGroupDao mgDao, MeasurementTypeDao mtDao,
+                                            MeasurementDao msDao, ProviderDao prDao,
+                                            String groupName, String demo) {
+        init(mgDao, mtDao, msDao, prDao, groupName, demo);
     }
 
-    public boolean init(String groupName, String demo) {
-        MeasurementGroupDao mgDao = SpringUtils.getBean(MeasurementGroupDao.class);
-        MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
-        MeasurementDao msDao = SpringUtils.getBean(MeasurementDao.class);
-        ProviderDao prDao = SpringUtils.getBean(ProviderDao.class);
+    public boolean init(MeasurementGroupDao mgDao, MeasurementTypeDao mtDao,
+                        MeasurementDao msDao, ProviderDao prDao,
+                        String groupName, String demo) {
 
         for (MeasurementGroup mg : mgDao.findByName(groupName)) {
             String typeDisplayName = mg.getTypeDisplayName();

@@ -150,7 +150,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     private ConnectionProvider connectionProvider = new ReportingConnectionService()::openConnection;
     private StatementValidator statementValidator = QueryByExampleSqlValidator::validateTemplateStatement;
     private Supplier<Properties> propertiesSupplier = CarlosProperties::getInstance;
-    private Supplier<ReportCohortAccessResolver> cohortAccessSupplier = ReportCohortAccessResolver::fromSpring;
+    private Supplier<ReportCohortAccessResolver> cohortAccessSupplier;
 
     /**
      * Injects the security manager used to determine whether the caller has restricted patient access.
@@ -160,6 +160,18 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
     @Autowired
     public void setSecurityInfoManager(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
+    }
+
+    /**
+     * Injects the resolver used to enforce patient lockout and site/team privacy on drilldown/export rows.
+     *
+     * @param cohortAccessResolver ReportCohortAccessResolver Spring-managed cohort access resolver
+     */
+    @Autowired(required = false)
+    public void setReportCohortAccessResolver(ReportCohortAccessResolver cohortAccessResolver) {
+        if (cohortAccessResolver != null) {
+            this.cohortAccessSupplier = () -> cohortAccessResolver;
+        }
     }
 
     /** Test seam for wiring an in-memory JDBC connection, validator, properties, and cohort resolver. */
@@ -305,7 +317,13 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
+        if (cohortAccessSupplier == null) {
+            throw new IllegalStateException("ReportCohortAccessResolver is required");
+        }
         ReportCohortAccessResolver resolver = cohortAccessSupplier.get();
+        if (resolver == null) {
+            throw new IllegalStateException("ReportCohortAccessResolver is required");
+        }
         if (result.patientIds().getFirst().isEmpty()) {
             if (isPatientRestricted(resolver)) {
                 throw new SecurityException("Dashboard drilldown/export cannot verify patient access without a demographic identifier column");

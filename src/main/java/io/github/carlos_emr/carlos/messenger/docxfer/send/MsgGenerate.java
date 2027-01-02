@@ -43,7 +43,6 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 
 /**
@@ -56,11 +55,22 @@ import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 public class MsgGenerate {
     private static Logger logger = MiscUtils.getLogger();
 
+    private final DocumentTransferDao documentTransferDao;
+
     /** The demographic number (patient ID) for the current document generation */
     int demographicNo;
     
     /** Sequential item identifier for tracking items within the generated document */
     int itemId;
+
+    /**
+     * Creates a per-call document generator backed by the supplied transfer DAO.
+     *
+     * @param documentTransferDao DocumentTransferDao used to read configured transfer tables
+     */
+    public MsgGenerate(DocumentTransferDao documentTransferDao) {
+        this.documentTransferDao = documentTransferDao;
+    }
 
     /**
      * Generates a complete XML document containing all configured data for a specific patient.
@@ -144,7 +154,7 @@ public class MsgGenerate {
                 cfgTable.getAttribute("sqlWhere"), cfgTable.getAttribute("sqlOrder"),
                 configuredItem.getAttribute("sql"), expressions);
         {
-            java.util.List<DocumentTransferDao.Row> rows = SpringUtils.getBean(DocumentTransferDao.class)
+            java.util.List<DocumentTransferDao.Row> rows = this.documentTransferDao
                     .read(definition, demographicNo);
 
             // Get the item and field configurations from the config

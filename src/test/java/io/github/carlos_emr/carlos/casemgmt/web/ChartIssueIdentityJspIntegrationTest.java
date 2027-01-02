@@ -686,14 +686,14 @@ class ChartIssueIdentityJspIntegrationTest {
         request.setAttribute("noteId", "0");
         request.setAttribute("billing_url", JspRenderServer.CONTEXT_PATH
                 + "/billing?billRegion=ON&demographic_no=" + PATIENT + "&bNewForm=1&status=t");
-        // The billing row's caisirole:SecurityAccess tag reads CaseManagementManager from here.
+        // Retained in case a tag or helper checks the root web application context attribute.
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles));
+        request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles, null));
         request.setAttribute(NoteIssueListViewModel.ATTRIBUTE,
-                NoteIssueListViewModel.assemble(request, login, form, SYSTEM_PREFS, PROGRAM_DAO));
+                NoteIssueListViewModel.assemble(request, login, form, SYSTEM_PREFS, PROGRAM_DAO, null));
     }
 
     private static void publishChartNotesModel(HttpServletRequest request) {

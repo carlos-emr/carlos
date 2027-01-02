@@ -36,6 +36,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler.EntryRow;
@@ -63,14 +64,18 @@ public class CarlosAddMeasurementDataViewModelAssembler {
             "calendar-en.js", "calendar-es.js", "calendar-fr.js", "calendar-pl.js", "calendar-pt.js");
 
     private final DemographicManager demographicManager;
+    private final EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
 
     /**
      * Creates the add-measurement view model assembler.
      *
-     * @param demographicManager DemographicManager for formatting the patient name and age label
+     * @param demographicManager         DemographicManager for formatting the patient name and age label
+     * @param measurementTypeBeanHandler EctMeasurementTypeBeanHandler for resolving measurement entry rules
      */
-    public CarlosAddMeasurementDataViewModelAssembler(DemographicManager demographicManager) {
+    public CarlosAddMeasurementDataViewModelAssembler(DemographicManager demographicManager,
+                                                      EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
         this.demographicManager = demographicManager;
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
     }
 
     /**
@@ -93,7 +98,8 @@ public class CarlosAddMeasurementDataViewModelAssembler {
         String[] measurements = request.getParameterValues("measurement");
         String templateName = request.getParameter("template");
 
-        EctMeasurementsDataBeanHandler.EntryForm entries = EctMeasurementsDataBeanHandler.getEntryForm(measurements);
+        EctMeasurementsDataBeanHandler.EntryForm entries =
+                EctMeasurementsDataBeanHandler.getEntryForm(measurements, measurementTypeBeanHandler);
         List<EntryRow> entryRows = entries.rows();
         List<String> unavailable = entries.unavailable();
 

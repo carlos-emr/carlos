@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -131,7 +130,6 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
-    private MockedStatic<WaitingList> waitingLists;
 
     @BeforeEach
     void setUpAction() {
@@ -155,10 +153,6 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         // OtherIdManager resolves its DAO when the class is first loaded.
         registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
         otherIds = mockStatic(OtherIdManager.class);
-        WaitingList noWaitingList = mock(WaitingList.class);
-        when(noWaitingList.getFound()).thenReturn(false);
-        waitingLists = mockStatic(WaitingList.class);
-        waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(mergeResolver.findHead(anyInt())).thenAnswer(inv -> inv.getArgument(0, Integer.class));
         when(mergeResolver.isMergedAway(any(Demographic.class))).thenCallRealMethod();
@@ -174,7 +168,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }

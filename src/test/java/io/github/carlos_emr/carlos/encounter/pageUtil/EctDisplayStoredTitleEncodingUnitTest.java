@@ -326,15 +326,12 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeDiagnosisDescription_forActiveRegistryEntries(String description) {
         var partialDates = createAndRegisterMock(PartialDateDao.class);
         when(partialDates.getDatePartial(eq("2026-01-02"), any(), any(), any())).thenReturn("2026-01-02");
-        // dxResearchBean reads its PartialDateDao into a static final field once, when the class
-        // loads. In a reused fork another test class may have loaded it first with an unstubbed mock,
-        // so the mock registered above is not the one getStart_date() asks: stub the entry itself.
-        var entry = spy(new dxResearchBean());
+        var entry = new dxResearchBean();
         entry.setDescription(description);
         entry.setDxResearchNo("5");
         entry.setStatus("A");
+        entry.setStart_date("2026-01-02");
         entry.setEnd_date("2026-01-03");
-        doReturn("2026-01-02").when(entry).getStart_date();
         var action = new EctDisplayDxController(security, partialDates, registered(OscarAppointmentDao.class));
         var panel = new NavBarDisplayDAO();
 

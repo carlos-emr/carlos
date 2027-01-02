@@ -24,7 +24,9 @@ import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.Code;
 import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.MetricCount;
 import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.ProviderRole;
 import io.github.carlos_emr.carlos.commn.dao.FormDao;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,7 +101,8 @@ class ReportCoreAssemblersUnitTest {
                 mock(BilledPhcpReportViewModelAssembler.class),
                 mock(ProviderServiceReportExportService.class),
                 mock(io.github.carlos_emr.carlos.commn.web.DxRegistryReportViewModelAssembler.class),
-                new ReportCalendarPopupViewModelAssembler());
+                new ReportCalendarPopupViewModelAssembler(),
+                mock(QuickListDao.class));
 
         String view = controller.editCodeDescription(user, new MockHttpServletRequest(), new ExtendedModelMap());
 
@@ -125,7 +128,8 @@ class ReportCoreAssemblersUnitTest {
                 mock(BilledPhcpReportViewModelAssembler.class),
                 mock(ProviderServiceReportExportService.class),
                 mock(io.github.carlos_emr.carlos.commn.web.DxRegistryReportViewModelAssembler.class),
-                new ReportCalendarPopupViewModelAssembler());
+                new ReportCalendarPopupViewModelAssembler(),
+                mock(QuickListDao.class));
 
         String view = controller.editCodeDescription(user, request, model);
 
@@ -168,7 +172,7 @@ class ReportCoreAssemblersUnitTest {
     @Test
     void shouldRejectOutOfRangePagination_inEdbListAssembler() {
         EdbListReportViewModelAssembler assembler = new EdbListReportViewModelAssembler(
-                mock(ProviderDao.class), mock(FormDao.class), mock(SecurityInfoManager.class));
+                mock(ProviderDao.class), mock(FormDao.class), mock(ReportCohortAccessResolver.class));
 
         assertThatThrownBy(() -> assembler.assemble(mock(LoggedInInfo.class), null, null, "-1", "10"))
                 .isInstanceOf(ResponseStatusException.class)

@@ -32,11 +32,11 @@ package io.github.carlos_emr.carlos.dxresearch.bean;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -48,25 +48,25 @@ public class dxQuickListBeanHandler implements Serializable {
     Vector dxQuickListBeanVector = new Vector();
     String lastUsedQuickList = null;
 
-    public dxQuickListBeanHandler(String providerNo) {
-        init(providerNo);
+    public dxQuickListBeanHandler(QuickListDao dao, String providerNo) {
+        init(dao, providerNo);
     }
 
-    public dxQuickListBeanHandler(String providerNo, String codingSystem) {
-        init(providerNo, codingSystem);
+    public dxQuickListBeanHandler(QuickListDao dao, String providerNo, String codingSystem) {
+        init(dao, providerNo, codingSystem);
     }
 
-    public dxQuickListBeanHandler() {
-        init();
+    public dxQuickListBeanHandler(QuickListDao dao) {
+        init(dao);
     }
 
-    public boolean init(String providerNo) {
-        return init(providerNo, null);
+    public boolean init(QuickListDao dao, String providerNo) {
+        return init(dao, providerNo, null);
     }
 
-    public boolean init(String providerNo, String codingSystem) {
+    public boolean init(QuickListDao dao, String providerNo, String codingSystem) {
+        Objects.requireNonNull(dao, "QuickListDao is required");
         String qlDefault = CarlosProperties.getInstance().getProperty("DX_QUICK_LIST_DEFAULT");
-        QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
 
         for (QuickList ql : dao.findByCodingSystem(codingSystem)) {
             dxQuickListBean bean = new dxQuickListBean(ql.getQuickListName(), ql.getCreatedByProvider());
@@ -82,8 +82,8 @@ public class dxQuickListBeanHandler implements Serializable {
         return true;
     }
 
-    public boolean init() {
-        QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
+    public boolean init(QuickListDao dao) {
+        Objects.requireNonNull(dao, "QuickListDao is required");
         for (Object qlName : dao.findDistinct()) {
             dxQuickListBean bean = new dxQuickListBean((String) qlName);
             dxQuickListBeanVector.add(bean);

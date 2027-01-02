@@ -33,7 +33,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -64,14 +66,17 @@ public class GroupNoteLoader {
     private final SecUserRoleDao userRoles;
     private final RolesManager roles;
     private final SystemPreferencesDao preferences;
+    private final CaseManagementIssueNotesDao issueNotes;
 
     public GroupNoteLoader(@Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO notes, GroupNoteDao links,
-            SecUserRoleDao userRoles, RolesManager roles, SystemPreferencesDao preferences) {
+            SecUserRoleDao userRoles, RolesManager roles, SystemPreferencesDao preferences,
+            CaseManagementIssueNotesDao issueNotes) {
         this.notes = notes;
         this.links = links;
         this.userRoles = userRoles;
         this.roles = roles;
         this.preferences = preferences;
+        this.issueNotes = issueNotes;
     }
 
     /** The group notes of this patient that the reader may see, for reading only. */
@@ -98,13 +103,15 @@ public class GroupNoteLoader {
         return shown;
     }
 
-    private static NoteDisplay display(LoggedInInfo reader, int patient, CaseManagementNote note, String owner,
+    private NoteDisplay display(LoggedInInfo reader, int patient, CaseManagementNote note, String owner,
             boolean superseded) {
         // The page works with the patient of the chart. The stored note keeps its own.
         CaseManagementNote copy = note.copyForRevision();
         copy.setId(note.getId());
         copy.setDemographic_no(String.valueOf(patient));
-        NoteDisplayLocal shown = new NoteDisplayLocal(reader, copy);
+        List<CaseManagementIssue> issues = note.getId() == null ? List.of()
+                : issueNotes.getNoteIssues(note.getId().intValue());
+        NoteDisplayLocal shown = new NoteDisplayLocal(reader, copy, issues);
         shown.setReadOnly(true);
         shown.setGroupNote(true);
         shown.setNewerRevision(superseded);

@@ -86,13 +86,16 @@ public class OutcomesDashboardController {
     private final ProviderManager2 providerManager;
     private final SecurityInfoManager securityInfoManager;
     private final OutcomesDashboardService outcomes;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
     public OutcomesDashboardController(DashboardManager dashboardManager, ProviderManager2 providerManager,
-            SecurityInfoManager securityInfoManager, OutcomesDashboardService outcomes) {
+            SecurityInfoManager securityInfoManager, OutcomesDashboardService outcomes,
+            ReportCohortAccessResolver cohortAccessResolver) {
         this.dashboardManager = dashboardManager;
         this.providerManager = providerManager;
         this.securityInfoManager = securityInfoManager;
         this.outcomes = outcomes;
+        this.cohortAccessResolver = cohortAccessResolver;
     }
 
     /**
@@ -131,8 +134,7 @@ public class OutcomesDashboardController {
         }
         boolean canDelegate = securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)
                 || securityInfoManager.hasPrivilege(user, "_dashboardChgUser", SecurityInfoManager.READ, null);
-        return canDelegate && ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
-                .isProviderInScope(user, providerNo);
+        return canDelegate && cohortAccessResolver.isProviderInScope(user, providerNo);
     }
 
     private void publish(RefreshPayload payload, List<IndicatorTemplate> templates, LoggedInInfo user,

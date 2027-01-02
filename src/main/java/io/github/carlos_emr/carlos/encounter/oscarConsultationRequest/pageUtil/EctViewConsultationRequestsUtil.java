@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +56,29 @@ import java.util.List;
 import java.util.Map;
 
 public class EctViewConsultationRequestsUtil {
+
+   private final ConsultationRequestDao consultationRequestDao;
+   private final DemographicManager demographicManager;
+   private final ProviderDao providerDao;
+   private final ConsultationRequestExtDao consultationRequestExtDao;
+
+   /**
+    * Creates a consultation list loader backed by the supplied collaborators.
+    *
+    * @param consultationRequestDao    ConsultationRequestDao consultation list row queries
+    * @param demographicManager        DemographicManager patient-access-checked name lookups
+    * @param providerDao               ProviderDao requesting provider summary lookups
+    * @param consultationRequestExtDao ConsultationRequestExtDao consultation extension lookups
+    */
+   public EctViewConsultationRequestsUtil(ConsultationRequestDao consultationRequestDao,
+           DemographicManager demographicManager,
+           ProviderDao providerDao,
+           ConsultationRequestExtDao consultationRequestExtDao) {
+      this.consultationRequestDao = consultationRequestDao;
+      this.demographicManager = demographicManager;
+      this.providerDao = providerDao;
+      this.consultationRequestExtDao = consultationRequestExtDao;
+   }
 
    /**
     * Determines whether a list row has a usable patient identifier for bulk ticklers.
@@ -156,7 +178,7 @@ public class EctViewConsultationRequestsUtil {
    public boolean estConsultationPageByTeam(LoggedInInfo loggedInInfo, ConsultationListFilterDto filter, int pageSize) {
       initializeLists();
       try {
-         List<ConsultationListRow> rows = SpringUtils.getBean(ConsultationRequestDao.class)
+         List<ConsultationListRow> rows = this.consultationRequestDao
                  .getConsultationListRows(filter);
          boolean lookaheadRowFound = rows.size() > pageSize;
          boolean loaded = populate(loggedInInfo, rows.subList(0, Math.min(pageSize, rows.size())), false);
@@ -199,7 +221,7 @@ public class EctViewConsultationRequestsUtil {
    public boolean estConsultationVecByTeam(LoggedInInfo loggedInInfo, ConsultationListFilterDto filter) {
       initializeLists();
       try {
-         return populate(loggedInInfo, SpringUtils.getBean(ConsultationRequestDao.class)
+         return populate(loggedInInfo, this.consultationRequestDao
                  .getConsultationListRows(filter), false);
       } catch (Exception e) {
          return loadFailed(e);
@@ -213,7 +235,7 @@ public class EctViewConsultationRequestsUtil {
    public boolean estConsultationVecByDemographic(LoggedInInfo loggedInInfo, String demoNo) {
       initializeLists();
       try {
-         return populate(loggedInInfo, SpringUtils.getBean(ConsultationRequestDao.class)
+         return populate(loggedInInfo, this.consultationRequestDao
                  .getConsultationListRows(Integer.valueOf(demoNo)), true);
       } catch (Exception e) {
          return loadFailed(e);
@@ -261,17 +283,16 @@ public class EctViewConsultationRequestsUtil {
       }
       // The manager decides each distinct patient's read access before any name is fetched.
       // Do not replace it with a direct demographic join: the list's scope filter is an additional gate.
-      DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
       Map<Integer, String> names;
       if (patientChart) {
          // One patient, whose chart the caller opened: a denial fails the list, as it always has.
-         names = demographicManager.getDemographicFormattedNames(loggedInInfo, patientIds);
+         names = this.demographicManager.getDemographicFormattedNames(loggedInInfo, patientIds);
       } else {
          // A team page mixes patients. A row whose patient this user may not read is left out
          // whole, as it was when names were looked up row by row; unlike then, the readable rows
          // after it are kept (issue #5775). A row with no patient, or whose patient record is
          // gone, stays listed without a name.
-         names = demographicManager.getReadableDemographicFormattedNames(loggedInInfo, patientIds);
+         names = this.demographicManager.getReadableDemographicFormattedNames(loggedInInfo, patientIds);
          List<ConsultationListRow> readableRows = new ArrayList<>();
          for (ConsultationListRow row : rows) {
             if (row.demographicId() == null || row.demographicId() == 0 || names.containsKey(row.demographicId())) {
@@ -287,9 +308,9 @@ public class EctViewConsultationRequestsUtil {
          if (row.providerNo() != null && !row.providerNo().isEmpty()) requestingProviders.add(row.providerNo());
       }
       Map<String, ProviderSummaryDTO> providers = requestingProviders.isEmpty() ? Map.of()
-              : SpringUtils.getBean(ProviderDao.class).getProviderSummariesByIds(requestingProviders);
+              : this.providerDao.getProviderSummariesByIds(requestingProviders);
       Map<Integer, Map<String, String>> extensions = new HashMap<>();
-      for (ConsultationRequestExt ext : SpringUtils.getBean(ConsultationRequestExtDao.class)
+      for (ConsultationRequestExt ext : this.consultationRequestExtDao
               .getConsultationRequestExts(rows.stream().map(ConsultationListRow::id).toList())) {
          Map<String, String> values = extensions.computeIfAbsent(ext.getRequestId(), ignored -> new HashMap<>());
          // The chart's legacy key lookup took the first match; the team list's map took the last.

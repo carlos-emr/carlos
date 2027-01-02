@@ -71,6 +71,7 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.web.GroupNoteCopies.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class);
         createAndRegisterMock(SystemPreferencesDao.class);
         createAndRegisterMock(ProgramManager2.class);

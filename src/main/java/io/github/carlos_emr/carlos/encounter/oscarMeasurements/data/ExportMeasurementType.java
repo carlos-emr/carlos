@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
@@ -55,10 +56,15 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidatio
  */
 public class ExportMeasurementType {
 
+    private final ValidationsDao validationsDao;
+
     /**
      * Creates a new instance of ExportMeasurementType
+     *
+     * @param validationsDao ValidationsDao repository used to look up validation rules by name
      */
-    public ExportMeasurementType() {
+    public ExportMeasurementType(ValidationsDao validationsDao) {
+        this.validationsDao = validationsDao;
     }
 
     private XmlElement createXMLMeasurement(String type, String typeDesc, String typeDisplayName, String measuringInstrc) {
@@ -97,7 +103,7 @@ public class ExportMeasurementType {
     public XmlElement exportElement(EctMeasurementTypesBean mtb) {
         XmlElement measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
 
-        EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler();
+        EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler(validationsDao);
         EctValidationsBean v = valBeanHandler.getValidation(mtb.getValidationName()); //(EctValidationsBean) validationRules.get(i);
         measurement.addContent(createXMLValidation(v.getName(), v.getMaxValue(), v.getMinValue(), v.getIsDate(), v.getIsNumeric(), v.getRegularExp(), v.getMaxLength(), v.getMinLength()));
 
@@ -107,7 +113,7 @@ public class ExportMeasurementType {
     public String export(EctMeasurementTypesBean mtb) {
         XmlElement measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
 
-        EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler();
+        EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler(validationsDao);
         EctValidationsBean v = valBeanHandler.getValidation(mtb.getValidationName()); //(EctValidationsBean) validationRules.get(i);
         measurement.addContent(createXMLValidation(v.getName(), v.getMaxValue(), v.getMinValue(), v.getIsDate(), v.getIsNumeric(), v.getRegularExp(), v.getMaxLength(), v.getMinLength()));
 

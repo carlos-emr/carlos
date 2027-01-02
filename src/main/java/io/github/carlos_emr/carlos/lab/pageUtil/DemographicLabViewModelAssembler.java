@@ -67,6 +67,7 @@ public class DemographicLabViewModelAssembler {
     private final SecurityInfoManager rights;
     private final PatientLabRoutingDao patientLabRoutingDao;
     private final CdsSourceFieldPresenceResolver cdsSourceFields;
+    private final LabServiceDateCache labServiceDateCache;
 
     /**
      * Creates the assembler.
@@ -74,14 +75,17 @@ public class DemographicLabViewModelAssembler {
      * @param rights SecurityInfoManager privilege service
      * @param patientLabRoutingDao PatientLabRoutingDao routing lookup repository
      * @param cdsSourceFields CdsSourceFieldPresenceResolver CDS import link resolver
+     * @param labServiceDateCache LabServiceDateCache bounded HL7 service date cache
      */
     public DemographicLabViewModelAssembler(
             SecurityInfoManager rights,
             PatientLabRoutingDao patientLabRoutingDao,
-            CdsSourceFieldPresenceResolver cdsSourceFields) {
+            CdsSourceFieldPresenceResolver cdsSourceFields,
+            LabServiceDateCache labServiceDateCache) {
         this.rights = rights;
         this.patientLabRoutingDao = patientLabRoutingDao;
         this.cdsSourceFields = cdsSourceFields;
+        this.labServiceDateCache = labServiceDateCache;
     }
 
     /**
@@ -111,7 +115,7 @@ public class DemographicLabViewModelAssembler {
         Collections.sort(labs);
 
         Function<LabResultData, Date> serviceDates = LabServiceDateCache.forDisplay(
-                labs, lab -> resolveServiceDate(user, lab));
+                labServiceDateCache, labs, lab -> resolveServiceDate(user, lab));
 
         String ctx = request.getContextPath() == null ? "" : request.getContextPath();
         List<DemographicLabViewModel.Row> rows = new ArrayList<>(labs.size());

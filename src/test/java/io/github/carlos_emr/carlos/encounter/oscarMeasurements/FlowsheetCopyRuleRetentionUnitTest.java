@@ -64,7 +64,6 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -76,7 +75,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -116,7 +114,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
 
     private MeasurementTemplateFlowSheetConfig configuration;
     private MeasurementTypeImportService importService;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
+    private EctMeasurementTypeBeanHandler measurementTypeLookups;
 
     @BeforeEach
     void createUnregisteredConfiguration() throws Exception {
@@ -132,12 +130,8 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         // MeasurementInfo looks the manager up when it is constructed; the rules under test only
         // ask it about recorded measurements, never about the patient.
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class);
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        measurementTypeLookups.close();
+        measurementTypeLookups = mock(EctMeasurementTypeBeanHandler.class);
+        configuration.setMeasurementTypeBeanHandler(measurementTypeLookups);
     }
 
     @Test
@@ -1114,14 +1108,14 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<condition type='getDataAsDouble' value='&gt;= 7'/></rule></ruleset>"
                 + "</item></flowsheet>");
         int importsBeforeCopy = Mockito.mockingDetails(importService).getInvocations().size();
-        int handlerLookupsBeforeCopy = measurementTypeLookups.constructed().size();
+        int handlerLookupsBeforeCopy = Mockito.mockingDetails(measurementTypeLookups).getInvocations().size();
 
         try (var ruleCreators = mockConstruction(RuleBaseCreator.class);
                 MockedStatic<DroolsHelper> drools = mockStatic(DroolsHelper.class, Mockito.CALLS_REAL_METHODS)) {
             MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
             assertThat(Mockito.mockingDetails(importService).getInvocations()).hasSize(importsBeforeCopy);
-            assertThat(measurementTypeLookups.constructed()).hasSize(handlerLookupsBeforeCopy);
+            assertThat(Mockito.mockingDetails(measurementTypeLookups).getInvocations()).hasSize(handlerLookupsBeforeCopy);
             assertThat(ruleCreators.constructed()).isEmpty();
             drools.verifyNoInteractions();
             assertThat(copy.ruleBase).isSameAs(base.ruleBase);

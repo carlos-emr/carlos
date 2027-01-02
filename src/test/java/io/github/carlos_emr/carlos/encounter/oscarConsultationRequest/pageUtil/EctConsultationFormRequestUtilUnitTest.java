@@ -93,21 +93,42 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     @Mock
     private LoggedInInfo mockLoggedInInfo;
 
+    @Mock
+    private io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao mockProviderDao;
+
+    @Mock
+    private io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao mockConsultDocsDao;
+
+    @Mock
+    private io.github.carlos_emr.carlos.managers.LookupListManager mockLookupListManager;
+
+    @Mock
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager mockSecurityInfoManager;
+
+    @Mock
+    private io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao mockProfessionalSpecialistDao;
+
+    @Mock
+    private io.github.carlos_emr.carlos.commn.dao.ClinicDAO mockClinicDao;
+
     private EctConsultationFormRequestUtil consultationFormRequestUtil;
 
     @BeforeEach
     void setUp() {
-        // EctConsultationFormRequestUtil's field initializers call SpringUtils.getBean(...)
-        // for every collaborator — register them all before constructing it.
-        registerMock(DemographicManager.class, mockDemographicManager);
-        registerMock(ConsultationRequestDao.class, mockConsultationRequestDao);
-        registerMock(ConsultationRequestExtDao.class, mockConsultationRequestExtDao);
-        registerMock(ConsultationServiceDao.class, mockConsultationServiceDao);
-        registerMock(ContactDao.class, mockContactDao);
-        registerMock(ContactSpecialtyDao.class, mockContactSpecialtyDao);
-        registerMock(FaxJobDao.class, mockFaxJobDao);
-        registerMock(FaxClientLogDao.class, mockFaxClientLogDao);
-        consultationFormRequestUtil = new EctConsultationFormRequestUtil();
+        consultationFormRequestUtil = new EctConsultationFormRequestUtil(
+                mockConsultationRequestDao,
+                mockConsultationRequestExtDao,
+                mockConsultationServiceDao,
+                mockDemographicManager,
+                mockContactDao,
+                mockFaxClientLogDao,
+                mockProviderDao,
+                mockConsultDocsDao,
+                mockLookupListManager,
+                mockSecurityInfoManager,
+                mockProfessionalSpecialistDao,
+                mockClinicDao,
+                mockContactSpecialtyDao);
     }
 
     private static ConsultationServices service(String description) {
@@ -271,10 +292,22 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     @DisplayName("should classify joined fax rows without loading jobs individually")
     void shouldClassifyFaxHistory_fromJoinedRows(String specialistFax, String destination) {
         var logDao = mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class, logDao);
         var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
         specialist.setFaxNumber(specialistFax);
-        var util = new EctConsultationFormRequestUtil();
+        var util = new EctConsultationFormRequestUtil(
+                mockConsultationRequestDao,
+                mockConsultationRequestExtDao,
+                mockConsultationServiceDao,
+                mockDemographicManager,
+                mockContactDao,
+                logDao,
+                mockProviderDao,
+                mockConsultDocsDao,
+                mockLookupListManager,
+                mockSecurityInfoManager,
+                mockProfessionalSpecialistDao,
+                mockClinicDao,
+                mockContactSpecialtyDao);
         org.springframework.test.util.ReflectionTestUtils.setField(util, "professionalSpecialist", specialist);
         var main = new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
                 destination, "Specialist", io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.SENT, new java.util.Date(1000L));
@@ -342,6 +375,8 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         return link;
     }
 
+    private io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao activeDirectory;
+
     /** Runs the chart's request load with the health care team on, as its Print does. */
     private EctConsultationFormRequestUtil load(boolean demographicRead) {
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
@@ -349,12 +384,24 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
                 .when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(), eq("_demographic"), eq("r"),
                         org.mockito.ArgumentMatchers.<String>isNull()))
                 .thenReturn(demographicRead);
-        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
         var properties = io.github.carlos_emr.CarlosProperties.getInstance();
         String previous = properties.getProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS");
         properties.setProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
         try {
-            var util = new EctConsultationFormRequestUtil();
+            var util = new EctConsultationFormRequestUtil(
+                    mockConsultationRequestDao,
+                    mockConsultationRequestExtDao,
+                    mockConsultationServiceDao,
+                    mockDemographicManager,
+                    mockContactDao,
+                    mockFaxClientLogDao,
+                    mockProviderDao,
+                    mockConsultDocsDao,
+                    mockLookupListManager,
+                    security,
+                    activeDirectory != null ? activeDirectory : mockProfessionalSpecialistDao,
+                    mockClinicDao,
+                    mockContactSpecialtyDao);
             util.estRequestFromId(mockLoggedInInfo, "77");
             return util;
         } finally {
@@ -373,7 +420,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         unrelated.setProfessionalLetters("MD");
         unrelated.setPhoneNumber("555-0900");
         org.mockito.Mockito.lenient().when(directory.find(40)).thenReturn(unrelated);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class, directory);
+        activeDirectory = directory;
         return directory;
     }
 
@@ -453,7 +500,7 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         unrelated.setFaxNumber("555-0999");
         unrelated.setStreetAddress("99 Elsewhere St");
         org.mockito.Mockito.lenient().when(directory.find((Object) 77)).thenReturn(unrelated);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class, directory);
+        activeDirectory = directory;
         return directory;
     }
 

@@ -36,11 +36,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.service.PatientSetService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,7 +77,10 @@ class PatientSetControllerUnitTest {
     private final DemographicManager patients = mock(DemographicManager.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final SecurityInfoManager.PrivilegeSnapshot patientRights = mock(SecurityInfoManager.PrivilegeSnapshot.class);
-    private final PatientSetController controller = new PatientSetController(new PatientSetService(sets, patients), patients, rights);
+    private final ReportCohortAccessResolver cohortAccessResolver = new ReportCohortAccessResolver(
+            rights, mock(ProviderDataDao.class), mock(DemographicDao.class), mock(SiteDao.class), () -> false);
+    private final PatientSetController controller = new PatientSetController(
+            new PatientSetService(sets, patients), patients, rights, cohortAccessResolver);
     private PageServletFixture pages;
 
     @BeforeEach

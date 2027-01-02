@@ -76,7 +76,7 @@ class ClinicalReportsJspIntegrationTest {
     private static final String SECOND_KEY = "FAKE-key-2&amp;\"";
     /** The one patient the signed-in user may not open: every lookup is refused, as the manager refuses it. */
     private static final int LOCKED = 990901;
-    private static final ClinicalReportsViewModelAssembler ASSEMBLER = new ClinicalReportsViewModelAssembler();
+    private static ClinicalReportsViewModelAssembler ASSEMBLER;
 
     @TempDir
     static Path directory;
@@ -86,6 +86,10 @@ class ClinicalReportsJspIntegrationTest {
     static void startServer() throws Exception {
         DemographicSetsDao patientSets = mock(DemographicSetsDao.class);
         when(patientSets.findSetNames()).thenReturn(List.of());
+        MeasurementTypeLoader measurementTypeLoader = mock(MeasurementTypeLoader.class);
+        ASSEMBLER = new ClinicalReportsViewModelAssembler(
+                measurementTypeLoader,
+                new io.github.carlos_emr.carlos.report.data.DemographicSets(patientSets));
         ProviderDataDao providers = mock(ProviderDataDao.class);
         when(providers.findAll(false)).thenReturn(List.of());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -103,7 +107,7 @@ class ClinicalReportsJspIntegrationTest {
                 .grantRole("doctor", "r", security)
                 .bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(MeasurementTypeLoader.class, mock(MeasurementTypeLoader.class))
+                .bean(MeasurementTypeLoader.class, measurementTypeLoader)
                 .bean(DemographicSetsDao.class, patientSets)
                 .bean(ProviderDataDao.class, providers)
                 .start();

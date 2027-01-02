@@ -69,7 +69,8 @@ class ChartNotesReadJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .controller(ChartWindowController.class, () -> new ChartWindowController(
                         new NamedPatientAccess(security), security, mock(NoteBrowserViewModelAssembler.class),
-                        selectedRoles, demographics, programs, calculators, preferences, systemPreferences))
+                        selectedRoles, demographics, programs, calculators, preferences, systemPreferences,
+                        mock(GroupNoteCopies.class)))
                 .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, demographics)
                 .bean(ProgramManager2.class, programs)

@@ -7,13 +7,12 @@ package io.github.carlos_emr.carlos.integration.smart.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpSessionEvent;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -21,7 +20,9 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.util.HttpSessionMutexListener;
 import org.springframework.web.util.WebUtils;
 
@@ -86,12 +87,10 @@ class SmartSessionBindingUnitTest {
         }
         var binding = SmartSessionBinding.forSession(restored);
         var revoker = mock(SmartGrantRevocationCollaborator.class);
-        try (var spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
-            restored.invalidate();
-            verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of("digest"));
-            verifyNoMoreInteractions(revoker);
-        }
+        SmartSessionBinding.registerRevoker(restored.getServletContext(), () -> revoker);
+        restored.invalidate();
+        verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of("digest"));
+        verifyNoMoreInteractions(revoker);
         assertThat(binding.isLive()).isFalse();
     }
 
@@ -101,12 +100,10 @@ class SmartSessionBindingUnitTest {
         var binding = SmartSessionBinding.forSession(session);
         binding.trackLaunch("digest");
         var revoker = mock(SmartGrantRevocationCollaborator.class);
-        try (var spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
-            session.invalidate();
-            verify(revoker).revokeSessionOnLogout(List.of(), List.of("digest"));
-            verifyNoMoreInteractions(revoker);
-        }
+        SmartSessionBinding.registerRevoker(session.getServletContext(), () -> revoker);
+        session.invalidate();
+        verify(revoker).revokeSessionOnLogout(List.of(), List.of("digest"));
+        verifyNoMoreInteractions(revoker);
         assertThat(binding.isLive()).isFalse();
     }
 
@@ -117,11 +114,40 @@ class SmartSessionBindingUnitTest {
         binding.trackGrant("grant");
         var revoker = mock(SmartGrantRevocationCollaborator.class);
         when(revoker.revokeSessionOnLogout(List.of("grant"), List.of())).thenThrow(new IllegalStateException());
-        try (var spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(SmartGrantRevocationCollaborator.class)).thenReturn(revoker);
-            session.invalidate();
-            verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of());
-        }
+        SmartSessionBinding.registerRevoker(session.getServletContext(), () -> revoker);
+        session.invalidate();
+        verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of());
+        assertThat(binding.isLive()).isFalse();
+    }
+
+    @Test
+    void shouldSkipCleanupCleanly_whenNoRevokerIsRegistered() {
+        var session = new MockHttpSession();
+        var binding = SmartSessionBinding.forSession(session);
+        binding.trackGrant("grant");
+        session.invalidate();
+        assertThat(binding.isLive()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldRegisterLazySupplierWithoutResolvingRevoker_whenServletContextIsSet() {
+        ObjectProvider<SmartGrantRevocationCollaborator> provider = mock(ObjectProvider.class);
+        var revoker = mock(SmartGrantRevocationCollaborator.class);
+        when(provider.getIfAvailable()).thenReturn(revoker);
+        var servletContext = new MockServletContext();
+
+        new SmartSessionRevocationRegistrar(provider).setServletContext(servletContext);
+
+        verify(provider, never()).getIfAvailable();
+        var session = new MockHttpSession(servletContext);
+        var binding = SmartSessionBinding.forSession(session);
+        binding.trackGrant("grant");
+        session.invalidate();
+
+        verify(provider).getIfAvailable();
+        verify(revoker).revokeSessionOnLogout(List.of("grant"), List.of());
+        verifyNoMoreInteractions(revoker);
         assertThat(binding.isLive()).isFalse();
     }
 }

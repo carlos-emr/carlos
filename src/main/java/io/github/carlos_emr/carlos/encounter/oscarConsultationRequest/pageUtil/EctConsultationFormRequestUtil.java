@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -138,17 +137,65 @@ public class EctConsultationFormRequestUtil {
 
 	public boolean isEReferral = false;
 
-	private final ConsultationRequestDao consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
-	private final ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
-	private final ConsultationServiceDao consultationServiceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
-	private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-	private final ContactDao contactDao = SpringUtils.getBean(ContactDao.class);
-    private final FaxClientLogDao faxClientLogDao = SpringUtils.getBean(FaxClientLogDao.class);
+	private final ConsultationRequestDao consultationRequestDao;
+	private final ConsultationRequestExtDao consultationRequestExtDao;
+	private final ConsultationServiceDao consultationServiceDao;
+	private final DemographicManager demographicManager;
+	private final ContactDao contactDao;
+    private final FaxClientLogDao faxClientLogDao;
+    private final ProviderDao providerDao;
+    private final ConsultDocsDao consultDocsDao;
+    private final LookupListManager lookupListManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final ClinicDAO clinicDao;
+    private final ContactSpecialtyDao contactSpecialtyDao;
 
     private final boolean bMultisites = IsPropertiesOn.isMultisitesEnable();
 
     private FaxRecipient specialistFaxLog;
     private Set<FaxRecipient> copyToFaxLog;
+
+    /**
+     * Creates an unbacked instance for pure DTO and overlay tests that read or write public fields
+     * without invoking DAO or manager methods.
+     */
+    public EctConsultationFormRequestUtil() {
+        this(null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * Creates an instance wired with all DAOs and managers used by its {@code est*()} and lookup methods.
+     */
+    @SuppressWarnings("java:S107")
+    public EctConsultationFormRequestUtil(
+            ConsultationRequestDao consultationRequestDao,
+            ConsultationRequestExtDao consultationRequestExtDao,
+            ConsultationServiceDao consultationServiceDao,
+            DemographicManager demographicManager,
+            ContactDao contactDao,
+            FaxClientLogDao faxClientLogDao,
+            ProviderDao providerDao,
+            ConsultDocsDao consultDocsDao,
+            LookupListManager lookupListManager,
+            SecurityInfoManager securityInfoManager,
+            ProfessionalSpecialistDao professionalSpecialistDao,
+            ClinicDAO clinicDao,
+            ContactSpecialtyDao contactSpecialtyDao) {
+        this.consultationRequestDao = consultationRequestDao;
+        this.consultationRequestExtDao = consultationRequestExtDao;
+        this.consultationServiceDao = consultationServiceDao;
+        this.demographicManager = demographicManager;
+        this.contactDao = contactDao;
+        this.faxClientLogDao = faxClientLogDao;
+        this.providerDao = providerDao;
+        this.consultDocsDao = consultDocsDao;
+        this.lookupListManager = lookupListManager;
+        this.securityInfoManager = securityInfoManager;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.clinicDao = clinicDao;
+        this.contactSpecialtyDao = contactSpecialtyDao;
+    }
 
     public boolean estPatient(LoggedInInfo loggedInInfo, String demographicNo) {
 
@@ -199,8 +246,7 @@ public class EctConsultationFormRequestUtil {
         boolean verdict = true;
         teamVec = new Vector();
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        for (String teamName : dao.getActiveTeams()) {
+        for (String teamName : this.providerDao.getActiveTeams()) {
             if (teamName != null && !teamName.equals("")) {
                 teamVec.add(teamName);
             }
@@ -212,8 +258,7 @@ public class EctConsultationFormRequestUtil {
         boolean verdict = true;
         teamVec = new Vector();
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        for (String teamName : dao.getActiveTeams()) {
+        for (String teamName : this.providerDao.getActiveTeams()) {
             if (teamName != null && !teamName.equals("")) {
                 teamVec.add(teamName);
             }
@@ -224,8 +269,7 @@ public class EctConsultationFormRequestUtil {
     public boolean estTeamsBySite(String providerNo) {
         boolean verdict = true;
         teamVec = new Vector();
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        for (String teamName : dao.getActiveTeamsViaSites(providerNo)) {
+        for (String teamName : this.providerDao.getActiveTeamsViaSites(providerNo)) {
             if (teamName != null && !teamName.equals("")) {
                 teamVec.add(teamName);
             }
@@ -238,8 +282,7 @@ public class EctConsultationFormRequestUtil {
         boolean verdict = true;
         teamVec = new Vector();
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        for (String teamName : dao.getUniqueTeams()) {
+        for (String teamName : this.providerDao.getUniqueTeams()) {
             if (teamName != null && !teamName.equals("")) {
                 teamVec.add(teamName);
             }
@@ -257,8 +300,7 @@ public class EctConsultationFormRequestUtil {
         ConsultationRequest cr = consultationRequestDao.getConsultation(Integer.parseInt(id));
         List<ConsultationRequestExt> extras = cr == null ? List.of() : consultationRequestExtDao.getConsultationRequestExts(cr.getId());
         if (editing && cr != null) {
-            editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class).findByRequestId(cr.getId()));
+            editVersion = ConsultationEditVersion.of(cr, extras, this.consultDocsDao.findByRequestId(cr.getId()));
         }
         return loadStoredRequest(loggedInInfo, id, cr, extras);
     }
@@ -337,7 +379,7 @@ public class EctConsultationFormRequestUtil {
 					&& cr.getAppointmentInstructions() != null
 					&& !cr.getAppointmentInstructions().isEmpty()) {
 				instructionLabel = ConsultationPreviewOverlay.appointmentInstructionLabelResolver(
-						loggedInInfo, SpringUtils.getBean(LookupListManager.class))
+						loggedInInfo, this.lookupListManager)
 						.apply(cr.getAppointmentInstructions());
 			}
 			setAppointmentInstructionsLabel( instructionLabel );
@@ -435,8 +477,8 @@ public class EctConsultationFormRequestUtil {
      * ProfessionalSpecialist#healthCareTeamConsultant}). Reading the patient's team contact
      * requires {@code _demographic} read rights, as it always has.
      */
-    private static ProfessionalSpecialist healthCareTeamConsultant(LoggedInInfo loggedInInfo, ProfessionalContact contact) {
-        if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+    private ProfessionalSpecialist healthCareTeamConsultant(LoggedInInfo loggedInInfo, ProfessionalContact contact) {
+        if (!this.securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         return ProfessionalSpecialist.healthCareTeamConsultant(contact);
@@ -470,8 +512,7 @@ public class EctConsultationFormRequestUtil {
 
         String retval = "";
 
-        ProfessionalSpecialistDao dao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-        ProfessionalSpecialist ps = dao.find(ConversionUtils.fromIntString(id));
+        ProfessionalSpecialist ps = this.professionalSpecialistDao.find(ConversionUtils.fromIntString(id));
         if (ps != null) {
             retval = ps.getFormattedTitle();
             specPhone = ps.getPhoneNumber();
@@ -502,8 +543,7 @@ public class EctConsultationFormRequestUtil {
         MiscUtils.getLogger().debug("in Get SPECAILISTS EMAIL \n\n" + id);
         String retval = "";
 
-        ProfessionalSpecialistDao dao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-        ProfessionalSpecialist ps = dao.find(ConversionUtils.fromIntString(id));
+        ProfessionalSpecialist ps = this.professionalSpecialistDao.find(ConversionUtils.fromIntString(id));
         if (ps != null) {
             if (specEmail == null || specEmail.equalsIgnoreCase("null")) {
                 specEmail = new String();
@@ -516,8 +556,7 @@ public class EctConsultationFormRequestUtil {
     public String getProviderTeam(String id) {
         if (id == null || id.length() == 0)
             return "";
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        Provider p = dao.getProvider(id);
+        Provider p = this.providerDao.getProvider(id);
         if (p != null) {
             return p.getTeam();
         }
@@ -528,8 +567,7 @@ public class EctConsultationFormRequestUtil {
         if (id == null || id.length() == 0)
             return "";
 
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        Provider p = dao.getProvider(id);
+        Provider p = this.providerDao.getProvider(id);
         if (p != null) {
             return p.getFormattedName();
         }
@@ -537,8 +575,7 @@ public class EctConsultationFormRequestUtil {
     }
 
     public String getFamilyDoctor() {
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        List<Provider> ps = dao.getProviderByPatientId(ConversionUtils.fromIntString(demoNo));
+        List<Provider> ps = this.providerDao.getProviderByPatientId(ConversionUtils.fromIntString(demoNo));
         if (ps.isEmpty()) {
             return "";
         }
@@ -568,10 +605,8 @@ public class EctConsultationFormRequestUtil {
     }
 
     public String getClinicName() {
-        ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
-
         String retval = new String();
-        Clinic clinic = clinicDao.getClinic();
+        Clinic clinic = this.clinicDao.getClinic();
         if (clinic != null) {
             retval = clinic.getClinicName();
         }
@@ -762,13 +797,12 @@ public class EctConsultationFormRequestUtil {
      * @return String the id of a team specialty, or "0"
      */
     public String getHealthCareTeamRole() {
-        ContactSpecialtyDao specialties = SpringUtils.getBean(ContactSpecialtyDao.class);
         int serviceId = ConversionUtils.fromIntString(service);
         ConsultationServices consultationService = serviceId > 0 ? consultationServiceDao.find(serviceId) : null;
         ContactSpecialty specialty = consultationService == null ? null
-                : specialties.findBySpecialty(consultationService.getServiceDesc());
+                : this.contactSpecialtyDao.findBySpecialty(consultationService.getServiceDesc());
         if (specialty == null) {
-            specialty = specialties.findBySpecialty("other");
+            specialty = this.contactSpecialtyDao.findBySpecialty("other");
         }
         return specialty == null ? "0" : specialty.getId().toString();
     }

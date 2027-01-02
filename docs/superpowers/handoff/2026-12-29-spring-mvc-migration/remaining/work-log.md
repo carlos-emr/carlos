@@ -438,6 +438,12 @@ Next: push + DCO + PR draft body update, then immediately launch 12 strictly dis
 - Verified `7/7` static `.html` SHA-384 SRI hashes for `js/carlosPage.js` (`sha384-+NpCrBMBL6UwSGksZ+Hi3e9LzNAa+ZgDc8UE8cFZ8u0PrQD/p0GFF2m281uJz33W`).
 - Kept `remaining/handoff-micro-js.md` for the post-merge deferred sweep across `billing/`, `rx/`, `mcedt/`, `mds/`, `inboxhub/`, and `form/`.
 
+## 2027-01-02 — Pushed A+B+C (`37b0efc35`) and merged Helper D (`dc4a4e89e`, `38/39` Wave C classes)
+
+- Pushed A+B+C batch at `37b0efc357cdea03e07be16255ce0268bd8d3be3` (Gitleaks `0` leaks, DCO `#issuecomment-8299868925`, deleted 3 merged helper branches). Removed `rx/writeScript` from rule `1099`, verified `2,328/2,328` Surefire (`1` skip), `4/4` Chromium checks, Node shards `11,031` pass / `0` fail / `4` env skips (`carlos-page` + `echart-note-filter-summary` re-run `52/52` isolated), `3,498` static asset refs (`0` broken), and compacted `release-2026.08-node-cases.json` (`11,568` lines).
+- Merged `claude/fervent-wozniak-c3t9dk-wavec-domains` (`dc4a4e89e`; `0` conflicts; `0` `test-context-full.xml` edits), tombstoned all `19` deleted source coverage floors, removed stale `caisirole:SecurityAccess` Javadoc in `ClassicChartViewModelAssembler.java:67`, preserved `HRMUtil.java` recipe in `remaining/integration.md`, and deleted `remaining/handoff-wavec-domains.md`.
+
+
 
 
 

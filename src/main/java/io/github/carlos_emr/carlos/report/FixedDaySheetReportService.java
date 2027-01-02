@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,15 +42,11 @@ public class FixedDaySheetReportService {
     private final ReportCohortAccessResolver cohortAccessResolver;
 
     @Autowired
-    public FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager) {
-        this(reports, securityInfoManager, null);
-    }
-
-    FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager,
-                               ReportCohortAccessResolver cohortAccessResolver) {
+    public FixedDaySheetReportService(FixedJasperReportDao reports, SecurityInfoManager securityInfoManager,
+                                      ReportCohortAccessResolver cohortAccessResolver) {
         this.reports = reports;
         this.securityInfoManager = securityInfoManager;
-        this.cohortAccessResolver = cohortAccessResolver;
+        this.cohortAccessResolver = Objects.requireNonNull(cohortAccessResolver, "ReportCohortAccessResolver is required");
     }
 
     /** The single allowlist for bundled template names and their trusted resource paths. */
@@ -148,7 +145,7 @@ public class FixedDaySheetReportService {
     }
 
     private ReportCohortAccessResolver resolver() {
-        return cohortAccessResolver != null ? cohortAccessResolver : ReportCohortAccessResolver.fromSpring();
+        return cohortAccessResolver;
     }
 
     private boolean isCallerRestricted(LoggedInInfo loggedInInfo) {

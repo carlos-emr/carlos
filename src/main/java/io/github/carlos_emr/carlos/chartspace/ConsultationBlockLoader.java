@@ -34,9 +34,13 @@ import java.util.function.BiFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,9 +70,14 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
     private final BiFunction<LoggedInInfo, Integer, EctViewConsultationRequestsUtil> requests;
 
     @Autowired
-    public ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao) {
+    public ConsultationBlockLoader(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao,
+                                   ConsultationRequestDao consultationRequestDao,
+                                   DemographicManager demographicManager,
+                                   ProviderDao providerDao,
+                                   ConsultationRequestExtDao consultationRequestExtDao) {
         this(securityInfoManager, userPropertyDao, (info, demographicNo) -> {
-            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil();
+            EctViewConsultationRequestsUtil util = new EctViewConsultationRequestsUtil(
+                    consultationRequestDao, demographicManager, providerDao, consultationRequestExtDao);
             // false only when the read failed (loadFailed): the box says so rather than show none.
             return util.estConsultationVecByDemographic(info, String.valueOf(demographicNo)) ? util : null;
         });

@@ -41,6 +41,7 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,14 +60,14 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve default location when currentLocationId equals sentinel \"0\"")
     void shouldResolveDefaultLocation_whenCurrentLocationIdIsZero() {
-        OscarCommLocationsDao dao = createAndRegisterMock(OscarCommLocationsDao.class);
+        OscarCommLocationsDao dao = mock(OscarCommLocationsDao.class);
         OscarCommLocations loc = new OscarCommLocations();
         loc.setId(42);
         when(dao.findByCurrent1(1)).thenReturn(Collections.singletonList(loc));
 
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
 
-        String result = bean.getCurrentLocationId();
+        String result = bean.getCurrentLocationId(dao);
 
         assertThat(result).isEqualTo("42");
         verify(dao).findByCurrent1(1);
@@ -75,11 +76,11 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not query DAO when currentLocationId already set to a non-sentinel value")
     void shouldSkipDaoLookup_whenCurrentLocationIdAlreadySet() {
-        OscarCommLocationsDao dao = createAndRegisterMock(OscarCommLocationsDao.class);
+        OscarCommLocationsDao dao = mock(OscarCommLocationsDao.class);
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
         injectDependency(bean, "currentLocationId", "7");
 
-        String result = bean.getCurrentLocationId();
+        String result = bean.getCurrentLocationId(dao);
 
         assertThat(result).isEqualTo("7");
         verify(dao, never()).findByCurrent1(1);
@@ -88,12 +89,12 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return sentinel when DAO returns null")
     void shouldReturnSentinel_whenDaoReturnsNull() {
-        OscarCommLocationsDao dao = createAndRegisterMock(OscarCommLocationsDao.class);
+        OscarCommLocationsDao dao = mock(OscarCommLocationsDao.class);
         when(dao.findByCurrent1(1)).thenReturn(null);
 
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
 
-        String result = bean.getCurrentLocationId();
+        String result = bean.getCurrentLocationId(dao);
 
         assertThat(result).isEqualTo("0");
     }
@@ -101,12 +102,12 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return sentinel when DAO returns empty list (no IndexOutOfBoundsException)")
     void shouldReturnSentinel_whenDaoReturnsEmptyList() {
-        OscarCommLocationsDao dao = createAndRegisterMock(OscarCommLocationsDao.class);
+        OscarCommLocationsDao dao = mock(OscarCommLocationsDao.class);
         when(dao.findByCurrent1(1)).thenReturn(Collections.emptyList());
 
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
 
-        String result = bean.getCurrentLocationId();
+        String result = bean.getCurrentLocationId(dao);
 
         assertThat(result).isEqualTo("0");
     }
@@ -114,7 +115,7 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve default location when sentinel set via a different String instance")
     void shouldResolveDefaultLocation_whenSentinelIsDifferentStringInstance() {
-        OscarCommLocationsDao dao = createAndRegisterMock(OscarCommLocationsDao.class);
+        OscarCommLocationsDao dao = mock(OscarCommLocationsDao.class);
         OscarCommLocations loc = new OscarCommLocations();
         loc.setId(9);
         when(dao.findByCurrent1(1)).thenReturn(List.of(loc));
@@ -123,7 +124,7 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
         // A non-interned "0" instance - reference equality (== "0") would have failed here.
         injectDependency(bean, "currentLocationId", String.valueOf(new char[]{'0'}));
 
-        String result = bean.getCurrentLocationId();
+        String result = bean.getCurrentLocationId(dao);
 
         assertThat(result).isEqualTo("9");
         verify(dao).findByCurrent1(1);
@@ -132,14 +133,15 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should list every inbox message when one message has no type")
     void shouldListEveryInboxMessage_whenOneMessageHasNoType() {
-        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        OscarCommLocationsDao locationsDao = mock(OscarCommLocationsDao.class);
+        FormsDao formsDao = mock(FormsDao.class);
         List<Object[]> rows = new ArrayList<>();
         rows.add(inboxRow(301, 2));
         rows.add(inboxRow(302, null));
         rows.add(inboxRow(303, 3));
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
 
-        Vector<MsgDisplayMessage> listed = localBean().estInbox(null, 1);
+        Vector<MsgDisplayMessage> listed = localBean().estInbox(locationsDao, formsDao, null, 1);
 
         assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("301", "302", "303");
         assertThat(listed).extracting(MsgDisplayMessage::getType).containsExactly(2, 0, 3);
@@ -148,13 +150,14 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should list every deleted message when one message has no type")
     void shouldListEveryDeletedMessage_whenOneMessageHasNoType() {
-        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        OscarCommLocationsDao locationsDao = mock(OscarCommLocationsDao.class);
+        FormsDao formsDao = mock(FormsDao.class);
         List<Object[]> rows = new ArrayList<>();
         rows.add(inboxRow(401, null));
         rows.add(inboxRow(402, 2));
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
 
-        Vector<MsgDisplayMessage> listed = localBean().estDeletedInbox(null, 1);
+        Vector<MsgDisplayMessage> listed = localBean().estDeletedInbox(locationsDao, formsDao, null, 1);
 
         assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("401", "402");
     }
@@ -162,13 +165,13 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should list every patient message when one message has no type")
     void shouldListEveryPatientMessage_whenOneMessageHasNoType() {
-        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        FormsDao formsDao = mock(FormsDao.class);
         List<Object[]> rows = new ArrayList<>();
         rows.add(patientRow(501, null));
         rows.add(patientRow(502, 3));
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
 
-        Vector<MsgDisplayMessage> listed = localBean().estDemographicInbox(null, "77");
+        Vector<MsgDisplayMessage> listed = localBean().estDemographicInbox(formsDao, null, "77");
 
         assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("501", "502");
         assertThat(listed).extracting(MsgDisplayMessage::getType).containsExactly(0, 3);
@@ -177,12 +180,12 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should sort patient messages newest first when the Status heading is chosen")
     void shouldSortPatientMessagesNewestFirst_whenStatusHeadingIsChosen() {
-        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        FormsDao formsDao = mock(FormsDao.class);
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
 
-        localBean().estDemographicInbox("status", "77");
-        localBean().estDemographicInbox("!status", "77");
+        localBean().estDemographicInbox(formsDao, "status", "77");
+        localBean().estDemographicInbox(formsDao, "!status", "77");
 
         verify(formsDao, times(2)).runParameterizedNativeQuery(sql.capture(), anyMap());
         assertThat(sql.getAllValues()).allSatisfy(query -> {

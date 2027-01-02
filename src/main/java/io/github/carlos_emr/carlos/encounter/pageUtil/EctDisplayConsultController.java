@@ -44,9 +44,13 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -65,12 +69,24 @@ import org.springframework.stereotype.Controller;
 public class EctDisplayConsultController extends EctDisplayController {
     private static final String CMD = "consultation";
     private final UserPropertyDAO userPropertyDAO;
+    private final ConsultationRequestDao consultationRequestDao;
+    private final DemographicManager demographicManager;
+    private final ProviderDao providerDao;
+    private final ConsultationRequestExtDao consultationRequestExtDao;
 
     public EctDisplayConsultController(SecurityInfoManager securityInfoManager,
             OscarAppointmentDao oscarAppointmentDao,
-            UserPropertyDAO userPropertyDAO) {
+            UserPropertyDAO userPropertyDAO,
+            ConsultationRequestDao consultationRequestDao,
+            DemographicManager demographicManager,
+            ProviderDao providerDao,
+            ConsultationRequestExtDao consultationRequestExtDao) {
         super(securityInfoManager, oscarAppointmentDao);
         this.userPropertyDAO = userPropertyDAO;
+        this.consultationRequestDao = consultationRequestDao;
+        this.demographicManager = demographicManager;
+        this.providerDao = providerDao;
+        this.consultationRequestExtDao = consultationRequestExtDao;
     }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
@@ -95,7 +111,8 @@ public class EctDisplayConsultController extends EctDisplayController {
 
             //grab all consultations for patient and add list item for each
             EctViewConsultationRequestsUtil theRequests;
-            theRequests = new EctViewConsultationRequestsUtil();
+            theRequests = new EctViewConsultationRequestsUtil(
+                    consultationRequestDao, demographicManager, providerDao, consultationRequestExtDao);
             theRequests.estConsultationVecByDemographic(loggedInInfo, bean.demographicNo);
 
             //determine cut off period for highlighting

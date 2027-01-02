@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
@@ -98,16 +97,15 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             return null;
         }).when(failing).persist(any(ReportTemplates.class));
 
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            beans.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(failing);
-            assertThat(new ReportManager().addTemplate(null, upload, author))
+        ReportManager failingManager = new ReportManager(failing, mock(RBTGroupDao.class), security, transactionManager);
+        ReportManager realManager = new ReportManager(templates, mock(RBTGroupDao.class), security, transactionManager);
+        try {
+            assertThat(failingManager.addTemplate(null, upload, author))
                     .isEqualTo("Error: The report template could not be saved");
             assertThat(inserts.get()).isEqualTo(2);
             assertThat(templates.findAll()).noneMatch(row -> row.getTemplateTitle().startsWith(prefix));
 
-            beans.when(() -> SpringUtils.getBean(ReportTemplatesDao.class)).thenReturn(templates);
-            assertThat(new ReportManager().addTemplate(" ", upload, author))
+            assertThat(realManager.addTemplate(" ", upload, author))
                     .isEqualTo("Saved Successfully");
             var saved = templates.findAll().stream().filter(row -> row.getTemplateTitle().startsWith(prefix)).toList();
             assertThat(saved).extracting(ReportTemplates::getTemplateTitle)
@@ -128,9 +126,8 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
 
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            ReportManager manager = new ReportManager();
+        try {
+            ReportManager manager = new ReportManager(templates, mock(RBTGroupDao.class), security, transactionManager);
             assertThat(manager.addTemplate(null, "<report-list>" + first + templateXml(title + "é", "") + "</report-list>", author))
                     .isEqualTo("Error: The report title must be at most 80 characters");
             assertThat(manager.addTemplate(null, "<report-list>" + first + templateXml(title, "t".repeat(33)) + "</report-list>", author))
@@ -157,13 +154,12 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(author, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
 
-        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        try {
             String report = """
                     <report title="%s" description="%s"><type>%s</type><query>%s</query></report>
                     """.formatted(title, description, type, query);
             String upload = "<report-list>" + report + "</report-list>";
-            ReportManager manager = new ReportManager();
+            ReportManager manager = new ReportManager(templates, mock(RBTGroupDao.class), security, transactionManager);
             assertThat(manager.addTemplate(uuid, upload, author)).isEqualTo("Saved Successfully");
             ReportTemplates saved = templates.findByUuid(uuid);
             assertThat(saved).isNotNull();

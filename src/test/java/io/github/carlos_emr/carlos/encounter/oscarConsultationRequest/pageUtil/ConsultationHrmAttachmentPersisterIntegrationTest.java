@@ -177,10 +177,24 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
                     for (int row : rows) result.add(new HashMap<>(java.util.Map.of("relationship", row)));
                     return result;
                 });
+        var detailsFactory = new ConsultationRequestDetailsFactory(
+                requests, extensions,
+                mock(io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao.class),
+                demographics,
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao.class),
+                mock(ProviderDao.class),
+                attachments,
+                mock(io.github.carlos_emr.carlos.managers.LookupListManager.class),
+                security,
+                mock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class),
+                mock(io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao.class));
         var loader = new ConsultationEditSnapshotLoader(requests, extensions, attachments, security, panels, mock(UnavailableHrmAttachmentService.class),
                 mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class),
                 mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class),
-                new ConsultationFormValuesLoader(panels, demographics, mock(ProviderDao.class)));
+                new ConsultationFormValuesLoader(panels, demographics, mock(ProviderDao.class)),
+                detailsFactory);
         var proxy = new ProxyFactory(loader);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

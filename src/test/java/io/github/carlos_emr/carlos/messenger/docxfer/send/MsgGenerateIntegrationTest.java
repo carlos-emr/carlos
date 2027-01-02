@@ -61,6 +61,7 @@ public class MsgGenerateIntegrationTest {
     private JdbcTemplate jdbc;
     private MockedStatic<SpringUtils> spring;
     private DataSource source;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao documentTransferDao;
 
     @BeforeEach
     void createOwnedDatabase() throws SQLException {
@@ -83,10 +84,9 @@ public class MsgGenerateIntegrationTest {
         jdbc.update("INSERT INTO provider VALUES ('101', 'FAKE clinician', 'A')");
         jdbc.update("INSERT INTO demographic (demographic_no, provider_no, last_name, first_name) "
                 + "VALUES (101, '101', 'FAKE selected', 'Patient'), (202, '101', 'FAKE other private', 'Patient')");
+        documentTransferDao = new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(source);
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-        spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao.class))
-                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(source));
     }
 
     @AfterEach
@@ -106,7 +106,7 @@ public class MsgGenerateIntegrationTest {
     void shouldKeepPhysicalMachineData_whenRenderingTheDisplayPhones() throws Exception {
         String stored = "+14165550100;ext=02";
         jdbc.update("UPDATE demographic SET phone = ?, phone2 = ? WHERE demographic_no = 101", stored, "call first");
-        Document document = new MsgGenerate().getDocument(101);
+        Document document = new MsgGenerate(documentTransferDao).getDocument(101);
         assertThat(value(document, "//table[@name='Demographic Info']/item/content/fld[@name='Phone']/@value"))
                 .isEqualTo("416-555-0100 ext. 02");
         assertThat(value(document, "//table[@name='Demographic Info']/item/content/fld[@name='Phone2']/@value"))
@@ -127,7 +127,7 @@ public class MsgGenerateIntegrationTest {
                 + "(2,101,'FAKE latest encounter','101','2026-01-02 12:00:00'), "
                 + "(3,202,'FAKE other private','101','2026-01-03 12:00:00')");
 
-        Document document = new MsgGenerate().getDocument(101);
+        Document document = new MsgGenerate(documentTransferDao).getDocument(101);
 
         assertThat(document.getElementsByTagName("table").getLength()).isEqualTo(4);
         assertThat(value(document, "//table[@name='Prescription Info']/item/content/fld[@name='Special Instructions']/@value"))
@@ -145,7 +145,7 @@ public class MsgGenerateIntegrationTest {
 
     @Test
     void shouldOmitEmptyClinicalSections_whenPatientHasOnlyDemographics() throws Exception {
-        var generator = new MsgGenerate();
+        var generator = new MsgGenerate(documentTransferDao);
         generator.getDocument(101);
         Document document = generator.getDocument(202);
 
@@ -162,7 +162,7 @@ public class MsgGenerateIntegrationTest {
         jdbc.update("INSERT INTO drugs (demographic_no, provider_no, archived, rx_date, BN) "
                 + "VALUES (101, '404', 0, '2026-01-01', 'FAKE orphan-provider prescription')");
 
-        Document document = new MsgGenerate().getDocument(101);
+        Document document = new MsgGenerate(documentTransferDao).getDocument(101);
 
         assertThat(value(document, "count(//table[@name='Demographic Info']/item)")).isEqualTo("1");
         assertThat(value(document, "//table[@name='Demographic Info']//fld[@name='Name']/@value"))
@@ -184,7 +184,7 @@ public class MsgGenerateIntegrationTest {
     void shouldPropagateDatabaseFailure_whenClinicalSectionCannotBeRead() {
         jdbc.execute("DROP TABLE allergies");
 
-        assertThatThrownBy(() -> new MsgGenerate().getDocument(101)).isInstanceOf(SQLException.class);
+        assertThatThrownBy(() -> new MsgGenerate(documentTransferDao).getDocument(101)).isInstanceOf(SQLException.class);
     }
 
     @Test
@@ -195,9 +195,8 @@ public class MsgGenerateIntegrationTest {
                 throw new SQLException("FAKE acquisition failure");
             }
         };
-        spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao.class))
-                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(failing));
-        assertThatThrownBy(() -> new MsgGenerate().getDocument(101))
+        var failingDao = new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(failing);
+        assertThatThrownBy(() -> new MsgGenerate(failingDao).getDocument(101))
                 .isInstanceOf(SQLException.class).hasMessage("FAKE acquisition failure");
     }
 
@@ -211,10 +210,9 @@ public class MsgGenerateIntegrationTest {
             }
         };
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(failing);
-        spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao.class))
-                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(failing));
+        var failingDao = new io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao(failing);
 
-        assertThatThrownBy(() -> new MsgGenerate().getDocument(101))
+        assertThatThrownBy(() -> new MsgGenerate(failingDao).getDocument(101))
                 .isInstanceOf(SQLException.class).hasMessage("FAKE column read failure");
         assertThat(closed).containsEntry(ResultSet.class, 1).containsEntry(PreparedStatement.class, 1)
                 .containsEntry(Connection.class, 1);

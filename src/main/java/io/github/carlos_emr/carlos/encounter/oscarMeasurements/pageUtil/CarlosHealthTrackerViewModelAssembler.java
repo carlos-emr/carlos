@@ -111,15 +111,18 @@ public class CarlosHealthTrackerViewModelAssembler {
     private final MeasurementTypeDao measurementTypeDao;
     private final ValidationsDao validationsDao;
     private final DemographicManager demographicManager;
+    private final EctMeasurementTypeBeanHandler measurementTypeBeanHandler;
 
     public CarlosHealthTrackerViewModelAssembler(SecurityInfoManager securityInfoManager,
                                                  MeasurementTypeDao measurementTypeDao,
                                                  ValidationsDao validationsDao,
-                                                 DemographicManager demographicManager) {
+                                                 DemographicManager demographicManager,
+                                                 EctMeasurementTypeBeanHandler measurementTypeBeanHandler) {
         this.securityInfoManager = securityInfoManager;
         this.measurementTypeDao = measurementTypeDao;
         this.validationsDao = validationsDao;
         this.demographicManager = demographicManager;
+        this.measurementTypeBeanHandler = measurementTypeBeanHandler;
     }
 
     /**
@@ -406,7 +409,7 @@ public class CarlosHealthTrackerViewModelAssembler {
                                          boolean showOutOfRangeOnly,
                                          int numElementsToShow) {
         List<TrackerCard> cards = new ArrayList<>();
-        EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
+        EctMeasurementTypeBeanHandler mType = measurementTypeBeanHandler;
 
         for (String measure : measurements) {
             Map<String, String> h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);

@@ -665,9 +665,9 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLoadIssueFlagsForAnExistingNote_whenTheCallerHasNoPreloadedAssociations() {
+    void shouldComputeIssueFlagsFromSuppliedAssociations() {
         var note = new CaseManagementNote();
-        assertThat(new NoteDisplayLocal(null, note).isCpp()).isFalse();
+        assertThat(new NoteDisplayLocal(null, note, List.of()).isCpp()).isFalse();
         verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
 
         note.setId(8L);
@@ -675,12 +675,11 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         definition.setCode("MedHistory");
         var issue = new CaseManagementIssue();
         issue.setIssue(definition);
-        when(issues.getNoteIssues(8)).thenReturn(List.of(issue));
 
-        var display = new NoteDisplayLocal(null, note);
+        var display = new NoteDisplayLocal(null, note, List.of(issue));
         assertThat(display.containsIssue("MedHistory")).isTrue();
         assertThat(display.isCpp()).isTrue();
-        verify(issues).getNoteIssues(8);
+        verify(issues, never()).getNoteIssues(org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

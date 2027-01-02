@@ -30,13 +30,8 @@
 
 package io.github.carlos_emr.carlos.dxresearch.bean;
 
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
 
 public class dxResearchBean {
-    private static final PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
 
     String description;
     String dxResearchNo;
@@ -102,7 +97,7 @@ public class dxResearchBean {
     }
 
     public String getStart_date() {
-        return partialDateDao.getDatePartial(start_date, PartialDate.DXRESEARCH, Integer.valueOf(dxResearchNo), PartialDate.DXRESEARCH_STARTDATE);
+        return start_date;
     }
 
     public void setStart_date(String start_date) {

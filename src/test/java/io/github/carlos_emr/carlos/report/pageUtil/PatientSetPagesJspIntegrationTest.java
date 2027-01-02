@@ -21,11 +21,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicSets;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.service.PatientSetService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
@@ -61,10 +65,13 @@ class PatientSetPagesJspIntegrationTest {
         when(patientRights.isAllowedAccessToPatientRecord(41)).thenReturn(true);
         when(patientRights.hasPrivilege("_demographic", "r", "41")).thenReturn(true);
         when(security.readOnlySnapshot(any(), anyCollection())).thenReturn(patientRights);
+        ReportCohortAccessResolver cohortAccessResolver = new ReportCohortAccessResolver(
+                security, mock(ProviderDataDao.class), mock(DemographicDao.class), mock(SiteDao.class), () -> false);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp", "/WEB-INF/jsp/demographic/demographicCohort.jsp")
                 .controller(PatientSetController.class,
-                        () -> new PatientSetController(new PatientSetService(SETS, PATIENTS), PATIENTS, security))
+                        () -> new PatientSetController(new PatientSetService(SETS, PATIENTS), PATIENTS, security,
+                                cohortAccessResolver))
                 .grantRole("doctor", "x", security)
                 .start();
     }

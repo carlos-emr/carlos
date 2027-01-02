@@ -168,9 +168,10 @@ public class RptByExampleData {
     private final ReportCohortAccessResolver cohortAccessResolver;
 
     /** Runs the queries of one user as the reporting account configured in carlos.properties. */
-    public RptByExampleData(LoggedInInfo loggedInInfo, SecurityInfoManager rights) {
+    public RptByExampleData(LoggedInInfo loggedInInfo, SecurityInfoManager rights,
+            ReportCohortAccessResolver cohortAccessResolver) {
         this(new ReportingConnectionService()::openConnection, Objects.requireNonNull(loggedInInfo), rights,
-                ReportCohortAccessResolver.withSecurityManager(rights));
+                Objects.requireNonNull(cohortAccessResolver, "ReportCohortAccessResolver is required"));
     }
 
     /** For tests of the query alone, without a user whose access could narrow the result. */

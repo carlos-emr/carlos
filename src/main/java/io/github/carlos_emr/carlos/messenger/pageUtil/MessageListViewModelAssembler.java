@@ -37,6 +37,9 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
@@ -68,18 +71,30 @@ public class MessageListViewModelAssembler {
 
     private final DemographicManager demographicManager;
     private final MessengerScheduleNavService scheduleNavService;
+    private final OscarCommLocationsDao oscarCommLocationsDao;
+    private final MessageListDao messageListDao;
+    private final FormsDao formsDao;
 
     /**
      * Creates a new message list view model assembler.
      *
-     * @param demographicManager DemographicManager used to resolve patient names and age labels
-     * @param scheduleNavService MessengerScheduleNavService used to resolve schedule shell navigation
+     * @param demographicManager    DemographicManager used to resolve patient names and age labels
+     * @param scheduleNavService    MessengerScheduleNavService used to resolve schedule shell navigation
+     * @param oscarCommLocationsDao OscarCommLocationsDao used to resolve the current clinic location
+     * @param messageListDao        MessageListDao used to count mailbox messages
+     * @param formsDao              FormsDao used to execute parameterized message list queries
      */
     public MessageListViewModelAssembler(
             DemographicManager demographicManager,
-            MessengerScheduleNavService scheduleNavService) {
+            MessengerScheduleNavService scheduleNavService,
+            OscarCommLocationsDao oscarCommLocationsDao,
+            MessageListDao messageListDao,
+            FormsDao formsDao) {
         this.demographicManager = demographicManager;
         this.scheduleNavService = scheduleNavService;
+        this.oscarCommLocationsDao = oscarCommLocationsDao;
+        this.messageListDao = messageListDao;
+        this.formsDao = formsDao;
     }
 
     /**
@@ -116,10 +131,10 @@ public class MessageListViewModelAssembler {
         String demoName = lookupPatientName(user, demographicNoParam);
 
         List<MsgDisplayMessage> messages = switch (pageType) {
-            case 1 -> bean.estSentItemsInbox(orderby, pageNum);
-            case 2 -> bean.estDeletedInbox(orderby, pageNum);
-            case 3 -> bean.estDemographicInbox(orderby, demographicNoParam);
-            default -> bean.estInbox(orderby, pageNum);
+            case 1 -> bean.estSentItemsInbox(oscarCommLocationsDao, formsDao, orderby, pageNum);
+            case 2 -> bean.estDeletedInbox(oscarCommLocationsDao, formsDao, orderby, pageNum);
+            case 3 -> bean.estDemographicInbox(formsDao, orderby, demographicNoParam);
+            default -> bean.estInbox(oscarCommLocationsDao, formsDao, orderby, pageNum);
         };
         String msgCount = Integer.toString(messages.size());
         List<MessageListViewModel.MessageRow> rows = toRows(messages, user, ctx, pageType, orderby,
@@ -140,7 +155,7 @@ public class MessageListViewModelAssembler {
         String previousUrl = null;
         String nextUrl = null;
         if (pageType != 3) {
-            int totalMsgs = bean.getTotalMessages(pageType);
+            int totalMsgs = bean.getTotalMessages(oscarCommLocationsDao, messageListDao, pageType);
             int totalPages = totalMsgs / RECORDS_TO_DISPLAY + (totalMsgs % RECORDS_TO_DISPLAY == 0 ? 0 : 1);
             if (pageNum > 1) {
                 previousUrl = buildPageUrl(ctx, pageType, scheduleNav, filter, orderby, pageNum - 1);
@@ -205,7 +220,7 @@ public class MessageListViewModelAssembler {
 
         MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
         bean.setProviderNo(user.getLoggedInProviderNo());
-        List<MsgDisplayMessage> messages = bean.estDemographicInbox(orderby, safeDemoNo);
+        List<MsgDisplayMessage> messages = bean.estDemographicInbox(formsDao, orderby, safeDemoNo);
         String msgCount = Integer.toString(messages.size());
         List<MessageListViewModel.MessageRow> rows = toRows(messages, user, ctx, 3, orderby,
                 null, safeDemoNo, msgCount, MessengerScheduleNav.POPUP, true);

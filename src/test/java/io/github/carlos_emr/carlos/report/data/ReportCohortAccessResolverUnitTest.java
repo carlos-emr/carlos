@@ -493,7 +493,10 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             FixedJasperReportDao dao = mock(FixedJasperReportDao.class);
             ctx.getBeanFactory().registerSingleton("fixedJasperReportDao", dao);
             ctx.getBeanFactory().registerSingleton("securityInfoManager", securityInfoManager);
-            ctx.register(FixedDaySheetReportService.class);
+            ctx.getBeanFactory().registerSingleton("providerDataDao", providerDataDao);
+            ctx.getBeanFactory().registerSingleton("demographicDao", demographicDao);
+            ctx.getBeanFactory().registerSingleton("siteDao", siteDao);
+            ctx.register(ReportCohortAccessResolver.class, FixedDaySheetReportService.class);
             ctx.refresh();
             assertThat(ctx.getBean(FixedDaySheetReportService.class)).isNotNull();
         }

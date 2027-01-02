@@ -34,6 +34,7 @@ import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
+import io.github.carlos_emr.carlos.commn.dao.DocumentTransferDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgGenerate;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
@@ -51,14 +52,19 @@ public class DocumentTransferViewModelAssembler {
     private static final String[] EXPORT_OBJECTS = {"_demographic", "_rx", "_allergy", "_eChart"};
 
     private final SecurityInfoManager securityInfoManager;
+    private final DocumentTransferDao documentTransferDao;
 
     /**
      * Creates a new document transfer view model assembler.
      *
      * @param securityInfoManager SecurityInfoManager used to authorize each exported clinical module
+     * @param documentTransferDao DocumentTransferDao used to read configured transfer tables
      */
-    public DocumentTransferViewModelAssembler(SecurityInfoManager securityInfoManager) {
+    public DocumentTransferViewModelAssembler(
+            SecurityInfoManager securityInfoManager,
+            DocumentTransferDao documentTransferDao) {
         this.securityInfoManager = securityInfoManager;
+        this.documentTransferDao = documentTransferDao;
     }
 
     /**
@@ -77,7 +83,7 @@ public class DocumentTransferViewModelAssembler {
         for (String object : EXPORT_OBJECTS) {
             PatientRecordAccess.require(securityInfoManager, user, demoNo, object, SecurityInfoManager.READ);
         }
-        Document xmlDoc = new MsgGenerate().getDocument(demographicNo);
+        Document xmlDoc = new MsgGenerate(documentTransferDao).getDocument(demographicNo);
         if (xmlDoc == null) {
             return null;
         }

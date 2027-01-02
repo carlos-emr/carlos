@@ -53,7 +53,8 @@ class ClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
         pages = PageServletFixture.with(security, ClinicalReportController.class,
-                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class)));
+                () -> new ClinicalReportController(mock(ClinicalReportsViewModelAssembler.class),
+                        mock(io.github.carlos_emr.carlos.report.data.DemographicSets.class)));
     }
 
     @AfterEach

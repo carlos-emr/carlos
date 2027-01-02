@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
@@ -90,8 +91,9 @@ class QueryByExampleServiceUnitTest extends CarlosUnitTestBase {
 
     private final QueryByExampleHistoryService history = mock(QueryByExampleHistoryService.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ReportCohortAccessResolver cohortAccessResolver = mock(ReportCohortAccessResolver.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private final QueryByExampleService queries = new QueryByExampleService(history, rights);
+    private final QueryByExampleService queries = new QueryByExampleService(history, rights, cohortAccessResolver);
     private final Map<String, String> previous = new HashMap<>();
 
     @BeforeEach
@@ -235,7 +237,7 @@ class QueryByExampleServiceUnitTest extends CarlosUnitTestBase {
     /** What a query may show depends on the user and their rights, so both go into the run. */
     private Run runReturning(RptByExampleData.QueryResult result) {
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class, (mock, context) -> {
-            assertThat(context.arguments()).isEqualTo(List.of(user, rights));
+            assertThat(context.arguments()).isEqualTo(List.of(user, rights, cohortAccessResolver));
             when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenReturn(result);
         })) {
             Run run = queries.run(user, SQL);

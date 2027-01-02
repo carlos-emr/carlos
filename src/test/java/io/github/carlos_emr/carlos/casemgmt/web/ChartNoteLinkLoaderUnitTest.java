@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -40,7 +39,6 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -123,13 +121,9 @@ class ChartNoteLinkLoaderUnitTest {
         verify(note).loadLinkedPrescription(drug);
         verifyNoInteractions(emails, documents);
 
-        try (var beans = mockStatic(SpringUtils.class)) {
-            beans.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(links);
-            when(links.getLastLinkByNote(9L)).thenReturn(drug);
-            assertThat(other.getNoteLink()).isSameAs(drug);
-            other.getRxFromAnnotation(drug);
-            verify(note).getRxFromAnnotation(drug);
-        }
+        assertThat(other.getNoteLink()).isNull();
+        other.getRxFromAnnotation(drug);
+        verify(note).getRxFromAnnotation(drug);
         assertThat(new CaseManagementNote().getRxFromAnnotation(null)).isNull();
     }
 

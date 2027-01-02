@@ -108,6 +108,9 @@ public class DashboardManagerImpl implements DashboardManager {
     @Autowired
     private DemographicExtDao demographicExtDao;
 
+    @Autowired
+    private ReportCohortAccessResolver cohortAccessResolver;
+
     private static final String REQUESTED_PROVIDER_ATTRIBUTE =
             DashboardManagerImpl.class.getName() + ".requestedProviderNo.";
 
@@ -866,7 +869,7 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_dashboardChgUser)");
             }
-            if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+            if (cohortAccessResolver
                     .resolveAllowedProviderNos(loggedInInfo).isPresent()) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }
@@ -880,7 +883,7 @@ public class DashboardManagerImpl implements DashboardManager {
             if (!this.providerDao.providerExists(provider)) {
                 throw new IllegalArgumentException("Unknown dashboard providerNo");
             }
-            if (!ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+            if (!cohortAccessResolver
                     .isProviderInScope(loggedInInfo, provider)) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }

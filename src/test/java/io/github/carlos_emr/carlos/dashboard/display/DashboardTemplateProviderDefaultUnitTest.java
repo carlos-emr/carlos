@@ -180,6 +180,13 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     private DashboardManagerImpl prepareSharedDrilldown(String provider, boolean exists) {
         var manager = spy(new DashboardManagerImpl());
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "cohortAccessResolver",
+                new io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver(
+                        security,
+                        mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
+                        mock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                        () -> false));
         ReflectionTestUtils.setField(manager, "demographicExtDao",
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
         registerMock(DashboardManager.class, manager);

@@ -46,7 +46,7 @@ class ExportMeasurementTypeTextUnitTest extends CarlosUnitTestBase {
         type.setMeasuringInstrc("FAKE instruction");
         type.setValidationName("FAKE full rule");
 
-        assertThat(new ExportMeasurementType().export(type)).isEqualTo(
+        assertThat(new ExportMeasurementType(validations).export(type)).isEqualTo(
                 "<measurement type=\"FAKEM\" typeDesc=\"FAKE measurement &amp; description\" typeDisplayName=\"FAKE &lt;display&gt; name\" measuringInstrc=\"FAKE instruction\">" + "\r\n"
                 + "  <validationRule name=\"FAKE full rule\" maxValue=\"300.0\" minValue=\"0.0\" isDate=\"false\" isNumeric=\"true\" regularExp=\"^[0-9]+$\" maxLength=\"12\" minLength=\"1\" />" + "\r\n"
                 + "</measurement>");

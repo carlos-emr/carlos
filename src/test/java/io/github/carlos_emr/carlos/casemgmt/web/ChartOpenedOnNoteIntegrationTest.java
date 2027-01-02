@@ -127,7 +127,7 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
                         new NamedPatientAccess(chartSecurity), chartSecurity, mock(NoteBrowserViewModelAssembler.class),
                         mock(SelectedRoleAccess.class), mock(DemographicManager.class), mock(ProgramManager2.class),
                         mock(EchartCalculatorResolver.class), mock(EchartDisplayPreferenceResolver.class),
-                        mock(SystemPreferencesDao.class)))
+                        mock(SystemPreferencesDao.class), mock(GroupNoteCopies.class)))
                 .grantRole("doctor", "x", chartSecurity)
                 .start()) {
             JspRenderServer.RenderedPage page = server.open(FORWARD)

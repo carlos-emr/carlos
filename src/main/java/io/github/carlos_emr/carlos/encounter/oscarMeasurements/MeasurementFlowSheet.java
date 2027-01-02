@@ -605,10 +605,11 @@ public class MeasurementFlowSheet {
      * type the clinic does not have, which can be neither shown nor entered.
      *
      * @param mi the patient's information after {@link #getMessages(MeasurementInfo)} ran the rules
+     * @param measurementTypes EctMeasurementTypeBeanHandler used to resolve measurement display names
      * @return the item names in display order
      */
-    public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
-        return getDisplayedItems(mi).stream().map(DisplayedItem::id).collect(Collectors.toList());
+    public List<String> getDisplayedMeasurementList(MeasurementInfo mi, EctMeasurementTypeBeanHandler measurementTypes) {
+        return getDisplayedItems(mi, measurementTypes).stream().map(DisplayedItem::id).collect(Collectors.toList());
     }
 
     /** The resolved catalog label stays the same for selection and popup links. */
@@ -621,8 +622,7 @@ public class MeasurementFlowSheet {
     }
 
     /** Resolve each type once so filtering and rendering use the same lookup result. */
-    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi) {
-        EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
+    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi, EctMeasurementTypeBeanHandler measurementTypes) {
         List<DisplayedItem> displayed = new ArrayList<>();
         for (String id : getVisibleMeasurementList()) {
             if (mi.getHidden(id)) {

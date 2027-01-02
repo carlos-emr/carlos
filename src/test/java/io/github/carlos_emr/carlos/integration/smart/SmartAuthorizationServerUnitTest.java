@@ -476,15 +476,14 @@ class SmartAuthorizationServerUnitTest {
         var request = new MockHttpServletRequest("POST", "/logout");
         request.setSession(departing);
         var revoker = mock(io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        io.github.carlos_emr.carlos.integration.smart.service.SmartSessionBinding.registerRevoker(
+                departing.getServletContext(), () -> revoker);
         var factory = mock(org.springframework.beans.factory.BeanFactory.class);
         when(factory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
         try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory).thenReturn(factory);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     io.github.carlos_emr.carlos.managers.UserSessionManager.class)).thenReturn(sessions);
-            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class))
-                    .thenReturn(revoker);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class))
                     .thenReturn(mock(io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService.class));

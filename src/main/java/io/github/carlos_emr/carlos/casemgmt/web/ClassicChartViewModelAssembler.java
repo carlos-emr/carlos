@@ -64,7 +64,7 @@ import org.springframework.stereotype.Service;
  * Assembles {@link ClassicChartViewModel} for the classic tabbed chart ({@code encounterLayout.jsp},
  * {@code CaseManagementView.jsp}, {@code navigation.jsp}, and tab fragments).
  *
- * <p>Replaces scriptlets, {@code security:oscarSec}, {@code caisirole:SecurityAccess}, and
+ * <p>Replaces scriptlets, {@code security:oscarSec}, legacy role-access tags, and
  * {@code oscar:preventionWarnings} tags in the classic chart JSPs with a single immutable server-prepared model.</p>
  *
  * @since 2027-01-01

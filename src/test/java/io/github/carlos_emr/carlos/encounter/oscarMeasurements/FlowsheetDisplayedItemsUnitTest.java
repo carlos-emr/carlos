@@ -35,19 +35,16 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Set;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedConstruction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 /**
@@ -66,7 +63,7 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
 
     private final Set<String> knownTypes = Set.of("A1C", "WT");
     private MeasurementTemplateFlowSheetConfig configuration;
-    private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypeLookups;
+    private EctMeasurementTypeBeanHandler measurementTypeLookups;
 
     @BeforeEach
     void createUnregisteredConfiguration() throws Exception {
@@ -75,14 +72,9 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         configuration = constructor.newInstance();
         configuration.setMeasurementTypeImportService(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeImportService.class));
         registerMock(DemographicManager.class, mock(DemographicManager.class));
-        measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
-                when(types.getMeasurementDisplayName(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
-                        ? "FAKE" : null));
-    }
-
-    @AfterEach
-    void closeConstructionMocks() {
-        measurementTypeLookups.close();
+        measurementTypeLookups = mock(EctMeasurementTypeBeanHandler.class);
+        when(measurementTypeLookups.getMeasurementDisplayName(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
+                ? "FAKE" : null);
     }
 
     @Test
@@ -95,7 +87,7 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
                 + "</flowsheet>");
         sheet.setToHidden("WT");
 
-        assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo("1")))
+        assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo("1"), measurementTypeLookups))
                 .as("a row needs its measurement type; preventions have none, hidden items stay out")
                 .containsExactly("A1C", "Flu");
     }
@@ -106,7 +98,7 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         String attribute = title == null ? "" : " display_name='" + title + "'";
         MeasurementFlowSheet sheet = parse("<flowsheet name='fake'><item measurement_type='WT'" + attribute + "/></flowsheet>");
 
-        MeasurementFlowSheet.DisplayedItem displayed = sheet.getDisplayedItems(new MeasurementInfo("1")).get(0);
+        MeasurementFlowSheet.DisplayedItem displayed = sheet.getDisplayedItems(new MeasurementInfo("1"), measurementTypeLookups).get(0);
 
         assertThat(displayed.rowHeading(sheet.getFlowSheetItem("WT"))).isEqualTo(expected);
         assertThat(displayed.displayName()).as("catalog label for selection and popups").isEqualTo("FAKE");
@@ -120,8 +112,8 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         MeasurementInfo man = messagesFor(sheet, "M", 65);
         MeasurementInfo woman = messagesFor(sheet, "F", 65);
 
-        assertThat(sheet.getDisplayedMeasurementList(man)).contains("Flu").doesNotContain("PAP", "MAM");
-        assertThat(sheet.getDisplayedMeasurementList(woman)).contains("Flu", "PAP", "MAM");
+        assertThat(sheet.getDisplayedMeasurementList(man, measurementTypeLookups)).contains("Flu").doesNotContain("PAP", "MAM");
+        assertThat(sheet.getDisplayedMeasurementList(woman, measurementTypeLookups)).contains("Flu", "PAP", "MAM");
         assertThat(texts(man.getWarnings())).anyMatch(text -> text.startsWith("Flu "))
                 .noneMatch(text -> text.startsWith("PAP ") || text.startsWith("MAM "));
         assertThat(texts(woman.getWarnings())).anyMatch(text -> text.startsWith("PAP "))
@@ -151,9 +143,9 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet sheet = parse(Files.readString(
                 SHIPPED_FLOWSHEETS.resolve("periodicHealthVisit.xml"), StandardCharsets.UTF_8));
 
-        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "M", 20))).contains("HPV Vaccine");
-        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "F", 20))).contains("HPV Vaccine");
-        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "M", 40))).doesNotContain("HPV Vaccine");
+        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "M", 20), measurementTypeLookups)).contains("HPV Vaccine");
+        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "F", 20), measurementTypeLookups)).contains("HPV Vaccine");
+        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "M", 40), measurementTypeLookups)).doesNotContain("HPV Vaccine");
     }
 
     @ParameterizedTest
@@ -165,9 +157,9 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
 
         MeasurementInfo due = messagesFor(sheet, "F", age);
 
-        assertThat(sheet.getDisplayedMeasurementList(due)).contains(item);
+        assertThat(sheet.getDisplayedMeasurementList(due, measurementTypeLookups)).contains(item);
         assertThat(texts(due.getList()).contains(item)).as("Add overdue offers it").isEqualTo(remindsWhenNeverGiven);
-        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "F", age - 1))).doesNotContain(item);
+        assertThat(sheet.getDisplayedMeasurementList(messagesFor(sheet, "F", age - 1), measurementTypeLookups)).doesNotContain(item);
     }
 
     private MeasurementInfo messagesFor(MeasurementFlowSheet sheet, String sex, int age) throws Exception {

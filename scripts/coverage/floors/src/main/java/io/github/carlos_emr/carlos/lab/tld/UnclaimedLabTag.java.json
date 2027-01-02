@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/lab/tld/UnclaimedLabTag.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 7,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "33e9bdaa955007f0ea4d88c999e311a627c55b3e"
-  },
-  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/tld/UnclaimedLabTag.java"
 }

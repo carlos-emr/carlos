@@ -11,7 +11,7 @@ You take over the move of CARLOS EMR from Struts to modern Spring MVC. **Start w
 | Pull request | https://github.com/carlos-emr/carlos/pull/7678, a **draft**. Only the owner (GitHub `yingbull`) merges |
 | Branch to work on | `claude/fervent-wozniak-c3t9dk`, for the code and for these notes |
 | Target | `release/xray`, a branch that exists only for this change. Never `develop`, never `main` |
-| Original snapshot | `87a57ca7f29`. The [continuation notes](remaining/CONTINUE.md) cover later work through `56a8aef8e` (legacy form retirement), `2ad51a862a` (tier-1 UI retirements), `478d334fd` (`isNewONbilling=false` + classic-inbox shell retirements), and `4e3cb027f` (declarative JS helpers + 30 micro-JS files collapsed). |
+| Original snapshot | `87a57ca7f29`. The [continuation notes](remaining/CONTINUE.md) cover later work through `37b0efc35` (legacy form retirement + Helpers A/B/C pushed) and the Helper D merge (`dc4a4e89e`, `38/39` Wave C classes drained). |
 | Release inside | `release/2026.08` up to `34d7cf4b228`; `release/xray` stands there too |
 | Finished means | every row of [SCOPE.md](SCOPE.md) proven, GitHub green, then the owner is told. All of it in this one pull request |
 

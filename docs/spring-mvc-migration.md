@@ -566,6 +566,15 @@ Merged from `claude/fervent-wozniak-c3t9dk-micro-js` (`4e3cb027f`; 83 files chan
 - Extended `js/carlosPage.js` (`confirm-click`, `navigate` with trimmed same-origin `http:`/`https:` validation rejecting `//`, `close-and-refresh`, `confirm-submit`, `submit-form`, `auto-close`, `auto-print`, `auto-back`, `auto-close-and-refresh`, `window-focus`), hardened `js/dataTable.js` (availability guard + `data-language-url`), added `js/datePicker.js` (`AGPL-3.0-or-later`), documented them in `docs/architecture/pages.md`, and refreshed SHA-384 SRI hashes across all 7 static `.html` files loading `carlosPage.js`.
 - Collapsed **30** pure-boilerplate micro-JS files (`1,035` lines deleted) across owned directories onto those declarative helpers. `remaining/handoff-micro-js.md` tracks the 89 deferred `<= 45`-line candidates (`billing/`, `rx/`, `mcedt/`, `mds/`, `inboxhub/`, `form/`) and 6 test-pinned owned candidates for post-merge cleanup.
 
+## Wave C domain DI conversions and unused tag removals (Helper D)
+
+Merged from `claude/fervent-wozniak-c3t9dk-wavec-domains` (`dc4a4e89e`; `38/39` target classes drained, `0` conflicts, `0` `test-context-full.xml` edits):
+
+- Deleted 10 dead zero-caller classes (+ 4 orphan unit tests) and 8 unused JSP custom tags (+ `SecurityAccess`, `WEB-INF/caisirole-tag.tld`, 4 orphan tag tests). Kept `WEB-INF/oscar-tag.tld` with `filledScratch`, `oscarPropertiesCheck`, `nameage`, and `customInterface`. Converted all 19 deleted source coverage floors under `scripts/coverage/floors/` to `kind: "remove"` tombstones.
+- Converted 9 consultation/measurement/chart/lab helpers (`MeasurementMapConfig`, `GroupNoteCopies`, `NoteDisplayLocal`, `EctConsultationFormRequestUtil` via `@Service ConsultationRequestDetailsFactory`, `EctViewConsultationRequestsUtil`, `EctMeasurementTypeBeanHandler`, `EctMeasurementTypesBeanHandler`, `EctValidationsBeanHandler`, `LabServiceDateCache`) and 11 dxResearch/waitinglist/report/messenger/SMART helpers (`dxQuickListBeanHandler`, `dxQuickListItemsHandler`, `dxResearchBean`, `waitinglist.WaitingList`, `report.data.DemographicSets`, `ReportCohortAccessResolver`, `ReportManager`, `ProviderServiceReportUIBean`, `MsgGenerate`, `MsgDisplayMessagesBean`, `SmartSessionBinding` via `@Component SmartSessionRevocationRegistrar`).
+- Deferred `hospitalReportManager/HRMUtil.java` (1/39) to post-release-sync Wave C; full caller list and recipe recorded in `remaining/integration.md`.
+
+
 
 
 

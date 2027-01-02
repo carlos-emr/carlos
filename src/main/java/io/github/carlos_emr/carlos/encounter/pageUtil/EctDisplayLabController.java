@@ -57,12 +57,15 @@ public class EctDisplayLabController extends EctDisplayController {
     private static final String cmd = "labs";
     private final OscarLogDao oscarLogDao;
     private final ObjectProvider<OlisConfigDao> configDao;
+    private final LabServiceDateCache labServiceDateCache;
 
     public EctDisplayLabController(OscarLogDao oscarLogDao, ObjectProvider<OlisConfigDao> configDao,
-            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
+            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao,
+            LabServiceDateCache labServiceDateCache) {
         super(securityInfoManager, oscarAppointmentDao);
         this.oscarLogDao = oscarLogDao;
         this.configDao = configDao;
+        this.labServiceDateCache = labServiceDateCache;
     }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
@@ -141,7 +144,8 @@ public class EctDisplayLabController extends EctDisplayController {
                     ? Collections.emptySet()
                     : oscarLogDao.findReadContentIds(getProviderNo(request), "lab", segmentIds);
 
-            var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
+            var serviceDates = LabServiceDateCache.forDisplay(labServiceDateCache, labs,
+                    lab -> getServiceDate(loggedInInfo, lab));
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
                 Date date = serviceDates.apply(result);
@@ -223,11 +227,10 @@ public class EctDisplayLabController extends EctDisplayController {
         if (!LabResultData.HL7TEXT.equals(labData.labType)) {
             return null;
         }
-        LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
-        if (serviceDateCache == null) {
+        if (labServiceDateCache == null) {
             return new LabServiceDateLoader(labData).determineResultDate(loggedInInfo);
         }
-        return serviceDateCache.getOrLoad(labData.getSegmentID(),
+        return labServiceDateCache.getOrLoad(labData.getSegmentID(),
                 mapping -> new LabServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
     }
 

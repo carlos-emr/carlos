@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
@@ -71,6 +72,8 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
     private MsgDemoMapDao msgDemoMapDao;
     @Autowired
     private OscarCommLocationsDao locations;
+    @Autowired
+    private FormsDao formsDao;
     @Autowired
     private SecurityInfoManager securityInfoManager;
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -213,11 +216,13 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
         ReflectionTestUtils.setField(page, "currentLocationId", Integer.toString(FIRST_LOCAL));
 
         boolean deleted = MessageList.STATUS_DELETED.equals(status);
-        List<MsgDisplayMessage> shown = deleted ? page.estDeletedInbox(null, 1) : page.estInbox(null, 1);
+        List<MsgDisplayMessage> shown = deleted
+                ? page.estDeletedInbox(locations, formsDao, null, 1)
+                : page.estInbox(locations, formsDao, null, 1);
 
         assertThat(shown).extracting(MsgDisplayMessage::getMessageId)
                 .containsExactly(Long.toString(nullable.getMessage()), Long.toString(first.getMessage()));
-        assertThat(page.getTotalMessages(deleted ? 2 : 0)).isEqualTo(2);
+        assertThat(page.getTotalMessages(locations, recipients, deleted ? 2 : 0)).isEqualTo(2);
         if (!deleted) {
             assertThat(recipients.findByProviderNoAndLocationNo(PROVIDER, FIRST_LOCAL))
                     .extracting(MessageList::getId).containsExactly(first.getId(), nullable.getId());
@@ -252,9 +257,9 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
 
         for (String order : new String[]{null, "linked", "!linked"}) {
             List<MsgDisplayMessage> shown = switch (list) {
-                case "inbox" -> page.estInbox(order, 1);
-                case "archived" -> page.estDeletedInbox(order, 1);
-                default -> page.estSentItemsInbox(order, 1);
+                case "inbox" -> page.estInbox(locations, formsDao, order, 1);
+                case "archived" -> page.estDeletedInbox(locations, formsDao, order, 1);
+                default -> page.estSentItemsInbox(locations, formsDao, order, 1);
             };
 
             assertThat(shown).as("order %s", order).extracting(MsgDisplayMessage::getMessageId)
@@ -267,7 +272,7 @@ class MessageInboxLocalityIntegrationTest extends CarlosTestBase {
                     .extracting(MsgDisplayMessage::getDemographic_no).as("a linked message keeps one of its patients")
                     .allMatch(patient -> List.of("994451", "994452").contains(patient));
         }
-        assertThat(page.getTotalMessages(switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
+        assertThat(page.getTotalMessages(locations, recipients, switch (list) { case "inbox" -> 0; case "archived" -> 2; default -> 1; })).isEqualTo(3);
     }
 
     private void link(MessageList row, int patient) {

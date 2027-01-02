@@ -47,11 +47,14 @@ public class ConsultationEditSnapshotLoader {
     private final AttachmentOwnershipService ownership;
     private final AttachmentSelectionAccess selections;
     private final ConsultationFormValuesLoader formValues;
+    private final ConsultationRequestDetailsFactory detailsFactory;
 
+    @SuppressWarnings("java:S107")
     ConsultationEditSnapshotLoader(ConsultationRequestDao consultations, ConsultationRequestExtDao extensions,
             ConsultDocsDao attachments, SecurityInfoManager security, ConsultationManager manager,
             UnavailableHrmAttachmentService unavailableHrms, AttachmentOwnershipService ownership,
-            AttachmentSelectionAccess selections, ConsultationFormValuesLoader formValues) {
+            AttachmentSelectionAccess selections, ConsultationFormValuesLoader formValues,
+            ConsultationRequestDetailsFactory detailsFactory) {
         this.consultations = consultations;
         this.extensions = extensions;
         this.attachments = attachments;
@@ -61,6 +64,7 @@ public class ConsultationEditSnapshotLoader {
         this.ownership = ownership;
         this.selections = selections;
         this.formValues = formValues;
+        this.detailsFactory = detailsFactory;
     }
 
     /**
@@ -98,7 +102,7 @@ public class ConsultationEditSnapshotLoader {
         var stored = consultations.getConsultation(consultationId);
         var extras = extensions.getConsultationRequestExts(consultationId);
         var active = attachments.findByRequestId(consultationId);
-        var details = new EctConsultationFormRequestUtil();
+        var details = detailsFactory.create();
         details.loadStoredRequest(info, requestId, stored, extras);
         details.editVersion = ConsultationEditVersion.of(stored, extras, active);
         if (form == null) form = new EctConsultationFormRequest2Form();

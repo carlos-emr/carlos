@@ -49,6 +49,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
@@ -83,6 +84,7 @@ public class DxresearchReportController {
     private final DiseaseRegistryReportService report;
     private final SecurityInfoManager rights;
     private final DxRegistryReportViewModelAssembler viewModelAssembler;
+    private final QuickListDao quickListDao;
 
     /**
      * Creates the Disease Registry report controller.
@@ -90,13 +92,16 @@ public class DxresearchReportController {
      * @param report             DiseaseRegistryReportService registry query and code service
      * @param rights             SecurityInfoManager privilege check service
      * @param viewModelAssembler DxRegistryReportViewModelAssembler selector view-model assembler
+     * @param quickListDao       QuickListDao lookup for available quick lists
      */
     public DxresearchReportController(DiseaseRegistryReportService report,
                                       SecurityInfoManager rights,
-                                      DxRegistryReportViewModelAssembler viewModelAssembler) {
+                                      DxRegistryReportViewModelAssembler viewModelAssembler,
+                                      QuickListDao quickListDao) {
         this.report = report;
         this.rights = rights;
         this.viewModelAssembler = viewModelAssembler;
+        this.quickListDao = quickListDao;
     }
 
     @GetMapping(value = "/report/DxresearchReport", params = "!method")
@@ -131,7 +136,7 @@ public class DxresearchReportController {
         Object status = session == null ? null : session.getAttribute(STATUS);
         model.addAttribute("radiostatus", Objects.requireNonNullElse(status, Status.ALL));
         model.addAttribute("codingSystem", new dxResearchCodingSystem());
-        model.addAttribute(REPORT_QUICK_LISTS, new dxQuickListBeanHandler());
+        model.addAttribute(REPORT_QUICK_LISTS, new dxQuickListBeanHandler(quickListDao));
         model.addAttribute("page", viewModelAssembler.assemble(user, request));
         return "oscarReport/oscarReportDxReg";
     }

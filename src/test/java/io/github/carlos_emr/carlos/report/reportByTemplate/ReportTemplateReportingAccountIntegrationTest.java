@@ -123,11 +123,11 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setParameter("templateId", "1");
         var report = mock(ReportObjectGeneric.class);
-        when(report.buildParameterizedSql(request.getParameterMap())).thenReturn(new ParameterizedSql(
+        var manager = mock(ReportManager.class);
+        when(report.buildParameterizedSql(manager, request.getParameterMap())).thenReturn(new ParameterizedSql(
                 "SELECT prevention_date FROM preventions WHERE demographic_no = ?", List.of(1)));
         var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
                 QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
-        var manager = mock(ReportManager.class);
         when(manager.getReportTemplateNoParam("1")).thenReturn(report);
         var reporter = new SQLReporter(manager, templates, ReportResultBudget.Limits.defaults(), System::nanoTime, service);
 
