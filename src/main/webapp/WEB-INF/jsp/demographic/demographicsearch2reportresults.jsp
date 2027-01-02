@@ -204,7 +204,7 @@
                 int fetched = 0;
 
                 demoList = demographicDao.searchDemographicByNameAndNotStatus(keyword, statusList, limit, offset, curProvider_no, true);
-                int dSize = demoList.size();
+
 
 
                 if (demoList == null) {
@@ -287,9 +287,14 @@
     %>
 
     <%
-        if (nItems == 0 && nLastPage <= 0) {
+        if (nItems == 0) {
     %>
     <fmt:message key="demographic.search.noResultsWereFound"/>
+    <%
+        }
+        // A page hidden by chart restrictions does not mean a new record is needed.
+        if (demoList != null && fetched == 0 && offset == 0) {
+    %>
     <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 <c:forTokens var="searchField" items="search_mode,keyword" delims=",">
