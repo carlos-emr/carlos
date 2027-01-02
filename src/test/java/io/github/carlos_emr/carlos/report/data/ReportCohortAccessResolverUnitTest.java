@@ -107,7 +107,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
                 securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
 
+        assertThat(resolver.resolveAllowedProviderNos(null)).contains(Set.of());
+        assertThat(resolver.resolveAllowedProviderNos(mock(LoggedInInfo.class))).contains(Set.of());
         assertThat(resolver.filterAllowedDemographics(null, List.of(101))).isEmpty();
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, List.of())).isEmpty();
+        assertThat(resolver.filterAllowedDemographics(loggedInInfo, java.util.Arrays.asList(null, 0, -1))).isEmpty();
         when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), any())).thenReturn(null);
         assertThat(resolver.filterAllowedDemographics(loggedInInfo, List.of(101))).isEmpty();
     }

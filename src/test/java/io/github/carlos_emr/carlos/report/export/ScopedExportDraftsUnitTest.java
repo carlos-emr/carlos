@@ -185,6 +185,31 @@ class ScopedExportDraftsUnitTest {
         assertThat(store.bytes()).isZero();
     }
 
+    @Test
+    void shouldRejectMalformedRegistryDrafts_withoutRetainingPatientData() {
+        var store = new ScopedExportDrafts.Store(4096);
+        var session = new MockHttpSession();
+        var patient = samplePatient("Alpha", "250");
+        assertThat(ScopedExportDrafts.putDxRegistry(store, session, " ", List.of(patient), 4096, START)).isEmpty();
+        assertThat(ScopedExportDrafts.putDxRegistry(store, session, "999998", List.of(), 4096, START)).isEmpty();
+        assertThat(ScopedExportDrafts.putDxRegistry(store, session, "999998",
+                java.util.Arrays.asList(patient, null), 4096, START)).isEmpty();
+        assertThat(store.bytes()).isZero();
+        assertThat(session.getAttribute(ScopedExportDrafts.SESSION_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldEvictOldestRegistryAcrossSessions_whenProcessBudgetIsReached() {
+        var store = new ScopedExportDrafts.Store(1600);
+        var session = new MockHttpSession();
+        var other = new MockHttpSession();
+        var patients = List.of(samplePatient("Alpha", "250"));
+        var first = ScopedExportDrafts.putDxRegistry(store, session, "999998", patients, 4096, START).orElseThrow();
+        var second = ScopedExportDrafts.putDxRegistry(store, other, "999999", patients, 4096, START + 1).orElseThrow();
+        assertThat(ScopedExportDrafts.getDxRegistry(session, "999998", first, START + 2)).isEmpty();
+        assertThat(ScopedExportDrafts.getDxRegistry(other, "999999", second, START + 2)).isPresent();
+    }
+
     private static DxRegistedPTInfo samplePatient(String firstName, String code) {
         return new DxRegistedPTInfo(firstName, "Synthetic", "F", "1990-01-01", "555-0100",
                 "9000000001", "icd9", code, "2026-01-01", "2026-06-01", "A");

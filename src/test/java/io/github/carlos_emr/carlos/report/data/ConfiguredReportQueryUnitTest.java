@@ -187,6 +187,21 @@ class ConfiguredReportQueryUnitTest {
     }
 
     @Test
+    void shouldCloseUnexpectedResults_whenMetadataQueryReturnsPatientRows() throws Exception {
+        ResultSet rows = mock(ResultSet.class);
+        when(rows.getMetaData()).thenReturn(mock(ResultSetMetaData.class));
+        when(rows.next()).thenReturn(true);
+        try (var jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.getBoundedReportResultSet(any(), eq(1), anyLong(), any(Object[].class)))
+                    .thenReturn(rows);
+            assertThatThrownBy(() -> ConfiguredReportQuery.columnNames("select * from formAlpha"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("Metadata query must not return report rows");
+        }
+        verify(rows, never()).getString(anyInt());
+        verify(rows).close();
+    }
+
+    @Test
     void shouldReadMetadataWithoutValues_whenFirstRowWouldExceedOutputBudget() throws Exception {
         ResultSet rows = mock(ResultSet.class);
         ResultSetMetaData metadata = mock(ResultSetMetaData.class);
