@@ -878,6 +878,14 @@ def print_cases(corpus):
     ):
         yield request_case("editor-print-" + label, 7941, pdf, field, RFI, extra=extra, **denied)
 
+    # 1099 drops only the raw body copy. Even beside exempt prose, the
+    # same line in a different argument must still be inspected by 921110.
+    line = SMUGGLING_SHAPES[1][1]
+    inspected = {"expect": "inbound", "signatures": ("921110",)}
+    yield request_case("editor-print-mixed", 7941, pdf, "demographic_no", line,
+                       extra=invoice + (("comments", line),), **inspected)
+    yield request_case("editor-print-wrong-form-line", 7941, pdf, "pg1_allergy", line, extra=invoice, **inspected)
+
     # August's installed Mental Health package saves the prose once. Reprints
     # identify a saved revision and sheet without resubmitting clinical text.
     for index, field in enumerate(("r_refComments", "a_assComments", "o_outComments"), start=1):
@@ -890,6 +898,8 @@ def print_cases(corpus):
     for route in ("oscarMDS/UpdateStatus", "oscarMDS/RunMacro", "lab/CA/ALL/PrintPDF"):
         slug = route.split("/")[-1]
         target = "/carlos/" + route
+        yield request_case(f"lab-{slug}-mixed", 7941, target, "lab_no", line,
+                           extra=(("comment", line), ("label", "head CT")), **inspected)
         for label in ("head CT", "echo report"):
             yield request_case(f"lab-{slug}-{label.split()[0]}", 7941, target, "comment", prose,
                                extra=(("label", label),))

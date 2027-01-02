@@ -485,9 +485,8 @@ test('both Position Hazard print buttons post to the PDF route without putting a
     assert.match(button, /formtarget="_blank"/);
     assert.doesNotMatch(button, /onclick|formmethod/i);
     const action = /formaction="([^"]+)"/.exec(button)[1].replaceAll('&amp;', '&');
-    const url = new URL(action, 'https://example.test/carlos/');
-    assert.equal(url.pathname, '/carlos/form/createpdf');
-    assert.deepEqual([...url.searchParams.keys()], ['__title', '__cfgfile', '__cfgfile', '__template']);
+    assert.equal(action, 'form/createpdf?__title=Position+Hazard&__cfgfile=PositionHazardPrint_pg1'
+      + '&__cfgfile=PositionHazardPrint_pg2&__template=PositionHazardForm');
   }
 });
 
