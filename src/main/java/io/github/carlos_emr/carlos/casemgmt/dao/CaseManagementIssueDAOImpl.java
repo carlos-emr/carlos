@@ -172,7 +172,20 @@ public class CaseManagementIssueDAOImpl extends AbstractJpaDao implements CaseMa
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public List<CaseManagementIssue> lockForNoteSave(int demographicNo, List<Long> ids) {
+    public List<CaseManagementIssue> lockForNoteSave(int demographicNo, List<Long> ids, List<Long> diagnoses) {
+        if (!diagnoses.isEmpty()) {
+            // The patient lock serializes new diagnoses across notes. Use a locking read
+            // to see a preceding creator's commit even under MariaDB REPEATABLE READ.
+            // Include existing IDs here so both sets are locked in the same order.
+            ids = entityManager().createQuery(
+                    "select i.id from CaseManagementIssue i where i.demographic_no = :patient"
+                            + " and (i.id in :ids or i.issue_id in :diagnoses) order by i.id", Long.class)
+                    .setParameter("patient", demographicNo)
+                    .setParameter("ids", ids)
+                    .setParameter("diagnoses", diagnoses)
+                    .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                    .getResultList();
+        }
         if (ids.isEmpty()) return List.of();
         // A locking query can reuse a stale managed instance. As for getNoteForUpdate,
         // evict just these identities before the read. getReference avoids a SELECT per ID.

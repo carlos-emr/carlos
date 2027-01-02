@@ -143,9 +143,10 @@ public interface CaseManagementManager {
      *
      * @param note staged note in the owned note save transaction
      * @param ids patient issue identifiers from the rendered checklist
+     * @param diagnoses catalogue IDs to match under the patient lock before creating issues
      * @return current patient issues, locked through the revision commit
      */
-    List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids);
+    List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids, List<Long> diagnoses);
 
     /** For rendering one issue list only. Mutations must call canWriteIssue with the current issue. */
     Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues);

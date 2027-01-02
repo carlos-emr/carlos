@@ -118,6 +118,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private CasemgmtNoteLock lock;
     private ProgramManager programs;
     private AdmissionManager admissions;
+    private DemographicDao patients;
     private SecurityInfoManager security;
     private LoggedInInfo login;
     private MockedStatic<SpringUtils> beans;
@@ -211,7 +212,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(memberships.getProgramProviderByProviderProgramId("999998", 0L)).thenReturn(List.of(originRole));
         target.setProgramProviderDao(memberships);
         target.setProgramAccessDAO(mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class));
-        target.setDemographicDao(mock(DemographicDao.class));
+        patients = mock(DemographicDao.class);
+        when(patients.lockForMerge(1)).thenReturn(true);
+        target.setDemographicDao(patients);
         var issueAccess = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class);
         var issueRoleAccess = mock(RoleProgramAccessDAO.class);
         when(issueRoleAccess.hasAccess(matches("write .+ issues"), anyLong())).thenReturn(true);
@@ -1068,6 +1071,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(box.getChecked()).isEqualTo("off");
         assertThat(form.getCaseNote().getIssues()).isEmpty();
         assertThat(form.getCaseNote().getNote()).isEqualTo(submittedText);
+        tx().executeWithoutResult(status ->
+                assertThat(caseManagementIssueDAO.getIssuebyId("1", pendingLookupId.toString())).isNull());
     }
 
     @Test
@@ -1165,6 +1170,38 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(form.getCaseNote().getIssues()).extracting(CaseManagementIssue::getId).containsExactly(caseIssueId);
         tx().executeWithoutResult(status -> assertThat(caseManagementIssueDAO.getIssuebyId("1", lookupId.toString()))
                 .extracting(CaseManagementIssue::getId).isEqualTo(caseIssueId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReuseTheOtherNotesIssue_whenItsInsertCommitsDuringThePatientLockWait(boolean compact) throws Exception {
+        CheckBoxBean box = prepareFullIssueSave(true, true);
+        TransactionTemplate competingSave = tx();
+        competingSave.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // Model the other note's commit just before this transaction acquires the patient lock.
+        // The catalogue read has already established our snapshot under REPEATABLE READ.
+        when(patients.lockForMerge(1)).thenAnswer(call -> {
+            competingSave.executeWithoutResult(status -> {
+                CaseManagementIssue other = new CaseManagementIssue(box.getIssue());
+                other.setId(null);
+                other.setProgram_id(8);
+                other.setMajor(true);
+                other.setUpdate_date(new Date());
+                entityManager.persist(other);
+            });
+            return true;
+        });
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        verify(patients).lockForMerge(1);
+        tx().executeWithoutResult(status -> assertThat(caseManagementIssueDAO.findCandidatesByDemographicAndIssue(1, pendingLookupId))
+                .singleElement().satisfies(saved -> {
+                    assertThat(saved.isMajor()).isTrue();
+                    assertThat(saved.getProgram_id()).isEqualTo(8);
+                    assertThat(form.getCaseNote().getIssues()).extracting(CaseManagementIssue::getId).containsExactly(saved.getId());
+                }));
     }
 
     @ParameterizedTest

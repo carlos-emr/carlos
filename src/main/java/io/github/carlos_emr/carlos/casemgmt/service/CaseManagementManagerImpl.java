@@ -1975,7 +1975,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public CaseManagementNoteSaveResult saveNoteRevision(CaseManagementCPP cpp, CaseManagementNote note,
             String providerNo, String userName, String lastStr, String roleName) {
-        CaseManagementNote previous = previousRevision(note);
+        return persistLockedRevision(cpp, note, userName, lastStr, previousRevision(note));
+    }
+
+    private CaseManagementNoteSaveResult persistLockedRevision(CaseManagementCPP cpp, CaseManagementNote note,
+            String userName, String lastStr, CaseManagementNote previous) {
         // Keep generated note/issue identities off the submitted draft so rollback is retryable.
         CaseManagementNote revision = note.copyForRevision();
         revision.setIssues(persistPendingRevisionIssues(note));
@@ -2017,9 +2021,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (cpp == null) cpp = new CaseManagementCPP();
         cpp.setDemographic_no(note.getDemographic_no());
         copyNoteToCpp(cpp, note);
-        CaseManagementNoteSaveResult saved = saveNoteRevision(cpp, note, note.getProviderNo(), userName, lastStr, null);
+        // Inserting the revision's issue links takes foreign-key locks. Acquire all
+        // affected note rows first, as chart saves also lock revisions before issues.
+        CaseManagementNote previous = lockCppRevisionsAndSetPositions(note, notePositions);
+        CaseManagementNoteSaveResult saved = persistLockedRevision(cpp, note, userName, lastStr, previous);
         saveCPP(cpp, note.getProviderNo());
-        saveCppNotePositions(note, notePositions);
         saveSubmittedCppExtensions(saved.note(), submittedExtensions);
         return saved;
     }
@@ -2045,10 +2051,17 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return true;
     }
 
-    private void saveCppNotePositions(CaseManagementNote submitted, Map<Long, Integer> positions) {
-        for (Map.Entry<Long, Integer> entry : new TreeMap<>(positions).entrySet()) {
-            // The submitted row is historical now; its new position is already on the revision.
-            if (Objects.equals(entry.getKey(), submitted.getId())) continue;
+    private CaseManagementNote lockCppRevisionsAndSetPositions(CaseManagementNote submitted, Map<Long, Integer> positions) {
+        if (positions.isEmpty()) return previousRevision(submitted);
+        Map<Long, Integer> ordered = new TreeMap<>(positions);
+        if (submitted.getId() != null) ordered.put(submitted.getId(), submitted.getPosition());
+        CaseManagementNote previous = null;
+        for (Map.Entry<Long, Integer> entry : ordered.entrySet()) {
+            if (Objects.equals(entry.getKey(), submitted.getId())) {
+                // Lock the chain in its usual order. Only the new revision changes position.
+                previous = previousRevision(submitted);
+                continue;
+            }
             CaseManagementNote sibling = caseManagementNoteDAO.getNoteForUpdate(entry.getKey());
             if (sibling == null) throw new StaleNoteRevisionException();
             if (!Objects.equals(sibling.getDemographic_no(), submitted.getDemographic_no())) {
@@ -2057,6 +2070,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // Dirty-check only this field on a locked database row; updateNote also rewrites time.
             sibling.setPosition(entry.getValue());
         }
+        return submitted.getId() == null ? previousRevision(submitted) : previous;
     }
 
     private void saveSubmittedCppExtensions(CaseManagementNote revision, List<CaseManagementNoteExt> submitted) {
@@ -2189,12 +2203,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids) {
+    public List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids, List<Long> diagnoses) {
+        int patient = Integer.parseInt(note.getDemographic_no());
+        // Like NotesService.saveIssueNote, lock the patient before the revision when
+        // there may be no issue row yet. Different notes then share the same lock.
+        if (!diagnoses.isEmpty() && !demographicDao.lockForMerge(patient)) throw new StaleNoteRevisionException();
         // Other writers take the revision lock before inserting issue links. Keep that order
         // even though the chart needs current issue text before submitting the revision.
         CaseManagementNote previous = previousRevision(note);
         if (previous != null) note.setUuid(previous.getUuid());
-        return caseManagementIssueDAO.lockForNoteSave(Integer.parseInt(note.getDemographic_no()), ids);
+        return caseManagementIssueDAO.lockForNoteSave(patient, ids, diagnoses);
     }
 
     private CaseManagementNote previousRevision(CaseManagementNote note) {

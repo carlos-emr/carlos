@@ -113,13 +113,23 @@ public class CaseManagementIssueDAOIntegrationTest extends CarlosTestBase {
         assertThat(entityManager.contains(cached)).isTrue();
         assertThat(cached.getIssue_id()).isEqualTo(testIssue1.getId());
 
-        assertThat(caseManagementIssueDAO.lockForNoteSave(20500, List.of(other.getId(), cached.getId())))
+        assertThat(caseManagementIssueDAO.lockForNoteSave(20500, List.of(other.getId(), cached.getId()), List.of()))
                 .singleElement().satisfies(current -> {
                     assertThat(current.getId()).isEqualTo(cached.getId());
                     assertThat(current.getIssue_id()).isEqualTo(testIssue2.getId());
                     assertThat(current.getIssue().getCode()).isEqualTo(testIssue2.getCode());
                     assertThat(current.isMajor()).isTrue();
                 });
+    }
+
+    @Test
+    void shouldLockOnlyThisPatientsMatchingRows_whenANewSelectionHasNoRowId() {
+        CaseManagementIssue match = createCaseManagementIssue("20500", testIssue1);
+        createCaseManagementIssue("20501", testIssue1);
+        createCaseManagementIssue("20500", testIssue2);
+
+        assertThat(caseManagementIssueDAO.lockForNoteSave(20500, List.of(), List.of(testIssue1.getId())))
+                .extracting(CaseManagementIssue::getId).containsExactly(match.getId());
     }
 
     private CaseManagementIssue createCaseManagementIssue(String demographicNo, Issue issue) {

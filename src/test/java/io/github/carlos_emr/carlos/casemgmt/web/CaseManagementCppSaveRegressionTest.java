@@ -100,7 +100,7 @@ class CaseManagementCppSaveRegressionTest {
                 .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
                 .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
         String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
-        int initializer = linked.indexOf("function initializeNoteIssues() {");
+        int initializer = linked.indexOf("function initializeNoteIssues(submittedText) {");
         assertThat(initializer).isPositive();
         assertThat(linked.substring(initializer)).contains("marker.remove();", "var noteTxt = data.noteText;",
                 "completeChangeToView(noteTxt, newId);");

@@ -2436,26 +2436,26 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private Map<CheckBoxBean, CaseManagementIssue> currentIssues(CaseManagementNote note, List<CheckBoxBean> checklist,
             boolean compact, Map<Long, Boolean> grants) {
         Map<CheckBoxBean, Long> identities = new LinkedHashMap<>();
+        Map<CheckBoxBean, Long> staged = new LinkedHashMap<>();
         for (CheckBoxBean box : checklist) {
             CaseManagementIssue issue = box.getIssue();
             if (persisted(issue)) {
                 identities.put(box, issue.getId());
             } else {
-                // Legacy checkboxes can carry only a code. Resolve it before locking so any
-                // patient row added since rendering participates in the same ordered read.
+                // Legacy checkboxes can carry only a code. Resolve the catalogue ID first.
                 Issue diagnosis = stagedDiagnosis(box);
-                if (diagnosis == null) {
-                    identities.put(box, null);
-                    continue;
-                }
-                List<CaseManagementIssue> matches = caseManagementIssueDao.findCandidatesByDemographicAndIssue(
-                        Integer.parseInt(note.getDemographic_no()), diagnosis.getId());
-                if (!matches.isEmpty()) identities.put(box, matches.size() == 1 ? matches.getFirst().getId() : null);
+                if (diagnosis == null) identities.put(box, null);
+                else staged.put(box, diagnosis.getId());
             }
         }
-        if (identities.isEmpty()) return Map.of();
+        if (identities.isEmpty() && staged.isEmpty()) return Map.of();
         List<Long> ids = identities.values().stream().filter(Objects::nonNull).distinct().toList();
-        List<CaseManagementIssue> rows = caseManagementMgr.lockNoteIssues(note, ids);
+        List<CaseManagementIssue> rows = caseManagementMgr.lockNoteIssues(note, ids,
+                staged.values().stream().distinct().toList());
+        staged.forEach((box, diagnosis) -> {
+            List<CaseManagementIssue> matches = rows.stream().filter(row -> row.getIssue_id() == diagnosis).toList();
+            if (!matches.isEmpty()) identities.put(box, matches.size() == 1 ? matches.getFirst().getId() : null);
+        });
         Map<Long, CaseManagementIssue> byId = new HashMap<>();
         for (CaseManagementIssue row : rows) byId.put(row.getId(), row);
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);

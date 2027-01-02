@@ -258,7 +258,7 @@ function initializeNoteBatch(batch) {
 
 // A compact save replaces the issue fragment before its acknowledgement
 // can be used by a note switch. Consume the marker synchronously and only once.
-function initializeNoteIssues() {
+function initializeNoteIssues(submittedText) {
     const marker = document.querySelector('[data-issue-fields]');
     if (!marker) return;
     const data = marker.dataset;
@@ -290,7 +290,14 @@ function initializeNoteIssues() {
             caseNote = editor.id;
             document.forms["caseManagementEntryForm"].noteId.value = newId;
             document.forms["caseManagementEntryForm"].note_edit.value = "existing";
-            origCaseNote = editor.value;
+            // The server may have refreshed a generated issue summary. Keep later
+            // typing dirty against the acknowledged revision if the chart load fails.
+            if (typeof submittedText === 'string' && typeof noteTxt === 'string') {
+                origCaseNote = noteTxt.replace(/\r\n?/g, '\n');
+                if (editor.value === submittedText && editor.value !== origCaseNote) editor.value = origCaseNote;
+            } else {
+                origCaseNote = editor.value;
+            }
             origObservationDate = $("observationDate").value;
             noteIssuesChanged = false;
             var printControl = $("print" + newId);

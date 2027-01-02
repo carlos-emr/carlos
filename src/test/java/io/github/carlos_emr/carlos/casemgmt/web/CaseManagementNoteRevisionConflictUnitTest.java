@@ -1285,8 +1285,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         existing.setIssue(issue);
         existing.setProgram_id(8);
         if ("existing".equals(kind)) {
-            when(patientIssues.findCandidatesByDemographicAndIssue(101, 73L)).thenReturn(List.of(existing));
-            when(manager.lockNoteIssues(any(), eq(List.of(74L)))).thenReturn(List.of(existing));
+            when(manager.lockNoteIssues(any(), eq(List.of()), eq(List.of(73L)))).thenReturn(List.of(existing));
         }
         int count = "duplicate".equals(kind) ? 2 : 1;
         for (int i = 0; i < count; i++) {
