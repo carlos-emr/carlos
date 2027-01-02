@@ -3083,7 +3083,7 @@ input[id^='acklabel_']{
                     // the obrName should only be set if it has not been
                     // set already which will only have occured if the
                     // obx name is "" or if it is the same as the obr name
-                    if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty()) {
+                    if (!obrFlag && (obxCount == 0 || MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty())) {
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;">
                 <td style="vertical-align:top;  text-align:left;"><carlos:encode value='<%= handler.getOBRName(j) %>' context="html"/>

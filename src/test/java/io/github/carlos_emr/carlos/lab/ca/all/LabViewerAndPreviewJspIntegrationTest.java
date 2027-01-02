@@ -5,19 +5,20 @@
 package io.github.carlos_emr.carlos.lab.ca.all;
 
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.IHAPOIHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MEDITECHHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -347,6 +348,29 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"MEDITECH, false", "IHAPOI, false", "MEDITECH, true", "IHAPOI, true"})
+    void shouldKeepBothExamHeadings_whenOnlyTheSecondExamHasResults(String type, boolean withComment) throws Exception {
+        String first = narrative("ITS", "ONE^FAKE first exam");
+        if (!withComment) {
+            first = first.replace("NTE|1|L|FAKE request comment\r", "");
+        }
+        int lab = pages.store(type, first
+                + "OBR|2|PL|FAKE-ACC-6|TWO^FAKE second exam|||20261001101000\r"
+                + "OBX|1|TX|||FAKE second exam result||||||F|||20261001110000\r");
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(page.select("div.Title2").eachText()).containsExactly("FAKE first exam", "FAKE second exam");
+            assertResultCells(page, List.of("FAKE second exam result"), type);
+            if (withComment) {
+                assertThat(report(page)).containsOnlyOnce("FAKE request comment")
+                        .containsSubsequence("FAKE first exam", "FAKE request comment", "FAKE second exam");
+            } else {
+                assertThat(report(page)).doesNotContain("FAKE request comment");
+            }
+        }
+    }
+
     /** Microbiology and pathology of Interior Health repeat the test on every line of its text. */
     @ParameterizedTest
     @ValueSource(strings = {"MEDITECH", "IHAPOI"})
@@ -394,29 +418,61 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
-    /** The sample reports of both feeds: every result and every line of text stands in both pages. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MEDITECH", "IHAPOI"})
+    void shouldKeepBothOccurrences_whenNarrativeLinesRepeatAroundASpacer(String type) throws Exception {
+        int lab = pages.store(type, narrative("ITS", "TEST^FAKE report")
+                + "OBX|1|TX|||FAKE repeated line||||||F|||20261001110000\r"
+                + "OBX|2|TX|||||||||F|||20261001110000\r"
+                + "OBX|3|TX|||FAKE repeated line||||||F|||20261001110000\r");
+
+        assertResultCells(pages.viewer(lab), List.of("FAKE repeated line", "", "FAKE repeated line"), type + " viewer");
+        assertResultCells(pages.preview(lab), List.of("FAKE repeated line", "FAKE repeated line"), type + " preview");
+    }
+
+    /** Compare result cells in order. Neither a matching range nor the raw HL7 can stand in for a missing value. */
     @ParameterizedTest
     @CsvSource({"MEDITECH, 27", "IHAPOI, 12"})
     void shouldShowEveryResultValue_ofTheSampleReports(String type, int reports) throws Exception {
+        LabArchive archive = LabArchive.valueOf(type);
+        Class<?> parser = archive == LabArchive.IHAPOI ? IHAPOIHandler.class : MEDITECHHandler.class;
         int read = 0;
-        try (ZipFile samples = new ZipFile("src/test/resources/" + type + "_test_data.zip")) {
-            for (ZipEntry sample : samples.stream().filter(entry -> entry.getName().endsWith(".txt")).toList()) {
-                String hl7 = new String(samples.getInputStream(sample).readAllBytes(), StandardCharsets.UTF_8);
-                MessageHandler handler = Factory.getHandler(type, hl7);
-                int lab = pages.store(type, hl7);
-                for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
-                    String shown = report(page).replaceAll("\\s+", "");
-                    for (int i = 0; i < handler.getOBRCount(); i++) {
-                        for (int j = 0; j < handler.getOBXCount(i); j++) {
-                            assertThat(shown).as(sample.getName())
-                                    .contains(handler.getOBXResult(i, j).replaceAll("(?i)<br\\s*/?>|\\s+", ""));
-                        }
+        for (String hl7 : archive.messages().values()) {
+            String id = archive.caseId(++read);
+            MessageHandler handler = Factory.getHandler(type, hl7);
+            assertThat(handler).as("%s parser", id).isExactlyInstanceOf(parser);
+            List<String> viewer = new ArrayList<>();
+            List<String> preview = new ArrayList<>();
+            for (int i = 0; i < handler.getOBRCount(); i++) {
+                for (int j = 0; j < handler.getOBXCount(i); j++) {
+                    String value = handler.getOBXResult(i, j)
+                            .replaceAll("(?i)<br\\s*/?>", " ").replaceAll("\\s+", " ").strip();
+                    viewer.add(value);
+                    // The preview omits empty, unnamed spacer lines but keeps named rows and comments.
+                    if (!value.isEmpty() || !handler.getOBXName(i, j).isBlank() || handler.getOBXCommentCount(i, j) > 0) {
+                        preview.add(value);
                     }
                 }
-                read++;
             }
+            assertThat(hl7.lines().filter(line -> line.startsWith("OBX|")).count())
+                    .as("%s observation count", id).isEqualTo(viewer.size());
+            assertThat(viewer.stream().anyMatch(value -> !value.isEmpty())).as("%s has results", id).isTrue();
+            int lab = pages.store(type, hl7);
+            assertResultCells(pages.viewer(lab), viewer, id + " viewer");
+            assertResultCells(pages.preview(lab), preview, id + " preview");
         }
         assertThat(read).isEqualTo(reports);
+    }
+
+    private static void assertResultCells(Document page, List<String> expected, String label) {
+        // Named results follow a test link. Narrative text uses a span in the viewer or a wide cell in the preview.
+        var cells = page.select("tr > td:first-child:has(> a[href*=ViewLabValues]) + td, "
+                + "tr.NarrativeRes > td:first-child > span, tr.NormalRes > td:first-child[colspan=5]");
+        assertThat(cells.size()).as("%s result cells", label).isEqualTo(expected.size());
+        for (int i = 0; i < expected.size(); i++) {
+            // Keep the result text and the rest of the report out of failure output.
+            assertThat(cells.get(i).text().equals(expected.get(i))).as("%s result %d", label, i + 1).isTrue();
+        }
     }
 
     static List<Arguments> narrativeReports() {

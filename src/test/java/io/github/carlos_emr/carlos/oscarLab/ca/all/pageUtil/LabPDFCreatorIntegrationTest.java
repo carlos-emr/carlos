@@ -26,33 +26,24 @@
 package io.github.carlos_emr.carlos.oscarLab.ca.all.pageUtil;
 
 import java.io.ByteArrayOutputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import java.util.stream.Stream;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.openpdf.text.DocumentException;
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.IHAPOIHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MEDITECHHandler;
@@ -90,52 +81,94 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("LabPDFCreator Integration Tests")
 class LabPDFCreatorIntegrationTest {
 
-    private static final Logger logger = LogManager.getLogger(LabPDFCreatorIntegrationTest.class);
+    static Stream<Arguments> reports() {
+        return Stream.of(LabArchive.values())
+                .flatMap(archive -> archive.arguments().map(message -> Arguments.of(archive, message)));
+    }
 
-    /** Directory path where generated PDF output files are written for manual inspection. */
-    private static String outputFilePath;
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("reports")
+    void shouldRenderEachLabReport_asReadablePdf(LabArchive archive, String body) throws Exception {
+        MessageHandler handler = switch (archive) {
+            case MEDITECH -> new MEDITECHHandler();
+            case IHAPOI -> new IHAPOIHandler();
+            case PATHL7 -> new PATHL7Handler();
+        };
+        // PDFBox introduces line breaks inside long fields. Keep report contents out of assertion output.
+        String text = StringUtils.deleteWhitespace(renderReport(handler, body));
+        String accession = StringUtils.deleteWhitespace(handler.getAccessionNum());
+        assertThat(StringUtils.isNotBlank(accession)).as("report has an accession").isTrue();
+        assertThat(text.contains("Accession#:" + accession)).as("PDF includes this report's accession").isTrue();
+        int next = 0;
+        int observations = 0;
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                observations++;
+                String value = StringUtils.deleteWhitespace(handler.getOBXResult(i, j).replaceAll("(?i)<br\\s*/?>", ""));
+                if (!value.isEmpty()) {
+                    // A number by itself can also occur in a timestamp or another test's reference range.
+                    if ("NM".equals(handler.getOBXValueType(i, j))) {
+                        String name = MessageHandler.displayName(handler, i, j, "Unnamed test");
+                        value = StringUtils.deleteWhitespace(name) + value;
+                    }
+                    int match = text.indexOf(value, next);
+                    assertThat(match).as("PDF result %d/%d", i + 1, j + 1).isNotNegative();
+                    next = match + value.length();
+                }
+            }
+        }
+        assertThat((long) observations).isEqualTo(body.lines().filter(line -> line.startsWith("OBX|")).count());
+        assertThat(next).as("at least one nonblank result").isPositive();
+        assertThat(text.indexOf("ENDOFREPORT", next)).as("report footer after results").isNotNegative();
+    }
 
-    /** Currently open ZIP archive containing HL7 test data. */
-    private static ZipFile zipFile;
+    private static String renderReport(MessageHandler handler, String body)
+            throws IOException, HL7Exception, DocumentException {
+        handler.init(body);
+        LabPDFCreator creator = new LabPDFCreator();
+        creator.setHandler(handler);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        creator.setOs(output);
+        try {
+            creator.printPdf();
+        } finally {
+            creator.closeOs();
+        }
 
-    @BeforeAll
-    static void setUpBeforeAll() {
-        outputFilePath = Thread.currentThread().getContextClassLoader().getResource("").getFile();
+        // Read this invocation's bytes. An existing file or directory cannot stand in for a report.
+        try (PDDocument document = Loader.loadPDF(output.toByteArray())) {
+            assertThat(document.getNumberOfPages()).isPositive();
+            return new PDFTextStripper().getText(document);
+        }
     }
 
     @Test
-    @DisplayName("should generate PDF from MEDITECH HL7 lab messages")
-    void shouldGeneratePdf_fromMeditechHl7LabMessages() {
-        Enumeration<?> entries = openZipFile("MEDITECH_test_data.zip");
+    @DisplayName("an order comment prints once without creating an observation")
+    void shouldKeepCommentOnlyOrderEmpty_whenPrintingReport() throws Exception {
+        String report = String.join("\r",
+                "MSH|^~\\&|ITS|FAKELAB|CARLOS|TEST|20261001100000||ORU^R01|FAKE-EMPTY|P|2.3",
+                "PID|1||9999999999||FAKE^TEST||19800101|F",
+                "OBR|1||FAKE1|AA^First exam|||20261001101000",
+                "NTE|1|L|FAKE exam comment",
+                "OBR|2||FAKE2|BB^Second exam|||20261001102000",
+                "OBX|1|TX|||FAKE finding||||||F", "");
+        MEDITECHHandler handler = new MEDITECHHandler();
+        String text = renderReport(handler, report);
 
-        while (entries.hasMoreElements()) {
-            ZipEntry zipEntry = (ZipEntry) entries.nextElement();
-            MEDITECHHandler handler = new MEDITECHHandler();
-            Path path = Paths.get(createPDF(zipEntry, handler));
-            assertThat(Files.exists(path)).isTrue();
-        }
+        assertThat(text).containsSubsequence("First exam", "FAKE exam comment", "Second exam", "FAKE finding");
+        assertThat(StringUtils.countMatches(text, "FAKE exam comment")).isOne();
+        assertThat(handler.getOBXCount(0)).isZero();
+        assertThat(handler.getOBXCount(1)).isOne();
     }
 
     @Test
     @DisplayName("should print a two-exam radiology report's text once, under its own exam's heading")
-    void shouldPrintReportTextOnce_forTwoExamMeditechReport() throws IOException {
+    void shouldPrintReportTextOnce_forTwoExamMeditechReport() throws Exception {
         // Two OBRs, the first (ABDOMEN) with no result lines, the second (CHEST) with the report text. Each
         // OBR prints its own heading, and the report text prints once, after the CHEST heading.
-        Enumeration<? extends ZipEntry> entries = openZipFile("MEDITECH_test_data.zip");
-        ZipEntry report = null;
-        while (entries.hasMoreElements()) {
-            ZipEntry entry = entries.nextElement();
-            if (entry.getName().endsWith("POI_RESULTS_TO_0029_TEST-334838.txt")) {
-                report = entry;
-            }
-        }
-        assertThat(report).isNotNull();
-
-        Path pdf = Paths.get(createPDF(report, new MEDITECHHandler()));
-        String text;
-        try (PDDocument document = Loader.loadPDF(pdf.toFile())) {
-            text = new PDFTextStripper().getText(document);
-        }
+        String report = LabArchive.MEDITECH.messages().get("MEDITECH_test_data/POI_RESULTS_TO_0029_TEST-334838.txt");
+        assertThat(report).as("two-exam MEDITECH report").isNotNull();
+        String text = renderReport(new MEDITECHHandler(), report);
 
         String marker = "Testing POI for Sunset Family Health Team";
         assertThat(StringUtils.countMatches(text, marker)).isEqualTo(1);
@@ -160,123 +193,5 @@ class LabPDFCreatorIntegrationTest {
             }
         }
         return -1;
-    }
-
-    @Test
-    @DisplayName("should generate PDF from IHAPOI HL7 lab messages")
-    void shouldGeneratePdf_fromIhapoiHl7LabMessages() {
-        Enumeration<?> entries = openZipFile("IHAPOI_test_data.zip");
-
-        while (entries.hasMoreElements()) {
-            ZipEntry zipEntry = (ZipEntry) entries.nextElement();
-            IHAPOIHandler handler = new IHAPOIHandler();
-            Path path = Paths.get(createPDF(zipEntry, handler));
-            assertThat(Files.exists(path)).isTrue();
-        }
-    }
-
-    @Test
-    @DisplayName("should generate PDF from Excelleris PATHL7 HL7 lab messages")
-    void shouldGeneratePdf_fromExcellerisPathl7LabMessages() {
-        Enumeration<?> entries = openZipFile("excelleris_test_lab_data.zip");
-
-        while (entries.hasMoreElements()) {
-            ZipEntry zipEntry = (ZipEntry) entries.nextElement();
-            PATHL7Handler handler = new PATHL7Handler();
-            Path path = Paths.get(createPDF(zipEntry, handler));
-            assertThat(Files.exists(path)).isTrue();
-        }
-    }
-
-    /**
-     * Parses an HL7 message from a ZIP entry and renders it to a PDF file.
-     *
-     * @param zipEntry the ZIP entry containing the HL7 message text
-     * @param handler  the HL7 message handler appropriate for the lab system format
-     * @return the absolute file path of the generated PDF, or an empty string on failure
-     */
-    private static String createPDF(ZipEntry zipEntry, MessageHandler handler) {
-        String hl7Body = getHL7Body(zipEntry);
-        String filePath = "";
-
-        if (!hl7Body.isEmpty()) {
-            LabPDFCreator lpdfc = new LabPDFCreator();
-            lpdfc.setOs(new ByteArrayOutputStream());
-            String filename = zipEntry.getName();
-
-            try {
-                logger.info("Trying lab file " + filename);
-                handler.init(hl7Body);
-                lpdfc.setHandler(handler);
-                lpdfc.printPdf();
-
-                if (filename.contains("/")) {
-                    filename = filename.replaceAll("/", "_");
-                }
-                filePath = outputFilePath + filename + ".pdf";
-                try (FileOutputStream output = new FileOutputStream(filePath)) {
-                    output.write(((ByteArrayOutputStream) lpdfc.getOs()).toByteArray());
-                }
-
-                logger.info("PDF file created at " + filePath);
-            } catch (HL7Exception | IOException | DocumentException e) {
-                throw new AssertionError("PDF creation failed for " + filename, e);
-            } finally {
-                try {
-                    lpdfc.closeOs();
-                } catch (IOException e) {
-                    logger.warn("Failed to close LabPDFCreator output stream", e);
-                }
-            }
-        }
-
-        return filePath;
-    }
-
-    /**
-     * Reads the HL7 message body from a ZIP entry as a UTF-8 string.
-     *
-     * @param zipEntry the ZIP entry to read from the currently open {@link #zipFile}
-     * @return the HL7 message text, or an empty string if reading fails
-     */
-    private static String getHL7Body(ZipEntry zipEntry) {
-        StringWriter writer = new StringWriter();
-        InputStream is = null;
-
-        try {
-            is = zipFile.getInputStream(zipEntry);
-            IOUtils.copy(is, writer, "UTF-8");
-        } catch (IOException e) {
-            throw new AssertionError("Failed to read HL7 body from zip entry", e);
-        }
-
-        return writer.toString();
-    }
-
-    /**
-     * Opens a ZIP archive from the test classpath and returns an enumeration of its entries.
-     *
-     * @param filename the name of the ZIP file on the test classpath
-     * @return an enumeration of {@link ZipEntry} objects in the archive
-     */
-    private static Enumeration<? extends ZipEntry> openZipFile(String filename) {
-        if (zipFile != null) {
-            try {
-                zipFile.close();
-                zipFile = null;
-            } catch (IOException e1) {
-                logger.error("Failed to close previous zip file", e1);
-            }
-        }
-
-        URL url = Thread.currentThread().getContextClassLoader().getResource(filename);
-
-        try {
-            zipFile = new ZipFile(url.getPath());
-        } catch (IOException e) {
-            throw new AssertionError("Failed to open test zip file: " + filename, e);
-        }
-
-        return zipFile.entries();
     }
 }

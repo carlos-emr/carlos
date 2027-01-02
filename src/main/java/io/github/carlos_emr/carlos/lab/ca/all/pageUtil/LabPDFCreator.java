@@ -914,7 +914,8 @@ public class LabPDFCreator extends PdfPageEventHelper {
 						// the obrName should only be set if it has not been
 						// set already which will only have occured if the
 						// obx name is "" or if it is the same as the obr name
-						if (!obrFlag && MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty() && !handler.getMsgType().equals("ExcellerisON")) {
+						if (!obrFlag && !handler.getMsgType().equals("ExcellerisON")
+                                && (obxCount == 0 || MessageHandler.displayName(handler, j, 0, "unnamed").isEmpty())) {
 
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBRName(j),
                                         boldFont));
@@ -944,6 +945,13 @@ public class LabPDFCreator extends PdfPageEventHelper {
         // OpenPDF leaves out an unfinished last row without notice; fill it so nothing is lost.
         table.getDefaultCell().setBorder(Rectangle.NO_BORDER);
         table.completeRow();
+        // OpenPDF omits tables containing only header rows. Keep an empty exam's title without
+        // manufacturing a result row or borrowing the next exam's observations.
+        if (handler instanceof MEDITECHHandler && table.size() == table.getHeaderRows()) {
+            table = new PdfPTable(1);
+            table.setWidthPercentage(100);
+            table.addCell(PdfFonts.phrase(header.replaceAll("<br\\s*/*>", "\n"), boldFont));
+        }
         document.add(table);
 
     }
