@@ -246,11 +246,16 @@ jobs:
         run: |
           set -euo pipefail
           log="$LOG_DIR/install.log"
-          if grep -E "DB: '@@sql_notes' is deprecated|DB: Duplicate (key|column) name .*Error Code: 106[01]|DB: PROCEDURE .* does not exist .*Error Code: 1305" "$log"; then
+          # Catch new SQL diagnostics and Flyway warnings even if their error codes change.
+          if grep -E '(^|[[:space:]])DB: |WARN[[:space:]]+slf4j[.]Slf4jLog' "$log"; then
             exit 1
           fi
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
+          grep -F 'guarded table operation(s) skipped, 0 migration warning(s).' "$log"
+          if [[ "$CARLOS_PROVINCE" == bc ]]; then
+            grep -F 'fully populated rows can exceed the InnoDB row limit (139)' "$log"
+          fi
       - name: Exercise installed HTTPS and database contracts
         if: ${{ !inputs.beta10_upgrade }}
         id: installed_browser

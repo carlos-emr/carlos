@@ -37,6 +37,7 @@ public final class FlywayRunnerNotesTest {
             "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
 
     public static void main(String[] args) {
+        testFreshInstallNotes();
         RecordingLog sink = new RecordingLog();
         FlywayRunner.ExistingObjectNotes notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
         Log logger = notes.createLogger(ErrorOverridesSupportStub.class);
@@ -174,6 +175,80 @@ public final class FlywayRunnerNotesTest {
         require(resetSink.events.equals(List.of("warn:retained warning after reset")),
                 "real warnings must still pass through after a reset");
         System.out.println("PASS Flyway existing-object notes, warnings, errors, delegation and configuration resets");
+    }
+
+    private static void testFreshInstallNotes() {
+        RecordingLog sink = new RecordingLog();
+        var notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
+        Log log = notes.createLogger(ErrorOverridesSupportStub.class);
+        var install = notes.install;
+        String limit = "DB: Row size too large (> 8126). Changing some columns to TEXT or BLOB may help. "
+                + "In current row format, BLOB prefix of 0 bytes is stored inline. (SQL State:  - Error Code: 139)";
+        String bc = "V1.0.1__bc_schema.sql";
+        String create = "CREATE TABLE `formBCAR` (";
+        String capacity = "V1.0.59.50__cds_preparation_payload_capacity.sql";
+        String call = "CALL carlos_cds_preparation_capacity_1_0_59_50();";
+        String noData = "DB: No data - zero rows fetched, selected, or processed (SQL State:  - Error Code: 1329)";
+        String smart = "V1.0.59.114__smart_fhir_common_foundation.sql";
+        String alter = "ALTER TABLE IF EXISTS ereferral_request";
+        String missing = "DB: Table 'carlos.ereferral_request' doesn't exist (SQL State:  - Error Code: 1146)";
+
+        install.statementCompleted(bc, create);
+        log.warn(limit);
+        install.statementCompleted(capacity, call);
+        log.warn(noData);
+        require(sink.events.equals(List.of("warn:" + limit, "warn:" + noData)) && summary(notes).isEmpty(),
+                "without V1, keep upgrade and adoption warnings verbatim");
+
+        notes = new FlywayRunner.ExistingObjectNotes(type -> sink);
+        install = notes.install;
+        log = notes.createLogger(ErrorOverridesSupportStub.class);
+        sink.events.clear();
+        install.migrationCompleted("V1__baseline_schema.sql");
+        install.statementCompleted(bc, create);
+        log.warn(limit);
+        install.migrationCompleted(bc);
+        install.statementCompleted("V1.0.59.29__preserve_oscar19_text_capacity.sql", "ALTER TABLE `formBCAR`");
+        log.warn(limit.replace("8126", "16318"));
+        install.statementCompleted(capacity, call);
+        log.warn(noData);
+        install.statementCompleted(smart, "-- Ontario only\n" + alter);
+        log.warn(missing);
+        install.statementCompleted("V1.0.59.81__fix_hibernate_schema_drift.sql",
+                "DROP TEMPORARY TABLE IF EXISTS carlos_6912_provider_ids;");
+        log.warn("DB: Unknown table 'carlos.carlos_6912_provider_ids' (SQL State:  - Error Code: 1051)");
+        require(sink.events.isEmpty() && summary(notes).contains("InnoDB row limit (139) in formBCAR.")
+                && summary(notes).contains("no legacy CDS payload size checks remain")
+                && summary(notes).contains("2 guarded table operation(s) skipped, 0 migration warning(s)"),
+                "fresh setup must explain the known limitations and guarded DDL");
+
+        log.warn(missing);
+        install.statementCompleted(bc, "CREATE TABLE `formBCAR_local` (");
+        log.warn(limit);
+        install.statementCompleted("other.sql", call);
+        log.warn(noData);
+        install.statementCompleted(capacity, "CALL other();");
+        log.warn(noData);
+        install.statementCompleted(capacity, call);
+        log.warn(noData.replace("1329", "1265"));
+        install.statementCompleted(smart, alter);
+        log.warn(missing.replace("ereferral_request", "ereferral_request_local"));
+        install.statementCompleted(bc, create);
+        log.error(limit);
+        require(sink.events.size() == 7 && sink.events.getLast().equals("error:" + limit)
+                && summary(notes).contains("6 migration warning(s)"),
+                "keep unrelated diagnostics, repeated warnings and all errors visible");
+
+        var on = new FlywayRunner.FreshInstallNotes();
+        on.migrationCompleted("V1__baseline_schema.sql");
+        on.migrationCompleted("V1.0.1__on_schema.sql");
+        on.statementCompleted(smart, alter);
+        require(!on.summarize(missing), "Ontario requires ereferral_request");
+        on.statementCompleted(smart, "CREATE TABLE IF NOT EXISTS `fhir_smart_client` (");
+        String exists = "DB: Table 'fhir_smart_client' already exists (SQL State:  - Error Code: 1050)";
+        require(on.summarize(exists), "Ontario already created the SMART tables");
+        on.statementCompleted(smart, "CREATE TABLE IF NOT EXISTS `fhir_smart_config` (");
+        require(!on.summarize(exists), "a different table must not match");
     }
 
     private static String summary(FlywayRunner.ExistingObjectNotes notes) {
