@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3754e29da77c16e7a0682d405a0c5f0269b4a90c",
+  "comparisonSha256": "8821a3b31be94a81f81571fc7e1ce1935c2ba02a54f3e3c974d25f13d4c48988",
+  "baselineCommit": "3a746364a4044a3ff98084fbd88ab12b53e90eda",
+  "baselineSourceTree": "3754e29da77c16e7a0682d405a0c5f0269b4a90c",
+  "baselineReportSha256": "094984b54a79d77ba25b1d2052cc1e5fa6394817209a951150d7e2fb0d488c4b",
+  "baselineLane": "Focused billing correction, rendered JSP, H2 and BC Flyway MariaDB tests on JDK 25 with JaCoCo 0.8.16, 701 passed (572 + 129). Retain higher existing thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "executableLines": 428,
+      "lines": 81.54205607476635,
+      "instructions": 89.90518683770217,
+      "branches": 99.04761904761905,
+      "sourceBlob": "f470f89a6bb3eb413060e035928294cdaffd7faa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 385,
+      "lines": 91.16883116883118,
+      "instructions": 91.2928759894459,
+      "branches": 88.60759493670886,
+      "sourceBlob": "75acf551f853bb3f5137e11d055a525a099451a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/service/LegacyBillingCorrectionVersion.java": {
+      "executableLines": 49,
+      "lines": 95.91836734693878,
+      "instructions": 98.86731391585761,
+      "branches": 100.0,
+      "sourceBlob": "eecc35c26b10d188fa6b84dee9594e3e57152ed6"
+    }
+  }
+}

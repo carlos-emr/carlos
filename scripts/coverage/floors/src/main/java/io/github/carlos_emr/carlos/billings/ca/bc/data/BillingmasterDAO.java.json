@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 387,
+    "executableLines": 385,
     "lines": 99.23954372623574,
     "instructions": 98.75183553597651,
     "branches": 90.625,
-    "sourceBlob": "a05b9b535620b071457b731c5cfda7c35ba6cf49"
+    "sourceBlob": "75acf551f853bb3f5137e11d055a525a099451a1"
   },
-  "evidenceSha256": "4d7084f5c96b781b19bdb8005779a5185f309d5b310e5f981858aac135803694"
+  "evidenceSha256": "71a645f459f41e543e3522c86b0da45032c0492be326b727e1aff8a5abb3b63a"
 }
