@@ -71,6 +71,9 @@ test('different charts are never grouped', async () => {
     assert.deepEqual(calls.map(c => c.postBody), ['demographicNo=1', 'demographicNo=12']);
     assert(calls.every(c => !c.requestHeaders));
     assert.deepEqual(seen, []);
+    calls[1].onComplete({status:200, responseText:'second'});
+    calls[0].onComplete({status:200, responseText:'first'});
+    assert.deepEqual(seen, [b + '/second', b + '/200', a + '/first', a + '/200']);
 });
 
 test('a single visible panel uses its own route without a retry', async () => {

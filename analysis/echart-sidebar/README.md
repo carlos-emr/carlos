@@ -35,7 +35,8 @@ Keep all server logs and the intermediate trace private.
 1. Use release/2026.08 at `1e1169c15ea8e376943844eb5f79f1373ecf2c23`, with
    this analysis directory. From the repository root, build with JDK 25 and
    `mvn -B -ntp -DskipTests clean package`. Install the repo's Playwright dependencies
-   and Chromium (CHROME_PATH, CHROMIUM_PATH, then `/usr/bin/chromium`).
+   and Chromium (in order, `CHROME_PATH`, `CHROME_BIN`, `CARLOS_SMOKE_CHROMIUM`,
+   `CHROMIUM_PATH`, `CHROMIUM`, then `/usr/bin/chromium`).
 2. Create a fresh MariaDB 11.8 instance with lower_case_table_names=1,
    sql_mode=NO_ENGINE_SUBSTITUTION, utf8mb4 and utf8mb4_general_ci (including
    character-set-collations), innodb_flush_log_at_trx_commit=2. Load the Ontario

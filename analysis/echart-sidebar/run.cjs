@@ -135,27 +135,44 @@ async function prepare(user, patient, mode, id) {
     return {open, close};
 }
 
-async function main() {
-    const chromePath = process.env.CHROME_PATH || process.env.CHROMIUM_PATH || '/usr/bin/chromium';
-    const browser = await h.launchBrowser({chromePath, headless: true}, {logoutOnClose: false});
+async function withCleanup(run, cleanups) {
+    const failures = [];
     try {
+        await run();
+    } catch (error) {
+        failures.push(error);
+    }
+    const results = await Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup)));
+    for (const result of results) {
+        if (result.status === 'rejected') failures.push(result.reason);
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, 'Benchmark and cleanup errors');
+}
+
+async function main() {
+    const chromePath = process.env.CHROME_PATH || process.env.CHROME_BIN || process.env.CARLOS_SMOKE_CHROMIUM
+        || process.env.CHROMIUM_PATH || process.env.CHROMIUM || '/usr/bin/chromium';
+    const browser = await h.launchBrowser({chromePath, headless: true}, {logoutOnClose: false});
+    await withCleanup(async () => {
         const users = [await signIn(browser, true), await signIn(browser, false)];
         let seq = (start || 0) * 1000;
         async function batch(mode, cases, warm = false) {
             const pages = await Promise.all(cases.map(([user, patient]) =>
                 prepare(users[user], patient, mode, ++seq)));
-            try {
+            await withCleanup(async () => {
                 const before = counters();
                 const t = performance.now();
-                const rows = await Promise.all(pages.map(p => p.open()));
+                // Let every page settle before releasing its lock, even when its sibling failed.
+                const opened = await Promise.allSettled(pages.map(p => p.open()));
+                const failed = opened.filter(r => r.status === 'rejected').map(r => r.reason);
+                if (failed.length === 1) throw failed[0];
+                if (failed.length) throw new AggregateError(failed, 'Chart open errors');
+                const rows = opened.map(r => r.value);
                 const elapsed = Math.round(performance.now() - t);
                 const [java, db, throttled] = counters().map((n,i) => Math.round(n - before[i]));
                 if (!warm) console.log(JSON.stringify({start, java, db, throttled, elapsed, rows}));
-            } finally {
-                const closed = await Promise.allSettled(pages.map(p => p.close()));
-                const failure = closed.find(r => r.status === 'rejected');
-                if (failure) throw failure.reason;
-            }
+            }, pages.map(p => p.close));
         }
         for (const mode of modes) {
             await batch(mode, [[0,1]], true);
@@ -173,8 +190,6 @@ async function main() {
                 }
             }
         }
-    } finally {
-        await closeBrowserWithChartCleanup(browser, new URL(baseUrl));
-    }
+    }, [() => closeBrowserWithChartCleanup(browser, new URL(baseUrl))]);
 }
 main().catch(e => {console.error(e); process.exitCode = 1;});
