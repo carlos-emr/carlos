@@ -31,7 +31,7 @@ descriptor = xml.read_text()
 if "    <filter>" not in descriptor:
     raise ValueError("Check release revision for the first servlet filter")
 xml.write_text(descriptor.replace("    <filter>", """    <filter>
-        <filter-name>lab</filter-name><filter-class>lab.Probe</filter-class>
+        <filter-name>lab</filter-name><filter-class>io.github.carlos_emr.carlos.lab.Probe</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>lab</filter-name><url-pattern>/*</url-pattern>
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as temp:
         path = src / (name + ".java")
         (Path(temp) / path.name).write_text(replace(path.read_text(), before, after))
 
-    patch("utility/MariaDbCompatibilityDriver", "new org.mariadb.jdbc.Driver()", "new lab.Probe()")
+    patch("utility/MariaDbCompatibilityDriver", "new org.mariadb.jdbc.Driver()", "new io.github.carlos_emr.carlos.lab.Probe()")
     base = "encounter/pageUtil/EctDisplay"
     patch(base + "Action", "public String execute() throws IOException, ServletException {",
           """public String execute() throws IOException, ServletException {

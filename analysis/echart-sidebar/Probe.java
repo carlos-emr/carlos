@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-package lab;
+package io.github.carlos_emr.carlos.lab;
 
 import com.sun.management.ThreadMXBean;
 import jakarta.servlet.*;
@@ -14,7 +14,13 @@ import java.util.*;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
-/** Disposable fixture only. Trace JDBC calls made on a synchronous servlet thread. */
+/**
+ * Lab-only servlet filter and JDBC driver for an isolated synthetic deployment.
+ * Only work performed on the synchronous request thread contributes to an open.
+ * The trace contains salted statement fingerprints and counters.
+ *
+ * @since 2027-01-02
+ */
 public final class Probe implements Filter, Driver {
     private static final ThreadLocal<Probe> active = new ThreadLocal<>();
     private static final ThreadMXBean threads = ManagementFactory.getPlatformMXBean(ThreadMXBean.class);
@@ -31,6 +37,17 @@ public final class Probe implements Filter, Driver {
         }
     }
 
+    /**
+     * Traces tagged chart requests, excluding heartbeat traffic. Removes the thread's
+     * accumulator before writing the trace, including when the chain throws.
+     *
+     * @param req HTTP request carrying the numeric open identifier
+     * @param res response sent by the application
+     * @param chain remaining servlet filters and target
+     * @throws IOException if the chain fails to read or write
+     * @throws ServletException if the target or another filter fails
+     */
+    @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
             throws IOException, ServletException {
         String id = ((HttpServletRequest) req).getHeader("X-Open");
@@ -45,9 +62,9 @@ public final class Probe implements Filter, Driver {
             return;
         }
         Probe p = new Probe();
-        active.set(p);
         long bytes = threads.getCurrentThreadAllocatedBytes();
         long cpu = threads.getCurrentThreadCpuTime();
+        active.set(p);
         try {
             chain.doFilter(req, res);
         } finally {
@@ -87,16 +104,44 @@ public final class Probe implements Filter, Driver {
     }
 
     private final Driver driver = new org.mariadb.jdbc.Driver();
+
+    /**
+     * Opens a MariaDB connection instrumented for SQL and commit counts.
+     *
+     * @param url JDBC URL passed to the MariaDB driver
+     * @param info connection properties supplied by the pool
+     * @return instrumented connection or null if MariaDB does not accept the URL
+     * @throws SQLException if the driver cannot open the connection
+     */
+    @Override
     public Connection connect(String url, Properties info) throws SQLException {
         Connection c = driver.connect(url, info);
         return c == null ? null : (Connection) wrap(c, Connection.class, null);
     }
+
+    /** {@inheritDoc} */
+    @Override
     public boolean acceptsURL(String url) throws SQLException { return driver.acceptsURL(url); }
+
+    /** {@inheritDoc} */
+    @Override
     public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) throws SQLException {
         return driver.getPropertyInfo(url, info);
     }
+
+    /** {@inheritDoc} */
+    @Override
     public int getMajorVersion() { return driver.getMajorVersion(); }
+
+    /** {@inheritDoc} */
+    @Override
     public int getMinorVersion() { return driver.getMinorVersion(); }
+
+    /** {@inheritDoc} */
+    @Override
     public boolean jdbcCompliant() { return driver.jdbcCompliant(); }
+
+    /** {@inheritDoc} */
+    @Override
     public Logger getParentLogger() throws SQLFeatureNotSupportedException { return driver.getParentLogger(); }
 }

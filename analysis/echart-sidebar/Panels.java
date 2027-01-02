@@ -12,11 +12,23 @@ import java.io.*;
 import java.util.*;
 import org.apache.struts2.ActionContext;
 
-/** Overlay only. Every panel enters its own EctDisplayAction including patient and module gates. */
+/**
+ * Runs the experimental Issues pair within one initial display request. Each panel
+ * enters its own EctDisplayAction including the patient and module gates.
+ *
+ * @since 2027-01-02
+ */
 public final class Panels {
     private static final ThreadLocal<Map<String,String>> names = new ThreadLocal<>();
     private static final ObjectMapper json = new ObjectMapper();
 
+    /**
+     * Reads a provider's display name, reusing an identical lookup only during
+     * the current optimized Preventions action. Other calls go directly to the DAO.
+     *
+     * @param id provider number, passed through unchanged even when null
+     * @return the original reader's display name or empty string for a missing provider
+     */
     public static String providerName(String id) {
         var rows = names.get();
         if (rows == null || id == null) return ProviderData.readProviderName(id);
@@ -60,11 +72,19 @@ public final class Panels {
                 params.put("reloadURL", new String[]{getRequestURI() + "?hC=" + getParameter("hC")});
             }
         }
+        /** {@inheritDoc} */
+        @Override
         public String getRequestURI() {
             return second ? getContextPath() + "/encounter/displayResolvedIssues" : super.getRequestURI();
         }
+        /** {@inheritDoc} */
+        @Override
         public Map<String,String[]> getParameterMap() { return params; }
+        /** {@inheritDoc} */
+        @Override
         public String getParameter(String name) { return params.containsKey(name) ? params.get(name)[0] : null; }
+        /** {@inheritDoc} */
+        @Override
         public String[] getParameterValues(String name) { return params.get(name); }
     }
 
@@ -72,10 +92,20 @@ public final class Panels {
         final StringWriter html = new StringWriter();
         int status = 200;
         Body(HttpServletResponse response) { super(response); }
+        /** {@inheritDoc} */
+        @Override
         public PrintWriter getWriter() { return new PrintWriter(html); }
+        /** {@inheritDoc} */
+        @Override
         public void sendRedirect(String location) { status = 403; }
+        /** {@inheritDoc} */
+        @Override
         public void sendError(int code, String message) { status = code; }
+        /** {@inheritDoc} */
+        @Override
         public void sendError(int code) { status = code; }
+        /** {@inheritDoc} */
+        @Override
         public void setStatus(int code) { status = code; }
     }
 
