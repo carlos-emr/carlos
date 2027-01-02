@@ -1348,23 +1348,6 @@ class HttpMethodGuardFilterUnitTest {
             return res;
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
-        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
-            for (String method : java.util.List.of("GET", "HEAD")) {
-                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
-                assertThat(response.getStatus()).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            }
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
-            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
         static java.util.stream.Stream<String> flowsheetWrites() {
             return Flowsheet2Action.MUTATING_METHODS.stream().sorted();
         }

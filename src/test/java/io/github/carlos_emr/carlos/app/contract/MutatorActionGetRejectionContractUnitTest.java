@@ -637,12 +637,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action",
                         "_report",
                         "w"),
-                // Clinical Reports "Del" and "Clear" change the session's list of run reports: _report r,
-                // POST-only.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistory2Action",
-                        "_report",
-                        "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavorite2Action",
                         "_admin",
@@ -1000,7 +994,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettings2Action",
                     "io.github.carlos_emr.carlos.form.engine.web.ExportForms2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
-                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     // Provider fax number and colour editors (#7110): a bare GET renders the editor;
@@ -1444,7 +1437,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
-                    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
@@ -1879,8 +1871,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKey2Action",
                             new String[] {"_admin", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
-                            new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",

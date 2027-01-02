@@ -40,9 +40,6 @@ async function workflow(s) {
   const group = s.master.locator('.record-print');
   await group.locator('summary').press('Enter');
   const labels = ['PDF Envelope', 'PDF Label', 'PDF Address Label', 'PDF Chart Label', 'Client Lab Label'];
-  if (await group.locator('[data-popup-url*="SexualHealthClinicLabel"]').count()) {
-    labels.push('Sexual Health Clinic Label');
-  }
   async function checkLabel(label, entry, location) {
     await s.step(`${location} ${label} contains the selected patient's data`, async () => {
       const produced = await ui.clickDownloadsOrOpens(s.master, entry,

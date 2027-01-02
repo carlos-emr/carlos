@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Compile every packaged Jasper template with the actual report engine, including expression imports.
  *
- * <p>Templates named {@code .xml} (labels, day sheets) are included: they kept JasperReports 6
+ * <p>Label templates named {@code .xml} are included: they kept JasperReports 6
  * root attributes after the 7.x upgrade, failed to load at all, and went unnoticed while this test
  * only looked at {@code .jrxml} files (issue #5046).
  */
@@ -41,7 +41,7 @@ class JasperReportTemplatesIntegrationTest {
     List<DynamicTest> shouldCompilePackagedTemplates_withCurrentJasperReports() throws Exception {
         try (var files = Files.walk(RESOURCES)) {
             var templates = files.filter(JasperReportTemplatesIntegrationTest::isJasperTemplate).sorted().toList();
-            assertThat(templates).hasSizeGreaterThanOrEqualTo(23);
+            assertThat(templates).hasSizeGreaterThanOrEqualTo(20);
             return templates.stream().map(path -> DynamicTest.dynamicTest(RESOURCES.relativize(path).toString(), () -> {
                 byte[] template = Files.readAllBytes(validateResource(path));
                 assertThat(JasperCompileManager.compileReport(new ByteArrayInputStream(template)).getName()).isNotBlank();

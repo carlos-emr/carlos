@@ -144,25 +144,6 @@ class ConfiguredReportQueryUnitTest {
     }
 
     @Test
-    void shouldReadOnlyFirstMatch_forNumeratorOutput() throws Exception {
-        ResultSet rows = mock(ResultSet.class);
-        ResultSetMetaData metadata = mock(ResultSetMetaData.class);
-        when(rows.getMetaData()).thenReturn(metadata);
-        when(metadata.getColumnCount()).thenReturn(1);
-        when(metadata.getColumnName(1)).thenReturn("value");
-        when(metadata.getColumnLabel(1)).thenReturn("value");
-        when(rows.next()).thenReturn(true, false); // The JDBC ceiling exposes exactly one row.
-        when(rows.getString(1)).thenReturn("first match");
-        try (var jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(() -> LegacyJdbcQuery.getBoundedReportResultSet(any(), eq(1), anyLong(), any(Object[].class))).thenReturn(rows);
-            assertThat(ConfiguredReportQuery.readFirst("select value from report").rows())
-                    .singleElement().satisfies(row -> assertThat(row.values()).containsExactly("first match"));
-        }
-        verify(rows, times(2)).next();
-        verify(rows).close();
-    }
-
-    @Test
     void shouldRejectInvalidOrOverflowingIdentifiers_withSqlExceptions() throws Exception {
         for (String value : List.of("2147483648", "-2147483649", "1.5", "not a number")) {
             var row = new ConfiguredReportQuery.Row(java.util.Map.of("id", value), List.of(value));
@@ -449,9 +430,7 @@ class ConfiguredReportQueryUnitTest {
                     .thenThrow(new java.sql.SQLTimeoutException("Report query deadline exceeded"));
             for (org.assertj.core.api.ThrowableAssert.ThrowingCallable query : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
                     () -> ConfiguredReportQuery.read("select 1"),
-                    () -> ConfiguredReportQuery.readFirst("select 1"),
                     () -> ConfiguredReportQuery.identifiers("select 1"),
-                    () -> ConfiguredReportQuery.identifierColumn("select 1", "id"),
                     () -> ConfiguredReportQuery.columnNames("select 1"))) {
                 assertThatThrownBy(query)
                         .isInstanceOfSatisfying(ConfiguredReportQuery.LimitExceededException.class, e -> {
@@ -482,13 +461,12 @@ class ConfiguredReportQueryUnitTest {
                     });
             for (org.assertj.core.api.ThrowableAssert.ThrowingCallable query : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
                     () -> ConfiguredReportQuery.read("select 1"),
-                    () -> ConfiguredReportQuery.readFirst("select 1"),
                     () -> ConfiguredReportQuery.columnNames("select 1"))) {
                 assertThatThrownBy(query).hasMessage("synthetic stop");
             }
-            run.verify(ReportRun::awaitTurn, times(3));
+            run.verify(ReportRun::awaitTurn, times(2));
         }
-        assertThat(remaining).hasSize(3).allSatisfy(left ->
+        assertThat(remaining).hasSize(2).allSatisfy(left ->
                 assertThat(left).isGreaterThanOrEqualTo(java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
     }
 

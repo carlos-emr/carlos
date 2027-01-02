@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-// report-age-sex-visit (coverage plan §3.6 report-clinical-reports, Ontario install).
+// report-age-sex-visit (Ontario install).
 // User path: Schedule ▸ Administration ▸ Reports ▸ Age-Sex Report (regenerates the
 // reportagesex cache, then Create Report in the frame), PCN Catchment Report (paged),
 // Visit Report ▸ Manage Visit Report Providers (popup, DbManageProvider) ▸ Create Report,

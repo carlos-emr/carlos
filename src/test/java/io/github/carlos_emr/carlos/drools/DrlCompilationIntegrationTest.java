@@ -48,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  *   <li><strong>Measurement flowsheet DRLs</strong> (5 files): diabetes, hypertension,
  *       CKD, CHF, HIV &mdash; clinical condition tracking with color-coded indicators</li>
- *   <li><strong>Decision support DRLs</strong> (25 files): A1C, blood pressure, BMI, LDL,
- *       CD4 count, INR, and other clinical measurement thresholds that trigger alerts</li>
+ *   <li><strong>Decision support DRLs</strong> (11 files): A1C, blood pressure, BMI, LDL,
+ *       INR, and other clinical measurement thresholds that trigger alerts</li>
  *   <li><strong>Prevention DRL</strong>: immunization scheduling rules</li>
  *   <li><strong>Workflow DRL</strong>: Rh incompatibility workflow automation</li>
  *   <li><strong>Remaining flowsheet DRLs</strong> (6 files): finances, housing,
@@ -172,12 +172,12 @@ class DrlCompilationIntegrationTest {
     // For example, diab-A1C.drl triggers recommendations when a diabetic
     // patient's A1C level exceeds target ranges.
     //
-    // All 25 files are tested via a single parameterized test to keep the
+    // All 11 files are tested via a single parameterized test to keep the
     // test class concise while ensuring comprehensive coverage.
     // -------------------------------------------------------------------------
 
     /**
-     * Provides the filenames of all 25 decision support DRL files that were
+     * Provides the filenames of all 11 decision support DRL files that were
      * modified during the Drools 7.x migration. Each filename is passed as
      * a test parameter to {@link #shouldCompileAllDecisionSupportDrls(String)}.
      *
@@ -197,27 +197,7 @@ class DrlCompilationIntegrationTest {
                 "diab-EFGR.drl",
                 "diab-LDL.drl",
                 "diab-TCHDL.drl",
-                "diab-TG.drl",
-                // Test threshold rules for A1C levels
-                "testA1C.drl",
-                "testA1Cabove7p9.drl",
-                // Blood pressure threshold rules at various cut-points
-                "testBPabove139.drl",
-                "testBPabove140_90.drl",
-                "testBPabove140_90_1.drl",
-                "testBPhigher130_80.drl",
-                "testBPlower130_80.drl",
-                "testBPlower131.drl",
-                "testBPlower140_90.drl",
-                "testBPlower140_90_1.drl",
-                // CD4 count threshold rules for HIV monitoring
-                "testCD4between200350.drl",
-                "testCD4high350.drl",
-                "testCD4lower200.drl",
-                // LDL cholesterol threshold
-                "testLDLlower2p6.drl",
-                // Drug interaction safety rule (ACEi/ARB + NSAID + diuretic)
-                "testTripleWhammy.drl"
+                "diab-TG.drl"
         );
     }
 

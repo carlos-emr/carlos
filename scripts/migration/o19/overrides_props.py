@@ -102,7 +102,7 @@ KEYS = {
     "showRxChartNo": {"d": "carry"},
     "showRxBandNumber": {"d": "carry"},
     "showBandNumberOnly": {"d": "carry"},
-    "showSexualHealthLabel": {"d": "carry"},
+    "showSexualHealthLabel": {"d": "dropped-flag", "advisory": "misc"},
     "prenatal_screening_abbrv": {"d": "carry"},
     "prenatal_screening_eform_group": {"d": "carry"},
     "prenatal_screening_name": {"d": "carry"},

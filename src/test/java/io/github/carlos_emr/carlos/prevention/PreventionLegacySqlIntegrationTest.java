@@ -27,11 +27,8 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
-import io.github.carlos_emr.carlos.report.ClinicalReports.SQLDenominator;
-import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.test.support.CommittedReportFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.Date;
@@ -56,7 +53,6 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     private Object originalPreventions;
     private final Prevention prevention = new Prevention();
-    private PartialDate date;
 
     @BeforeEach
     void populateNativeYearOnlyHistory() {
@@ -66,7 +62,7 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
         prevention.setProviderNo("999998");
         prevention.setCreatorProviderNo("999998");
         preventions.persist(prevention);
-        date = new PartialDate(4, prevention.getId(), 7, "YYYY");
+        var date = new PartialDate(4, prevention.getId(), 7, "YYYY");
         dates.persist(date);
         entityManager.flush();
         originalPreventions = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
@@ -85,19 +81,4 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
         assertThat(EFormUtil.getValuesOrNull(List.of("date_value"), query, PATIENT)).singleElement()
                 .asString().startsWith("2019-01-01");
     }
-
-    @Test
-    void shouldEvaluateClinicalNumeratorAndDenominator_withNativeYearOnlyHistory() {
-        CommittedReportFixtures.verify(entityManager, this::verifyClinicalReport, date, prevention);
-    }
-
-    private void verifyClinicalReport() {
-        var numerator = new SQLNumerator();
-        numerator.setSQL("select id from preventions where demographic_no=${demographic_no} and prevention_date >= '2018-01-01'");
-        assertThat(numerator.evaluate(null, Integer.toString(PATIENT))).isTrue();
-        var denominator = new SQLDenominator();
-        denominator.setSQL("select demographic_no from preventions where demographic_no=974231");
-        assertThat(denominator.getDenominatorList()).containsExactly(Integer.toString(PATIENT));
-    }
-
 }

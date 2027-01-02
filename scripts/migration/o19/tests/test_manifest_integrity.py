@@ -1004,6 +1004,13 @@ class TestPropsManifest(unittest.TestCase):
             if spec["d"] == "translate":
                 self.assertIn(spec.get("t"), ("docpath", "drugref"), key)
 
+    def test_retired_clinic_label_is_reported_while_standard_label_printing_is_preserved(self):
+        entries = [("showSexualHealthLabel", "true"), ("new_label_print", "true")]
+        translated = o19props.translate_all(entries, documents_root="/tmp/example")
+        self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                         {"showSexualHealthLabel": "dropped-flag", "new_label_print": "carry"})
+        self.assertEqual(list(translated["fragment"]), [("new_label_print", "true")])
+
     def test_tickler_email_settings_are_reported_instead_of_carried(self):
         """CARLOS has no tickler e-mail. A clinic that used it in OSCAR 19 must
         read so in the import report, and its other tickler settings still come over."""

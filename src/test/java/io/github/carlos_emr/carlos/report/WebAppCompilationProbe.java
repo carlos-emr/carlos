@@ -170,14 +170,13 @@ public final class WebAppCompilationProbe {
                     }
                 });
             }
-            if (List.of("SexualHealthClinicLabel.xml", "pdf_rep_account_rec.jrxml", "pdf_rep_invoice.jrxml",
+            if (List.of("pdf_rep_account_rec.jrxml", "pdf_rep_invoice.jrxml",
                     "pdf_rep_rej.jrxml", "pdf_rep_wo.jrxml").contains(name)) {
-                params.putAll(Map.of("demo", "42", "program", "Clinic", "startDate", "20260101",
+                params.putAll(Map.of("startDate", "20260101",
                         "endDate", "20260131", "account", "100", "insurers", "MSP", "billCnt", "1", "demNoCnt", "1"));
                 var row = new HashMap<String, Object>();
                 for (var field : report.getFields()) row.put(field.getName(), "1");
-                row.putAll(Map.of("demographic_no", 42, "year_of_birth", "1990", "first_name", "Alex", "last_name", "Example",
-                        "serviceDate", "20260110", "rejectionDate", "20260115", "billingtype", "msp",
+                row.putAll(Map.of("serviceDate", "20260110", "rejectionDate", "20260115", "billingtype", "msp",
                         "amount", "34.50", "amtOwing", "12.25"));
                 return digest(JasperFillManager.fillReport(report, params, new JRMapCollectionDataSource(List.of(row))));
             }

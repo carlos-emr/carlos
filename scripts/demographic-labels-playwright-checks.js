@@ -84,11 +84,6 @@ const MENU_ITEMS = [
   { label: 'PDF Label', pdf: true },
   { label: 'PDF Address Label', pdf: true },
   { label: 'PDF Chart Label', pdf: true },
-  {
-    label: 'Sexual Health Clinic Label',
-    pdf: true,
-    optional: 'rendered only where the showSexualHealthLabel property is true',
-  },
   // Not a PDF: ViewDemographicLabelPrintSetting is an HTML page the user picks
   // a label layout on. Asserting %PDF here would fail on correct behaviour.
   { label: 'Print Label', pdf: false },
