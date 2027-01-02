@@ -474,6 +474,16 @@ public class HttpMethodGuardFilter implements Filter {
             "/oneid/disconnect",
             "/oneid/unlink",
             "/oneid/backchannellogout",
+            // Answer read methods consistently before the optional CARLOS Rx
+            // workspace checks the provider's preference and wraps the session.
+            "/carlosrx/clearpending",
+            "/carlosrx/usefavorite",
+            "/carlosrx/updatefavorite",
+            "/carlosrx/updatefavorite2",
+            "/carlosrx/hidecpp",
+            "/carlosrx/reorderdrug",
+            "/carlosrx/choosedrug",
+            "/carlosrx/writetoencounter",
             // DHDR (issue #3983): each logs a transaction, prints a patient's history or
             // saves a preference, and none of their names starts with a mutator prefix.
             "/dhdr/search",
