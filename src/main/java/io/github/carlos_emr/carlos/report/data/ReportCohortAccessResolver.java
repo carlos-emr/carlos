@@ -199,34 +199,6 @@ public class ReportCohortAccessResolver {
     }
 
     /**
-     * Resolves the active site names the caller is restricted to when multisite
-     * {@code _site_access_privacy} applies (and team privacy does not supersede it).
-     *
-     * @param loggedInInfo LoggedInInfo the current login context
-     * @return Optional containing allowed active site names when site-restricted, or empty otherwise
-     */
-    public Optional<Set<String>> resolveAllowedSiteNames(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            return Optional.of(Set.of());
-        }
-        if (!multisitesEnabled.getAsBoolean()
-                || !securityInfoManager.hasPrivilegeReadOnly(
-                        loggedInInfo, "_site_access_privacy", SecurityInfoManager.READ, null)) {
-            return Optional.empty();
-        }
-        List<Site> activeSites = siteDaoSupplier.get().getActiveSitesByProviderNo(loggedInInfo.getLoggedInProviderNo());
-        Set<String> names = new LinkedHashSet<>();
-        if (activeSites != null) {
-            for (Site site : activeSites) {
-                if (site != null && site.getName() != null && !site.getName().isBlank()) {
-                    names.add(site.getName());
-                }
-            }
-        }
-        return Optional.of(Collections.unmodifiableSet(names));
-    }
-
-    /**
      * Checks whether a target provider falls inside the caller's team/site privacy scope.
      *
      * @param loggedInInfo     LoggedInInfo the current login context
@@ -267,32 +239,6 @@ public class ReportCohortAccessResolver {
                                                   Collection<Integer> demographicNos,
                                                   String securityObject,
                                                   String privilege) {
-        return filterDemographics(loggedInInfo, demographicNos, securityObject, privilege, true);
-    }
-
-    /**
-     * Filters candidate patients to those the caller may read ({@code _demographic} read, no
-     * patient lockout) without the most-responsible-provider scope, for rows that something other
-     * than the patient already limits to the caller's providers and sites.
-     *
-     * <p>A day sheet lists appointments, already kept to the caller's providers and active sites by
-     * the appointment's own provider and location. A patient booked there is on the caller's
-     * schedule whoever their MRP is, so leaving them off the printed day sheet would hide an
-     * arriving patient and protect nothing.</p>
-     *
-     * @param loggedInInfo   LoggedInInfo the current login context
-     * @param demographicNos Collection of candidate demographic IDs
-     * @return Set of readable demographic IDs preserving encounter order
-     */
-    public Set<Integer> filterReadableDemographics(LoggedInInfo loggedInInfo, Collection<Integer> demographicNos) {
-        return filterDemographics(loggedInInfo, demographicNos, "_demographic", SecurityInfoManager.READ, false);
-    }
-
-    private Set<Integer> filterDemographics(LoggedInInfo loggedInInfo,
-                                            Collection<Integer> demographicNos,
-                                            String securityObject,
-                                            String privilege,
-                                            boolean applyProviderScope) {
         if (loggedInInfo == null || demographicNos == null || demographicNos.isEmpty()) {
             return Set.of();
         }
@@ -319,9 +265,7 @@ public class ReportCohortAccessResolver {
         if (snapshot == null) {
             return Set.of();
         }
-        Optional<Set<String>> allowedProviders = applyProviderScope
-                ? resolveAllowedProviderNos(loggedInInfo)
-                : Optional.empty();
+        Optional<Set<String>> allowedProviders = resolveAllowedProviderNos(loggedInInfo);
         Map<Integer, String> mrpByDemographic = allowedProviders.isPresent()
                 ? loadMrpByDemographic(distinctIds)
                 : Map.of();

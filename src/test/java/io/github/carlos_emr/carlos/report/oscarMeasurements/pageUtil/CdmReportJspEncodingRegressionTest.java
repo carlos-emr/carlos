@@ -108,17 +108,6 @@ class CdmReportJspEncodingRegressionTest extends io.github.carlos_emr.carlos.tes
         assertThat(rawElMentioning(jsp, "typeDescription")).isEmpty();
     }
 
-    @Test
-    @DisplayName("should encode measurement type names and instructions in the clinical reports selects")
-    void shouldEncodeInstruction_inClinicalReports() throws Exception {
-        String jsp = Files.readString(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "report", "ClinicalReports.jsp"),
-                StandardCharsets.UTF_8);
-
-        assertThat(jsp).doesNotContain("<%=measurementTypes.getMeasuringInstrc() %>")
-                .doesNotContain("(<%=measInst %>)")
-                .contains("SafeEncode.forHtmlContent(measurementTypes.getMeasuringInstrc())");
-    }
-
     /** EL expressions that mention {@code name} but are not wrapped in a CARLOS encoder. */
     private static List<String> rawElMentioning(String jsp, String name) {
         List<String> raw = new ArrayList<>();

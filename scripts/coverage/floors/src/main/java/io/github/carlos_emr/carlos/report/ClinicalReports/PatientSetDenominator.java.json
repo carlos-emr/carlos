@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PatientSetDenominator.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 33,
-    "lines": 100.0,
-    "instructions": 95.33,
-    "branches": 75.0,
-    "sourceBlob": "1b8ad4b7cd4a923462cb54eee830d6405d4bd907"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PatientSetDenominator.java"
 }

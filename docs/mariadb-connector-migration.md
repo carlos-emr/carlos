@@ -33,7 +33,7 @@ text (`100`, `10000000`, `1.1`). Their `getBigDecimal` keeps the same scale
 than MariaDB's `b'101'` and `b''`; BIT(1) reads as a `Boolean` object, BIT
 metadata names `java.lang.Boolean`, and BIT values convert to `double`, `float`
 and `BigDecimal` as unsigned numbers, as Connector/J did (#5968). Report by
-Template, Query by Example, fixed and clinical reports and the legacy form
+Template, Query by Example, fixed reports and the legacy form
 loaders therefore print these columns as before. TINYINT(1), which both drivers
 report as BIT(1), keeps its sign. Its untyped `getObject` reads use the same
 numeric truth rule as `getBoolean`: positive values and `-1` are true, other

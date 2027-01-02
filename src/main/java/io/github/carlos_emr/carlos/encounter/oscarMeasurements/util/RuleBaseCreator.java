@@ -102,7 +102,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *   <li>{@code Recommendation} - generates rules for clinical recommendations</li>
  *   <li>{@code MeasurementTemplateFlowSheetConfig} - builds rules from flowsheet
  *       template configurations</li>
- *   <li>{@code DroolsNumerator2/4/5} - clinical reporting numerator rules</li>
  *   <li>{@code DSPreventionDrools} - prevention schedule decision support rules</li>
  *   <li>{@code DSGuidelineDrools} - clinical guideline decision support rules</li>
  * </ul>

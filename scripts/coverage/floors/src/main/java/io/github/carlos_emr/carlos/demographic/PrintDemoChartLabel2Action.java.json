@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/PrintDemoChartLabel2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 1,
+    "executableLines": 52,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8d7836aa6518d15456a8aaebae731bd9df20f0a8"
+    "sourceBlob": "132f9937b13297d6a64214368488b0a5e05d5be0"
   },
-  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
+  "evidenceSha256": "337b5688ebf0562b5f1106e6f800390415aac74fe5bab3af89898ca14e65408c"
 }

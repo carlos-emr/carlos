@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 112,
-    "lines": 79.46428571428571,
-    "instructions": 78.34549878345499,
+    "executableLines": 109,
+    "lines": 79.81651376146789,
+    "instructions": 78.78787878787878,
     "branches": 100.0,
-    "sourceBlob": "fea81e675b3d8a33b9c386208cae3d0e2c3ad550"
+    "sourceBlob": "431471bf36f1ef877d55e3863b0ca25e909651d3"
   },
-  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
+  "evidenceSha256": "337b5688ebf0562b5f1106e6f800390415aac74fe5bab3af89898ca14e65408c"
 }

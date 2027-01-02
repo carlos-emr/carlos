@@ -30,7 +30,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
-import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,14 +56,12 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Struts2 action for generating and printing patient demographic chart labels in PDF format.
  *
- * This action handles the creation of various types of chart labels for patient records,
- * including standard chart labels and specialized labels such as sexual health clinic labels.
  * The generated PDFs can be automatically printed to a configured printer with optional
  * silent printing mode.
  *
  * The action supports:
  * <ul>
- *   <li>Multiple label types via configurable XML templates (ChartLabel, SexualHealthClinicLabel)</li>
+ *   <li>Configurable chart label template</li>
  *   <li>User-specific printer configuration and silent print mode preferences</li>
  *   <li>Program-based context information for patient labels</li>
  *   <li>PDF generation using JasperReports with custom JavaScript for print automation</li>
@@ -111,7 +108,7 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
      * <ol>
      *   <li>Validates user has "_demographic" read privilege</li>
      *   <li>Retrieves user printer preferences (default printer name and silent print mode)</li>
-     *   <li>Determines which label template to use (ChartLabel or SexualHealthClinicLabel)</li>
+     *   <li>Validates the requested chart label</li>
      *   <li>Loads the label template XML from user home directory or classpath</li>
      *   <li>Gathers demographic and program context parameters</li>
      *   <li>Generates PDF using JasperReports</li>
@@ -121,7 +118,7 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
      * Request Parameters:
      * <ul>
      *   <li>demographic_no (String) - The patient demographic identifier to generate label for</li>
-     *   <li>labelName (String, optional) - The type of label to generate (e.g., "ChartLabel", "SexualHealthClinicLabel")</li>
+     *   <li>labelName (String, optional) - Only "ChartLabel" is supported</li>
      * </ul>
      *
      * User Properties Consulted:
@@ -132,7 +129,7 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
      *
      * Template Resolution:
      * First attempts to load template from user's home directory, then falls back to
-     * classpath resource at /oscar/oscarDemographic/{labelFile}.
+     * classpath resource at /oscar/oscarDemographic/Chartlabel.xml.
      *
      * PDF Generation:
      * The generated PDF is streamed directly to the response output stream with content
@@ -152,6 +149,13 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
         String demographicNo = DemographicLabelAccess.authorizeRead(loggedInInfo,
                 request.getParameter("demographic_no"), response, securityInfoManager);
         if (demographicNo == null) {
+            return NONE;
+        }
+
+        String labelName = request.getParameter("labelName");
+        if (labelName != null && !"ChartLabel".equals(labelName)) {
+            logger.warn("requested invalid label : {}", LogSafe.sanitize(labelName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown label template");
             return NONE;
         }
 
@@ -177,23 +181,6 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
             }
             exportPdfJavascript += "this.print(params);";
         }
-        Map<String, String> nameToFileMap = new HashMap<String, String>();
-        nameToFileMap.put("ChartLabel", "Chartlabel.xml");
-        nameToFileMap.put("SexualHealthClinicLabel", "SexualHealthClinicLabel.xml");
-
-        String labelFile = nameToFileMap.get("ChartLabel");
-
-        if (request.getParameter("labelName") != null) {
-            labelFile = nameToFileMap.get(request.getParameter("labelName"));
-        }
-
-        if (labelFile == null) {
-            logger.warn("requested invalid label : {}", LogSafe.sanitize(request.getParameter("labelName"))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown label template");
-            return NONE;
-        }
-
-
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("demo", demographicNo);
 
@@ -208,10 +195,10 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
             }
         }
 
+        final String labelFile = "Chartlabel.xml";
         InputStream ins = null;
 
         try {
-            // labelFile comes only from the two-entry map of fixed XML names; unknown labels are rejected.
             // nosemgrep: carlos.httpservlet-path-traversal
             ins = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(System.getProperty("user.home") + File.separator + labelFile)));
         } catch (FileNotFoundException | SecurityException _) {

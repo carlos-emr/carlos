@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManager.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 216,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "d38569228c674117d9ad2c2262fc88df7dd45ec7"
-  },
-  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManager.java"
 }

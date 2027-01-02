@@ -160,13 +160,12 @@
 
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
-    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
+    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printHtmlLbl, printLabLbl;
     if (oscarProps != null && "true".equals(oscarProps.getProperty("new_label_print"))) {
         printEnvelope = demoPath + "ViewPrintEnvelope?demos=";
         printLbl = demoPath + "ViewPrintDemoLabel?demographic_no=";
         printAddressLbl = demoPath + "ViewPrintAddressLabel?demographic_no=";
         printChartLbl = demoPath + "ViewPrintDemoChartLabel?demographic_no=";
-        printSexHealthLbl = demoPath + "ViewPrintDemoChartLabel?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "ViewPrintClientLabLabel?demographic_no=";
     } else {
@@ -174,7 +173,6 @@
         printLbl = demoPath + "printDemoLabelAction?demographic_no=";
         printAddressLbl = demoPath + "printDemoAddressLabelAction?demographic_no=";
         printChartLbl = demoPath + "printDemoChartLabelAction?demographic_no=";
-        printSexHealthLbl = demoPath + "printDemoChartLabelAction?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }

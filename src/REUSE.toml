@@ -557,6 +557,12 @@ path = [
 precedence = "aggregate"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# Hibernate service registration for LockedRefreshIntegrator.
+[[annotations]]
+path = "main/resources/META-INF/services/org.hibernate.integrator.spi.Integrator"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Application files written for CARLOS in 2026 that stay as they are: JSON cannot hold a comment,
 # the letter templates and their help page are copied to each clinic and recognized by checksum,
 # the starter letter is offered for download, and the service file is part of the CDS import
@@ -837,6 +843,7 @@ path = [
   "test/resources/surefire-unmatched-baseline.txt",
   "test/resources/xml/jaxb-character-array-baseline.xml",
   "test/resources/xml/jaxb-fax-response.xml",
+  "test/resources/xml/jaxb-legacy-context-errors.json",
   "test/resources/xml/published-beta6-glassfish/provenance.json",
   "test/resources/xml/tree-parity/archive-provider-lab-routing.xml",
   "test/resources/xml/tree-parity/flowsheet-export-diabetesQueensFlowsheet.xml",
@@ -852,6 +859,17 @@ path = [
   "test/resources/xml/tree-parity/report-plain.xml",
   "test/resources/xml/tree-parity/report-repaired-param.xml",
   "test/resources/xml/tree-parity/report-supplementary.xml",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Michael Yingbull also licensed these CARLOS wiki examples under AGPL-3.0-or-later.
+# https://github.com/carlos-emr/carlos/wiki/Create-a-report-template/89ffc6a41aa8c87f5aa20091bb998ce36b4f2931
+# office0.xml is unchanged. Only the filename and report title differ from desk-pair.xml.
+[[annotations]]
+path = [
+  "test/resources/report-by-template/desk-pair-local.xml",
+  "test/resources/report-by-template/office0.xml",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

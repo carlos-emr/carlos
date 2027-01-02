@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 17,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "397b494906051415f9b57159b4adbc92e3964b46"
-  },
-  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java"
 }

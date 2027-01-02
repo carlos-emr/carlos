@@ -474,11 +474,6 @@
     </Match>
     <Match>
         <Bug pattern="WEAK_FILENAMEUTILS"/>
-        <Class name="io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action"/>
-        <Method name="execute"/>
-    </Match>
-    <Match>
-        <Bug pattern="WEAK_FILENAMEUTILS"/>
         <Class name="io.github.carlos_emr.carlos.utility.PathValidationUtils"/>
         <Method name="sanitizeFileName"/>
     </Match>
@@ -534,11 +529,6 @@
         <Bug pattern="UNSAFE_HASH_EQUALS"/>
         <Class name="io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig"/>
         <Method name="getDisplay"/>
-    </Match>
-    <Match>
-        <Bug pattern="UNSAFE_HASH_EQUALS"/>
-        <Class name="io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager"/>
-        <Method name="getNumeratorById"/>
     </Match>
 
     <!-- Post-match string changes are parser/normalization steps for prescription,

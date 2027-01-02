@@ -38,6 +38,19 @@ class FixedJasperDataSourcesUnitTest {
         assertThat(first.next()).isTrue();
     }
 
+    @Test
+    void shouldPreserveNullBillingDateAndRejectUnknownStatementItemFields() throws Exception {
+        var row = new InvoiceRow(1, null, BigDecimal.ONE, BigDecimal.ONE, List.of(new ItemRow(1, "A", null)));
+        var invoices = FixedJasperDataSources.invoices(List.of(row));
+        assertThat(invoices.next()).isTrue();
+        assertThat(invoices.getFieldValue(field("billing_date", Date.class))).isNull();
+        var items = (JRDataSource) invoices.getFieldValue(field("items", JRDataSource.class));
+        assertThat(items.next()).isTrue();
+        assertThat(items.getFieldValue(field("fee", String.class))).isNull();
+        assertThatThrownBy(() -> items.getFieldValue(field("missing", String.class)))
+                .isInstanceOf(JRException.class).hasMessageContaining("Unknown statement item field");
+    }
+
     private static InvoiceRow invoice() {
         return new InvoiceRow(1, Date.valueOf("2025-01-01"), new BigDecimal("2.30"),
                 new BigDecimal("1.20"), List.of(new ItemRow(1, "A", "1.2")));

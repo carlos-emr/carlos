@@ -33,7 +33,7 @@
 
     String user_no = (String) session.getAttribute("user");
 %>
-<%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
+<%@ page import="java.io.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
 <%@ page import="io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService" %>

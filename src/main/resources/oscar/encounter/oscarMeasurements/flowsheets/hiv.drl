@@ -91,7 +91,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 // ---------------------------------------------------------------------------
 // CD4+ T-Lymphocyte Count (CD4)
 // Tracks whether CD4 count has been recorded.
-// See also: testCD4*.drl for value-based clinical reporting thresholds.
 // Recommendation at 3 months, warning at 6 months.
 // ---------------------------------------------------------------------------
 rule "CD4 1"

@@ -23,7 +23,7 @@
 -->
 <!--
     CARLOS EMR - Reports Actions
-    Contains action mappings for clinical reports, demographic reports, measurement reports, and data export.
+    Contains action mappings for demographic reports, measurement reports, and data export.
 -->
 <struts>
     <package name="report" namespace="/" extends="carlos-default" strict-method-invocation="true">
@@ -38,7 +38,6 @@
             <exception-mapping exception="java.lang.Exception" result="error"/>
         </global-exception-mappings>
 
-        <action name="report/printLabDaySheetAction" class="io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action"/>
         <action name="oscarReport/FluBilling" class="io.github.carlos_emr.carlos.report.pageUtil.RptFluBilling2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp</result>
         </action>
@@ -90,12 +89,6 @@
         </action>
         <action name="report/SetEligibility" class="io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp</result>
-        </action>
-        <action name="RunClinicalReport" class="io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action">
-            <result name="success">/WEB-INF/jsp/report/ClinicalReports.jsp</result>
-        </action>
-        <action name="report/RemoveClinicalReport" class="io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistory2Action">
-            <result name="success">/WEB-INF/jsp/report/ClinicalReports.jsp</result>
         </action>
         <action name="report/DeleteDemographicReport" class="io.github.carlos_emr.carlos.report.pageUtil.RptDemographQueryFavouriteDelete2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp</result>
@@ -272,14 +265,8 @@
         <action name="oscarReport/reportByTemplate/ViewViewTemplate" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp</result>
         </action>
-        <action name="report/ViewClinicalExport" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
-            <result name="success">/WEB-INF/jsp/report/ClinicalExport.jsp</result>
-        </action>
         <action name="report/ViewGenerateLetters" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/report/GenerateLetters.jsp</result>
-        </action>
-        <action name="report/ViewReportExport" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
-            <result name="success">/WEB-INF/jsp/report/reportExport.jsp</result>
         </action>
         <action name="report/ViewReportFilter" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/report/reportFilter.jsp</result>

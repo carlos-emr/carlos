@@ -43,6 +43,7 @@ import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -143,6 +144,20 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                 Stream.of(null, "", "abc", "0", "-1", "2147483648", "1000000000x", "9999999999x", "1 OR 1=1",
                                 "0012345", "+12345", " 12345", "12345 ", "12345,1")
                         .map(id -> Arguments.of(route, id)));
+    }
+
+    @Test
+    void shouldRejectRetiredTemplate_withoutPrintingAChartLabel() throws Exception {
+        request.setParameter("labelName", "SexualHealthClinicLabel");
+        assertThat(Route.CHART.action.get().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertNoLabelAccess();
+    }
+
+    @Test
+    void shouldRenderChartLabel_whenExplicitlySelected() throws Exception {
+        request.setParameter("labelName", "ChartLabel");
+        assertRendered(Route.CHART, null);
     }
 
     @ParameterizedTest @MethodSource("invalidIds")
