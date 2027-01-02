@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 283,
+    "executableLines": 284,
     "lines": 97.87234042553192,
     "instructions": 98.46153846153847,
     "branches": 81.57894736842105,
-    "sourceBlob": "17a178816d11e50014465e3996d251f006448ec6"
+    "sourceBlob": "79ec9f2d2e7418c5cb6eb17a3bc21ef7a3db327d"
   },
-  "evidenceSha256": "db313022baaea0c499419a50a765400258d7a783fe0c9799b367b4df3eb12404"
+  "evidenceSha256": "ffe62c0bc3358e7f984874811818807d6dafeda6230add3b6dc3389dc370ca63"
 }
