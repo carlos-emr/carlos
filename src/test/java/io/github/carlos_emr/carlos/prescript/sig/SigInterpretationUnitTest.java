@@ -287,6 +287,257 @@ class SigInterpretationUnitTest {
     }
 
     @Test
+    void shouldKeepTheSiteWithItsWindow_whenEachEyeFollowsAPreposition() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Maximum 2 drops in each eye per day", "2 drops maximum into each eye daily",
+                "Max 2 drops per day for each eye", "Max 1 drop to each eye per administration",
+                "Maximum 2 gouttes par jour dans chaque œil", "Max 2 gouttes à chaque œil par jour")) {
+            assertCompatible(course, cap, drops);
+        }
+        String french = "1 goutte par œil BID pendant 1 jour";
+        assertCompatible(french, "Maximum 2 gouttes dans chaque œil par jour", drops);
+        assertExcess(french, "Max 1 drop per day in each eye", drops, SigClarification.COURSE);
+        assertExcess(course, "Max 1 goutte dans chaque œil par jour", drops, SigClarification.COURSE);
+        assertCompatible("1 drop per ear BID x 1 day", "Max 2 drops in each ear per day", ProductContext.EMPTY);
+        assertCompatible("1 spray per nostril BID x 1 day", "Max 2 sprays per day in each nostril", ProductContext.EMPTY);
+    }
+
+    @Test
+    void shouldQuoteTheWholeLimit_whenOnlyItNamesASideOrTheAllocationIsMissing() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Max 2 drops in the right eye per day", "Max 2 drops per day in both eyes",
+                "Maximum 2 gouttes dans l’œil gauche par jour", "Maximum 2 gouttes par jour dans l’œil droit",
+                "Max 2 gouttes à l’œil droit par jour", "Max 2 drops left eye only per day",
+                "Max 2 drops in each affected eye per day", "Max 2 drops in each eye",
+                "Max 2 drops in each eye per 12h", "Max 2 drops in each eye per day in any 12 hours",
+                "Max 2 gouttes dans chaque œil par 12 heures", "Max 2 drops in each eye per 12-hour period",
+                "Max 2 drops in each eye every 90 min", "Max 2 drops in each eye per day every 12-hours",
+                "Max 2 drops in each eye per day in any week", "Max 2 drops in each eye per day per 4 weeks",
+                "Max 2 drops in each eye per day every 2 days", "Max 2 drops in each eye per day each 12 hours",
+                "Max 2 drops in each eye any 12 hours", "Max 2 drops in each eye within each 12 hours",
+                "Max 2 drops in each eye per day any 12 hours", "Max 2 drops in each eye within one hour")) {
+            assertUnresolvedEyeLimit(course, cap, drops);
+        }
+        String cap = "Maximum 2 gouttes dans chaque œil\tpar jour";
+        ParsedSig missing = SigParser.parse("1 drop BID x 1 day. " + cap, drops);
+        assertThat(missing.unreadText()).isEqualTo(cap);
+        assertThat(missing.route()).isEmpty();
+        assertThat(missing.suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldQuoteUnsupportedWindows_whenTheLimitAppliesToAllSitesTogether() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye daily x 1 day";
+        for (String cap : List.of("Max 2 drops per day in any 12 hours", "Max 2 gouttes par jour par 12 heures",
+                "Max 2 drops per day per hour", "Max 2 drops in any 12 hours", "Max 2 drops per day in any week")) {
+            assertUnresolvedEyeLimit(course, cap, drops);
+        }
+        assertThat(SigParser.parse(course + ". Max 2 drops per day", drops).suggestedQuantityText()).isEqualTo("2");
+        assertExcess(course, "Max 1 drop per day", drops, SigClarification.COURSE);
+    }
+
+    @Test
+    void shouldKeepAnExceptionWithTheLimit_whenItQualifiesTheMaximum() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Max 2 drops per day excluding left eye", "Max 2 drops per day, excluding left eye",
+                "Max 2 drops except in the left eye per day", "Maximum 2 gouttes par jour sauf l’œil gauche")) {
+            assertUnresolvedEyeLimit(course, cap, drops);
+        }
+        ParsedSig separate = SigParser.parse(course + ". Max 4 drops per day. Exclude left eye", drops);
+        assertThat(separate.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+    }
+
+    @Test
+    void shouldNotInferTheNumberOfDosesFromALimit_whenMealTimesAreAmbiguous() {
+        ProductContext tablets = ProductContext.ofForm("TABLET");
+        String limit = " x 2 days. Max 1 tablet per day";
+        for (String time : List.of("in the morning before lunch", "in the afternoon after lunch")) {
+            assertThat(SigParser.parse("1 tablet " + time + limit, tablets).suggestedQuantityText()).isEqualTo("2");
+        }
+        for (String text : List.of("1 tablet in the morning, before lunch" + limit,
+                "1 tablet BID and after each meal x 2 days. Max 2 tablets per day")) {
+            ParsedSig answer = SigParser.parse(text, tablets);
+            assertThat(answer.action()).as(text).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    private static void assertUnresolvedEyeLimit(String course, String cap, ProductContext drops) {
+        for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
+            ParsedSig answer = SigParser.parse(text, drops);
+            assertThat(answer.unreadText()).as(text).isEqualTo(cap);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.saveBlocker()).isNull();
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.route()).isEqualTo("OU");
+        }
+    }
+
+    @Test
+    void shouldRespectExcludedEyes_whenTheLimitIsPerSite() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String cap = "Max 2 drops per eye per day";
+        for (String exclusion : List.of("Exclude left eye", "Skip the left eye", "Omit left eye",
+                "Sauf l’œil gauche", "Éviter l’œil gauche", "Avoid left eye", "(Avoid left eye)")) {
+            for (String text : List.of(exclusion + ". 1 drop per eye BID x 1 day. " + cap,
+                    cap + ". 1 drop per eye BID x 1 day. " + exclusion,
+                    "1 drop per eye BID x 1 day. " + exclusion + ". " + cap)) {
+                ParsedSig answer = SigParser.parse(text, drops);
+                assertThat(answer.saveBlocker()).as(text).isEqualTo(SigClarification.SEPARATE_EYES);
+                assertThat(answer.suggestedQuantityText()).isEmpty();
+            }
+            ParsedSig right = SigParser.parse("1 drop in right eye BID x 1 day. " + exclusion + ". " + cap, drops);
+            assertThat(right.suggestedQuantityText()).as(exclusion).isEqualTo("2");
+            assertThat(right.route()).isEqualTo("OD");
+        }
+    }
+
+    @Test
+    void shouldWithholdOnlyForReview_whenAnExclusionDependsOnTheDayOrACondition() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 2 days. ";
+        for (String exclusion : List.of("Skip the left eye on day 2", "Skip the left eye if painful",
+                "If painful, omit the left eye", "Do not skip the left eye", "Omit the left eye on Monday",
+                "Omit left eye Monday", "Skip the left eye at night", "Éviter l’œil gauche si douleur",
+                "If irritated, exclude left eye", "Omit left eye once pain improves", "Once pain improves, omit left eye",
+                "Once pain improves, please omit left eye", "Once pain improves, you may omit left eye")) {
+            ParsedSig answer = SigParser.parse(course + exclusion + ". Max 2 drops in each eye per day", drops);
+            assertThat(answer.unreadText()).as(exclusion).isEqualTo(exclusion);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.saveBlocker()).isNull();
+            assertThat(answer.route()).isEqualTo("OU");
+        }
+        ParsedSig inline = SigParser.parse("1 drop per eye BID x 2 days, skip left eye if painful", drops);
+        assertThat(inline.unreadText()).isEqualTo("skip left eye if painful");
+        assertThat(inline.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        ParsedSig onceDaily = SigParser.parse("Once daily 1 drop per eye x 2 days, exclude left eye", drops);
+        assertThat(onceDaily.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+        ParsedSig tight = SigParser.parse(course + "Skip the left eye on day 2. Max 1 drop in each eye per day", drops);
+        assertThat(tight.saveBlocker()).isEqualTo(SigClarification.COURSE);
+    }
+
+    @Test
+    void shouldQuoteTheLocalOmission_whenTimingOrAConditionComesFirst() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 2 days";
+        for (String omission : List.of("if irritated, exclude left eye", "On Monday, omit left eye",
+                "On Monday, please omit left eye", "On Monday, also skip the left eye",
+                "If irritated, temporarily avoid left eye", "At night, kindly omit left eye",
+                "Skip the left eye in the morning", "In the morning, skip left eye", "On day 2, omit left eye",
+                "If irritated exclude left eye", "At night, skip left eye", "Monday, exclude left eye",
+                "Le matin, éviter l’œil gauche", "En cas de douleur, éviter l’œil gauche")) {
+            for (String separator : List.of(", ", ". ")) {
+                String text = course + separator + omission;
+                ParsedSig answer = SigParser.parse(text, drops);
+                assertThat(answer.unreadText()).as(text).isEqualTo(omission);
+                assertThat(answer.action()).as(text).isEqualTo(ParsedSig.Action.REVIEW);
+                assertThat(answer.saveBlocker()).isNull();
+                assertThat(answer.suggestedQuantityText()).isEmpty();
+                assertThat(answer.route()).isEqualTo("OU");
+                assertThat(answer.duration()).isEqualTo("2");
+                assertThat(answer.frequencyCode()).isEmpty();
+            }
+        }
+        ParsedSig independent = SigParser.parse(course + ", if irritated, exclude left eye. Max 1 drop per day", drops);
+        assertThat(independent.saveBlocker()).isEqualTo(SigClarification.COURSE);
+        for (String omission : List.of("On Monday, omit left eye", "On Monday, please omit left eye",
+                "In the morning, skip left eye",
+                "If irritated, exclude left eye")) {
+            ParsedSig leading = SigParser.parse(omission + ". " + course, drops);
+            assertThat(leading.action()).as(omission).isEqualTo(ParsedSig.Action.REVIEW);
+            assertThat(leading.unreadText()).isEqualTo(omission);
+            assertThat(leading.suggestedQuantityText()).isEmpty();
+        }
+        ParsedSig separate = SigParser.parse("On Monday, 1 drop per eye BID x 2 days, exclude left eye", drops);
+        assertThat(separate.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+    }
+
+    @Test
+    void shouldKeepExclusionsLocal_whenTheOrganOrWordsDiffer() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day. Max 2 drops in each eye per day";
+        for (String other : List.of("Exclude left ear", "Skip the left knee", "Avoid left ear")) {
+            assertThat(SigParser.parse(course + ". " + other, drops).suggestedQuantityText()).as(other).isEqualTo("4");
+        }
+        for (String advice : List.of("If irritated, avoid rubbing the eyes", "When outdoors, avoid sunlight",
+                "If irritated, avoid left knee", "In case of emergency, call your doctor")) {
+            ParsedSig answer = SigParser.parse(course + ". " + advice, drops);
+            assertThat(answer.suggestedQuantityText()).as(advice).isEqualTo("4");
+            assertThat(answer.route()).isEqualTo("OU");
+        }
+        String right = "1 drop in right eye BID x 1 day. E\u0301viter l’œil gauche. ";
+        ParsedSig complete = SigParser.parse(right + "Maximum 2 gouttes dans chaque œil par jour", drops);
+        assertThat(complete.suggestedQuantityText()).isEqualTo("2");
+        assertThat(SigParser.parse(right + "Éviter", drops).unreadText()).isEqualTo("Éviter");
+    }
+
+    @Test
+    void shouldWithholdTheCount_whenWordsOutsideTheLimitAreUnresolved() {
+        String course = "1 drop per eye BID x 1 day. Max 2 drops in each eye per day";
+        assertThat(SigParser.parse(course + "…", ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        assertThat(SigParser.parse("1 comprimé par jour pendant 2 jours. Max 2 comprimés par phase. Inconnu",
+                ProductContext.EMPTY).unreadText()).isEqualTo("Inconnu");
+    }
+
+    @Test
+    void shouldKeepTheAllocationAcrossPhases_whenOnlyTheTimingChanges() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String first = "1 drop in right eye and 2 drops in left eye BID x 1 day then daily in ";
+        String limit = "Max 4 drops in each eye per day";
+        String pair = first + "both eyes x 1 day";
+        assertThat(SigParser.parse(pair + ". " + limit, drops).suggestedQuantityText()).isEqualTo("9");
+        assertExcess(pair, "Max 3 drops in each eye per day", drops, SigClarification.COURSE);
+        String equal = first.replace("2 drops", "1 drop") + "right eye x 1 day";
+        assertThat(SigParser.parse(equal + ". " + limit, drops).suggestedQuantityText()).isEqualTo("5");
+        for (String site : List.of("affected eye", "left ear")) {
+            ParsedSig unclear = SigParser.parse(first + site + " x 1 day. " + limit, drops);
+            assertThat(unclear.saveBlocker()).as(site).isEqualTo(SigClarification.SEPARATE_EYES);
+            assertThat(unclear.suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldCheckEachNight_whenTheCourseNamesNights() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        ParsedSig nights = SigParser.parse("1 drop per eye x 3 nights. Max 1 drop in each eye per day", drops);
+        assertThat(nights.frequencyCode()).isEqualTo("QHS");
+        assertThat(nights.suggestedQuantityText()).isEqualTo("6");
+    }
+
+    @Test
+    void shouldKeepTheSharedConflict_whenTwoLimitsApplyInEitherOrder() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        String site = "Max 2 drops in each eye per day";
+        assertExcess(course + ". " + site, "Max 2 drops per day", drops, SigClarification.COURSE);
+        assertExcess(course + ". Max 2 drops per day", site, drops, SigClarification.COURSE);
+        assertExcess(course, "Max 2 drops per day. In case of emergency call your doctor",
+                drops, SigClarification.COURSE);
+    }
+
+    @Test
+    void shouldRespectBothTheWindowAndOptionalUse_whenEachEyeIsExplicit() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String cap = "Max 1 drop in each eye in any 24 hours";
+        String course = "1 drop in each eye day 1 at 22:00 then 1 drop in each eye day 2 at ";
+        assertCompatible(course + "22:00", cap, drops);
+        assertExcess(course + "21:59", cap, drops, SigClarification.COURSE);
+        String limit = ". Max 1 drop in each eye per day";
+        ParsedSig optional = SigParser.parse("1 drop per eye BID PRN x 2 days" + limit, drops);
+        assertThat(optional.suggestedQuantityText()).isEqualTo("4");
+        assertThat(optional.prn()).isTrue();
+        assertThat(optional.atMost()).isTrue();
+        ParsedSig both = SigParser.parse("1 drop per eye BID x 2 days and PRN" + limit, drops);
+        assertThat(both.suggestedQuantityText()).isEmpty();
+        assertThat(both.atMost()).isFalse();
+    }
+
+    @Test
     void shouldKeepThePrescribedSites_whenOnlyTheLimitNamesASideOrAnExtraWindow() {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String course = "1 drop per eye BID x 1 day";

@@ -135,6 +135,7 @@ final class SigPhraseParser {
             NoteRules.REST_BETWEEN_DOSES_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
             NoteRules.TECHNIQUE_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
             RepeatRules.ADVICE_ON_EXTRA_DOSES_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
+            NoteRules.DIRECT_SITE_EXCLUSION_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
             ChangeRules.SKIPPED_DAYS_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
             ChangeRules.NEXT_DOSE_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
             ChangeRules.HOLD_SPEC.in(Phase.DIRECTION_MODIFIERS_AND_CONDITIONS),
@@ -363,9 +364,10 @@ final class SigPhraseParser {
         boolean rescueLimit = false;
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
+            int omission = NoteRules.qualifiedSiteOmissionEnd(scan, i);
             // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
             // even in the leading product text, where a trailing-only check would miss it.
-            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case")) {
+            if (tokens.is(i, "in") && tokens.is(i + 1, "cas", "case") && omission <= i) {
                 int symptom = tokens.skip(i + 2, "of");
                 int end = Math.min(tokens.sentenceEnd(i), symptom + 1);
                 if (end > symptom && tokens.isWord(symptom) && !tokens.is(symptom, "overdose", "emergency")) {
@@ -382,7 +384,14 @@ final class SigPhraseParser {
             started = scan.hasStarted() ? Math.min(started, i) : started;
             int known = scan.phraseCount();
             boolean inNote = scan.mode() == Mode.NOTE;
-            int next = readAt(scan, i, passed, indexed);
+            int next = omission;
+            if (omission > i) {
+                scan.doubt(SigDoubt.UNRESOLVED_OMISSION, i, omission);
+                scan.openNegatedNote();
+                passed.doubted(i);
+            } else {
+                next = readAt(scan, i, passed, indexed);
+            }
             borders.check(i, next, inNote, known);
             i = next;
         }
@@ -465,22 +474,22 @@ final class SigPhraseParser {
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
             boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
-            if (word.equals("phase") && insidePhaseLimit(scan, i)) {
-                continue;
-            }
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
-                    && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
+                    && scan.isUnknownWord(i) && !ComplaintWords.contains(word) && !insideScope(scan, i)) {
                 scan.doubt(SigDoubt.UNKNOWN_WORD, i);
                 return;
             }
         }
     }
 
-    /** A phase label is meaningful only inside the maximum that consumed it. */
-    private static boolean insidePhaseLimit(SigPhraseScan scan, int i) {
+    /** A phase label or exclusion verb is understood only where the corresponding rule consumed it. */
+    private static boolean insideScope(SigPhraseScan scan, int i) {
         int start = scan.tokens.span(i, i + 1).start();
         for (SigPhrase phrase : scan.phrases()) {
-            if (phrase instanceof SigPhrase.Maximum limit && limit.perPhase()) {
+            if (phrase instanceof SigPhrase.ExcludedSite excluded && excluded.source().start() == start) {
+                return true;
+            }
+            if (phrase instanceof SigPhrase.Maximum limit && limit.perPhase() && scan.tokens.is(i, "phase")) {
                 SigText.Span source = limit.scope().source();
                 if (source.start() <= start && start < source.end()) {
                     return true;

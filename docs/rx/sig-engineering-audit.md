@@ -144,3 +144,11 @@ whereas OD in frequency means daily. The directions remain essential for later s
 | A45 | 1 tablet q4 x 7 days | Tablets | EN / Missing unit after q4. Ask. | 1 7 D / none / SCHEDULED / REVIEW UNREAD_TEXT |
 | A46 | 1 tablet q4h x 7 days | Tablets | EN / Six doses daily give 42 tablets. | 1 q4h 7 D / 42 / SCHEDULED / NONE |
 | A47 | 1 capsule daily x 7 days then 2 on day 8 | — | EN / Seven single capsules then two on the adjacent day give nine. | 1 OD 8 D / 9 / SCHEDULED / NONE |
+| A48 | 1 drop per eye BID x 1 day. Maximum 2 drops in each eye per day | Eye drops | EN / Same as A25. The limit adds no second schedule. | 1 OU BID 1 D / 4 / SCHEDULED / NONE |
+| A49 | Maximum 2 gouttes par jour dans chaque œil. 1 drop per eye BID x 1 day | Eye drops | Mixed / Each eye receives two drops. | 1 OU BID 1 D / 4 / SCHEDULED / NONE |
+| A50 | 1 drop per eye BID x 1 day. Max 2 drops per day in the left eye | Eye drops | EN / The limit singles out one side. Keep both prescribed eyes and ask about scope. | OU 1 D / none / SCHEDULED / REVIEW UNREAD_TEXT |
+| A51 | 1 drop in right eye BID x 1 day. Éviter l’œil gauche. Max 2 drops in each eye per day | Eye drops | Mixed / Left eye excluded. Supply two drops for the right eye. | 1 OD BID 1 D / 2 / SCHEDULED / NONE |
+| A52 | 1 drop per eye BID x 1 day. Exclude left eye. Max 2 drops in each eye per day | Eye drops | EN / The prescribed and excluded sites overlap. Clarify before issue. | 1 BID 1 D / none / SCHEDULED / BLOCK SEPARATE_EYES |
+| A53 | 1 drop per eye BID PRN x 2 days. Max 1 drop in each eye per day | Eye drops | EN / One optional bilateral dose per day gives at most four drops. | 1 OU BID 2 D / ≤4 PRN / AS_NEEDED / NONE |
+| A54 | 1 drop per eye BID x 2 days. Skip the left eye on day 2. Max 2 drops in each eye per day | Eye drops | EN / A time-limited omission changes the count. Ask about the affected doses. | 1 OU 2 D / none / SCHEDULED / REVIEW UNREAD_TEXT |
+| A55 | 1 drop per eye BID x 1 day. Max 2 drops in each eye per 12-hour period | Eye drops | EN / A 12-hour limit needs review. Preserve the whole interval. | OU 1 D / none / SCHEDULED / REVIEW UNREAD_TEXT |

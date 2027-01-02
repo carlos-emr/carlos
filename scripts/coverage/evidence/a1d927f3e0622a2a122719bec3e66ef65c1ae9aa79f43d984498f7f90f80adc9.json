@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "75fba957bd7255a12afd4881e5a3e18aa23a1d7d",
+  "comparisonSha256": "4d3d1ec248d243b32b625970309ea0fa858f4fe308bdc9d40c1844d49a721134",
+  "baselineCommit": "a7fbdeba4c2d8cdaa98c24346695967e600c7f51",
+  "baselineSourceTree": "75fba957bd7255a12afd4881e5a3e18aa23a1d7d",
+  "baselineReportSha256": "46819d40d923aa054672cfee34eaaa4d6098a63c7a06873e78b9825f7be7250f",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 prescribing and CDS medication suites with SIG and RxUtil rerun",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ImpliedPartResolver.java": {
+      "executableLines": 171,
+      "lines": 99.41520467836257,
+      "instructions": 99.37050359712231,
+      "branches": 91.13475177304964,
+      "sourceBlob": "82bfa2e5def4971747a95c38c38711505e8b6ee6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 452,
+      "lines": 99.11504424778761,
+      "instructions": 98.86139697832274,
+      "branches": 95.37037037037037,
+      "sourceBlob": "98b24789a9821f5d46e9d3d334fcae45d99654bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 326,
+      "lines": 97.85276073619632,
+      "instructions": 95.9262851600388,
+      "branches": 86.18618618618619,
+      "sourceBlob": "e366f55a67e676c48e5355428df0f86b3431c74a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhrase.java": {
+      "executableLines": 66,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2dd8abed961966a965b4dbfc20c8f4fa16f2190a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 349,
+      "lines": 99.7134670487106,
+      "instructions": 99.50095969289828,
+      "branches": 95.67307692307692,
+      "sourceBlob": "d8c867c0aa911ac87ee43888ab625c6ea55caeb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java": {
+      "executableLines": 250,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.0919540229885,
+      "sourceBlob": "dd480eaff324f36622a5e232632fce0fce37cf72"
+    }
+  }
+}

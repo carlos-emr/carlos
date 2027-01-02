@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "98b8abde62d576d4b7b4cb52b5718591f7a77d7c",
+  "comparisonSha256": "dc090b2a06ab4a6e3d6abf390f32d863605e3de11f1883c73712c3b9650cf25f",
+  "baselineCommit": "46f88c1700de5f765ca23c9199130b5bbda379b7",
+  "baselineSourceTree": "98b8abde62d576d4b7b4cb52b5718591f7a77d7c",
+  "baselineReportSha256": "9efb1e4ea19c56063fbb816ffb6dcb91d687d26c66e316833bc73a9b907b64f7",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 prescribing and CDS medication suites with SIG package and interpretation reruns",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 484,
+      "lines": 99.17355371900827,
+      "instructions": 98.93442622950819,
+      "branches": 95.63318777292577,
+      "sourceBlob": "ce4314c03daab14e8b9859cb23e11deaa899788c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 355,
+      "lines": 99.71830985915493,
+      "instructions": 99.50532724505327,
+      "branches": 95.75471698113208,
+      "sourceBlob": "2d8b0366bbdcc21db05830eb5639778aba90c24e"
+    }
+  }
+}
