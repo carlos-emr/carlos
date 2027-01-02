@@ -409,6 +409,29 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPrintTheSelectedSiteAddress_whenItBelongsToThePrescriber() throws Exception {
+        String previous = CarlosProperties.getInstance().getProperty("multisites");
+        stubStoredSignature();
+        MockHttpServletRequest request = createPreviewRequest();
+        request.setParameter("useSC", "true");
+        request.setParameter("scAddress", RxSatelliteClinicAddress.html("Dr A", "North Site", "2 North Ave",
+                "Barrie", "ON", "L4M 1A1", "705-555-1111", "705-555-2222", telLabel(request), faxLabel(request)));
+        storeLayoutFixture(request);
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(northSite()));
+        var response = new MockHttpServletResponse();
+        try {
+            CarlosProperties.getInstance().setProperty("multisites", "true");
+            serviceWithQrCode(request, response, null, ignored -> { });
+            assertThat(response.getStatus()).isEqualTo(200);
+            try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+                assertThat(new PDFTextStripper().getText(pdf)).contains("North Site", "2 North Ave", "Barrie");
+            }
+        } finally {
+            restoreProperty("multisites", previous);
+        }
+    }
+
+    @Test
     void shouldKeepPrescriptionText_whenPrintingWithoutSignature() throws Exception {
         stubStoredSignature();
         when(digitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID)).thenReturn(null);

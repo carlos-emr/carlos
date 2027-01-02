@@ -353,8 +353,7 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         if (unmatchedProviders != null) {
             jpql.append(" AND (EXISTS (SELECT 1 FROM HRMDocumentToDemographic link WHERE link.hrmDocumentId = d.id)");
             if (!unmatchedProviders.isEmpty()) {
-                jpql.append(" OR EXISTS (SELECT 1 FROM HRMDocumentToProvider ownerRoute"
-                        + " WHERE ownerRoute.hrmDocumentId = d.id AND ownerRoute.providerNo IN :unmatchedProviders)");
+                jpql.append(" OR p.providerNo IN :unmatchedProviders");
             }
             jpql.append(')');
         }
@@ -429,6 +428,11 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         if (anyProvider) {
             jpql.append(" AND p.id = (SELECT MAX(p2.id) FROM HRMDocumentToProvider p2 "
                     + "WHERE p2.hrmDocumentId = p.hrmDocumentId");
+            // Pick the newest eligible route, including for reports without a chart.
+            if (unmatchedProviders != null && !unmatchedProviders.isEmpty()) {
+                jpql.append(" AND (p2.providerNo IN :unmatchedProviders OR EXISTS"
+                        + " (SELECT 1 FROM HRMDocumentToDemographic linked WHERE linked.hrmDocumentId = p2.hrmDocumentId))");
+            }
             if (filterViewed) {
                 jpql.append(" AND p2.viewed = :viewed");
             }

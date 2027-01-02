@@ -332,8 +332,8 @@ final class EFormRenderTokenService {
         private volatile boolean measurementHistoryAuthorized;
         private volatile String letterNonce;
 
-        String enableLetterPolicy() {
-            letterNonce = java.util.UUID.randomUUID().toString();
+        synchronized String enableLetterPolicy() {
+            if (letterNonce == null) letterNonce = java.util.UUID.randomUUID().toString();
             return letterNonce;
         }
 

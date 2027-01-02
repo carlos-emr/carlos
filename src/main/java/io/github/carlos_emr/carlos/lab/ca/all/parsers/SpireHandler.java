@@ -122,6 +122,7 @@ public class SpireHandler implements MessageHandler {
 
         // Defer each order's ZDS segments until its final observation. A single
         // scan preserves the order of repeated segments and the final delimiter.
+        message = message.replace("\r\n", "\r").replace('\n', '\r');
         StringBuilder output = new StringBuilder(message.length());
         StringBuilder deferred = new StringBuilder();
         boolean inOrder = false;

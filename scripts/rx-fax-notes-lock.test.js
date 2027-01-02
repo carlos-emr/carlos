@@ -80,6 +80,7 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
     clearTimeout: (id) => { clearedTimeouts.push(id); },
     faxScriptNo: '12345',
     savedAdditionalNotesHash: digest('original notes'),
+    printSequence: 0,
     notesConflict: false,
     faxSubmissionPending: false,
     faxSubmissionUncertain: false,
@@ -366,7 +367,7 @@ test('half-letter printing preserves a delayed fax target and locked notes', asy
     return {closed: false};
   };
   context.printHalfLetter('print', '12345');
-  assert.match(reserved, /^rxPrint\d+$/);
+  assert.match(reserved, /^rxPrint\d+_\d+$/);
   assert.equal(submissions.length, 0);
   assert.equal(context.faxSubmissionPending, true);
   assert.equal(notes.readOnly, true);

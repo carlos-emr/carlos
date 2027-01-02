@@ -425,6 +425,7 @@
              * can still see in the preview, is silently absent from the outgoing fax.
              */
             var pendingNotesSave = Promise.resolve();
+            var printSequence = 0;
             var pendingFaxCancellation = null;
 
             function cancelPendingFax() {
@@ -601,7 +602,7 @@
                         resetFailedFaxSubmission(previousUnloadHandler);
                     });
                 } else {
-                    const target = "rxPrint" + Date.now();
+                    const target = "rxPrint" + Date.now() + "_" + (++printSequence);
                     const tab = window.open("", target);
                     if (!tab) return false;
                     async function printSavedNotes() {

@@ -104,6 +104,10 @@ public class DocumentUndelete2Action extends ActionSupport {
                 }
                 io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
                         .requireStoredDocumentWriteAccess(sim, loggedInInfo, undelDocumentNo);
+            } else {
+                // An administrator can restore another creator's documents, within their own chart scope.
+                io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                        .requireRefileSourceAccess(sim, loggedInInfo, Integer.parseInt(undelDocumentNo));
             }
             undeleteDocument(undelDocumentNo);
         }

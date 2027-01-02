@@ -99,13 +99,14 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     @Mock
     private LoggedInInfo loggedInInfo;
 
+    private BillingCorrectionAccessService.Scope scope;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
         var access = createAndRegisterMock(BillingCorrectionAccessService.class);
-        var scope = org.mockito.Mockito.mock(BillingCorrectionAccessService.Scope.class);
+        scope = org.mockito.Mockito.mock(BillingCorrectionAccessService.Scope.class);
         when(access.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(scope);
         when(scope.permitsProvider(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         when(scope.permits(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
@@ -175,6 +176,16 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
                 .createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingSubmissionService, never())
                 .submitAll(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRejectBeforeSubmitting_whenBatchClinicIsOutOfScope() {
+        request.setMethod("POST");
+        request.setParameter("bill", "A007A;250;42;999998");
+        request.setParameter("method", "");
+        when(scope.permits("999998", "clinic-a")).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        verify(batchBillingSubmissionService, never()).submitAll(any(), any(), any(), any());
     }
 
     @Test

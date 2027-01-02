@@ -94,7 +94,7 @@ class BillingDeleteWithBillNo2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         createAndRegisterMock(BillingCorrectionAccessService.class);
         var headers = createAndRegisterMock(BillingONCHeader1Dao.class);
-        when(headers.find(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new BillingONCHeader1());
+        when(headers.findForUpdate(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new BillingONCHeader1());
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();

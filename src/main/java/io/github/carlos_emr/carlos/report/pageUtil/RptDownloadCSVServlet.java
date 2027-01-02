@@ -264,7 +264,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
     }
 
     private GeneratedCsv demoReport(HttpServletRequest request) throws Exception {
-        return new DemographicCsvReport(request).generate();
+        SecurityInfoManager security = securityInfoManager == null
+                ? SpringUtils.getBean(SecurityInfoManager.class) : securityInfoManager;
+        return new DemographicCsvReport(request).generate(security);
     }
 
     /** Selected columns and bound predicates for one report data source. */
@@ -322,7 +324,7 @@ public class RptDownloadCSVServlet extends HttpServlet {
             antenatalColumns.captions.setProperty("b_primiparous", "Primiparous");
         }
 
-        private GeneratedCsv generate() throws Exception {
+        private GeneratedCsv generate(SecurityInfoManager security) throws Exception {
             readSelections();
             // The predicates are the stored filters of the report named by id; the request only
             // ticks them and supplies their bound placeholder values (#5831).
@@ -338,7 +340,7 @@ public class RptDownloadCSVServlet extends HttpServlet {
                 return null;
             });
             var login = LoggedInInfo.getLoggedInInfoFromSession(request);
-            var allowed = ReportCohortAccessResolver.fromSpring().filterAllowedDemographics(login,
+            var allowed = ReportCohortAccessResolver.withSecurityManager(security).filterAllowedDemographics(login,
                     fieldValues.stream().map(row -> Integer.valueOf(row.getProperty(DEMOGRAPHIC_NUMBER))).toList());
             fieldValues.removeIf(row -> !allowed.contains(Integer.valueOf(row.getProperty(DEMOGRAPHIC_NUMBER))));
             return new GeneratedCsv("clientDatabaseReport", renderCsv());
@@ -422,9 +424,11 @@ public class RptDownloadCSVServlet extends HttpServlet {
         private void queryDemographics() throws java.sql.SQLException {
             if (demographicColumns.selected && !antenatalColumns.selected && !extensionColumns.selected
                     && demographicColumns.filtered && !antenatalColumns.filtered && !extensionColumns.filtered) {
-                String sql = "select " + demographicColumns.selection + FROM_DEMOGRAPHIC + demographicColumns.filter + ORDER_BY;
+                String sql = "select demographic_no," + demographicColumns.selection + FROM_DEMOGRAPHIC + demographicColumns.filter + ORDER_BY;
+                fieldNames.add(DEMOGRAPHIC_NUMBER);
                 addDemographicFields();
                 fieldValues = new RptReportCreator().query(sql, fieldNames, demographicColumns.parameters.toArray());
+                fieldNames.remove(0);
             }
         }
 

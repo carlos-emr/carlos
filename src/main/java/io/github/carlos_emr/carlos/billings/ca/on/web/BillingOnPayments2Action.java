@@ -206,8 +206,13 @@ public class BillingOnPayments2Action extends ActionSupport {
     }
 
     private void requirePaymentClaim(BillingONPayment payment) {
-        if (payment == null || payment.getBillingNo() == null) throw new SecurityException("Missing payment claim");
-        requireClaim(billingClaimDAO.find(payment.getBillingNo()));
+        if (payment == null) throw new SecurityException("Missing payment");
+        Integer billingNo = payment.getBillingNo();
+        if (billingNo == null && payment.getBillingONCheader1() != null) {
+            billingNo = payment.getBillingONCheader1().getId();
+        }
+        if (billingNo == null) throw new SecurityException("Missing payment claim");
+        requireClaim(billingClaimDAO.find(billingNo));
     }
 
     private void requireBillingWritePrivilege() {
@@ -583,6 +588,16 @@ public class BillingOnPayments2Action extends ActionSupport {
      * starts and what was saved.
      */
     private String recordPayment(FormSubmissionGuard.Claim claim, Date paymentdate, int itemSize, int billNo) {
+        // Pre-flight existence check. The transactional service would throw
+        // BillingValidationException on a concurrent delete, but catching
+        // it here returns "failure" so callers stay on the payment page
+        // instead of routing to the generic error mapping.
+        BillingONCHeader1 cheader1 = billingClaimDAO.find(billNo);
+        if (cheader1 == null) {
+            return writeRejectionJson("Billing record " + billNo
+                    + " no longer exists; payment not saved");
+        }
+        requireClaim(cheader1);
         String curProviderNo = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String paymentTypeId = request.getParameter("paymentType");
         int paymentTypeIdInt;
@@ -662,16 +677,6 @@ public class BillingOnPayments2Action extends ActionSupport {
             }
         }
 
-        // Pre-flight existence check. The transactional service would throw
-        // BillingValidationException on a concurrent delete, but catching
-        // it here returns "failure" so callers stay on the payment page
-        // instead of routing to the generic error mapping.
-        BillingONCHeader1 cheader1 = billingClaimDAO.find(billNo);
-        if (cheader1 == null) {
-            return writeRejectionJson("Billing record " + billNo
-                    + " no longer exists; payment not saved");
-        }
-        requireClaim(cheader1);
         String status = request.getParameter("status");
         boolean statusChanges = status != null && !status.equals(cheader1.getStatus());
 
@@ -786,6 +791,8 @@ public class BillingOnPayments2Action extends ActionSupport {
             logger.warn("deletePayment: paymentId not found: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), notFound);
             return listPayments();
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception ex) {
             logger.error("Failed to delete payment: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), ex);

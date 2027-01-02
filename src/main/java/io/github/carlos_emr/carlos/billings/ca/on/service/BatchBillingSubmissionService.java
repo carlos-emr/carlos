@@ -270,7 +270,11 @@ public class BatchBillingSubmissionService {
             if (batchBillingList.isEmpty()) {
                 missing.add(row);
             } else {
-                locked.put(row, batchBillingList.get(0));
+                BatchBilling stored = batchBillingList.get(0);
+                if (stored.getBillingProviderNo() != null && !stored.getBillingProviderNo().equals(row.providerNo())) {
+                    throw new SecurityException("Batch provider changed");
+                }
+                locked.put(row, stored);
             }
         }
         List<RowFailure> removed = new ArrayList<>();

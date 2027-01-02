@@ -124,31 +124,22 @@ public class MEDITECHHandler implements MessageHandler {
 
     private List<String> parseXml(String hl7Body) throws ParserConfigurationException, SAXException, IOException {
 
-        Node messageSpec = null;
-        NodeList messages = null;
-
-        List<String> hl7BodyList = null;
-        DocumentBuilderFactory docFactory = XmlUtils.createSecureDocumentBuilderFactory();
-
-        DocumentBuilder docBuilder = docFactory.newDocumentBuilder();
-        Document doc = docBuilder.parse(new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)));
-
-        if (doc != null) {
-            messageSpec = doc.getDocumentElement();
+        DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        Document doc = builder.parse(new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)));
+        NodeList messages = doc.getElementsByTagName("message");
+        // Older envelopes use an unnamed collection of payload elements.
+        if (messages.getLength() == 0) messages = doc.getDocumentElement().getChildNodes();
+        List<String> reports = new ArrayList<>();
+        for (int i = 0; i < messages.getLength(); i++) {
+            Node node = messages.item(i);
+            if (node.getNodeType() != Node.ELEMENT_NODE) continue;
+            String report = node.getTextContent().strip();
+            if (report.isEmpty()) throw new SAXException("Empty MEDITECH report");
+            reports.add(report);
         }
-
-        if (messageSpec != null) {
-            messages = messageSpec.getChildNodes();
-
-            for (int i = 0; i < messages.getLength(); i++) {
-                if (hl7BodyList == null) {
-                    hl7BodyList = new ArrayList<String>();
-                }
-                hl7BodyList.add(messages.item(i).getFirstChild().getTextContent());
-            }
-        }
-
-        return hl7BodyList;
+        if (reports.isEmpty()) throw new SAXException("Missing MEDITECH report");
+        return reports;
     }
 
     private List<String> parseText(String hl7Body) {

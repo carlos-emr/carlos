@@ -584,12 +584,17 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseWholeList_whenMergeLeavesOutAnInvoice() throws Exception {
+        List<Path> actualFiles = new ArrayList<>();
         request.setParameter("invoiceAction", "1", "8");
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
             concatPdfMock.when(() -> ConcatPDF.concat(any(ArrayList.class), any(OutputStream.class)))
                     .thenAnswer(invocation -> {
+                        for (Object file : invocation.<ArrayList<?>>getArgument(0)) {
+                            actualFiles.add(Path.of(file.toString()));
+                        }
+                        assertThat(actualFiles).hasSize(2).allMatch(Files::exists);
                         // A damaged copy is skipped by the lenient merge, which still writes a PDF.
                         ((OutputStream) invocation.getArgument(1)).write(PDF_BYTES);
                         return 1;
@@ -604,6 +609,7 @@ class BillingInvoice2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(printers.constructed()).hasSize(2);
             verify(billingManager, never()).addPrintedBillingComment(any(Integer.class), any(Locale.class));
+            assertThat(actualFiles).hasSize(2).noneMatch(Files::exists);
             assertThat(listInvoiceDir()).isEmpty();
         }
     }

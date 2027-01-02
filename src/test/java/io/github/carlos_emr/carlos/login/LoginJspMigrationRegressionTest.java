@@ -323,9 +323,11 @@ class LoginJspMigrationRegressionTest {
         assertThat(loginFilterIndex).isGreaterThan(-1);
         assertThat(sectionRootCompatibilityIndex).isGreaterThan(loginFilterIndex);
         assertThat(prepareIndex).isGreaterThan(-1);
-        assertThat(prepareIndex).isGreaterThan(loginFilterIndex);
-        assertThat(loggedInUserIndex).isGreaterThan(prepareIndex);
-        assertThat(executeIndex).isGreaterThan(loggedInUserIndex);
+        int rxIndex = filterMappingIndex(webXml, "CarlosRxFilter");
+        assertThat(loggedInUserIndex).isGreaterThan(loginFilterIndex);
+        assertThat(rxIndex).isGreaterThan(loggedInUserIndex);
+        assertThat(prepareIndex).isGreaterThan(rxIndex);
+        assertThat(executeIndex).isGreaterThan(prepareIndex);
         assertThat(strutsXml).contains("woff|woff2|ttf");
         assertThat(strutsXml).contains("html|htm");
         assertThat(strutsXml).contains("^(/[^/]+)?/WEB-INF/.*");

@@ -274,11 +274,7 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
 
     @Override
     public String[] getParameterValues(String name) {
-        String[] values = super.getParameterValues(name);
-        if (values != null) {
-            return values;
-        }
-        return fallbackParameters().get(name);
+        return getParameterMap().get(name);
     }
 
     @Override
@@ -292,7 +288,13 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
             return fallback;
         }
         Map<String, String[]> merged = new LinkedHashMap<>(base);
-        fallback.forEach((k, v) -> merged.putIfAbsent(k, v));
+        // After the bounded body read the container only supplies the query parameters.
+        // Preserve servlet ordering for names present in both sources.
+        fallback.forEach((key, values) -> merged.merge(key, values, (query, form) -> {
+            String[] both = java.util.Arrays.copyOf(query, query.length + form.length);
+            System.arraycopy(form, 0, both, query.length, form.length);
+            return both;
+        }));
         return Collections.unmodifiableMap(merged);
     }
 

@@ -276,7 +276,7 @@ public class DxresearchReport2Action extends ActionSupport {
                 }
             }
         }
-        if (!rows.isEmpty()) rows = visibleRows(rows, "Diagnosis registry");
+        rows = visibleRows(rows, "Diagnosis registry");
         request.setAttribute(LIST_VIEW, rows);
         request.setAttribute("radiovaluestatus", statusValue);
         request.getSession().removeAttribute(LIST_VIEW);

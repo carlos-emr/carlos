@@ -32,7 +32,9 @@ public record ReportRowAccess(Optional<Set<String>> providers, Optional<Set<Stri
     public boolean allowsAppointment(Integer patient, String provider, String location) {
         return (patient == null || !denied.contains(patient))
                 && providers.map(ids -> provider != null && ids.contains(provider)).orElse(true)
-                && sites.map(names -> location != null && names.contains(location)).orElse(true);
+                && sites.map(names -> location == null || location.isBlank()
+                        ? providers.isPresent() && provider != null && providers.get().contains(provider)
+                        : names.contains(location)).orElse(true);
     }
 
     public static void audit(LoggedInInfo login, String report) {

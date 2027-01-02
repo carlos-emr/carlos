@@ -32,6 +32,7 @@ public record AppointmentDaySheetRow(String dob, String familyDoctor, String dat
         return new AppointmentDaySheetRow(values[0], values[1], values[2], values[3], values[4], values[5],
                 values[6], values[7], values[8], values[9], values[10], values[11], values[12], values[13],
                 values[14], phone, values[16], values[17], values[18], values[19], ((Number) row[20]).intValue(), version,
-                row[22] == null ? null : ((Number) row[22]).intValue(), values[23]);
+                row.length <= 22 || row[22] == null ? null : ((Number) row[22]).intValue(),
+                row.length <= 23 ? null : values[23]);
     }
 }

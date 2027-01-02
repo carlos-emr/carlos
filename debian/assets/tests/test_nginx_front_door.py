@@ -47,6 +47,7 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+APPLICATION_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-application-http.conf"
 MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobile-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 CAMERA_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-camera-http.conf"
@@ -949,6 +950,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
             smart_http_path = Path(tmp) / "carlos-emr-smart-http.conf"
+            application_http_path = Path(tmp) / APPLICATION_HTTP.name
             mobile_http_path = Path(tmp) / "carlos-emr-mobile-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
@@ -960,6 +962,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
                 "CARLOS_NGINX_SMART_HTTP_CONF": str(smart_http_path),
                 "CARLOS_NGINX_MOBILE_HTTP_CONF": str(mobile_http_path),
+                "CARLOS_NGINX_APPLICATION_HTTP_CONF": str(application_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
@@ -1064,6 +1067,21 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                     capture_output=True, text=True, env=env, check=False,
                 )
                 self.assertEqual(probe6.returncode, expected)
+
+            # Case 7: and so are those in carlos-emr-application-http.conf.
+            for text, expected in ((APPLICATION_HTTP.read_text(encoding="utf-8"), 0),
+                                   (APPLICATION_HTTP.read_text(encoding="utf-8"), 1),
+                                   (APPLICATION_HTTP.read_text(encoding="utf-8").replace(
+                                       "$carlos_rate_limit_key", "$binary_remote_addr"), 0)):
+                pre7 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2027.09.0"],
+                                      capture_output=True, text=True, env=env, check=False)
+                self.assertEqual(pre7.returncode, 0, pre7.stderr)
+                application_http_path.write_text(text, encoding="utf-8")
+                probe7 = subprocess.run(
+                    ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                    capture_output=True, text=True, env=env, check=False,
+                )
+                self.assertEqual(probe7.returncode, expected)
 
 
 class TestChartSpaceCamera(unittest.TestCase):

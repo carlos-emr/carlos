@@ -508,7 +508,12 @@ public class UserAdminTargetValidator {
     /** Pin site privacy independently of role changes inside the staff write transaction. */
     void inheritSitePrivacy(LoggedInInfo actor, String providerNo) {
         if (!isSiteScoped(actor)) return;
-        if (secRoleDao.findByName(providerNo) != null) throw new SecurityException(OUT_OF_SCOPE);
+        String principal = asciiLower(providerNo.trim());
+        for (SecRole role : secRoleDao.findAllOrderByRole()) {
+            if (role != null && role.getName() != null && principal.equals(asciiLower(role.getName().trim()))) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+        }
         SecObjPrivilegePrimaryKey id = new SecObjPrivilegePrimaryKey(providerNo, SITE_ACCESS_PRIVACY);
         SecObjPrivilege existing = secObjPrivilegeDao.findForUpdate(id);
         if (existing != null) {

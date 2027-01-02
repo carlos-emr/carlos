@@ -5,6 +5,11 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -69,6 +74,11 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
             .thenReturn(mockLoggedInInfo);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        createAndRegisterMock(CtlDocumentDao.class);
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        var documents = createAndRegisterMock(DocumentDao.class);
+        when(documents.find(anyInt())).thenReturn(new Document());
 
         mockRequest.setMethod("POST");
         action = new TestDocumentUndelete2Action();
@@ -113,8 +123,8 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should allow admin to undelete any document")
-    void shouldAllowAdmin_toUndeleteAny() throws Exception {
+    @DisplayName("should allow an admin to restore a document within scope")
+    void shouldAllowAdmin_toUndeleteAccessibleDocument() throws Exception {
         grantAdmin(true);
         grantEdocWrite(false);
         action.setUndelDocumentNo("42");

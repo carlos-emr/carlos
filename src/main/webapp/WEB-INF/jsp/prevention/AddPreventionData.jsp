@@ -159,10 +159,16 @@
         String recordUnavailableKey = null;
         try {
             existingPrevention = PreventionData.getPreventionById(id);
-            if (existingPrevention != null && (demographic_no == null
-                    || !demographic_no.equals(existingPrevention.get("demographicNo")))) {
-                response.sendError(403);
-                return;
+            if (existingPrevention != null) {
+                try {
+                    PreventionData.requirePreventionInChart(Integer.parseInt(id), Integer.parseInt(demographic_no));
+                    io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                            loggedInInfo, (String) existingPrevention.get("demographicNo"), "_prevention", "r");
+                } catch (IllegalArgumentException | SecurityException unavailable) {
+                    response.sendError(403);
+                    return;
+                }
             }
             if (existingPrevention == null) {
                 // No record has this id (or the id is not a number). The page used to fail on a

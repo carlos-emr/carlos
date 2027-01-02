@@ -428,7 +428,7 @@ front_door_listening() {
 # preinst before dpkg unpacked the new conffiles against the live http-level
 # files (carlos-emr-limits.conf, then carlos-emr-site-http.conf, which a release
 # before 2026.08 did not ship, then carlos-emr-oneid-http.conf,
-# carlos-emr-smart-http.conf and carlos-emr-mobile-http.conf, then
+# carlos-emr-application-http.conf, carlos-emr-smart-http.conf and carlos-emr-mobile-http.conf, then
 # carlos-emr-limits-missing.conf, which reconcile_nginx_missing_zones() writes).
 # Nginx rejects reusing an existing shared-memory zone on SIGHUP reload when
 # its key expression changes (for example $binary_remote_addr ->

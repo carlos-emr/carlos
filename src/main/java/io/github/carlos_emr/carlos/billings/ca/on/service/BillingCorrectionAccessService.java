@@ -105,20 +105,33 @@ public class BillingCorrectionAccessService {
 
     /** Check a stored or pending billing row with no clinic field. */
     public void requireProviderAndPatient(LoggedInInfo actor, String providerNo, Integer patient) {
-        Scope scope = resolve(actor);
-        if (!scope.permitsProvider(providerNo) || patient == null || patient <= 0
+        requireProviderAndPatient(actor, resolve(actor), providerNo, patient);
+    }
+
+    /** Reuses the actor's permission snapshot when validating a batch of stored rows. */
+    public void requireProviderAndPatient(LoggedInInfo actor, Scope scope, String providerNo, Integer patient) {
+        if (!scope.permitsProvider(providerNo)
+                || (scope.multisites() && !sharesSite(scope, providerNo)) || patient == null || patient <= 0
                 || !securityInfoManager.hasPrivilege(actor, "_billing", "w", patient.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
             throw new SecurityException("Billing record outside permitted scope");
         }
     }
 
+    private boolean sharesSite(Scope scope, String providerNo) {
+        return providerNo != null && siteDao.getActiveSitesByProviderNo(providerNo).stream()
+                .anyMatch(site -> scope.mgrSites().contains(site.getName()));
+    }
+
     /** Checks the stored clinic, provider and chart for read-only invoice views and prints. */
     public void requireReadable(LoggedInInfo actor, BillingONCHeader1 bill) {
-        if (bill == null || bill.getDemographicNo() == null || bill.getDemographicNo() <= 0
-                || !securityInfoManager.hasPrivilege(actor, "_billing", "r", bill.getDemographicNo().toString())
-                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, bill.getDemographicNo())
+        if (bill == null || !securityInfoManager.hasPrivilege(actor, "_billing", "r", null)
                 || !resolve(actor).permits(bill.getProviderNo(), bill.getClinic())) {
+            throw new SecurityException("Invoice outside billing access");
+        }
+        Integer patient = bill.getDemographicNo();
+        if (patient != null && patient > 0 && (!securityInfoManager.hasPrivilege(actor, "_billing", "r", patient.toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient))) {
             throw new SecurityException("Invoice outside billing access");
         }
     }

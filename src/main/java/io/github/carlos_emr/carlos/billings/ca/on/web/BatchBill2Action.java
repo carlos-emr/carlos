@@ -208,12 +208,13 @@ public class BatchBill2Action extends ActionSupport {
             }
 
             java.util.List<BatchBillingSubmissionService.Row> rows = new java.util.ArrayList<>();
+            var access = SpringUtils.getBean(BillingCorrectionAccessService.class);
+            var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+            var scope = access.resolve(actor);
             for (String raw : billingInfo) {
                 BatchBillRow row = parseBatchBillRow(raw);
-                var access = SpringUtils.getBean(BillingCorrectionAccessService.class);
-                var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-                access.requireProviderAndPatient(actor, row.providerNo(), row.demographicNo());
-                if (!access.resolve(actor).permits(row.providerNo(), clinic_view)) {
+                access.requireProviderAndPatient(actor, scope, row.providerNo(), row.demographicNo());
+                if (!scope.permits(row.providerNo(), clinic_view)) {
                     throw new SecurityException("Batch clinic outside billing scope");
                 }
                 rows.add(new BatchBillingSubmissionService.Row(

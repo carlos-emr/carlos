@@ -619,7 +619,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(HRMDocumentToProviderDao.class, routes);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
         when(patientLinks.findByHrmDocumentIds(java.util.Set.of(77))).thenReturn(List.of(patient));
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any(), any()))
                 .thenReturn(List.of(route));
 
         assertThat(contentPage()).satisfies(page -> {
@@ -661,7 +661,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         route.setHrmDocumentId(77);
         route.setProviderNo("991821");
         var routes = mock(HRMDocumentToProviderDao.class);
-        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any(), any()))
                 .thenAnswer(call -> List.of("%", route.getProviderNo()).contains(call.<String>getArgument(0))
                         ? List.of(route) : List.of());
         registerMock(HRMDocumentToProviderDao.class, routes);

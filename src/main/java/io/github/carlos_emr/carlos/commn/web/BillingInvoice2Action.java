@@ -339,8 +339,9 @@ public class BillingInvoice2Action extends ActionSupport {
         var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         var header = SpringUtils.getBean(BillingONCHeader1Dao.class).find(invoiceNo);
         SpringUtils.getBean(BillingCorrectionAccessService.class).requireReadable(actor, header);
+        Integer patient = header.getDemographicNo();
         return securityInfoManager.hasPrivilege(actor, "_billing", "w", null)
-                && securityInfoManager.hasPrivilege(actor, "_billing", "w", header.getDemographicNo().toString());
+                && (patient == null || patient <= 0 || securityInfoManager.hasPrivilege(actor, "_billing", "w", patient.toString()));
     }
 
     private void addPrintedBillingComment(Integer invoiceNo, Locale locale) {

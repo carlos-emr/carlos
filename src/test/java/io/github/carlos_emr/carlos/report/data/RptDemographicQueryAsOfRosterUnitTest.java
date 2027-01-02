@@ -307,7 +307,7 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("builders")
-    @DisplayName("should keep the SQL limit and the selected columns alone without an as-of date")
+    @DisplayName("should bound database reads when the report has a result limit")
     void shouldKeepSqlLimit_whenNoAsOfDate(
             String name, BiFunction<RptDemographicReport2Form, String, List<?>> build) {
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
@@ -316,8 +316,13 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
         build.apply(frm, null);
 
-        assertThat(capturedSql()).contains("limit :limitValue");
-        assertThat(capturedParams()).containsEntry("limitValue", 5);
+        if ("RptDemographicQuery2Builder".equals(name)) {
+            assertThat(capturedSql()).contains("limit :pageSize offset :pageOffset");
+            assertThat(capturedParams()).containsEntry("pageSize", 500).containsEntry("pageOffset", 0);
+        } else {
+            assertThat(capturedSql()).contains("limit :limitValue");
+            assertThat(capturedParams()).containsEntry("limitValue", 5);
+        }
     }
 
     @ParameterizedTest(name = "{0}")

@@ -119,7 +119,10 @@ class HrmRoutingAndDisplayUnitTest {
             new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
                     null, null, null, " 42 ", "N", null, null, true, 0, 20);
 
-            verify(routes).findForInbox("999998", List.of(42), null, null, null, 2, 0, true, 0, 20, null, Set.of());
+            verify(routes).findForInbox(org.mockito.ArgumentMatchers.eq("999998"),
+                    org.mockito.ArgumentMatchers.eq(List.of(42)), any(), any(), any(), org.mockito.ArgumentMatchers.eq(2),
+                    org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.eq(0),
+                    org.mockito.ArgumentMatchers.eq(20), any(), org.mockito.ArgumentMatchers.eq(Set.of()), any());
         }
     }
 
@@ -452,7 +455,7 @@ class HrmRoutingAndDisplayUnitTest {
         unmatchedRoute.setProviderNo("999998");
         unmatchedRoute.setSignedOff(0);
         when(toProvDao.findForInbox(any(), any(), any(), any(), any(), any(), any(),
-                Mockito.anyBoolean(), any(), any(), any(), any()))
+                Mockito.anyBoolean(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(matchedRoute, unmatchedRoute));
 
         HRMDocumentToDemographic link = new HRMDocumentToDemographic();
