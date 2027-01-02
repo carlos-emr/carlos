@@ -28,21 +28,14 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
-import java.net.URL;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,6 +43,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 
 /**
  * Unit tests for {@link IHAPOIHandler} (Interior Health Authority BC HL7 parser).
@@ -67,29 +61,8 @@ import ca.uhn.hl7v2.HL7Exception;
 @DisplayName("IHAPOIHandler parameterized unit tests")
 class IHAPOIHandlerUnitTest {
 
-    static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("IHAPOI_test_data.zip");
-        if (url == null) {
-            return Stream.empty();
-        }
-
-        List<String> messages = new ArrayList<>();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".txt")) {
-                    try (InputStream is = zipFile.getInputStream(entry)) {
-                        StringWriter writer = new StringWriter();
-                        IOUtils.copy(is, writer, "UTF-8");
-                        messages.add(writer.toString());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load IHAPOI test data", e);
-        }
-        return messages.stream();
+    static Stream<Named<String>> hl7MessageProvider() {
+        return LabArchive.IHAPOI.arguments();
     }
 
     /**
@@ -103,21 +76,11 @@ class IHAPOIHandlerUnitTest {
     @DisplayName("should file an unlisted department code as LAB and keep a listed code's key")
     void shouldMapDepartmentCodeToDiscipline_forListedAndUnlistedCodes(String code, String discipline)
             throws Exception {
-        IHAPOIHandler handler = createHandler(withDepartmentCode(sample("chemistry_lab.txt"), code));
+        String chemistry = LabArchive.IHAPOI.messages().get("IHAPOI_test_data/chemistry_lab.txt");
+        assertThat(chemistry).as("chemistry report").isNotNull();
+        IHAPOIHandler handler = createHandler(withDepartmentCode(chemistry, code));
 
         assertThat(handler.getDiscipline()).isEqualTo(discipline + ":" + handler.getObservationHeader(0, 0));
-    }
-
-    private static String sample(String name) throws IOException {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("IHAPOI_test_data.zip");
-        assertThat(url).as("IHAPOI test archive").isNotNull();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            ZipEntry entry = zipFile.getEntry("IHAPOI_test_data/" + name);
-            assertThat(entry).as(name).isNotNull();
-            try (InputStream is = zipFile.getInputStream(entry)) {
-                return IOUtils.toString(is, "UTF-8");
-            }
-        }
     }
 
     /** Puts {@code code} in OBR-24 of every OBR segment, leaving the rest of the message as it was. */
