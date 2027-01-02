@@ -271,7 +271,7 @@ class DroolsHelperUnitTest {
 
     /**
      * Tests for {@link DroolsHelper#loadMeasurementRuleBase(String, Class)}, the
-     * two-tier DRL loader used by the clinical reporting DroolsNumerator family.
+     * two-tier DRL loader used by measurement flowsheets.
      *
      * <p>In test environments the {@code MEASUREMENT_DS_DIRECTORY} property is typically
      * not set, so the method falls back to loading from the classpath at

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/FixedJasperDataSources.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 95.1219512195122,
-    "instructions": 94.08866995073892,
-    "branches": 94.28571428571429,
-    "sourceBlob": "08b3bac8cf5a6fb8fcfc0894477245757d0f47a2"
+    "executableLines": 20,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9452d5d33efb52ba29ce7d8e90ec2fabeddb0858"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "337b5688ebf0562b5f1106e6f800390415aac74fe5bab3af89898ca14e65408c"
 }

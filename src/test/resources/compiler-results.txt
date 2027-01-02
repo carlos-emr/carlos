@@ -13,21 +13,6 @@ oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-EFGR.drl 1
 oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-LDL.drl 2
 oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-TCHDL.drl 2
 oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/diab-TG.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testA1C.drl 2
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testA1Cabove7p9.drl 2
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove139.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove140_90.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPabove140_90_1.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPhigher130_80.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower130_80.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower131.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower140_90.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testBPlower140_90_1.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4between200350.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4high350.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testCD4lower200.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testLDLlower2p6.drl 1
-oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/testTripleWhammy.drl 10
 oscar/encounter/oscarMeasurements/flowsheets/diab.drl 69
 oscar/encounter/oscarMeasurements/flowsheets/finances.drl 20
 oscar/encounter/oscarMeasurements/flowsheets/hiv.drl 72
@@ -55,10 +40,7 @@ oscar/oscarDemographic/Addresslabel.xml a2491bd692d3611ca85f8189b7147a47e84fbb22
 oscar/oscarDemographic/AppointmentReceipt.xml 813d8402e3ef70f055aec68072afcfee5fc355f7c9d9b8225a727c08567c2920
 oscar/oscarDemographic/Chartlabel.xml 93ca77aa798b54588bb05d6e910eedd692734234aac0f190958525275b8c3af0
 oscar/oscarDemographic/ClientLabLabel.xml 851592622d072c683f81e112f27b09b3610e99cbd5f383f45a6e07b551715e69
-oscar/oscarDemographic/SexualHealthClinicLabel.xml d5bcb7af8b4a263c452c22b2f4ad1711cff88f303b94587c11d96a43da0b96e2
 oscar/oscarDemographic/label.xml c0ee2f0310487755c9508931b02bae429fb86d5c84052a3936096f66692fa253
-oscar/oscarReport/pageUtil/billDaySheet.xml 7e6d5a73918503ea63e85f6e270f230d9f643014d7bb66756effc8f0a7316106
-oscar/oscarReport/pageUtil/labDaySheet.xml eef04acbe1f451ff55296d8f49af46bc6a49d419b1af298250c472cb555199d1
 oscar/oscarWorkflow/rules/Rh_workflow.drl 10
 oscar/prevention/prevention.drl 68
 ckdFlowsheet.xml ACR target 2

@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * One report made of several queries, such as a clinical report that queries every patient.
+ * One report made of several queries, such as a batch of referral labels.
  *
  * <p>Each query still opens, bounds and closes its own connection through
  * {@link CarlosDataSource#openReportConnection}. Within a run, that close keeps the database session for the

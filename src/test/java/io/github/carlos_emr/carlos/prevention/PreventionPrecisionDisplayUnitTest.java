@@ -149,15 +149,6 @@ class PreventionPrecisionDisplayUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(apValues);
     }
 
-    @Test
-    void shouldRefuseClinicalNumerator_whenUncertainHistoryWouldOtherwiseEvaluateFalse() {
-        when(preventions.hasUncertainPreventionDates(7)).thenReturn(true);
-        var numerator = new io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator();
-        numerator.setSQL("select * from preventions where demographic_no='${demographic_no}' and prevention_date > '2020-01-01'");
-        assertThatThrownBy(() -> numerator.evaluate(null, "7"))
-                .isInstanceOf(io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException.class);
-    }
-
     private static io.github.carlos_emr.carlos.commn.model.Prevention record(int id, String date) {
         var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
         ReflectionTestUtils.setField(record, "id", id);

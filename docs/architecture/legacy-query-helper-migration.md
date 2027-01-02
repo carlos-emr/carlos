@@ -95,10 +95,10 @@ the clinical EntityManager. Coordinate its SQL validation, timeout, row/output
 budgets and cancellation work with [#5311](https://github.com/carlos-emr/carlos/issues/5311).
 
 `DemographicLabelPdf`, `PrintReferralLabel2Action`,
-`PatientEndYearStatementService` and `CreateBillingReport2Action` pass managed
+and `CreateBillingReport2Action` pass managed
 connections to Jasper templates. Converting them requires checking query fields,
 subreports, clinic overrides, no-row behavior and PDF output before introducing
-bean data sources. SQLReporter, clinical configurable reports and
+bean data sources. The Ontario end-year statement already uses detached data. SQLReporter and
 MsgGenerate's schema-driven exports likewise need typed metadata contracts;
 their current JDBC behavior remains explicitly tracked, not silently moved to
 JPA or declared complete.
@@ -171,15 +171,15 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [DBHelp.java](../../src/main/java/io/github/carlos_emr/carlos/login/DBHelp.java) | `searchDBRecord` | #5549 |
 | [CategoryData.java](../../src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java) | `getLabCountForPatientSearch`, `getDocumentCountForPatientSearch`, `queryTrustedCount` | #5548 |
 | [MsgGenerate.java](../../src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerate.java) | `constructTable` | #5548 |
-| [SQLDenominator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java) | `getDenominatorList` | #5549 |
-| [SQLNumerator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java) | `evaluateOLD`, `evaluate` | #5549 |
+| `SQLDenominator.java` (retired) | `getDenominatorList` | #5549 |
+| `SQLNumerator.java` (retired) | `evaluateOLD`, `evaluate` | #5549 |
 | [RptReportConfigData.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportConfigData.java) | `insertRecordWithOrder`, `getConfigFieldName`, `getConfigNameList`, `getConfigObj`, `getReportTableNameList` | #5549 |
 | [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getFromTable`, `getRltSubQuery`, `query` | #5549 |
 | [RptReportFilter.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportFilter.java) | `getNameList` | #5549 |
 | [RptReportItem.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportItem.java) | `getReportName`, `getNameList` | #5549 |
 | [RptTableFieldNameCaption.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptTableFieldNameCaption.java) | `recordExists`, `getNameCaptionProp`, `getMetaNameList` | #5549 |
 | [RptDownloadCSVServlet.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java) | `demoReport` | #5549 |
-| [printLabDaySheet2Action.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/printLabDaySheet2Action.java) | `execute` | #5549 |
+| `printLabDaySheet2Action.java` (retired) | `execute` | #5549 |
 | [SQLReporter.java](../../src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporter.java) | `executeQuery` | #5549 |
 | [JDBCUtil.java](../../src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java) | `importRowExists`, `insertImportRow` | #5547 |
 | [SqlUtils.java](../../src/main/java/io/github/carlos_emr/carlos/util/SqlUtils.java) | `getQueryResultsList` | #5547 |

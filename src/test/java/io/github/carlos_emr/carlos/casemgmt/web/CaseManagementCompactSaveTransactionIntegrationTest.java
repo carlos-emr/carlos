@@ -153,7 +153,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             lookup.setDescription("Compact transaction issue");
             lookup.setRole("doctor");
             lookup.setType("system");
-            entityManager.persist(lookup);
+            issueDAO.saveIssue(lookup);
             lookupId = lookup.getId();
             CaseManagementIssue issue = new CaseManagementIssue();
             issue.setDemographic_no(1);
@@ -359,8 +359,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 if (remaining != null) entityManager.remove(remaining);
             }
             entityManager.flush();
-            if (pendingLookupId != null) entityManager.remove(entityManager.find(Issue.class, pendingLookupId));
-            if (lookupId != null) entityManager.remove(entityManager.find(Issue.class, lookupId));
+            // Staged saves read the catalogue through IssueDAO. Evict these synthetic
+            // entries when deleting them so a later schema can reuse their IDs safely.
+            if (pendingLookupId != null) issueDAO.delete(pendingLookupId);
+            if (lookupId != null) issueDAO.delete(lookupId);
             entityManager.flush();
             if (createdProvider) {
                 Provider owned = entityManager.find(Provider.class, "999998");
@@ -944,7 +946,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             replacement.setDescription("FAKE croup");
             replacement.setRole("doctor");
             replacement.setType("replacement");
-            entityManager.persist(replacement);
+            issueDAO.saveIssue(replacement);
             pendingLookupId = replacement.getId();
             CaseManagementIssue stored = entityManager.find(CaseManagementIssue.class, caseIssueId);
             stored.setIssue_id(pendingLookupId);
@@ -2658,12 +2660,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             if (stored == null) {
                 stored = new CaseManagementCPP();
                 stored.setDemographic_no("1");
-                entityManager.persist(stored);
+                stored.setUpdate_date(new Date());
             }
             stored.setProviderNo("999998");
             stored.setOngoingConcerns("Compact transaction issue\n");
             stored.setMedicalHistory("");
             stored.setReminders(marker + " retained reminder");
+            // Identity generation can insert immediately. Populate the required provider first.
+            if (stored.getId() == null) entityManager.persist(stored);
             CaseManagementIssue issue = entityManager.find(CaseManagementIssue.class, caseIssueId);
             issue.setMajor(true);
             issue.setResolved(true);
@@ -2764,7 +2768,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             created.setDescription("Pending full save issue");
             created.setRole("doctor");
             created.setType("system");
-            entityManager.persist(created);
+            issueDAO.saveIssue(created);
             entityManager.flush();
             pendingLookupId = created.getId();
             return created;

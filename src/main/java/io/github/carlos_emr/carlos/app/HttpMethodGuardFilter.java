@@ -231,9 +231,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
-            Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
-                    "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
-                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),

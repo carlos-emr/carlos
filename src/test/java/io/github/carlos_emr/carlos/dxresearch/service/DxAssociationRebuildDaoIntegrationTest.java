@@ -85,7 +85,9 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
             issue.setRole("doctor");
             issue.setUpdate_date(new Date());
             issue.setSortOrderId(1);
-            em.persist(issue);
+            // The rebuild reads through the cached catalogue. A recreated test schema can
+            // reuse an ID still cached from a previous fixture in this JVM.
+            issueDao.saveIssue(issue);
             issueId = issue.getId();
             DxAssociation mapping = new DxAssociation();
             mapping.setCodeType(issue.getType());
@@ -142,7 +144,7 @@ class DxAssociationRebuildDaoIntegrationTest extends CarlosTestBase {
             em.createQuery("delete from Dxresearch d where d.demographicNo >= ?1 and d.demographicNo < ?2")
                     .setParameter(1, PATIENT).setParameter(2, PATIENT + COUNT).executeUpdate();
             em.createQuery("delete from CaseManagementIssue i where i.issue_id = ?1").setParameter(1, issueId).executeUpdate();
-            em.createQuery("delete from Issue i where i.id = ?1").setParameter(1, issueId).executeUpdate();
+            if (issueId != null) issueDao.delete(issueId);
             em.createQuery("delete from DxAssociation a where a.id = ?1").setParameter(1, associationId).executeUpdate();
         });
     }

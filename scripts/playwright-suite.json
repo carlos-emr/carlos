@@ -6139,43 +6139,6 @@
       "fixtures": "Owns a patient, two PDFs (rows and files) and the refiled copy, all removed. Snapshots and restores the test provider's edoc_browser_in_document_report preference, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
-      "name": "report-configured-jasper",
-      "script": "scripts/report-configured-jasper-playwright-checks.js",
-      "tiers": [
-        "extended"
-      ],
-      "manual": true,
-      "assertsDatabase": false,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "CARLOS_REPORT_SERVER_HOME",
-        "CARLOS_FIXED_JASPER_OVERRIDE_TEXT"
-      ],
-      "notes": "Requires pdftotext and an intentionally installed synthetic Addresslabel.xml in the mounted server user.home. Verifies its own output marker, precedence over both bundled styles, null-date compatibility and no-store headers. Separate from report-fixed-jasper evidence.",
-      "fixtures": "Does not create or alter configuration or clinical rows; the operator owns installation and removal of the synthetic override."
-    },
-    {
-      "name": "report-fixed-jasper",
-      "script": "scripts/report-fixed-jasper-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 300,
-      "env": [
-        "MYSQL_PASSWORD",
-        "CARLOS_REPORT_SERVER_HOME"
-      ],
-      "notes": "Both typed fixed Jasper PDF templates, explicit empty-result response, malformed-date error, complete output and unchanged appointment status (#5692). Requires pdftotext and CARLOS_REPORT_SERVER_HOME identifying the mounted server user.home, with no Addresslabel.xml. Configured override output is qualified separately; override mode cannot replace this core check.",
-      "fixtures": "Owns one patient and one appointment in 2091 with marker/id-scoped cleanup; no shared clinical fixtures."
-    },
-    {
       "name": "report-daysheet-labs",
       "script": "scripts/report-daysheet-labs-playwright-checks.js",
       "tiers": [
@@ -20221,20 +20184,6 @@
       ],
       "fixtures": "Owned FAKE- patient and two per-run multi-OBX CML accessions uploaded through the native HL7 uploader (original, correction, late older delivery, and an unmatched lab matched concurrently via PatientMatch). Cleanup removes all owned lab, routing, unshared providerLabRoutingLock, active/archived measurement, measurementsExt, fileUploadCheck, and archived upload files and asserts zero residue. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "notes": "#6391: end-to-end verification of atomic after-commit measurement filing, correction archival to measurementsDeleted without stale active rows, late older delivery protection, and serialized duplicate-free concurrent/repeated PatientMatch filing."
-    },
-    {
-      "name": "clinical-reports",
-      "script": "scripts/clinical-reports-playwright-checks.js",
-      "tiers": [
-        "core"
-      ],
-      "assertsDatabase": true,
-      "provinces": [
-        "all"
-      ],
-      "timeoutSec": 180,
-      "fixtures": "Owned FAKE- patient with a spreadsheet-formula-prefixed first name, enrolled to a provider no active patient is enrolled to, with an owned demographicSets entry and an owned A1C measurement marked by its measuring instruction; cleanup deletes the measurement and demographicSets rows and the owned patient and asserts zero residue.",
-      "notes": "#6180, #6362: plain open of Clinical Reports, unknown numerator/denominator warning alert, zero-checkbox showfields default columns, CSV leading-tab formula guard and XLSX guard-tab stripping, GET 405 refusal on RemoveClinicalReport, and POST Del history removal. #6942: the shipped Has A1C numerator over a patient set and over the shipped Active Patients enrolled to practice denominator counts the owned patient 1 of 1 (quoted placeholders were bound as the text '?' and counted 0)."
     },
     {
       "name": "daysheet-write-authz",

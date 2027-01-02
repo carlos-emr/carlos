@@ -21,8 +21,6 @@
  */
 package io.github.carlos_emr.carlos.report.export;
 
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -44,13 +42,10 @@ import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 
 /**
- * Bounded, token-keyed session store for clinical report and disease-registry export drafts.
+ * Bounded, token-keyed session store for disease-registry export drafts.
  *
- * <p>Replaces login-wide mutable {@code HttpSession} attributes ({@code clinicalReportCSV},
- * {@code listview}) that allowed two open tabs in the same login to swap patient cohorts before
- * download and retained arbitrarily large PHI payloads in session heap until logout. Each report
- * run receives an unguessable 256-bit hex token bound to its owning session, signed-in provider,
- * and export {@link DraftKind}, so concurrent tabs download only the cohort they rendered.</p>
+ * <p>Each run receives an opaque token bound to the session and signed-in provider,
+ * so concurrent tabs download only the cohort they rendered.</p>
  *
  * <p>Memory bounds and lifecycle:</p>
  * <ul>
@@ -96,39 +91,7 @@ public final class ScopedExportDrafts {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Store PROCESS = new Store(heapBudget(Runtime.getRuntime().maxMemory()));
 
-    /** Distinguishes draft consumers so a token from one report cannot be redeemed at another. */
-    public enum DraftKind {
-        CLINICAL_CSV,
-        DX_REGISTRY
-    }
-
     private ScopedExportDrafts() {
-    }
-
-    /**
-     * Stores a clinical report CSV draft for the given session and provider.
-     *
-     * @param session HttpSession the authenticated session; null stores nothing
-     * @param providerNo String the signed-in provider number; blank/null stores nothing
-     * @param csv String the generated CSV text
-     * @return Optional containing the opaque 64-hex token, or empty when refused (invalid input,
-     *     oversized payload, or invalidated session)
-     */
-    public static Optional<String> putClinicalCsv(HttpSession session, String providerNo, String csv) {
-        return putClinicalCsv(PROCESS, session, providerNo, csv, maxDraftBytes(), System.nanoTime());
-    }
-
-    /**
-     * Retrieves a clinical report CSV draft by token for the owning session and provider.
-     *
-     * @param session HttpSession the requesting session
-     * @param providerNo String the signed-in provider number
-     * @param token String the opaque export token submitted with the download request
-     * @return Optional containing the UTF-8 CSV string, or empty when absent, wrong kind/provider,
-     *     or expired
-     */
-    public static Optional<String> getClinicalCsv(HttpSession session, String providerNo, String token) {
-        return getClinicalCsv(session, providerNo, token, System.nanoTime());
     }
 
     /**
@@ -150,7 +113,7 @@ public final class ScopedExportDrafts {
      * @param providerNo String the signed-in provider number
      * @param token String the opaque export token submitted with the download request
      * @return Optional containing the immutable patient row snapshot, or empty when absent,
-     *     wrong kind/provider, or expired
+     *     wrong provider, or expired
      */
     public static Optional<List<DxRegistedPTInfo>> getDxRegistry(HttpSession session, String providerNo, String token) {
         return getDxRegistry(session, providerNo, token, System.nanoTime());
@@ -191,138 +154,6 @@ public final class ScopedExportDrafts {
         return ScopedExportDrafts::purgeExpired;
     }
 
-    /**
-     * Creates a bounded writer for clinical CSV report generation capped at the configured
-     * per-draft byte limit so oversized reports stop buffering before exhausting JVM heap.
-     *
-     * @return BoundedCsvWriter bounded writer enforcing {@link #maxDraftBytes()}
-     */
-    public static BoundedCsvWriter newClinicalCsvWriter() {
-        return new BoundedCsvWriter(maxDraftBytes());
-    }
-
-    /**
-     * Streaming {@link Writer} enforcing a strict UTF-8 byte ceiling while a clinical report CSV
-     * is assembled. Once exceeded, buffered characters are immediately released and subsequent
-     * writes become no-ops so large reports cannot exhaust heap prior to draft rejection.
-     */
-    public static final class BoundedCsvWriter extends Writer {
-        private final long maxBytes;
-        private final StringBuilder buffer = new StringBuilder();
-        private long byteCount;
-        private boolean exceeded;
-        /**
-         * Whether the last character written was a high surrogate, counted (as {@link #utf8Length}
-         * counts an unpaired one) as one byte. A low surrogate opening the next write completes the
-         * pair, which encodes as four bytes, so the pair is never undercounted when a caller splits it.
-         */
-        private boolean pendingHighSurrogate;
-
-        /**
-         * Creates a bounded writer with the given UTF-8 byte ceiling.
-         *
-         * @param maxBytes long maximum UTF-8 bytes allowed before discarding buffered content
-         */
-        public BoundedCsvWriter(long maxBytes) {
-            this.maxBytes = Math.max(0L, maxBytes);
-        }
-
-        @Override
-        public void write(char[] cbuf, int off, int len) {
-            if (exceeded || len <= 0) {
-                return;
-            }
-            long added = 0L;
-            int end = off + len;
-            boolean trailingHighSurrogate = false;
-            for (int i = off; i < end; i++) {
-                char c = cbuf[i];
-                trailingHighSurrogate = false;
-                if (i == off && pendingHighSurrogate && Character.isLowSurrogate(c)) {
-                    added += 3L; // the high half was already counted as one byte; the pair is four
-                } else if (c < 0x80) {
-                    added += 1L;
-                } else if (c < 0x800) {
-                    added += 2L;
-                } else if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(cbuf[i + 1])) {
-                    added += 4L;
-                    i++;
-                } else if (Character.isSurrogate(c)) {
-                    added += 1L;
-                    trailingHighSurrogate = Character.isHighSurrogate(c);
-                } else {
-                    added += 3L;
-                }
-                if (byteCount + added > maxBytes) {
-                    exceeded = true;
-                    buffer.setLength(0);
-                    buffer.trimToSize();
-                    return;
-                }
-            }
-            byteCount += added;
-            pendingHighSurrogate = trailingHighSurrogate;
-            buffer.append(cbuf, off, len);
-        }
-
-        @Override
-        public void flush() {
-            // In-memory writer; nothing to flush.
-        }
-
-        @Override
-        public void close() {
-            // In-memory writer; buffer remains readable until GC.
-        }
-
-        /**
-         * Returns whether writes exceeded the configured UTF-8 byte ceiling.
-         *
-         * @return boolean true when the payload was dropped for exceeding the byte limit
-         */
-        public boolean isExceeded() {
-            return exceeded;
-        }
-
-        /**
-         * Returns the buffered CSV content, or an empty string if the limit was exceeded.
-         *
-         * @return String buffered CSV content
-         */
-        @Override
-        public String toString() {
-            return exceeded ? "" : buffer.toString();
-        }
-    }
-
-    static Optional<String> putClinicalCsv(Store store, HttpSession session, String providerNo,
-                                           String csv, long maxBytes, long now) {
-        if (session == null || providerNo == null || providerNo.isBlank() || csv == null || csv.isEmpty()) {
-            return Optional.empty();
-        }
-        long byteLength = utf8Length(csv, maxBytes);
-        if (byteLength < 0) {
-            return Optional.empty();
-        }
-        byte[] payload = csv.getBytes(StandardCharsets.UTF_8);
-        SessionDrafts holder = sessionDrafts(session, store);
-        if (holder == null || holder.isClosed()) {
-            return Optional.empty();
-        }
-        String token = newToken();
-        long sessionBudget = Math.min(store.budget, (long) MAX_DRAFTS_PER_SESSION * maxBytes);
-        Draft draft = new Draft(token, providerNo, DraftKind.CLINICAL_CSV, now, payload.length, payload, null);
-        return store.add(holder, draft, sessionBudget, now) ? Optional.of(token) : Optional.empty();
-    }
-
-    static Optional<String> getClinicalCsv(HttpSession session, String providerNo, String token, long now) {
-        Draft draft = lookup(session, providerNo, token, DraftKind.CLINICAL_CSV, now);
-        if (draft == null || draft.csvUtf8 == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new String(draft.csvUtf8, StandardCharsets.UTF_8));
-    }
-
     static Optional<String> putDxRegistry(Store store, HttpSession session, String providerNo,
                                           List<DxRegistedPTInfo> patients, long maxBytes, long now) {
         if (session == null || providerNo == null || providerNo.isBlank() || patients == null || patients.isEmpty()) {
@@ -354,20 +185,20 @@ public final class ScopedExportDrafts {
         }
         String token = newToken();
         long sessionBudget = Math.min(store.budget, (long) MAX_DRAFTS_PER_SESSION * maxBytes);
-        Draft draft = new Draft(token, providerNo, DraftKind.DX_REGISTRY, now, estimatedBytes,
-                null, Collections.unmodifiableList(snapshot));
+        Draft draft = new Draft(token, providerNo, now, estimatedBytes,
+                Collections.unmodifiableList(snapshot));
         return store.add(holder, draft, sessionBudget, now) ? Optional.of(token) : Optional.empty();
     }
 
     static Optional<List<DxRegistedPTInfo>> getDxRegistry(HttpSession session, String providerNo, String token, long now) {
-        Draft draft = lookup(session, providerNo, token, DraftKind.DX_REGISTRY, now);
-        if (draft == null || draft.dxRows == null) {
+        Draft draft = lookup(session, providerNo, token, now);
+        if (draft == null) {
             return Optional.empty();
         }
         return Optional.of(draft.dxRows);
     }
 
-    private static Draft lookup(HttpSession session, String providerNo, String token, DraftKind kind, long now) {
+    private static Draft lookup(HttpSession session, String providerNo, String token, long now) {
         if (session == null || providerNo == null || providerNo.isBlank() || !isValidTokenFormat(token)) {
             return null;
         }
@@ -376,7 +207,7 @@ public final class ScopedExportDrafts {
             return null;
         }
         Draft draft = holder.store.get(holder, token, now);
-        if (draft == null || draft.kind != kind || !providerNo.equals(draft.providerNo)) {
+        if (draft == null || !providerNo.equals(draft.providerNo)) {
             return null;
         }
         return draft;
@@ -426,32 +257,6 @@ public final class ScopedExportDrafts {
         return value == null ? 0L : STRING_OBJECT_OVERHEAD_BYTES + (long) value.length() * 2L;
     }
 
-    static long utf8Length(String text, long limit) {
-        if (text.length() > limit) {
-            return -1;
-        }
-        long bytes = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c < 0x80) {
-                bytes += 1;
-            } else if (c < 0x800) {
-                bytes += 2;
-            } else if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
-                bytes += 4;
-                i++;
-            } else if (Character.isSurrogate(c)) {
-                bytes += 1;
-            } else {
-                bytes += 3;
-            }
-            if (bytes > limit) {
-                return -1;
-            }
-        }
-        return bytes;
-    }
-
     private static String newToken() {
         byte[] random = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(random);
@@ -486,21 +291,17 @@ public final class ScopedExportDrafts {
     private static final class Draft {
         private final String token;
         private final String providerNo;
-        private final DraftKind kind;
         private final long keptAt;
         private final long bytes;
-        private final byte[] csvUtf8;
         private final List<DxRegistedPTInfo> dxRows;
         private SessionDrafts owner;
 
-        Draft(String token, String providerNo, DraftKind kind, long keptAt, long bytes,
-              byte[] csvUtf8, List<DxRegistedPTInfo> dxRows) {
+        Draft(String token, String providerNo, long keptAt, long bytes,
+              List<DxRegistedPTInfo> dxRows) {
             this.token = token;
             this.providerNo = providerNo;
-            this.kind = kind;
             this.keptAt = keptAt;
             this.bytes = bytes;
-            this.csvUtf8 = csvUtf8;
             this.dxRows = dxRows;
         }
     }

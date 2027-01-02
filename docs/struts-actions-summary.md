@@ -64,10 +64,9 @@ Manages billing operations for multiple jurisdictions.
 - Invoice generation
 - Billing reports
 
-### 4. **Reports Module** (37 actions)
-Combined reporting functionality across oscarReport (23) and report (14) namespaces.
+### 4. **Reports Module**
+Combined reporting functionality across oscarReport and report namespaces.
 - Demographic reports
-- Clinical reports
 - Population health reports
 - Custom query reports
 - Statistical analysis
@@ -181,7 +180,7 @@ As of 2026-03, the monolithic `struts.xml` has been split into a modular structu
 | `struts-pmmodule.xml` | `pmmodule` | Program management, provider profiles |
 | `struts-prescription.xml` | `prescription` | Prescriptions, drug search, allergies |
 | `struts-provider.xml` | `provider` | Provider preferences, inbox, email, fax |
-| `struts-report.xml` | `report` | Clinical and demographic reports |
+| `struts-report.xml` | `report` | Demographic and measurement reports |
 | `struts-scheduling.xml` | `scheduling` | Appointments, ticklers, waiting lists |
 
 ### Adding New Actions

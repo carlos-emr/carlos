@@ -16,18 +16,14 @@ Comprehensive documentation of the Drools Rule Language (DRL) decision support s
 - [Rule Categories](#rule-categories)
   - [1. Flowsheet Timeliness Rules](#1-flowsheet-timeliness-rules)
   - [2. Per-Item Decision Support Rules](#2-per-item-decision-support-rules)
-  - [3. Clinical Report Numerator Rules](#3-clinical-report-numerator-rules)
-  - [4. Prevention/Immunization Rules](#4-preventionimmunization-rules)
-  - [5. Workflow Rules](#5-workflow-rules)
-  - [6. Clinical Guideline Rules](#6-clinical-guideline-rules)
+  - [3. Prevention/Immunization Rules](#3-preventionimmunization-rules)
+  - [4. Workflow Rules](#4-workflow-rules)
+  - [5. Clinical Guideline Rules](#5-clinical-guideline-rules)
 - [DRL File Reference](#drl-file-reference)
   - [Flowsheet DRL Files](#flowsheet-drl-files)
   - [Decision Support DRL Files](#decision-support-drl-files)
-  - [Clinical Report Test DRL Files](#clinical-report-test-drl-files)
   - [Prevention DRL File](#prevention-drl-file)
   - [Workflow DRL Files](#workflow-drl-files)
-  - [Orphaned DRL Files](#orphaned-drl-files)
-- [DroolsNumerator Variants](#droolsnumerator-variants)
 - [Known Bugs and Quirks](#known-bugs-and-quirks)
 - [Canadian Clinical Guidelines Referenced](#canadian-clinical-guidelines-referenced)
 - [Extending the System](#extending-the-system)
@@ -67,7 +63,6 @@ The Drools system was originally written for the Drools 2.0 API (XML rule format
 |-------|---------|---------|
 | `PreventionDSImpl` | `c.e.c.prevention` | Spring `@Component` that loads and executes prevention/immunization rules (three-tier loading) |
 | `WorkFlowDSFactory` | `c.e.c.workflow` | Factory for loading and executing workflow rules (e.g., Rh-negative pregnancy) |
-| `DroolsNumerator` (1-5) | `c.e.c.report.ClinicalReports` | Five variants that execute clinical report numerator test rules with different date-range strategies |
 
 #### Clinical Decision Support Guidelines
 
@@ -113,18 +108,18 @@ The Drools system was originally written for the Drools 2.0 API (XML rule format
 |  - Creates KieSession, inserts facts, fires rules            |
 +-------------------------------------------------------------+
 
-+-------------------+    +------------------+    +------------------+
-| Clinical Report   |    | Prevention/      |    | Workflow Rules   |
-| Numerator Rules   |    | Immunization     |    | (Rh_workflow.drl)|
-| (test*.drl)       |    | (prevention.drl) |    |                  |
-|                   |    |                  |    | Fact: WorkFlow-  |
-| Fact: Measurement-|    | Fact: Prevention |    |   Info           |
-|   DSHelper        |    |                  |    |                  |
-|                   |    | THREE SOURCES:   |    | Called from:     |
-| Called from:      |    | 1. Filesystem    |    | WorkFlowDS-     |
-| DroolsNumerator   |    | 2. Database      |    |   Factory.java   |
-| (1-5 variants)    |    | 3. Classpath     |    |                  |
-+-------------------+    +------------------+    +------------------+
++------------------+    +------------------+
+| Prevention/      |    | Workflow Rules   |
+| Immunization     |    | (Rh_workflow.drl)|
+| (prevention.drl) |    |                  |
+|                  |    | Fact: WorkFlow-  |
+| Fact: Prevention |    |   Info           |
+|                  |    |                  |
+| THREE SOURCES:   |    | Called from:     |
+| 1. Filesystem    |    | WorkFlowDS-     |
+| 2. Database      |    |   Factory.java   |
+| 3. Classpath     |    |                  |
++------------------+    +------------------+
 
 +-----------------------------------------------------------+
 |              Programmatic DRL Generation                    |
@@ -183,7 +178,7 @@ All DRL loading follows a filesystem-first, classpath-fallback pattern. The spec
 | **Workflow rules** | `WORKFLOW_DS_DIRECTORY` filesystem | -- | Classpath `/oscar/oscarWorkflow/rules/` |
 | **Clinical guidelines** | `RuleBaseFactory` cache (keyed by guideline ID) | Compiled on-demand from JPA entity XML | -- |
 
-The centralized loading method `DroolsHelper.loadMeasurementRuleBase(String, Class<?>)` implements the two-tier filesystem/classpath strategy and is shared by `MeasurementFlowSheet` and all five `DroolsNumerator` variants.
+The centralized loading method `DroolsHelper.loadMeasurementRuleBase(String, Class<?>)` implements the two-tier filesystem/classpath strategy for `MeasurementFlowSheet`.
 
 ### KieBase Caching
 
@@ -281,7 +276,7 @@ early rather than late.
 
 **Package**: `io.github.carlos_emr.carlos.encounter.oscarMeasurements.util`
 
-Used by per-item decision support DRL files, programmatic rules (from `TargetColour` objects), and clinical report numerator DRL files to evaluate measurement values.
+Used by per-item decision support DRL files and programmatic rules (from `TargetColour` objects) to evaluate measurement values.
 
 | Method | Returns | Description |
 |--------|---------|-------------|
@@ -289,7 +284,7 @@ Used by per-item decision support DRL files, programmatic rules (from `TargetCol
 | `getNumberFromSplit(String delim, int idx)` | `double` | Split value (e.g., BP "120/80" split on "/" gives systolic at idx 0) |
 | `setMeasurement(String type)` | `boolean` | Sets measurement context; always returns `true` |
 | `setIndicationColor(String color)` | `void` | Sets colour indicator: "HIGH", "HIGH 1", "LOW" |
-| `setInRange(boolean inRange)` | `void` | Sets in-range status (for clinical report rules) |
+| `setInRange(boolean inRange)` | `void` | Sets in-range status |
 | `isInRange()` | `boolean` | Gets current in-range status |
 | `isMale()` / `isFemale()` | `boolean` | Patient sex |
 | `isDataEqualTo(String value)` | `boolean` | String comparison of measurement data |
@@ -404,17 +399,7 @@ declares `HIGH` but not `HIGH 1` shows a `HIGH 1` value in the colour of `HIGH`.
 
 **Also generated programmatically** by `TargetColour` objects parsed from `<ruleset>/<rule>` elements in flowsheet XML. These generate DRL via `TargetColour.getRuleBaseElement(String)` and are compiled by `MeasurementFlowSheet.loadMeasurementRuleBase(List<TargetColour>)`.
 
-### 3. Clinical Report Numerator Rules
-
-**Location**: `src/main/resources/oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/test*.drl`
-
-These rules are used by the Clinical Reports module (`ClinicalReports.xml`) for population health reporting. They determine whether individual patients meet specific health indicator criteria (numerators) for clinical quality metrics.
-
-**Pattern**: Rules evaluate measurement values and call `setInRange(true)` if the patient meets the criteria. The `DroolsNumerator` classes insert a `MeasurementDSHelper` fact, fire rules, then check `isInRange()`.
-
-**Referenced by**: `ClinicalReports.xml` `<numerator>` elements via `droolsNumerator` indicator ID.
-
-### 4. Prevention/Immunization Rules
+### 3. Prevention/Immunization Rules
 
 **Location**: `src/main/resources/oscar/prevention/prevention.drl`
 
@@ -430,7 +415,7 @@ A single large DRL file containing all immunization and preventive care scheduli
 
 The chart builds the prevention history from active records on the patient and any charts merged into that patient. Within each prevention type, the most recent entry supplies the next date. The bundled DTaP-IPV rules defer reminders until a recorded future next date passes. The two catch-up windows both check for four completed doses and label the next dose as the fifth.
 
-### 5. Workflow Rules
+### 4. Workflow Rules
 
 **Location**: `src/main/resources/oscar/oscarWorkflow/rules/Rh_workflow.drl`
 
@@ -438,7 +423,7 @@ Workflow state machine rules for Rh-negative pregnancy management. Uses the `Wor
 
 **Called from**: `RHWorkFlow.executeRules()` via `WorkFlowDSFactory.getWorkFlowDS("Rh_workflow.drl")`.
 
-### 6. Clinical Guideline Rules
+### 5. Clinical Guideline Rules
 
 **Location**: Generated programmatically from JPA entities (no static DRL files)
 
@@ -492,25 +477,6 @@ Located in `src/main/resources/oscar/encounter/oscarMeasurements/flowsheets/deci
 | `diab-TG.drl` | MeasurementDSHelper | Triglycerides | >=2.0 = HIGH | diabetesFlowsheet.xml, chf.xml |
 | `INR.drl` | MeasurementDSHelper | INR value | <2.0 LOW, 4.0-4.9 HIGH, >=5.0 HIGH 1 | inrFlowsheet.xml |
 
-### Clinical Report Test DRL Files
-
-Located in `src/main/resources/oscar/encounter/oscarMeasurements/flowsheets/decisionSupport/`
-
-Referenced by `ClinicalReports.xml` for population health indicator reporting.
-
-| File | Evaluates | Criteria for `setInRange(true)` |
-|------|-----------|-------------------------------|
-| `testA1C.drl` | A1C control | A1C <= 7.0% (or fraction <= 0.07) AND within 13 months |
-| `testA1Cabove7p9.drl` | Poor A1C control | A1C > 7.9% AND within 13 months |
-| `testBPabove139.drl` | Elevated BP | Systolic > 139 AND within 13 months |
-| `testBPlower130_80.drl` | BP at target | BP <= 130/80 AND within 13 months |
-| `testBPlower131.drl` | Systolic at target | Systolic < 131 AND within 13 months |
-| `testLDLlower2p6.drl` | LDL at target | LDL < 2.0 AND within 13 months (NOTE: filename says 2.6, code uses 2.0) |
-| `testTripleWhammy.drl` | Triple target met | LDL < 2.0 AND BP <= 130/80 AND A1C <= 7.0% (sequential AND) |
-| `testCD4lower200.drl` | AIDS-defining CD4 | CD4 < 200 AND within 13 months |
-| `testCD4between200350.drl` | Moderate immunosuppression | CD4 200-349 AND within 13 months |
-| `testCD4high350.drl` | Preserved immunity | CD4 >= 350 AND within 13 months |
-
 ### Prevention DRL File
 
 | File | Location | Fact Class | Vaccine/Prevention Types |
@@ -522,34 +488,6 @@ Referenced by `ClinicalReports.xml` for population health indicator reporting.
 | File | Location | Fact Class | Purpose |
 |------|----------|-----------|---------|
 | `Rh_workflow.drl` | `src/main/resources/oscar/oscarWorkflow/rules/` | WorkFlowInfo | Rh-negative pregnancy management (10 rules tracking gestation age vs. RhIg injection timeline) |
-
-### Orphaned DRL Files
-
-These files exist in the `decisionSupport/` directory but are **NOT referenced** by any XML config, Java code, or other configuration. They are candidates for deletion.
-
-| File | Description | Likely Original Purpose |
-|------|-------------|----------------------|
-| `testBPabove140_90.drl` | BP >140/90 with 13-month window | Custom report numerator |
-| `testBPabove140_90_1.drl` | BP >140/90 with 7-month window | Variant with stricter recency |
-| `testBPhigher130_80.drl` | BP >130/80 with no recency window | Diabetes-specific BP threshold |
-| `testBPlower140_90.drl` | BP <=140/90 with 13-month window | General hypertension target |
-| `testBPlower140_90_1.drl` | BP <=140/90 with 7-month window | Variant with stricter recency |
-
----
-
-## DroolsNumerator Variants
-
-The Clinical Reports module uses five `DroolsNumerator` variants (all in `io.github.carlos_emr.carlos.report.ClinicalReports`) that implement the `Numerator` interface. Each variant applies a different date-range filtering strategy before evaluating the patient's measurement against a DRL rule:
-
-| Class | Date Range Strategy | Measurement Selection | Use Case |
-|-------|--------------------|-----------------------|----------|
-| `DroolsNumerator` | **No date filtering** | Most recent value regardless of age | Simple current-value checks |
-| `DroolsNumerator2` | **Explicit start/end dates** from `ClinicalReports.xml` | Most recent value within the specified date range | Date-bounded indicator reporting |
-| `DroolsNumerator3` | **N-month lookback** from indicator `mth` attribute | Most recent value within the last N months | Recency-qualified checks (e.g., "A1C within last 13 months") |
-| `DroolsNumerator4` | **Explicit start/end dates** (same as variant 2) | Most recent value within the specified date range | Identical to variant 2 (consolidation candidate) |
-| `DroolsNumerator5` | **N-month lookback** (same as variant 3) | Most recent value within the last N months | Identical to variant 3 (consolidation candidate) |
-
-All five variants share the same DRL loading logic (delegated to `DroolsHelper.loadMeasurementRuleBase()`), the same `KieSession` lifecycle, and the same `MeasurementDSHelper` fact type. Variants 4 and 5 are near-duplicates of 2 and 3 respectively and are tracked for consolidation in GitHub issue #411.
 
 ---
 
@@ -587,12 +525,6 @@ inherited incorrect package names from copy-paste during the original Drools 2.0
 XML era (e.g., all BP/LDL/TripleWhammy files used `package ReportA1C;`). These
 were corrected during the Drools 7.x migration since the package declaration is
 a DRL-internal namespace with no effect on rule execution in this codebase.
-
-### Threshold Inconsistencies
-
-| File | Filename Implies | Code Uses | XML Says |
-|------|-----------------|-----------|----------|
-| `testLDLlower2p6.drl` | LDL < 2.6 | LDL < 2.0 | "LDL lower than 2.5" |
 
 ### Decision Support Log Message Artifacts
 
@@ -649,14 +581,6 @@ The DRL rules implement thresholds from these Canadian clinical practice guideli
 4. Reference it on a measurement item: `<item ds_rules="yourfile.drl" ...>`
 
 **Alternative (no DRL file)**: Add `<ruleset><rule>` elements directly in the flowsheet XML item definition. The `TargetColour` class will generate DRL programmatically.
-
-### Adding a New Clinical Report Numerator
-
-1. Create a `test*.drl` file in the `decisionSupport/` directory
-2. Use `MeasurementDSHelper` as the fact class
-3. Call `m.setInRange(true)` when the patient meets the criteria
-4. Add a `<numerator>` entry in `ClinicalReports.xml` referencing the DRL
-5. Choose the appropriate `DroolsNumerator` variant based on your date-range strategy (see [DroolsNumerator Variants](#droolsnumerator-variants))
 
 ### Adding a New Prevention Rule
 
@@ -746,7 +670,7 @@ The Drools subsystem was migrated from Drools 2.0 (XML rule format) to Drools 7.
 
 1. **Standard KIE API**: Uses `KieServices`/`KieFileSystem`/`KieBuilder` for compilation with unique `ReleaseId` per compilation to ensure thread safety.
 
-2. **`DroolsHelper.loadMeasurementRuleBase()`**: Centralized the two-tier measurement DRL loading logic that was previously copy-pasted across `MeasurementFlowSheet` and all five `DroolsNumerator` variants (6 copies reduced to 1).
+2. **`DroolsHelper.loadMeasurementRuleBase()`** loads each measurement rule from the configured directory or the bundled classpath resource.
 
 3. **DRL format preserved**: All static `.drl` files were converted from Drools 2.0 XML rule format to DRL text format, but the rule logic (conditions, consequences, fact method calls) remains identical.
 
@@ -764,7 +688,7 @@ The Drools subsystem was migrated from Drools 2.0 (XML rule format) to Drools 7.
 
 ## Test Coverage
 
-The Drools subsystem has 101 modern JUnit 5 tests (tagged `@Tag("drools")`) covering the core infrastructure and all production DRL files. Tests are located in `src/test/java/io/github/carlos_emr/carlos/`.
+The Drools subsystem has JUnit 5 tests (tagged `@Tag("drools")`) covering the core infrastructure and all production DRL files. Tests are located in `src/test/java/io/github/carlos_emr/carlos/`.
 
 ### Running Drools Tests
 
@@ -789,7 +713,7 @@ mvn test -Dtest="DroolsHelperUnitTest"
 | `drools/DroolsCompilationExceptionUnitTest` | `DroolsCompilationException` | 4 | Constructor contracts, checked exception type |
 | `drools/DroolsHelperUnitTest` | `DroolsHelper` | 12 | DRL compilation from String/InputStream/URL, null/empty/syntax-error handling, end-to-end rule firing |
 | `drools/RuleBaseFactoryUnitTest` | `RuleBaseFactory` | 12 | Cache put/get/remove/flush, null validation, entry isolation |
-| `drools/DrlCompilationIntegrationTest` | All production DRL files | 39 | Compilation of all ~40 DRL files modified in the migration (flowsheets, decision support, prevention, workflow) |
+| `drools/DrlCompilationIntegrationTest` | All production DRL files | 25 files | Compilation of the shipped rules (flowsheets, decision support, prevention, workflow) |
 | `encounter/.../RuleBaseCreatorUnitTest` | `RuleBaseCreator` | 10 | DRL generation from DSCondition objects, SHA-256 cache keying, import deduplication |
 | `encounter/.../TargetColourUnitTest` | `TargetColour` | 8 | Color-coded indicator DRL generation, XML serialization/deserialization round-trip |
 | `encounter/.../RecommendationUnitTest` | `Recommendation` | 10 | Strength-based DRL consequences (hidden/warning/recommendation), $NUMMONTHS substitution, XML round-trip |
@@ -815,12 +739,11 @@ These classes are excluded because they require database access, Spring context,
 | `PreventionDSImpl` | Spring `@Component` with `ResourceStorageDao` + `OscarProperties` | Requires Spring context |
 | `MeasurementFlowSheet` | 15+ dependencies including DAO layer | Requires deep mocking |
 | `MeasurementTemplateFlowSheetConfig` | Singleton with XML templates and flowsheet config | Requires infrastructure setup |
-| `DroolsNumerator` 1-5 | `evaluate()` needs `LoggedInInfo` + database | Identical code across 5 variants (consolidation candidate, see #411) |
 
 
 ## Generated rule text boundary
 
-Clinical reports and measurement flowsheets pass operands through `DSCondition` and
+Measurement flowsheets pass operands through `DSCondition` and
 `DrlLiteral`. The boundary accepts fixed comparison operators, finite numeric literals,
 validated identifiers, and escaped string literals. Pass raw text to the boundary so
 quotes, backslashes, and line breaks survive evaluation. The generators build their
@@ -833,8 +756,7 @@ intentional change to those rules has been reviewed. Run
 and inspect the resulting diff. Review changes to rule generation and compilation
 entry points against `DrlGeneratorManifestUnitTest`.
 
-Opening Clinical Reports uses GET with no report selected. Running a report requires
-`_report` read access and POST. The `/admin/Flowsheet` editor action requires
+The `/admin/Flowsheet` editor action requires
 `_admin` or `_admin.flowsheet` read access. Writes require POST and write access
 to either object. The separate management and upload actions also accept
 `_admin.misc` at their corresponding access levels. Invalid rules are refused

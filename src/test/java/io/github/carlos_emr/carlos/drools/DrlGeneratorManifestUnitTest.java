@@ -44,11 +44,6 @@ class DrlGeneratorManifestUnitTest {
             "encounter/oscarMeasurements/util/TargetColour.java",
             "prevention/PreventionDSImpl.java",
             "report/ClinicCompilerCheck.java",
-            "report/ClinicalReports/DroolsNumerator.java",
-            "report/ClinicalReports/DroolsNumerator2.java",
-            "report/ClinicalReports/DroolsNumerator3.java",
-            "report/ClinicalReports/DroolsNumerator4.java",
-            "report/ClinicalReports/DroolsNumerator5.java",
             "workflow/WorkFlowDSFactory.java");
 
     @Test

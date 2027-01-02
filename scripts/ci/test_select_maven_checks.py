@@ -75,7 +75,7 @@ class MavenSelectionTest(unittest.TestCase):
         for path in (['src/test/java/' + name + '.java' for name in classes] + [
                 'scripts/check-report-fonts.sh', 'scripts/fonts/TallLineFont.java',
                 'src/main/resources/Addresslabel.xml', 'src/main/resources/fonts/example.ttf',
-                'src/main/resources/labDaySheet.xml', 'src/main/resources/invoice.jrxml',
+                'src/main/resources/Chartlabel.xml', 'src/main/resources/invoice.jrxml',
                 'src/main/java/commn/printing/Font.java', 'src/test/resources/htmlpdf/fixture.html',
                 'pom.xml', 'dependencies-lock.json', '.devcontainer/development/Dockerfile']):
             self.assertTrue(checks.rendering(path), path)

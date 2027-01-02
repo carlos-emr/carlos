@@ -81,7 +81,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  *   <li>{@code PreventionDSImpl} - for loading immunization schedule rules (via compiled KieBase)</li>
  *   <li>{@code MeasurementFlowSheet} - for clinical measurement decision support</li>
  *   <li>{@code WorkFlowDSFactory} - for workflow automation rules</li>
- *   <li>{@code DroolsNumerator} variants - for clinical reporting rules</li>
  * </ul>
  *
  * @since 2026-02-17
@@ -112,8 +111,7 @@ public final class DroolsHelper {
      * <p><strong>Important</strong>: This method does NOT close the InputStream.
      * The caller is responsible for closing it, typically via try-with-resources.</p>
      *
-     * <p>Used by {@code PreventionDSImpl} to load prevention rules from the filesystem
-     * and by {@code DroolsNumerator} variants to load measurement decision support rules.</p>
+     * <p>Used by {@code PreventionDSImpl} to load prevention rules from the filesystem.</p>
      *
      * @param inputStream InputStream containing DRL rule text (UTF-8 encoded)
      * @return KieBase compiled rule base ready for creating KieSessions
@@ -311,9 +309,7 @@ public final class DroolsHelper {
     /**
      * Loads a measurement decision support DRL file using the standard two-tier loading strategy.
      *
-     * <p>This method centralizes the measurement rule loading logic previously duplicated
-     * across {@code DroolsNumerator} (1-5) and {@code MeasurementFlowSheet}. It uses a
-     * two-tier priority strategy:</p>
+     * <p>Measurement flowsheets load rules in this order:</p>
      * <ol>
      *   <li><strong>Filesystem</strong> -- If the {@code MEASUREMENT_DS_DIRECTORY} property is
      *       set in {@link CarlosProperties}, attempts to load the DRL file from that directory.

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "97ba4439f97b54390a0c19c6e1258fa69357b076",
+  "comparisonSha256": "749cab69f664f5ecec5d0662e3deaedf8bde2ef2e931eb6295b1676cf23f6713",
+  "baselineCommit": "46229db33bc08eed74561a62d479949d752e2fe9",
+  "baselineSourceTree": "97ba4439f97b54390a0c19c6e1258fa69357b076",
+  "baselineReportSha256": "d3513882794e41e634e3f633fa424e5639086d7d357125bfd2a77b50c9f7eb57",
+  "baselineLane": "Focused Java 25 Surefire regression suite for reports, labels, billing, access controls and Drools (1154 tests plus 55 follow-up executions including retained behaviour and expiry checks, 0 failures, 0 skips), JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 217,
+      "lines": 94.93087557603687,
+      "instructions": 98.67036011080333,
+      "branches": 82.43243243243244,
+      "sourceBlob": "f5ee5d462d600c7e5bbb7770760aad80e44e04b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FixedJasperReportDao.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "12d1b60a07f5d457486865ec13533b1c0a07ae57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/PrintDemoChartLabel2Action.java": {
+      "executableLines": 52,
+      "lines": 90.38461538461539,
+      "instructions": 85.20408163265306,
+      "branches": 83.33333333333333,
+      "sourceBlob": "132f9937b13297d6a64214368488b0a5e05d5be0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java": {
+      "executableLines": 109,
+      "lines": 79.81651376146789,
+      "instructions": 78.78787878787878,
+      "branches": 68.75,
+      "sourceBlob": "431471bf36f1ef877d55e3863b0ca25e909651d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RuleBaseCreator.java": {
+      "executableLines": 52,
+      "lines": 96.15384615384616,
+      "instructions": 97.62711864406779,
+      "branches": 100.0,
+      "sourceBlob": "bfdeb35fb8e490492986327e9cb1cacf02ea1edf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/FixedJasperDataSources.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9452d5d33efb52ba29ce7d8e90ec2fabeddb0858"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQuery.java": {
+      "executableLines": 135,
+      "lines": 100.0,
+      "instructions": 98.56527977044476,
+      "branches": 94.44444444444444,
+      "sourceBlob": "b63df5642218e3aa6eb05311dcd3f47cca73e970"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java": {
+      "executableLines": 115,
+      "lines": 92.17391304347827,
+      "instructions": 92.60700389105058,
+      "branches": 83.0,
+      "sourceBlob": "d56dcb98c9bf97001021178c5febbd6fd4c1f7fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/export/ScopedExportDrafts.java": {
+      "executableLines": 168,
+      "lines": 93.45238095238095,
+      "instructions": 94.78021978021978,
+      "branches": 75.96153846153847,
+      "sourceBlob": "2853c82e66814ceb990ade34e132a488fae63c0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportRun.java": {
+      "executableLines": 64,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cc886e2522a3dea9c013f7348dc1776193adb92d"
+    }
+  }
+}

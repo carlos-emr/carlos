@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * thrown whenever a DRL rule file fails to compile through the Drools KIE API.
  * The class was introduced during the Drools 2.0 &rarr; 7.74.1 &rarr; 10.0.0 migration to provide
  * a consistent, typed exception for all DRL compilation failures across the subsystems
- * (flowsheets, decision support, prevention, workflow, clinical reports).</p>
+ * (flowsheets, decision support, prevention, workflow).</p>
  *
  * <p>Because {@code DroolsCompilationException} is a <em>checked</em> exception (extends
  * {@link Exception}, not {@link RuntimeException}), callers are forced to handle DRL

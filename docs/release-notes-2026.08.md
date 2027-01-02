@@ -2,6 +2,17 @@
 
 ## Changes since Beta 12
 
+- CARLOS has retired the Lab and Billing Day Sheets, the legacy Clinical Reports
+  tool (including run history and downloads) and the optional Sexual Health Clinic
+  Label. Remove bookmarks to `report/printLabDaySheetAction`, `RunClinicalReport`,
+  `report/RemoveClinicalReport`, `report/ViewClinicalExport` and `report/ViewReportExport`.
+  Remove `showSexualHealthLabel` from local configuration. OSCAR 19 imports flag
+  that setting as retired. Old requests for `labelName=SexualHealthClinicLabel`
+  return HTTP 400 after authorization.
+  The regular appointment Day Sheet, Report by Template, Disease Registry,
+  measurement flowsheets and standard chart and lab labels remain available.
+  The upgrade leaves patient records and locally installed template files in place.
+
 - CARLOS has retired the built-in prompts for BC fees 14050, 14051 and 14052 and Ontario
   fees Q040A and Q050A because they did not check all eligibility requirements. Clinics can
   still enter these codes. Clinical flowsheets and clinic-supplied rules are unchanged,
@@ -450,7 +461,7 @@ print the advisory. Check the full report in CARLOS before sharing a PDF.
 Unlinking a lab report from a patient (Unlink on the lab page) now also archives the
 readings the report had filed to that patient's chart. After a wrong patient match is
 corrected, flowsheets, the Health Tracker, graphs, decision-support colours and the
-prevention and clinical reports no longer show the other patient's values (#6214). The
+prevention reports no longer show the other patient's values (#6214). The
 readings are moved to the same measurement archive that a clinician's deletion and a
 superseded report version use: nothing is deleted, and the audit log records the unlink and
 each archived reading by its identifier. The lab page then shows how many readings were
@@ -978,16 +989,10 @@ invalid-demographic message. See the [shipping contract](testing/measurement-int
 
 ## Fixed Jasper report downloads
 
-Lab/billing day sheets and Ontario patient end-year statements now load bound,
+Ontario patient end-year statements now load bound,
 typed queries before rendering and prohibit PDF cache storage. A failed report
 returns an error instead of an empty or partial successful download. Statements
 with missing invoice total/paid amounts fail explicitly without substituting zero.
-
-The bundled day-sheet route now returns HTTP 204 for no appointments instead of
-HTTP 200 with a blank PDF. Its `input_date` must use `yyyy-MM-dd`; missing, invalid
-and non-padded dates return HTTP 400. A configured `Addresslabel.xml` still takes
-precedence and retains its date parameter behavior. A present but unreadable or
-non-file override now returns an error rather than silently using a bundled report.
 
 ## Patient birthday XML compatibility
 
@@ -1111,7 +1116,7 @@ Administrators can review templates that need SQL changes in **Template Library*
 
 ### Report limits are settings
 
-Report by Template and the configured form, antenatal and clinical reports keep their
+Report by Template and the configured form and antenatal reports keep their
 previous limits by default, and each limit is now a setting in `carlos.properties`
 that takes effect at the next restart:
 

@@ -159,13 +159,12 @@
 
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
-    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
+    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printHtmlLbl, printLabLbl;
     if (oscarProps != null && "true".equals(oscarProps.getProperty("new_label_print"))) {
         printEnvelope = demoPath + "ViewPrintEnvelope?demos=";
         printLbl = demoPath + "ViewPrintDemoLabel?demographic_no=";
         printAddressLbl = demoPath + "ViewPrintAddressLabel?demographic_no=";
         printChartLbl = demoPath + "ViewPrintDemoChartLabel?demographic_no=";
-        printSexHealthLbl = demoPath + "ViewPrintDemoChartLabel?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "ViewPrintClientLabLabel?demographic_no=";
     } else {
@@ -173,7 +172,6 @@
         printLbl = demoPath + "printDemoLabelAction?demographic_no=";
         printAddressLbl = demoPath + "printDemoAddressLabelAction?demographic_no=";
         printChartLbl = demoPath + "printDemoChartLabelAction?demographic_no=";
-        printSexHealthLbl = demoPath + "printDemoChartLabelAction?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
@@ -1314,9 +1312,6 @@
                                                                 <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLbl%><%=demographic.getDemographicNo()%>&appointment_no=<carlos:encode value='<%= appointment != null ? appointment : "" %>' context="uriComponent"/>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFLabel"/></a></li>
                                                                 <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printAddressLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFAddressLabel"/></a></li>
                                                                 <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/></a></li>
-                                                                <% if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) { %>
-                                                                <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/></a></li>
-                                                                <% } %>
                                                                 <li><a class="dropdown-item" href="#" data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/></a></li>
                                                                 <li><a class="dropdown-item" href="#" data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printLabLbl%><%=demographic.getDemographicNo()%>"><fmt:message key="demographic.demographiceditdemographic.btnClientLabLabel"/></a></li>
                                                             </ul>

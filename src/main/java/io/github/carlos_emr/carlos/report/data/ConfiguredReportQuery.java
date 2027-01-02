@@ -256,11 +256,6 @@ public final class ConfiguredReportQuery {
         }
     }
 
-    /** Reads the first matching row only, for clinical numerator existence/output checks. */
-    public static Result readFirst(String sql, Object... parameters) throws SQLException {
-        return readRows(sql, true, parameters);
-    }
-
     /** Bounded internal identifier sets can exceed the rendered report's row limit. */
     public static List<Integer> identifiers(String sql, Object... parameters) throws SQLException {
         int maximum = maxIdentifierRows();
@@ -272,37 +267,6 @@ public final class ConfiguredReportQuery {
                 while (rows.next()) {
                     if (result.size() == maximum) throw new LimitExceededException(Limit.IDENTIFIERS, maximum);
                     result.add(rows.getInt(1));
-                }
-                return List.copyOf(result);
-            }
-        });
-    }
-
-    /**
-     * Reads a clinical cohort's selected identifier column without materializing unrelated columns.
-     * Retains the legacy string, whitespace and SQL NULL conversion used by clinical denominators.
-     *
-     * @param sql validated SELECT template
-     * @param column JDBC label/name of the identifier column
-     * @param parameters bound query values
-     * @return immutable identifiers in query order, including duplicates
-     * @throws SQLException if the query, identifier budget or output budget fails
-     */
-    public static List<String> identifierColumn(String sql, String column, Object... parameters) throws SQLException {
-        int maximum = maxIdentifierRows();
-        int timeout = timeoutSeconds();
-        int maximumCharacters = maxOutputCharacters();
-        return withinTimeLimit(timeout, () -> {
-            try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
-                    LegacyJdbcQuery.trustedReportSelectSql(sql), maximum, timeout, parameters)) {
-                List<String> result = new ArrayList<>();
-                int index = rows.findColumn(column);
-                long characters = 0;
-                while (rows.next()) {
-                    if (result.size() == maximum) throw new LimitExceededException(Limit.IDENTIFIERS, maximum);
-                    String value = readValue(rows, index, maximumCharacters - characters, maximumCharacters);
-                    characters += value == null ? 0 : value.length();
-                    result.add(value == null ? "" : value.trim());
                 }
                 return List.copyOf(result);
             }
@@ -333,25 +297,19 @@ public final class ConfiguredReportQuery {
 
     /** Reads the complete bounded result and releases all JDBC resources before returning. */
     public static Result read(String sql, Object... parameters) throws SQLException {
-        return readRows(sql, false, parameters);
-    }
-
-    private static Result readRows(String sql, boolean firstOnly, Object... parameters) throws SQLException {
         int maximumRows = maxRows();
         int timeout = timeoutSeconds();
         int maximumCharacters = maxOutputCharacters();
         return withinTimeLimit(timeout, () -> {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
             try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
-                    LegacyJdbcQuery.trustedReportSelectSql(sql), firstOnly ? 1 : maximumRows + 1, deadline, parameters)) {
+                    LegacyJdbcQuery.trustedReportSelectSql(sql), maximumRows + 1, deadline, parameters)) {
                 var metadata = rows.getMetaData();
                 List<String> names = readColumnNames(metadata);
                 List<Row> result = new ArrayList<>();
                 long characters = names.stream().mapToLong(String::length).sum();
                 if (characters > maximumCharacters) throw new LimitExceededException(Limit.OUTPUT, maximumCharacters);
                 while (rows.next()) {
-                    // The exact one-row JDBC ceiling makes this final next() observe exhaustion.
-                    if (firstOnly && !result.isEmpty()) break;
                     if (result.size() == maximumRows) throw new LimitExceededException(Limit.ROWS, maximumRows);
                     MaterializedRow row = readRow(rows, metadata, names, maximumCharacters - characters, maximumCharacters);
                     characters += row.characterCount();

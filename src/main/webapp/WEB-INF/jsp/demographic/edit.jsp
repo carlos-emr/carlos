@@ -79,13 +79,12 @@
 
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
-    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
+    String printEnvelope, printLbl, printAddressLbl, printChartLbl, printHtmlLbl, printLabLbl;
     if (oscarProps != null && "true".equals(oscarProps.getProperty("new_label_print"))) {
         printEnvelope = demoPath + "ViewPrintEnvelope?demos=";
         printLbl = demoPath + "ViewPrintDemoLabel?demographic_no=";
         printAddressLbl = demoPath + "ViewPrintAddressLabel?demographic_no=";
         printChartLbl = demoPath + "ViewPrintDemoChartLabel?demographic_no=";
-        printSexHealthLbl = demoPath + "ViewPrintDemoChartLabel?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "ViewPrintClientLabLabel?demographic_no=";
     } else {
@@ -93,7 +92,6 @@
         printLbl = demoPath + "printDemoLabelAction?demographic_no=";
         printAddressLbl = demoPath + "printDemoAddressLabelAction?demographic_no=";
         printChartLbl = demoPath + "printDemoChartLabelAction?demographic_no=";
-        printSexHealthLbl = demoPath + "printDemoChartLabelAction?labelName=SexualHealthClinicLabel&demographic_no=";
         printHtmlLbl = demoPath + "ViewDemographicLabelPrintSetting?demographic_no=";
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
@@ -669,13 +667,6 @@
                                                         <input type="button" size="110" name="Button"
                                                                value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePDFChartLabel"/>"
                                                                data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printChartLbl%><%=demographic.getDemographicNo()%>">
-                                                        <%
-                                                            if (oscarProps.getProperty("showSexualHealthLabel", "false").equals("true")) {
-                                                        %>
-                                                        <input type="button" size="110" name="Button"
-                                                               value="<fmt:message key="demographic.demographiceditdemographic.btnCreatePublicHealthLabel"/>"
-                                                               data-popup="page" data-height="400" data-width="700" data-popup-url="<%=printSexHealthLbl%><%=demographic.getDemographicNo()%>">
-                                                        <% } %>
                                                         <input type="button" name="Button" size="110"
                                                                value="<fmt:message key="demographic.demographiceditdemographic.btnPrintLabel"/>"
                                                                data-popup="page" data-height="600" data-width="800" data-popup-url="<%=printHtmlLbl%><%=demographic.getDemographicNo()%>">

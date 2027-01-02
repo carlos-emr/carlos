@@ -270,6 +270,13 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The guide and its Java header example share the same licence.
+[[annotations]]
+path = "copyright-header-magenta.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2025 Magenta Health"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # API documentation artifacts in binary/JSON formats written for Magenta Health in 2025.
 [[annotations]]
 path = "postman-soap-collection.json"

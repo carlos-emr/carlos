@@ -276,10 +276,11 @@ class SpringXmlClassReferenceUnitTest {
             long scopedExpiredAtStart = System.nanoTime()
                     - TimeUnit.MINUTES.toNanos(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.LIFETIME_MINUTES);
             ReflectionTestUtils.invokeMethod(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.class,
-                    "putClinicalCsv", scopedStore, idleSession, "999998", "abc", 1024L, scopedExpiredAtStart);
+                    "putDxRegistry", scopedStore, idleSession, "999998",
+                    List.of(new io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo()), 4096L, scopedExpiredAtStart);
             Object scopedSessionDrafts = idleSession.getAttribute("carlos.report.scopedExportDrafts");
             assertThat(scopedSessionDrafts).isNotNull();
-            assertThat(ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).isEqualTo(3L);
+            assertThat((Long) ReflectionTestUtils.getField(scopedSessionDrafts, "bytes")).isPositive();
 
             context.getBeanFactory().registerSingleton("labMeasurementFilingService", new Object() {
                 public void recoverPendingFilings() throws InterruptedException {

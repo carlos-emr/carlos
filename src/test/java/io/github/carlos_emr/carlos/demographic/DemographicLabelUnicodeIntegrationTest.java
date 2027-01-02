@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 class DemographicLabelUnicodeIntegrationTest {
     @ParameterizedTest
-    @ValueSource(strings = {"label.xml", "Addresslabel.xml", "Chartlabel.xml", "ClientLabLabel.xml", "SexualHealthClinicLabel.xml"})
+    @ValueSource(strings = {"label.xml", "Addresslabel.xml", "Chartlabel.xml", "ClientLabLabel.xml"})
     void shouldPreserveUnicodeNames_whenCompilingAndRenderingLabel(String name) throws Exception {
         try (var source = getClass().getResourceAsStream("/oscar/oscarDemographic/" + name)) {
             var report = JasperCompileManager.compileReport(source);

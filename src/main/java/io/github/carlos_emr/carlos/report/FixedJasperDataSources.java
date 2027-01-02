@@ -5,46 +5,12 @@ import java.util.List;
 import net.sf.jasperreports.engine.JRDataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRField;
-import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.DaySheetRow;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.InvoiceRow;
 import io.github.carlos_emr.carlos.commn.dao.FixedJasperReportDao.ItemRow;
 
 /** Explicit Jasper field contracts; unknown fields fail instead of silently printing blank cells. */
 public final class FixedJasperDataSources {
     private FixedJasperDataSources() { }
-
-    /**
-     * Exposes the appointment_no, provider_no, appointment_date, start_time, end_time,
-     * name, demographic_no, notes, reason, location, resources, type, style, billing,
-     * status, createdatetime, updatedatetime, creator and remarks template fields.
-     * Unknown or incompatible fields throw JRException when read.
-     * @param rows List of DaySheetRow detached appointment rows
-     * @return JRDataSource rewindable cursor retaining the supplied row order and SQL NULLs
-     */
-    public static JRDataSource daySheet(List<DaySheetRow> rows) {
-        return source(rows, (row, name) -> switch (name) {
-            case "appointment_no" -> row.appointmentNo();
-            case "provider_no" -> row.providerNo();
-            case "appointment_date" -> row.appointmentDate();
-            case "start_time" -> row.startTime();
-            case "end_time" -> row.endTime();
-            case "name" -> row.name();
-            case "demographic_no" -> row.demographicNo();
-            case "notes" -> row.notes();
-            case "reason" -> row.reason();
-            case "location" -> row.location();
-            case "resources" -> row.resources();
-            case "type" -> row.type();
-            case "style" -> row.style();
-            case "billing" -> row.billing();
-            case "status" -> row.status();
-            case "createdatetime" -> row.createdAt();
-            case "updatedatetime" -> row.updatedAt();
-            case "creator" -> row.creator();
-            case "remarks" -> row.remarks();
-            default -> throw new JRException("Unknown day-sheet field: " + name);
-        });
-    }
 
     /**
      * Exposes id, billing_date, total, paid and items. Each items read creates an
