@@ -577,7 +577,7 @@
     "scripts/playwright-link-audit.test.js": "903c04fdb42c807913ab8bfb51f10e6b522ae817311f7da1e5d9f5390dbf2e33",
     "scripts/playwright-navigation-race.test.js": "b454d95980a71c8cba194149175e92be11962c4bc0e47555e03c7854e4b16f5f",
     "scripts/playwright-pin-validation.test.js": "d907757375f2443daca42819460703992578705b169eaeaf7a3dcb1eecfcdbb5",
-    "scripts/playwright-suite-manifest.test.js": "0cd50dd7261c3f1ea3f6bcfccbcb21c45a092d23ed646c3068d1854dd27e6419",
+    "scripts/playwright-suite-manifest.test.js": "167c8ec5567cbd4777d75b3a002ec961e8969a29fff0d765bc174e550b4a12ce",
     "scripts/playwright-surfaces.test.js": "118bf9c107148d8bde0efae128f67c5bfbe495b690b38fdacca7f43e4ab85a20",
     "scripts/playwright-ui.test.js": "d7a9ab4d450467a4d26513a5edc74d64ec141490bf97c80b6a00a88e5403919b",
     "scripts/pmm-attach-source-context-checks.test.js": "55e4a5e62334ac3a9e7f06f4e76f8eadc100082630ff02691219ef76140ed055",
