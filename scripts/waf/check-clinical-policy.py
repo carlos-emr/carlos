@@ -804,6 +804,7 @@ def body_smuggling_targets(repo):
         "eform/addEForm": ("Letter", ()),
         "Pregnancy": ("notes", (("method", "create"),)),
         "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
+        "form/createpdf": ("comments", (("form_class", "Invoice"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
@@ -837,6 +838,71 @@ def body_smuggling_targets(repo):
     return targets
 
 
+def print_cases(corpus):
+    """#7941: printing submits the editor, including unsaved prose."""
+    save = "/carlos/form/formname"
+    pdf = "/carlos/form/createpdf"
+    denied = {"expect": "inbound", "signatures": ("931100",)}
+    xss = {"expect": "inbound", "signatures": ("941100", "941110")}
+    prose = corpus + "\n" + SMUGGLING_SHAPES[1][1]
+    # Sample every printing class, including fields from successive pages.
+    # BCBrithSumMo is the spelling posted by the original form.
+    for form, fields in (
+        ("BCAR", ("pg1_allergy", "pg2_comment1", "pg3_comment1")),
+        ("BCAR2007", ("pg1_allergy", "pg2_comment1", "pg3_comment1")),
+        ("BCAR2012", ("pg1_allergy", "pg2_followUpCmnt", "pg3_comment1")),
+        ("BCBrithSumMo", ("labOther1",)),
+        ("BCBirthSumMo2008", ("labOther1",)),
+        ("BCNewBorn", ("c_riskFactor", "ar2_13Comment1", "ar2_14Problem")),
+        ("BCNewBorn2008", ("ExposuretoSubstancesOtherText", "Section9Comment", "Section9CommentPg3")),
+        ("Invoice", ("comments",)),
+        ("PositionHazard", ("MaterialsOtherToxicEffects",)),
+    ):
+        identity = (("form_class", form),)
+        for action, route in (("save", save), ("print", pdf + "?__title=FAKE")):
+            for field in fields:
+                yield request_case(f"editor-{action}-{form}-{field}", 7941, route, field, prose, extra=identity)
+            yield request_case(f"editor-{action}-{form}-xss", 7941, route, fields[0], XSS, extra=identity, **xss)
+        yield request_case(f"editor-print-{form}-other-field", 7941, pdf, "demographic_no", RFI, extra=identity, **denied)
+        yield request_case(f"editor-print-{form}-get", 7941, pdf, fields[0], RFI, "GET", extra=identity, **denied)
+        yield request_case(f"editor-print-{form}-other-route", 7941, pdf + "Extra", fields[0], RFI, extra=identity, **denied)
+
+    invoice = (("form_class", "Invoice"),)
+    for label, field, extra in (
+        ("other-class", "pg1_allergy", invoice),
+        ("missing", "comments", ()),
+        ("case", "comments", (("FORM_CLASS", "Invoice"),)),
+        ("duplicate", "comments", invoice + invoice),
+        ("no-print-button", "targetINROther", (("form_class", "BCINR"),)),
+        ("preview-only", "admissionNotes", (("form_class", "DischargeSummary"),)),
+    ):
+        yield request_case("editor-print-" + label, 7941, pdf, field, RFI, extra=extra, **denied)
+
+    # August's installed Mental Health package saves the prose once. Reprints
+    # identify a saved revision and sheet without resubmitting clinical text.
+    for index, field in enumerate(("r_refComments", "a_assComments", "o_outComments"), start=1):
+        edit = {"token": "t", "page": f"page-{index}", "set": {field: prose}, "rows": {}}
+        report = {"token": None, "record": "41", "report": "print", "selection": f"page{index}", "set": {}, "rows": {}}
+        for action, body in (("nativeSave", edit), ("nativeReport", report)):
+            yield Case(f"mental-health-{action}-{field}", 7941, "POST", f"/carlos/form/{action}",
+                       json.dumps(body), request_content_type="application/json")
+
+    for route in ("oscarMDS/UpdateStatus", "oscarMDS/RunMacro", "lab/CA/ALL/PrintPDF"):
+        slug = route.split("/")[-1]
+        target = "/carlos/" + route
+        for label in ("head CT", "echo report"):
+            yield request_case(f"lab-{slug}-{label.split()[0]}", 7941, target, "comment", prose,
+                               extra=(("label", label),))
+        for field in ("comment", "label"):
+            yield request_case(f"lab-{slug}-{field}-corpus", 7941, target, field, prose)
+            yield request_case(f"lab-{slug}-{field}-xss", 7941, target, field, XSS, **xss)
+            yield request_case(f"lab-{slug}-{field}-get", 7941, target, field, RFI, "GET", **denied)
+            yield request_case(f"lab-{slug}-{field}-other-route", 7941, target + "Extra", field, RFI, **denied)
+        yield request_case(f"lab-{slug}-other-field", 7941, target, "lab_no", RFI, **denied)
+    yield request_case("lab-filing-no-label", 7941, "/carlos/oscarMDS/FileLabsOnBehalf", "label", RFI, **denied)
+    yield request_case("lab-label-no-comment", 7941, "/carlos/lab/CA/ALL/createLabLabel", "comment", RFI, **denied)
+
+
 def build_cases(phrases, corpus, repo=ROOT):
     cases = []
     variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
@@ -861,6 +927,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
     ):
         cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
+    cases.extend(print_cases(corpus))
     form_save = "/carlos/form/formname"
     identity = (("form_class", "DischargeSummary"),)
     cases.append(request_case("form-prose", 5400, form_save, "admissionNotes", corpus, extra=identity))

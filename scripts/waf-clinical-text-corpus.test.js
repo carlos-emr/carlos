@@ -286,7 +286,9 @@ test('shouldNameAnExistingRuleOnTheRowsRoute_forEveryRow', () => {
     for (const id of fact.rules) {
       const rule = before.get(id);
       assert.ok(rule, `${key}: rule ${id} is not in the BEFORE-CRS exclusion file`);
-      assert.equal(rule.route, fact.route, `${key}: rule ${id} covers /${rule.route}, not /${fact.route} (route names are case-sensitive)`);
+      // The lab row drives the save action. The same form also goes to Print and RunMacro.
+      const expected = id === '1120' ? `(?:${fact.route}|oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)` : fact.route;
+      assert.equal(rule.route, expected, `${key}: rule ${id} covers /${rule.route}, not /${fact.route} (route names are case-sensitive)`);
       assert.ok(rule.methods.has(fact.method), `${key}: rule ${id} is keyed on ${[...rule.methods].join('/')}, the row sends ${fact.method}`);
     }
   }
@@ -471,6 +473,22 @@ test('shouldExcludeOnlyNumericCardNamesAndObservedFamilies_forSaveOnly', () => {
   // These config-time patterns are intentionally global. A source contract must
   // not pretend they are conditional on the Save Only route or method.
   assert.deepEqual([...familiesUnhooked('unrelated/Route', 'rxComment_123', { method: 'GET' })].sort(), expected);
+});
+
+test('both Position Hazard print buttons post to the PDF route without putting answers in the URL', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/form/formPositionHazard.jsp'), 'utf8');
+  assert.ok(source.includes('/form/formname" method="post"'));
+  const buttons = source.match(/<input [^>]*value="Print Pdf"[^>]*>/g);
+  assert.equal(buttons?.length, 2);
+  for (const button of buttons) {
+    assert.match(button, /type="submit"/);
+    assert.match(button, /formtarget="_blank"/);
+    assert.doesNotMatch(button, /onclick|formmethod/i);
+    const action = /formaction="([^"]+)"/.exec(button)[1].replaceAll('&amp;', '&');
+    const url = new URL(action, 'https://example.test/carlos/');
+    assert.equal(url.pathname, '/carlos/form/createpdf');
+    assert.deepEqual([...url.searchParams.keys()], ['__title', '__cfgfile', '__cfgfile', '__template']);
+  }
 });
 
 test('shouldKeepGrowthAndLegacyRxCommentNamesInspected_afterRxUsesItsOwnNamespace', () => {

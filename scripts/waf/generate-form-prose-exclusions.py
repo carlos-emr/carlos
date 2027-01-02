@@ -5,7 +5,7 @@
 Generate the per-form ModSecurity exclusions for clinician prose on the encounter forms.
 
 Reads every form JSP under src/main/webapp/WEB-INF/jsp/form, works out which route each
-form saves through and which `form_class` it posts, collects the names of its free-text
+form saves and prints through and which `form_class` it posts, collects the names of its free-text
 cells, and writes debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf:
 one chained rule per (route, form_class) that removes the six CRS content-attack tag
 families that misread prose (SQLi, RCE, PHP injection, protocol, LFI, RFI) from exactly
@@ -42,6 +42,9 @@ groups, and both are deliberate residuals rather than gaps in the generator:
 
 How a form is resolved:
   * the save route is the <form ... action="..."> whose path is under /form/;
+  * for /form/createpdf we require a POST form with a submit control that
+    selects the PDF action directly or calls the legacy onPrint handler.
+    An unused function (BCINR, DischargeSummary) is not a print submission;
   * the form_class is the hidden <input name="form_class"> — a literal value, or the JSP's
     `String formClass = "..."` assignment when the input renders that variable;
   * a JSP with prose cells but no <form> tag is a page that another JSP includes with
@@ -60,6 +63,8 @@ FORM_DIR = os.path.join(ROOT, "src", "main", "webapp", "WEB-INF", "jsp", "form")
 OUTPUT = os.path.join(ROOT, "debian", "assets", "modsecurity",
                       "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf")
 FIRST_RULE_ID = 1200
+PRINT_ROUTE = "/carlos/form/createpdf"
+PRINT_ACTION = 'document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?'
 # attack-xss is deliberately NOT here: the CRS XSS rules did not fire on any measured
 # prose shape at paranoia level 1, and several legacy views still render stored text
 # raw, so the XSS layer stays on every form cell as defence in depth.
@@ -104,15 +109,27 @@ INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*inc
                         re.IGNORECASE)
 # A field that lives only inside a comment is not a submittable control, so it must not produce a
 # WAF exemption: a JSP <%-- --%> is stripped by the container before render, and a control inside
-# an HTML <!-- --> is never sent. strip_comments() removes both before the page is scanned. JSP
+# an HTML <!-- --> is never sent. analyse() removes both before the page is scanned. JSP
 # comments go first: a stray "<!--" inside one (as in formbcar2012pg2.jsp) must not be read as an
 # HTML comment opener once the surrounding JSP comment is gone.
 JSP_COMMENT_RE = re.compile(r"<%--.*?--%>", re.DOTALL)
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
-def strip_comments(text):
-    return HTML_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", text))
+def has_pdf_handler(text):
+    """Recognize the literal assignment in the legacy onPrint function only."""
+    # formbcarpg3 wraps live JavaScript in <!-- ... // -->, so read the handler
+    # before stripping HTML comments. The submit control must still be live.
+    body = text.partition("function onPrint() {")[2].partition("</script>")[0].partition("function ")[0]
+    return any(line.lstrip().startswith(PRINT_ACTION) for line in body.splitlines())
+
+
+def submits_pdf(control, has_pdf_action):
+    if control.get("type", "").lower() != "submit" or control.get("formmethod", "post").lower() != "post":
+        return False
+    if "formaction" in control:
+        return control["formaction"].startswith("form/createpdf?")
+    return has_pdf_action and control.get("onclick", "").startswith("javascript:return onPrint();")
 
 
 def attrs(raw):
@@ -198,17 +215,25 @@ def include_key(page_key, target):
 
 def analyse(path, page_key):
     with open(path, encoding="utf-8", errors="replace") as source:
-        text = strip_comments(source.read())
-    info = {"route": None, "form_class": None, "names": [], "dynamic": [], "has_form": False,
+        text = JSP_COMMENT_RE.sub(" ", source.read())
+    has_pdf_action = has_pdf_handler(text)
+    text = HTML_COMMENT_RE.sub(" ", text)
+    post = False
+    info = {"route": None, "prints": False, "form_class": None, "names": [], "dynamic": [], "has_form": False,
             "includes": [include_key(page_key, m.group(1) or m.group(2)) for m in INCLUDE_RE.finditer(text)]}
     for tag, raw in find_tags(text):
         a = attrs(raw)
         if tag == "form":
+            post = False
             info["has_form"] = True
             action = a.get("action", "")
             r = re.search(r"/form/[A-Za-z0-9_]+", action)
             if r and info["route"] is None:
                 info["route"] = "/carlos" + r.group(0)
+                post = a.get("method", "").lower() == "post"
+            continue
+        if tag == "input" and post and submits_pdf(a, has_pdf_action):
+            info["prints"] = True
             continue
         name = a.get("name")
         if not name:
@@ -279,11 +304,17 @@ def collect():
         if route is None:
             report.append(f"SKIPPED {f}: prose cells but no /form/ save route ({len(info['names'])} names)")
             continue
-        groups.setdefault((route, form_class), [])
-        for n in info["names"]:
-            if n not in groups[(route, form_class)]:
-                groups[(route, form_class)].append(n)
-    ordered = OrderedDict(sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")))
+        routes = [route]
+        if info["prints"] and route == "/carlos/form/formname" and form_class:
+            routes.append(PRINT_ROUTE)
+        for target in routes:
+            names = groups.setdefault((target, form_class), [])
+            for n in info["names"]:
+                if n not in names:
+                    names.append(n)
+    # Append print groups so every existing save rule keeps its id.
+    keys = sorted(groups, key=lambda key: (key[0] == PRINT_ROUTE, key[0], key[1] or ""))
+    ordered = OrderedDict((key, groups[key]) for key in keys)
     return ordered, report
 
 
@@ -310,8 +341,8 @@ def render(groups):
                "# save. See rule 1010 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf for the\n"
                "# rule ids and tag families involved; the treatment here is the same,\n"
                "# per argument, per route, and additionally per form.\n#\n"
-               "# Each rule below is keyed on the save route, POST, and — for the generic\n"
-               "# route — the form's own form_class parameter, so a discharge summary field name is\n"
+               "# Each rule below is keyed on the save or print route, POST, and — for shared\n"
+               "# routes — the form's own form_class parameter, so a discharge summary field name is\n"
                "# exempt only when a discharge summary is being saved. The targets are the form's\n"
                "# <textarea> cells and the single-line inputs whose names mark them as\n"
                "# narrative boxes (see the generator's PROSE_INPUT_NAME); dates, codes,\n"
