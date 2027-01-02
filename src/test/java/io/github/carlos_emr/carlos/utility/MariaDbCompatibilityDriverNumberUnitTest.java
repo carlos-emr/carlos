@@ -149,6 +149,19 @@ class MariaDbCompatibilityDriverNumberUnitTest {
     }
 
     @Test
+    void shouldDiscardConvertedNullFlag_whenMovingTheCursor() throws Exception {
+        withRows(rows -> {
+            for (RowsCheck move : new RowsCheck[]{ResultSet::next, ResultSet::previous,
+                    result -> result.absolute(2), result -> result.relative(-1)}) {
+                assertThat(rows.getString(NULL_DOUBLE)).isNull();
+                assertThat(rows.wasNull()).isTrue();
+                move.accept(rows);
+                assertThat(rows.wasNull()).isFalse();
+            }
+        });
+    }
+
+    @Test
     void shouldReportSqlNull_whenANullFloatingOrBitColumnIsConverted() throws Exception {
         withRows(rows -> {
             assertThat(rows.getString(NULL_BIT)).isNull();
@@ -323,6 +336,10 @@ class MariaDbCompatibilityDriverNumberUnitTest {
             switch (name) {
                 case "getMetaData": return metadata;
                 case "wasNull": return lastNull[0];
+                case "next", "previous", "absolute", "relative":
+                    // Give the native result a distinct flag so a stale converted flag is observable.
+                    lastNull[0] = false;
+                    return true;
                 case "findColumn": return columns.getOrDefault(args[0], 0);
                 case "close": return null;
                 default: break;
