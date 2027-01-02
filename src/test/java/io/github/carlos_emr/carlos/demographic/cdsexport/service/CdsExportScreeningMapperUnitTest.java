@@ -718,7 +718,7 @@ class CdsExportScreeningMapperUnitTest {
         assertThat(prepared.get().issueCode()).isEqualTo("MedHistory");
         assertThat(prepared.get().observationField()).isEqualTo("ProcedureDate");
         assertThat(prepared.get().observationDate().original()).isEqualTo(original);
-        assertThat(prepared.get().observationDate().earliest().toString()).isEqualTo(day);
+        assertThat(prepared.get().observationDate().earliest()).hasToString(day);
         assertThat(references).containsKeys("casemgmt_note", "casemgmt_issue");
         assertThat(
                         fields.firstToken(

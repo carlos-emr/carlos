@@ -89,8 +89,8 @@ class CdsHistoryResidualReaderUnitTest {
                 element(marker, "boolean", "true"),
                 element(marker, "unrecognized", "{}"),
                 element(marker + ".Other".repeat(20), "string", "{}"))) {
-            var record = parsed("PastHealth", "<ResidualInfo>" + other + "</ResidualInfo>");
-            assertThat(reader.read(record).screening()).isFalse();
+            var history = parsed("PastHealth", "<ResidualInfo>" + other + "</ResidualInfo>");
+            assertThat(reader.read(history).screening()).isFalse();
         }
         var incomplete = CdsClinicalFixture.record(directory, "PastHealth", java.util.Map.of(
                 "ResidualInfo/DataElement/Name", marker,

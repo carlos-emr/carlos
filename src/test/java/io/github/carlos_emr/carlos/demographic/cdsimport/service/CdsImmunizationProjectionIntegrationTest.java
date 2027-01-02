@@ -180,8 +180,8 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
                     "ImmunizationName", "Synthetic vaccine", "ImmunizationType", "Td",
                     "Date/" + branch, original, "RefusedFlag/ynIndicatorsimple", "N"));
             if (notes != null) fields.put("Notes", notes);
-            var record = CdsClinicalFixture.record(directory, "Immunizations", fields);
-            var receipt = writer.write(974235, "999998", record);
+            var immunization = CdsClinicalFixture.record(directory, "Immunizations", fields);
+            var receipt = writer.write(974235, "999998", immunization);
             assertThat(receipt).containsKey("preventionsExt#comments").doesNotContainKey("partial_date#date");
             entityManager.flush();
             entityManager.clear();
