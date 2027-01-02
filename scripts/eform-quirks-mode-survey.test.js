@@ -1,4 +1,5 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 // The eForm quirks-mode survey (scripts/eform-quirks-mode-survey.js, docs/eform-corpus-soak-method.md)
 // imitates the rule by which CARLOS gives a stored eForm a doctype. These tests pin that imitation to
