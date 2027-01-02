@@ -548,6 +548,8 @@ public class BillingmasterDAO {
 
     // Share the native projection so the version sees the same SQL nulls, dates and numeric
     // codes on both reads. Widen TINYINT(1) duration so the driver preserves codes 1, 2 and 9.
+    private static final String CORRECTION_SOURCE =
+            " FROM billingmaster b LEFT JOIN billing i ON i.billing_no=b.billing_no ";
     private static final String CORRECTION_KEYS = "b.demographic_no, b.billingmaster_no";
     private static final String CORRECTION_LINE = """
             b.practitioner_no, b.billing_code, b.bill_amount, b.billing_unit, b.service_date, b.billing_no
@@ -560,7 +562,10 @@ public class BillingmasterDAO {
             w.w_workdate, w.w_clinicinfo, w.w_capability, w.w_capreason, w.w_estimate, w.w_rehab,
             w.w_rehabtype, w.w_estimatedate, w.w_tofollow, w.w_wcbadvisor, w.w_feeitem, w.w_extrafeeitem,
             b.billingstatus, w.formNeeded, w.provider_no, w.w_payeeno, w.w_pracno, w.id AS correction_form_id,
-            b.dx_code1, b.service_location, b.payee_no, w.status, w.bill_amount AS report_amount
+            b.dx_code1, b.service_location, b.payee_no, w.status, w.bill_amount AS report_amount,
+            w.w_fname, w.w_lname, CAST(w.w_dob AS CHAR(10)) AS report_dob, w.w_address, w.w_city, w.w_postal, w.w_phn,
+            CAST(w.formEdited AS CHAR(30)) AS report_edited, i.status AS invoice_status,
+            i.provider_no AS invoice_provider, i.provider_ohip_no AS invoice_practitioner
             """;
 
     /** Includes the backing claim codes and report state overwritten when the displayed values are saved. */
@@ -583,12 +588,12 @@ public class BillingmasterDAO {
         }
     }
 
-    /** Read the current version while locking only the claim and linked report in the save transaction. */
+    /** Lock the linked report in the same transaction that already holds the invoice and claim locks. */
     @Transactional(propagation = Propagation.MANDATORY)
     public WcbCorrection lockWcbCorrection(int masterNo) {
         List<Object[]> rows = entityManager.createNativeQuery("SELECT " + CORRECTION_KEYS + ", "
                         + CORRECTION_LINE + ", " + CORRECTION_REPORT
-                        + " FROM billingmaster b, wcb w WHERE " + CORRECTION_FORM + " FOR UPDATE")
+                        + CORRECTION_SOURCE + ", wcb w WHERE " + CORRECTION_FORM + " FOR UPDATE")
                 .setParameter(1, masterNo).getResultList();
         return rows.isEmpty() ? null : WcbCorrection.fromFields(Arrays.asList(rows.getFirst()));
     }
@@ -597,8 +602,8 @@ public class BillingmasterDAO {
         Query q = entityManager.createNativeQuery("SELECT " + CORRECTION_KEYS +
                 ", d.first_name, d.last_name, d.address, d.city, d.province, d.postal," +
                 " d.hin, d.month_of_birth, d.date_of_birth, d.year_of_birth, " + CORRECTION_LINE +
-                ", t.t_dataseq, " + CORRECTION_REPORT +
-                " FROM billingmaster b LEFT JOIN teleplanC12 t ON TRIM(LEADING '0' FROM t.t_officefolioclaimno)=CONCAT('', b.billingmaster_no)" +
+                ", t.t_dataseq, " + CORRECTION_REPORT + CORRECTION_SOURCE +
+                " LEFT JOIN teleplanC12 t ON TRIM(LEADING '0' FROM t.t_officefolioclaimno)=CONCAT('', b.billingmaster_no)" +
                 " AND TRIM(t.t_payeeno)=TRIM(b.payee_no) AND TRIM(t.t_practitioner_no)=TRIM(b.practitioner_no), demographic d, wcb w " +
                 "WHERE b.demographic_no=d.demographic_no AND " + CORRECTION_FORM);
 

@@ -629,7 +629,8 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private String openWcb() {
-        jdbc.update("INSERT INTO demographic (demographic_no, first_name, last_name) VALUES (985560,'Worker','FAKE-8007')");
+        jdbc.update("INSERT INTO demographic (demographic_no, first_name, last_name, lastUpdateDate) "
+                + "VALUES (985560, 'Worker', 'FAKE-8007', NOW())");
         return displayedVersion();
     }
 

@@ -120,6 +120,14 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var adjusted = tx.execute(status -> masters.lockWcbCorrection(masterId));
         assertThat(adjusted.formId()).isEqualTo(opened.formId());
         assertThat(adjusted.version()).isNotEqualTo(revised.version());
+
+        jdbc.update("update wcb set w_city='Victoria' where billing_no=?", billId);
+        var moved = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(moved.version()).isNotEqualTo(adjusted.version());
+
+        jdbc.update("update billing set provider_no='BC55' where billing_no=?", billId);
+        var reassigned = tx.execute(status -> masters.lockWcbCorrection(masterId));
+        assertThat(reassigned.version()).isNotEqualTo(moved.version());
     }
 
     @Test

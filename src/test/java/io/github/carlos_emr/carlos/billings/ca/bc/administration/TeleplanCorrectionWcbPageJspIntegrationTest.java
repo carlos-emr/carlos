@@ -128,10 +128,13 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
         assertThat(version).matches("[0-9a-f]{64}");
         assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(version);
         claim[38] = "FAKE diagnosis A";
-        String revised = page(claim).selectFirst(selector).val();
+        String revised = BillingmasterDAO.WcbCorrection.fromDisplay(claim).version();
         assertThat(revised).isNotEqualTo(version);
+        assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(revised);
         claim[15] = "2";
-        assertThat(page(claim).selectFirst(selector).val()).isNotEqualTo(revised);
+        String adjusted = BillingmasterDAO.WcbCorrection.fromDisplay(claim).version();
+        assertThat(adjusted).isNotEqualTo(revised);
+        assertThat(page(claim).select(selector).eachAttr("value")).containsExactly(adjusted);
     }
 
     @ParameterizedTest
