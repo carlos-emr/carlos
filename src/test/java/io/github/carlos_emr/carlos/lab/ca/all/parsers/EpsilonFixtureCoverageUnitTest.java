@@ -64,7 +64,25 @@ class EpsilonFixtureCoverageUnitTest {
         when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
         try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            return Utilities.separateMessages(feed.toString());
+            List<String> messages = Utilities.separateMessages(feed.toString());
+            // Check the batch before iterating over it. A lost patient would otherwise lose its assertions too.
+            List<Long> expectedCounts = switch (fixtureName) {
+                case "medhealth-general.hl7" -> List.of(3L, 15L, 8L, 3L, 3L);
+                case "medhealth-pap.hl7" -> List.of(11L, 15L, 11L, 9L, 10L, 11L, 9L);
+                default -> throw new IllegalArgumentException("Unknown Epsilon fixture " + fixtureName);
+            };
+            assertThat(messages.stream().map(message -> countSegments(message, "OBX")).toList())
+                    .as("observations per patient in %s", fixtureName).isEqualTo(expectedCounts);
+            List<String> patients = Files.readAllLines(FIXTURES.resolve(fixtureName)).stream()
+                    .filter(line -> line.startsWith("PID|")).toList();
+            assertThat(patients.size()).isEqualTo(messages.size());
+            for (int i = 0; i < messages.size(); i++) {
+                String message = messages.get(i);
+                assertThat(countSegments(message, "PID")).isOne();
+                assertThat(countSegments(message, "OBR")).isOne();
+                assertThat(message.lines().anyMatch(patients.get(i)::equals)).as("patient %d", i + 1).isTrue();
+            }
+            return messages;
         }
     }
 
@@ -84,7 +102,6 @@ class EpsilonFixtureCoverageUnitTest {
     void shouldExposeRowsAndHeaders_forEveryStoredPatient(String fixtureName,
                                                          @TempDir Path documentDir) throws Exception {
         List<String> messages = separateMessages(fixtureName, documentDir);
-        assertThat(messages).as("separated patients in %s", fixtureName).isNotEmpty();
         for (String message : messages) {
             EpsilonHandler handler = handler(message);
             assertThat(handler.getOBRCount()).isEqualTo((int) countSegments(message, "OBR"));

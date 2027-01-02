@@ -28,20 +28,10 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
-import java.net.URL;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.List;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
-import io.github.carlos_emr.carlos.lab.ca.all.LabReportPages;
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -49,6 +39,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.LabArchive;
+import io.github.carlos_emr.carlos.lab.ca.all.LabReportPages;
 
 /**
  * Unit tests for {@link PATHL7Handler} (Excelleris BC/ON HL7 lab parser).
@@ -66,27 +58,8 @@ import ca.uhn.hl7v2.HL7Exception;
 @DisplayName("PATHL7Handler parameterized unit tests")
 class PATHL7HandlerUnitTest {
 
-    static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("excelleris_test_lab_data.zip");
-        assertThat(url).as("Excelleris test archive").isNotNull();
-
-        List<String> messages = new ArrayList<>();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".txt")) {
-                    try (InputStream is = zipFile.getInputStream(entry)) {
-                        StringWriter writer = new StringWriter();
-                        IOUtils.copy(is, writer, "UTF-8");
-                        messages.add(writer.toString());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load EXCELLERIS test data", e);
-        }
-        return messages.stream();
+    static Stream<Named<String>> hl7MessageProvider() {
+        return LabArchive.PATHL7.arguments();
     }
 
     private PATHL7Handler createHandler(String hl7Body) throws HL7Exception {

@@ -41,24 +41,17 @@ import static org.mockito.Mockito.times;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
-import org.apache.commons.io.IOUtils;
 import org.mockito.MockedStatic;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -67,6 +60,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.IHAPOIHandler;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -94,29 +88,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 @DisplayName("IHAPOI upload handler unit tests")
 class IHAPOIUploadHandlerUnitTest {
 
-    static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("IHAPOI_test_data.zip");
-        if (url == null) {
-            return Stream.empty();
-        }
-
-        List<String> messages = new ArrayList<>();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".txt")) {
-                    try (InputStream is = zipFile.getInputStream(entry)) {
-                        StringWriter writer = new StringWriter();
-                        IOUtils.copy(is, writer, StandardCharsets.UTF_8);
-                        messages.add(writer.toString());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load IHAPOI test data", e);
-        }
-        return messages.stream();
+    static Stream<Named<String>> hl7MessageProvider() {
+        return LabArchive.IHAPOI.arguments();
     }
 
     @ParameterizedTest
@@ -124,8 +97,10 @@ class IHAPOIUploadHandlerUnitTest {
     @DisplayName("should successfully parse IHAPOI HL7 message for upload")
     void shouldSuccessfullyParse_ihapoiHl7Message(String hl7Body) throws Exception {
         IHAPOIHandler handler = new IHAPOIHandler();
-        java.util.Map<String, String> result = handler.parse(new ByteArrayInputStream(hl7Body.getBytes(StandardCharsets.UTF_8)));
-        assertThat(result).isNotNull();
+        var result = handler.parse(new ByteArrayInputStream(hl7Body.getBytes(StandardCharsets.UTF_8)));
+        assertThat(Map.of("0", hl7Body.trim()).equals(result))
+                .as("exactly one report with the original internal delimiters")
+                .isTrue();
     }
 
     @Test
