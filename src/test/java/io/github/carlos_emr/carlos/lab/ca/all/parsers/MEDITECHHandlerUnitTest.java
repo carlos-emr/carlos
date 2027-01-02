@@ -28,22 +28,13 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
-import java.net.URL;
-import java.util.Enumeration;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -52,6 +43,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 
 /**
  * Unit tests for {@link MEDITECHHandler} (rural Ontario HL7 lab parser).
@@ -69,34 +61,8 @@ import ca.uhn.hl7v2.HL7Exception;
 @DisplayName("MEDITECHHandler parameterized unit tests")
 class MEDITECHHandlerUnitTest {
 
-    static Stream<String> hl7MessageProvider() {
-        return loadMessages().values().stream();
-    }
-
-    /** Every sample in the archive, keyed by its entry name, in archive order. */
-    private static Map<String, String> loadMessages() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("MEDITECH_test_data.zip");
-        if (url == null) {
-            return Map.of();
-        }
-
-        Map<String, String> messages = new LinkedHashMap<>();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".txt")) {
-                    try (InputStream is = zipFile.getInputStream(entry)) {
-                        StringWriter writer = new StringWriter();
-                        IOUtils.copy(is, writer, "UTF-8");
-                        messages.put(entry.getName(), writer.toString());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load MEDITECH test data", e);
-        }
-        return messages;
+    static Stream<Named<String>> hl7MessageProvider() {
+        return LabArchive.MEDITECH.arguments();
     }
 
     private MEDITECHHandler createHandler(String hl7Body) throws HL7Exception {
@@ -323,6 +289,7 @@ class MEDITECHHandlerUnitTest {
             "OBX|1|FT|RPT^FAKE report||FAKE text that needs more room than the narrow column for a single result has, so it runs across the page.; true",
             "OBX|1|TX|HIV^FAKE screen||Negative; false",
             "OBX|1|TX|HIV^FAKE screen||Negative|OBX|2|TX|HBS^FAKE antigen||Negative; false",
+            "OBX|1|TX|UC^FAKE first||FAKE one|OBX|2|TX|UC^FAKE second||FAKE two; false",
             "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|UC^FAKE culture||FAKE line two|||A; false",
             "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|||FAKE line two; false"})
     @DisplayName("should call the lines of one named test narrative, but not a short result")
@@ -336,18 +303,44 @@ class MEDITECHHandlerUnitTest {
     }
 
     @Test
+    @DisplayName("classifying an empty first exam leaves orders and observations unchanged")
+    void shouldPreserveEmptyExams_whenReadingResultTypes() throws HL7Exception {
+        String report = String.join("\r",
+                "MSH|^~\\&|LAB^2.0|FAKELAB|CARLOS|TEST|20261001100000||ORU^R01|FAKE-EMPTY|P|2.3",
+                "PID|1||9999999999||FAKE^TEST",
+                "OBR|1||FAKE1|AA^First exam",
+                "OBR|2||FAKE2|BB^Second exam",
+                "OBX|1|TX|T^Note||FAKE finding||||||F", "");
+
+        for (MEDITECHHandler handler : List.of(new MEDITECHHandler(), new IHAPOIHandler())) {
+            handler.init(report);
+            assertThat(handler.getOBXCount(0)).isZero();
+            assertThat(handler.getOBXCount(1)).isOne();
+            assertThat(handler.isReportData()).isFalse();
+            assertThat(handler.getOBXCount(0)).as(handler.getClass().getSimpleName()).isZero();
+
+            assertThat(handler.getOBXValueType(1, 0)).isEqualTo("TX");
+            assertThat(handler.getOBXValueType(0, 0)).isEmpty();
+            assertThat(handler.getOBXValueType(1, 1)).isEmpty();
+            assertThat(handler.getOBXValueType(2, 0)).isEmpty();
+            assertThat(handler.getOBXValueType(-1, 0)).isEmpty();
+            assertThat(handler.getOBXValueType(0, -1)).isEmpty();
+            assertThat(handler.msg.getRESPONSE().getORDER_OBSERVATIONReps()).isEqualTo(2);
+            assertThat(handler.getOBXCount(0)).isZero();
+            assertThat(handler.getOBXCount(1)).isOne();
+        }
+    }
+
+    @Test
     @DisplayName("should keep both exams' headings in a two-exam radiology report")
     void shouldKeepSeparateHeadings_forReportWhoseFirstExamHasNoResultLines() throws HL7Exception {
-        String hl7Body = loadMessages().entrySet().stream()
-                .filter(e -> e.getKey().endsWith("POI_RESULTS_TO_0029_TEST-334838.txt"))
-                .map(Map.Entry::getValue)
-                .findFirst()
-                .orElseThrow();
+        String hl7Body = LabArchive.MEDITECH.messages().get("MEDITECH_test_data/POI_RESULTS_TO_0029_TEST-334838.txt");
+        assertThat(hl7Body).as("two-exam radiology report").isNotNull();
         MEDITECHHandler handler = createHandler(hl7Body);
 
         assertThat(handler.getOBRCount()).isEqualTo(2);
         assertThat(handler.getOBXCount(0)).isZero();
-        assertThat(handler.getOBXCount(1)).isPositive();
+        assertThat(handler.getOBXCount(1)).isEqualTo(35);
         assertThat(handler.getHeaders()).containsExactly("ABDOMEN 2-3 VIEWS", "CHEST 2 VIEWS *");
         assertThat(handler.getHeaders()).contains(handler.getObservationHeader(1, 0));
     }

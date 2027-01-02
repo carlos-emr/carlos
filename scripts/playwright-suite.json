@@ -20147,6 +20147,9 @@
     {
       "name": "lab-excelleris-ontario",
       "script": "scripts/lab-excelleris-ontario-playwright-checks.js",
+      "strictReleaseRequires": [
+        "LAB_UPLOAD_DOCUMENT_STORE"
+      ],
       "tiers": [
         "core"
       ],

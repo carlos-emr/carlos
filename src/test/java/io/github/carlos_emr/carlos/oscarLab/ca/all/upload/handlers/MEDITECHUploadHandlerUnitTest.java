@@ -33,23 +33,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -57,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.lab.LabArchive;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MEDITECHHandler;
 
 /**
@@ -97,29 +91,8 @@ class MEDITECHUploadHandlerUnitTest {
                 .isInstanceOf(org.xml.sax.SAXException.class);
     }
 
-    static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("MEDITECH_test_data.zip");
-        if (url == null) {
-            return Stream.empty();
-        }
-
-        List<String> messages = new ArrayList<>();
-        try (ZipFile zipFile = new ZipFile(url.getPath())) {
-            Enumeration<? extends ZipEntry> entries = zipFile.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry entry = entries.nextElement();
-                if (entry.getName().endsWith(".txt")) {
-                    try (InputStream is = zipFile.getInputStream(entry)) {
-                        StringWriter writer = new StringWriter();
-                        IOUtils.copy(is, writer, StandardCharsets.UTF_8);
-                        messages.add(writer.toString());
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load MEDITECH test data", e);
-        }
-        return messages.stream();
+    static Stream<Named<String>> hl7MessageProvider() {
+        return LabArchive.MEDITECH.arguments();
     }
 
     @ParameterizedTest
@@ -127,8 +100,10 @@ class MEDITECHUploadHandlerUnitTest {
     @DisplayName("should successfully parse MEDITECH HL7 message for upload")
     void shouldSuccessfullyParse_meditechHl7Message(String hl7Body) throws Exception {
         MEDITECHHandler handler = new MEDITECHHandler();
-        java.util.List<String> result = handler.parse(new ByteArrayInputStream(hl7Body.getBytes(StandardCharsets.UTF_8)));
-        assertThat(result).isNotNull();
+        var result = handler.parse(new ByteArrayInputStream(hl7Body.getBytes(StandardCharsets.UTF_8)));
+        assertThat(List.of(hl7Body.trim()).equals(result))
+                .as("exactly one report with the original internal delimiters")
+                .isTrue();
     }
 
     @Test

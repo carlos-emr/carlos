@@ -408,7 +408,16 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getOBXValueType(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getValueType().getValue()));
+            // HAPI creates the next repetition on access. A type probe must leave empty exams empty.
+            var response = msg.getRESPONSE();
+            if (i < 0 || i >= response.getORDER_OBSERVATIONReps()) {
+                return "";
+            }
+            var order = response.getORDER_OBSERVATION(i);
+            if (j < 0 || j >= order.getOBSERVATIONReps()) {
+                return "";
+            }
+            return getString(order.getOBSERVATION(j).getOBX().getValueType().getValue());
         } catch (Exception e) {
             return ("");
         }
@@ -1121,7 +1130,7 @@ public class MEDITECHHandler implements MessageHandler {
         }
 
         plain = ObservationTime.serverDigits(plain.trim());
-        if (plain.isEmpty() || plain.length() > DATE_FORMAT.length() || !plain.matches("\\d{4,14}")) {
+        if (plain.length() > DATE_FORMAT.length() || !plain.matches("\\d{4,14}")) {
             return "";
         }
 

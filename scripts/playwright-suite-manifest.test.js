@@ -956,12 +956,12 @@ test('shouldAllowFocusedOauthClinicalApiRun_whenNotStrictRelease', () => {
 });
 
 test('shouldRefuseIncompleteLabCoverage_whenStrictReleaseHasNoDocumentStore', () => {
-  const oauth = checks.find((check) => check.name === 'oauth-clinical-api');
-  for (const env of [{}, { LAB_UPLOAD_DOCUMENT_STORE: ' ' }]) {
-    const result = runOne(oauth, { strictRelease: true, env }, () => assert.fail('unexpected spawn'));
-    assert.equal(result.outcome, 'FAIL');
-    assert.match(result.detail, /LAB_UPLOAD_DOCUMENT_STORE/);
+  for (const name of ['oauth-clinical-api', 'lab-excelleris-ontario']) {
+    assertLabStoreRequirement(checks.find(check => check.name === name));
   }
+  const matrix = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/testing/release-2026.08-verification.json')));
+  const full = matrix.checks.find(check => check.id === 'packaged-full');
+  assert.ok(full.requiresEnvironment.includes('LAB_UPLOAD_DOCUMENT_STORE'));
 });
 
 test('the strict release requires a clean Master Record walk after finding 118', () => {
@@ -978,3 +978,19 @@ test('the strict release requires a clean Master Record walk after finding 118',
   assert.equal(fail.outcome, 'FAIL');
   assert.equal(exitCodeFor([fail], strict), EXIT_FAIL);
 });
+
+function assertLabStoreRequirement(check) {
+  for (const env of [{}, { LAB_UPLOAD_DOCUMENT_STORE: ' ' }]) {
+    const result = runOne(check, { strictRelease: true, env }, () => assert.fail('unexpected spawn'));
+    assert.equal(result.outcome, 'FAIL', check.name);
+    assert.match(result.detail, /LAB_UPLOAD_DOCUMENT_STORE/);
+  }
+
+  // Focused diagnostics can run without a mount. Release verification must check the archived files.
+  for (const options of [{ env: {} }, { strictRelease: true, env: { LAB_UPLOAD_DOCUMENT_STORE: '/fixture' } }]) {
+    const seen = [];
+    const result = runOne(check, options, child({ status: EXIT_PASS, seen, record: { name: check.name, outcome: 'PASS' } }));
+    assert.equal(seen.length, 1, check.name);
+    assert.equal(result.outcome, 'PASS', check.name);
+  }
+}
