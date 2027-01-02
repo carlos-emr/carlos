@@ -71,12 +71,12 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * (issue #3372). A query that the validator lets through but the database refuses ends as
  * {@link QueryByExampleAccessDeniedException}; there is no fallback to the application account.</p>
  *
- * <p>The signed-in user's patient access is applied on top (issue #6628): a site- or team-scoped
- * account, or one without {@code _demographic} read, is refused with
- * {@link QueryByExampleScopeRefusedException}; an account with patient lockouts may run only a plain
- * query of the demographic table; and rows about patients the user may not open are left out of a
- * result that shows a patient number column. A row whose patient column names no patient is kept
- * unless the user has patient lockouts. See {@code docs/query-by-example-least-privilege.md}.</p>
+ * <p>A site or team restriction, a patient lockout or missing {@code _demographic} read
+ * permission causes {@link QueryByExampleScopeRefusedException} before execution. This applies
+ * even to a plain demographic query because predicates and limits apply before row filtering.
+ * For other accounts, identifiable rows still pass through the cohort access resolver.
+ * Rows naming no patient, such as unmatched outer joins, can remain in the result.
+ * See {@code docs/query-by-example-least-privilege.md}.</p>
  */
 public class RptByExampleData {
     public static final int MAX_ROWS = 1_000;
@@ -119,13 +119,13 @@ public class RptByExampleData {
      * @param truncated whether the output budget cut the table short
      * @param rowLimitReached whether rows beyond {@link #MAX_ROWS} were left out
      * @param durationMillis time the run took
-     * @param withheldRows rows left out because they concern a patient whose record the user
-     *        may not open; always 0 when {@code patientRestricted}, so no count about patients the
-     *        user is locked out of leaves this class
-     * @param patientRestricted whether the user has patient lockouts, so the result was limited to
-     *        the patients they may open whether or not any row was actually left out; the page
-     *        says so on every such result rather than only when a row was withheld, which would
-     *        tell the user something about a patient they are locked out of
+     * @param withheldRows count of identifiable rows removed by the cohort access resolver
+     *        for an otherwise permitted query. An account with a patient lockout receives
+     *        no result or count.
+     * @param patientRestricted compatibility flag for callers rendering an earlier filtered
+     *        result. The current executor refuses an account with any patient lockout
+     *        before preparing the statement and therefore leaves this flag false
+     *        for every completed query.
      */
     public record QueryResult(String html, int rowCount, boolean truncated, boolean rowLimitReached,
             long durationMillis, int withheldRows, boolean patientRestricted) {
