@@ -1,0 +1,85 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+body {
+    margin: 0;
+    padding: 3px;
+}
+
+.label {
+    width: 33%;
+}
+
+table td label {
+    width: 100%;
+    display: table;
+    text-align: right;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    float: left;
+    clear: both;
+}
+
+table td {
+    padding: 3px;
+}
+
+button.rx-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0000EE;
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.rx-reason-left {
+    width: 25%;
+    vertical-align: top;
+}
+
+.rx-reason-main {
+    border-left: 2px solid #A9A9A9;
+}
+
+.rx-reason-message {
+    color: red;
+}
+
+.rx-reason-table-cell {
+    padding: 0px;
+    margin: 0px;
+}
+
+.rx-reason-current {
+    height: 200px;
+    overflow: auto;
+}
+
+.rx-hidden {
+    display: none;
+}
+
+.rx-reason-divider {
+    height: 0%;
+    border-bottom: 2px solid #A9A9A9;
+    border-top: 2px solid #A9A9A9;
+}
+
+.rx-reason-spacer {
+    width: 100%;
+    height: 0%;
+}
+
+.rx-reason-footer {
+    width: 100%;
+    height: 0%;
+    background-color: #DCDCDC;
+    padding: 5px;
+}

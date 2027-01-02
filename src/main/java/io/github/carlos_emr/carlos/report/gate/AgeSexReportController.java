@@ -30,8 +30,10 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -48,23 +50,33 @@ public class AgeSexReportController {
     private static final String REPORT = "oscarReport/oscarReportAgeSex";
 
     private final AgeSexReportService copies;
+    private final AgeSexReportViewModelAssembler viewModelAssembler;
 
-    public AgeSexReportController(AgeSexReportService copies) {
+    public AgeSexReportController(AgeSexReportService copies, AgeSexReportViewModelAssembler viewModelAssembler) {
         this.copies = copies;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     /** The report about the last copy, with other limits or another page of its list. */
     @GetMapping("/oscarReport/ViewOscarReportAgeSex")
     @RequiresPrivilege("_report")
-    public String show() {
+    public String show(
+            @RequestParam(defaultValue = "") String reportAction,
+            @RequestParam(defaultValue = "all") String providerview,
+            @RequestParam(defaultValue = "") String xml_vdate,
+            @RequestParam(defaultValue = "") String xml_appointment_date,
+            Model model) {
+        model.addAttribute("page",
+                viewModelAssembler.assemble(reportAction, providerview, xml_vdate, xml_appointment_date));
         return REPORT;
     }
 
     /** Copies the charts and shows the report. Who may do this need not have the right to open the page above. */
     @PostMapping("/oscarReport/DbReportAgeSex")
     @RequiresPrivilege(value = {"_report", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
-    public String rebuild() {
+    public String rebuild(Model model) {
         copies.rebuild();
+        model.addAttribute("page", viewModelAssembler.assemble("", "all", "", ""));
         return REPORT;
     }
 }

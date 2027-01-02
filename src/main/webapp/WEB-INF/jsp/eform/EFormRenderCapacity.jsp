@@ -1,13 +1,18 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html lang="<carlos:encode value="${pageContext.request.locale.language}" context="htmlAttribute"/>">
-<head><meta charset="UTF-8"><title><fmt:message key="eform.capacity.waiting"/></title></head>
+<head>
+    <meta charset="UTF-8">
+    <title><fmt:message key="eform.capacity.waiting"/></title>
+    <carlos:script src="/js/eform-render-capacity.js" defer="defer"/>
+</head>
 <body>
 <fmt:message key="eform.capacity.cancelled" var="cancelledMessage"/>
 <fmt:message key="eform.capacity.continuing" var="continuingMessage"/>
@@ -30,6 +35,5 @@
     <button id="eform-render-capacity-continue" type="submit"><fmt:message key="global.btnContinue"/></button>
     <button id="eform-render-capacity-cancel" type="button"><fmt:message key="global.btnCancel"/></button>
 </form>
-<script src="<c:url value='/js/eform-render-capacity.js'/>"></script>
 </body>
 </html>

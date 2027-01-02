@@ -54,27 +54,41 @@ class ChartNotesAjaxPatientIsolationUnitTest extends CarlosUnitTestBase {
 
     private static final Path CHART_NOTES_AJAX_JSP = Path.of(System.getProperty("basedir", ""))
             .toAbsolutePath().resolve("src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp");
+    private static final Path CHART_NOTES_AJAX_VIEW_MODEL = Path.of(System.getProperty("basedir", ""))
+            .toAbsolutePath().resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java");
+    private static final Path CHART_NOTES_PAGE_CONTROLLER = Path.of(System.getProperty("basedir", ""))
+            .toAbsolutePath().resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesPageController.java");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern JAVA_LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
     /** Executable source: JSP and full-line Java comments explain intent, not behaviour. */
     private static String source() throws IOException {
-        String jsp = Files.readString(CHART_NOTES_AJAX_JSP, StandardCharsets.UTF_8);
-        return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(jsp).replaceAll("")).replaceAll("");
+        return executableSource(CHART_NOTES_AJAX_JSP);
+    }
+
+    private static String executableSource(Path path) throws IOException {
+        String text = Files.readString(path, StandardCharsets.UTF_8);
+        return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(text).replaceAll("")).replaceAll("");
     }
 
     @Test
     @DisplayName("should take entry metadata only from this chart's own patient")
     void shouldUsePatientMetadata_whenAnotherChartIsOpen() throws IOException {
-        String source = source();
+        String jsp = source();
+        String controller = executableSource(CHART_NOTES_PAGE_CONTROLLER);
+        String viewModel = executableSource(CHART_NOTES_AJAX_VIEW_MODEL);
 
-        assertThat(source)
-                .contains("chartPatientNo = EncounterPatientContext.requireDemographicNo(request);")
+        assertThat(jsp)
+                .doesNotContainPattern("<%(?!--|@)")
+                .doesNotContain("session.getAttribute(\"EctSessionBean\")",
+                        "provNo = ownChartBean", "String provNo = bean.providerNo;");
+        assertThat(controller)
+                .contains("String patient = EncounterPatientContext.requireDemographicNo(request);");
+        assertThat(viewModel)
                 .contains("EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo)")
-                .doesNotContain("session.getAttribute(\"EctSessionBean\")")
                 .contains("String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);")
-                .doesNotContain("provNo = ownChartBean")
-                .doesNotContain("String provNo = bean.providerNo;");
+                .doesNotContain("session.getAttribute(\"EctSessionBean\")",
+                        "provNo = ownChartBean", "String provNo = bean.providerNo;");
     }
 
     @Test
@@ -89,15 +103,25 @@ class ChartNotesAjaxPatientIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should list encounter templates even when the session bean carries none")
     void shouldListTemplates_whenSessionBeanHasNone() throws IOException {
+        assertThat(executableSource(CHART_NOTES_AJAX_VIEW_MODEL))
+                .contains("initialBatch && bean != null && bean.templateNames != null",
+                        "List.copyOf(bean.templateNames)")
+                .doesNotContain("bean.templateNames.size()");
         assertThat(source())
-                .contains("renderMoreNotesScript && bean.templateNames != null", "for (String templateName : bean.templateNames)")
+                .contains("<c:forEach var=\"templateName\" items=\"${page.templateNames}\">")
                 .doesNotContain("bean.templateNames.size()");
     }
+
     @Test
     @DisplayName("should use the canonical patient for session keys and form fields")
     void shouldUseCanonicalPatient_whenAliasIsAccepted() throws IOException {
-        String source = source();
-        assertThat(source).contains("String demographicNo = chartPatientNo;")
+        assertThat(executableSource(CHART_NOTES_PAGE_CONTROLLER))
+                .contains("String patient = requireReadableChart(user, request);")
+                .contains("String patient = EncounterPatientContext.requireDemographicNo(request);")
+                .contains("request, user, patient, found.getNotes()")
+                .doesNotContain("request.getParameter(\"demographicNo\")");
+        assertThat(source()).doesNotContain("request.getParameter(\"demographicNo\")");
+        assertThat(executableSource(CHART_NOTES_AJAX_VIEW_MODEL))
                 .doesNotContain("request.getParameter(\"demographicNo\")");
     }
 

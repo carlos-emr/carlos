@@ -29,9 +29,15 @@
  */
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -79,9 +85,12 @@ public class PatientSetController {
 
     @GetOrPostMapping("/report/DemographicSetEdit")
     @RequiresPrivilege("_report")
-    public String showMembers(@RequestParam(required = false) String patientSet, LoggedInInfo user, Model model) {
+    public String showMembers(@RequestParam(required = false) String patientSet, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
+        List<PatientSetService.Member> members = patientSets.members(user, patientSet);
         model.addAttribute("setName", patientSet);
-        model.addAttribute("members", patientSets.members(user, patientSet));
+        model.addAttribute("members", members);
+        model.addAttribute("providerNames", providerNames(members, request.getSession(false)));
         return chooseSet(model);
     }
 
@@ -162,5 +171,23 @@ public class PatientSetController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         patientSets.add(setName, demographicNos);
+    }
+
+    private static Map<String, String> providerNames(List<PatientSetService.Member> members, HttpSession session) {
+        if (members == null || session == null
+                || !(session.getAttribute("providerBean") instanceof Properties props)) {
+            return Map.of();
+        }
+        Map<String, String> names = new HashMap<>();
+        for (PatientSetService.Member member : members) {
+            if (member.patient() != null && member.patient().getProviderNo() != null) {
+                String providerNo = member.patient().getProviderNo();
+                String name = props.getProperty(providerNo);
+                if (name != null) {
+                    names.put(providerNo, name);
+                }
+            }
+        }
+        return names;
     }
 }

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -44,6 +46,7 @@ import org.springframework.ui.ExtendedModelMap;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.PatientLetterBatchService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
@@ -58,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -79,19 +83,28 @@ class PatientLettersControllerUnitTest {
     private final PatientLetterTemplateService templates = mock(PatientLetterTemplateService.class);
     private final PatientLetterBatchService letters = mock(PatientLetterBatchService.class);
     private final PatientEnvelopePdfService envelopes = mock(PatientEnvelopePdfService.class);
-    private final PatientLettersController controller = new PatientLettersController(templates, letters, envelopes);
+    private final PatientLettersController controller =
+            new PatientLettersController(templates, letters, envelopes, rights);
     private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private MockedStatic<DemographicNameAgeString> demographicNames;
 
     @BeforeEach
     void setUp() {
+        DemographicNameAgeString lookup = mock(DemographicNameAgeString.class);
+        when(lookup.getNameAgeSexHashtable(any(), any())).thenReturn(Map.of());
+        demographicNames = mockStatic(DemographicNameAgeString.class);
+        demographicNames.when(DemographicNameAgeString::getInstance).thenReturn(lookup);
         pages = PageServletFixture.with(rights, PatientLettersController.class, () -> controller);
         when(rights.hasPrivilege(any(), eq("_report"), eq("r"), any())).thenReturn(true);
     }
 
     @AfterEach
     void tearDown() {
+        if (demographicNames != null) {
+            demographicNames.close();
+        }
         pages.close();
     }
 
@@ -191,7 +204,7 @@ class PatientLettersControllerUnitTest {
         response = brokenDownload(committed);
 
         String page = controller.generate(new PatientLettersForm(List.of("1"), "7", null, null, null, null),
-                mock(LoggedInInfo.class), model, response);
+                mock(LoggedInInfo.class), new MockHttpServletRequest(), model, response);
 
         assertBroken(page, committed, model, "letterGenerationUncertain");
         assertThat(model).doesNotContainKey("letterGenerationFailed");
@@ -238,7 +251,7 @@ class PatientLettersControllerUnitTest {
         response = brokenDownload(committed);
 
         String page = controller.printEnvelopes(new PatientLettersForm(List.of("1"), null, null, null, null, null),
-                mock(LoggedInInfo.class), model, response);
+                mock(LoggedInInfo.class), new MockHttpServletRequest(), model, response);
 
         assertBroken(page, committed, model, "envelopeGenerationFailed");
     }

@@ -27,13 +27,29 @@ class EmailComposeErrorPageRegressionTest {
 
     @Test
     void shouldDisplayPreparationFailure_withoutDispatchingToEFormViewer() throws IOException {
-        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeError.jsp"));
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeError.jsp"),
+                StandardCharsets.UTF_8);
+        String script = Files.readString(Path.of("src/main/webapp/js/email/emailComposeError.js"),
+                StandardCharsets.UTF_8);
+        String controller = Files.readString(
+                Path.of("src/main/java/io/github/carlos_emr/carlos/email/action/EmailComposeController.java"),
+                StandardCharsets.UTF_8);
+
         assertThat(page).contains("${carlos:forHtmlContent(requestScope.errorMessage)}",
-                        "onclick=\"window.location.reload()\"",
-                        "${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/",
-                        "LocaleUtils.resolveBundleLocale(request)", "<fmt:setLocale value=\"${composeLocale}\"/>",
-                        "${carlos:forHtmlAttribute(composeLocale.toLanguageTag())}")
-                .doesNotContain("efmshowform_data", "efmformrtl_templates", "param.fid", "param.fdid");
+                        "<carlos:scriptPolicy/>",
+                        "<carlos:stylesheet href=\"/library/bootstrap/5.3.8/css/bootstrap.min.css\"/>",
+                        "<carlos:script src=\"/js/email/emailComposeError.js\" defer=\"defer\"/>",
+                        "data-on-click=\"email-error.retry\"",
+                        "<c:if test=\"${not empty requestScope.composeLocale}\">",
+                        "<fmt:setLocale value=\"${requestScope.composeLocale}\"/>",
+                        "${carlos:forHtmlAttribute(not empty requestScope.composeLocale"
+                                + " ? requestScope.composeLocale.toLanguageTag()"
+                                + " : pageContext.request.locale.toLanguageTag())}")
+                .doesNotContain("efmshowform_data", "efmformrtl_templates", "param.fid", "param.fdid", "onclick=");
+        assertThat(script).contains("'email-error.retry'", "window.location.reload()");
+        assertThat(controller).contains(
+                "model.addAttribute(\"composeLocale\", LocaleUtils.resolveBundleLocale(request));",
+                "return \"email/emailComposeError\";");
     }
 
     @Test

@@ -125,7 +125,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
 
         when(security.hasPrivilegeReadOnly(any(), eq("_admin"),
                 eq(SecurityInfoManager.READ), isNull()))
-                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
         when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.same(DELEGATED_AUTHOR),
                 eq("_admin.reporting"),
                 eq(SecurityInfoManager.WRITE), isNull()))
@@ -133,10 +133,12 @@ class ReportByTemplateLayoutJspIntegrationTest {
 
         when(security.hasPrivilege(any(), eq("_admin"),
                 eq(SecurityInfoManager.WRITE), isNull()))
-                .thenReturn(true);
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
 
-        when(security.hasPrivilege(any(), eq("_admin"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_report"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_admin"), eq(SecurityInfoManager.READ), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
+        when(security.hasPrivilege(any(), eq("_report"), eq(SecurityInfoManager.READ), isNull()))
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
         ReportManager templates = new ReportManager(TEMPLATES, mock(RBTGroupDao.class), security,
                 mock(PlatformTransactionManager.class));
 
@@ -145,7 +147,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
                 .controller(ReportTemplateLibraryController.class,
-                        () -> new ReportTemplateLibraryController(templates, security))
+                        () -> new ReportTemplateLibraryController(templates, groups, security))
                 .controller(ReportTemplateGroupsController.class,
                         () -> new ReportTemplateGroupsController(groups, templates, security))
                 .grantRole("admin", "x", security)
@@ -170,10 +172,11 @@ class ReportByTemplateLayoutJspIntegrationTest {
 
     @Test
     void shouldLinkToTemplateEditing_whenTheLibraryOpensForADelegatedAuthor() throws Exception {
-        Document html = server.render(DIRECTORY + "homePage.jsp", request -> {
-            signIn(request);
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
-        }).assertOk().document();
+        Document html = server.open("/oscarReport/reportByTemplate/ViewHomePage")
+                .render(request -> {
+                    signIn(request);
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), DELEGATED_AUTHOR);
+                }).assertOk().document();
 
         assertThat(html.select("#rbtTable a[href$='ViewAddEditTemplate?templateid=" + TEMPLATE_ID + "']").text())
                 .isEqualTo(TITLE);
@@ -188,7 +191,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
         Document html = render(page).assertOk().document();
 
         List<Element> layout = html.select("link").stream()
-                .filter(link -> (CONTEXT + STYLESHEET).equals(link.attr("href"))).toList();
+                .filter(link -> link.attr("href").startsWith(CONTEXT + STYLESHEET)).toList();
         assertThat(layout).hasSize(1);
         assertThat(layout.get(0).attr("rel")).isEqualTo("stylesheet");
         assertThat(layout.get(0).parent()).isSameAs(html.head());
@@ -242,7 +245,9 @@ class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(region.attr("tabindex")).isEqualTo("0");
         assertThat(region.select("table.reportTable td").text()).isEqualTo("FAKE value");
         // Keep the export result while the page is cached for back/forward navigation.
-        assertThat(html.body().attr("onpagehide")).isEqualTo("if (!event.persisted) clearSession()");
+        assertThat(html.body().attr("data-start")).isEqualTo("rbt.result");
+        assertThat(html.body().attr("data-clear-session-url"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ViewClearSession");
         assertThat(html.body().hasAttr("onunload")).isFalse();
     }
 
@@ -251,11 +256,15 @@ class ReportByTemplateLayoutJspIntegrationTest {
     void shouldNameTheAddressOfEachFile_onTheResultPage() throws Exception {
         Document html = server.render(DIRECTORY + "resultReport.jsp", request -> {
             signIn(request);
+            request.setAttribute("rbtCanAuthor", true);
+            request.setAttribute("rbtCanViewGroups", true);
             request.setAttribute("reportobject", new ReportObjectGeneric(TEMPLATE_ID, TITLE, DESCRIPTION));
             request.setAttribute("sql", "SELECT 1");
             request.setAttribute("resultsethtml", RESULT_TABLE);
             request.setAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE, "FAKE-token");
             request.setAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE, List.of(true));
+            request.setAttribute("reportResult",
+                    io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateResultViewModel.from(request));
         }).assertOk().document();
 
         Element form = html.select("form:has(input[name=resultToken])").first();
@@ -282,6 +291,8 @@ class ReportByTemplateLayoutJspIntegrationTest {
         String error = "FAKE <b onmouseover=x>group</b> & \"name\" already exists";
 
         JspRenderServer.RenderedPage page = server.render(DIRECTORY + "templateGroups.jsp", request -> {
+            request.setAttribute("rbtCanAuthor", true);
+            request.setAttribute("rbtCanViewGroups", true);
             request.setAttribute("rbtGroups", List.of(GROUP));
             request.setAttribute("errormsg", error);
         }).assertOk();
@@ -378,16 +389,24 @@ class ReportByTemplateLayoutJspIntegrationTest {
 
     @Test
     void shouldPostTheDeletion_fromTheConfigurationOfATemplate() throws Exception {
-        assertThat(render("reportConfiguration.jsp").assertOk().body())
-                .contains("carlosPostForm('deleteTemplate', {templateid: templateId});");
+        Document html = render("reportConfiguration.jsp").assertOk().document();
+        Element deleteLink = html.selectFirst("[data-on-click='rbt.config.delete']");
+        assertThat(deleteLink).isNotNull();
+        assertThat(deleteLink.attr("data-template-id")).isEqualTo(TEMPLATE_ID);
+        assertThat(deleteLink.attr("data-delete-url"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/deleteTemplate");
+        String js = java.nio.file.Files.readString(
+                Path.of("src/main/webapp/js/report/reportTemplateConfig.js"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(js).contains("window.carlosPostForm(deleteUrl, {templateid: templateId});");
     }
 
-    /** The page ends when it has sent the user away. */
+    /** The controller refuses an unauthorized user before reading the template. */
     @Test
     void shouldLeaveTemplateAlone_whenUserHasNoRight() throws Exception {
         clearInvocations(TEMPLATES);
 
-        JspRenderServer.RenderedPage page = server.request(DIRECTORY + "addEditTemplate.jsp")
+        JspRenderServer.RenderedPage page = server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate")
                 .parameter("templateid", TEMPLATE_ID)
                 .render(request -> {
                     signIn(request);
@@ -395,8 +414,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), OUTSIDER);
                 });
 
-        assertThat(page.status()).isEqualTo(302);
-        assertThat(page.header("Location").orElseThrow()).endsWith("/logoutPage");
+        assertThat(page.status()).isEqualTo(403);
         verifyNoInteractions(TEMPLATES);
     }
 
@@ -404,17 +422,30 @@ class ReportByTemplateLayoutJspIntegrationTest {
     private static JspRenderServer.RenderedPage render(String page) throws Exception {
         String jsp = DIRECTORY + page;
         return switch (page) {
-            case "reportConfiguration.jsp", "viewTemplate.jsp" -> server.request(jsp)
+            case "homePage.jsp" -> server.open("/oscarReport/reportByTemplate/ViewHomePage")
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "addEditTemplate.jsp" -> server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate")
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "reportConfiguration.jsp" -> server.open("/oscarReport/reportByTemplate/ViewReportConfiguration")
+                    .parameter("templateid", TEMPLATE_ID)
+                    .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
+            case "viewTemplate.jsp" -> server.open("/oscarReport/reportByTemplate/ViewViewTemplate")
                     .parameter("templateid", TEMPLATE_ID)
                     .render(ReportByTemplateLayoutJspIntegrationTest::signIn);
             case "resultReport.jsp" -> server.render(jsp, request -> {
                 signIn(request);
+                request.setAttribute("rbtCanAuthor", true);
+                request.setAttribute("rbtCanViewGroups", true);
                 request.setAttribute("reportobject", new ReportObjectGeneric(TEMPLATE_ID, TITLE, DESCRIPTION));
                 request.setAttribute("sql", "SELECT 1");
                 request.setAttribute("resultsethtml", RESULT_TABLE);
+                request.setAttribute("reportResult",
+                        io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateResultViewModel.from(request));
             });
             case "templateGroups.jsp" -> server.render(jsp, request -> {
                 signIn(request);
+                request.setAttribute("rbtCanAuthor", true);
+                request.setAttribute("rbtCanViewGroups", true);
                 request.setAttribute("rbtGroups", List.of(GROUP));
             });
             default -> server.render(jsp, ReportByTemplateLayoutJspIntegrationTest::signIn);

@@ -30,11 +30,14 @@ class ReportByTemplateLimitMessagesUnitTest {
 
     private static final Path JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarReport", "reportByTemplate");
     private static final String TRANSLATED_REFUSAL =
-            "<fmt:message key=\"${errormsgKey}\"><fmt:param value=\"${errormsgArg}\"/></fmt:message>";
+            "<fmt:message key=\"${errormsgKey}\" var=\"errormsgText\"><fmt:param value=\"${errormsgArg}\"/></fmt:message>"
+                    + "<carlos:encode value=\"${errormsgText}\" context=\"html\"/>";
 
     /** Follows the refusal while the limit is below its maximum, naming the carlos.properties setting to change. */
-    private static final String ADMINISTRATOR_CAN_RAISE = "<c:if test=\"${not empty errormsgSetting}\"> "
-            + "<fmt:message key=\"report.limit.administratorCanRaise\"><fmt:param value=\"${errormsgSetting}\"/></fmt:message></c:if>";
+    private static final String ADMINISTRATOR_CAN_RAISE = "<c:if test=\"${not empty errormsgSetting}\">"
+            + "<fmt:message key=\"report.limit.administratorCanRaise\" var=\"errormsgSettingText\">"
+            + "<fmt:param value=\"${errormsgSetting}\"/></fmt:message>"
+            + " <carlos:encode value=\"${errormsgSettingText}\" context=\"html\"/></c:if>";
 
     private static List<String> keys() {
         List<String> keys = new ArrayList<>();
@@ -81,14 +84,17 @@ class ReportByTemplateLimitMessagesUnitTest {
                 .contains("<%@ taglib uri=\"jakarta.tags.fmt\" prefix=\"fmt\" %>")
                 .contains("<fmt:setBundle basename=\"oscarResources\"/>")
                 // The note sits inside the loop over the results, flagged per query (csvWithheld-N in a sequence).
-                .containsSubsequence("request.getAttribute(\"csvWithheld-\" + x)", "request.getAttribute(\"csvWithheld\")",
-                        "<c:forEach items=\"${ htmlList }\" var=\"htmlOut\" varStatus=\"query\">",
-                        "<c:if test=\"${csvWithheldList[query.index]}\">",
-                        "<fmt:message key=\"report.byTemplate.queryNumber\"><fmt:param value=\"${query.count}\"/></fmt:message>",
-                        "<fmt:message key=\"report.byTemplate.csvWithheld\"><fmt:param value=\"${csvWithheldMb}\"/></fmt:message>",
+                .containsSubsequence(
+                        "<c:forEach items=\"${reportResult.queries}\" var=\"query\">",
+                        "<c:if test=\"${query.csvWithheld}\">",
+                        "<fmt:message key=\"report.byTemplate.queryNumber\" var=\"queryNumberText\"><fmt:param value=\"${query.count}\"/></fmt:message>",
+                        "<strong><carlos:encode value=\"${queryNumberText}\" context=\"html\"/>:</strong>",
+                        "<fmt:message key=\"report.byTemplate.csvWithheld\" var=\"csvWithheldText\"><fmt:param value=\"${reportResult.csvWithheldMb}\"/></fmt:message>",
+                        "<carlos:encode value=\"${csvWithheldText}\" context=\"html\"/>",
                         "</c:forEach>",
                         // Every export form of a sequence names its query.
-                        "<fmt:message key=\"report.byTemplate.queryNumber\"><fmt:param value=\"${queryNumber}\"/></fmt:message>",
+                        "<fmt:message key=\"report.byTemplate.queryNumber\" var=\"exportQueryNumberText\"><fmt:param value=\"${exportItem.queryNumber}\"/></fmt:message>",
+                        "<carlos:encode value=\"${exportQueryNumberText}\" context=\"html\"/>",
                         "name=\"getCSV\"")
                 .doesNotContain("<%if (x > 1) { %>");
     }
@@ -118,13 +124,16 @@ class ReportByTemplateLimitMessagesUnitTest {
                 .doesNotContain("name=\"csv\"")
                 .doesNotContain("request.getAttribute(\"csv\")")
                 .doesNotContain("request.getAttribute(\"csv-\" + x)")
-                .containsSubsequence("<form style=\"display:inline;\"",
-                        "name=\"resultToken\" value=\"${carlos:forHtmlAttribute(csvDownloadToken)}\"",
+                .containsSubsequence("<form class=\"rbt-inline-form\"",
+                        "name=\"resultToken\" value=\"${carlos:forHtmlAttribute(reportResult.csvDownloadToken)}\"",
                         "name=\"resultIndex\"", "name=\"getCSV\"", "name=\"getXLS\"", "</form>")
                 // The held-back note names the setting while the CSV limit can still be raised.
-                .contains("<fmt:message key=\"report.byTemplate.csvWithheld\"><fmt:param value=\"${csvWithheldMb}\"/></fmt:message>"
-                        + "<c:if test=\"${not empty csvWithheldSetting}\"> <fmt:message key=\"report.limit.administratorCanRaise\">"
-                        + "<fmt:param value=\"${csvWithheldSetting}\"/></fmt:message></c:if>");
+                .contains("<fmt:message key=\"report.byTemplate.csvWithheld\" var=\"csvWithheldText\"><fmt:param value=\"${reportResult.csvWithheldMb}\"/></fmt:message>"
+                        + "<carlos:encode value=\"${csvWithheldText}\" context=\"html\"/>"
+                        + "<c:if test=\"${not empty reportResult.csvWithheldSetting}\">"
+                        + "<fmt:message key=\"report.limit.administratorCanRaise\" var=\"csvWithheldSettingText\">"
+                        + "<fmt:param value=\"${reportResult.csvWithheldSetting}\"/></fmt:message>"
+                        + " <carlos:encode value=\"${csvWithheldSettingText}\" context=\"html\"/></c:if>");
     }
 
     @Test

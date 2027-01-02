@@ -54,7 +54,10 @@ test('standalone chart notes initialize the captured program before loading edit
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
     const bootstrap = jsp.indexOf('/js/encounterContext.js');
     assert.ok(bootstrap > 0 && bootstrap < jsp.indexOf('/casemgmt/caseManagementScript.jspf'));
-    assert.match(jsp, /data-chart-context=.*ChartProgramContext.token/);
+    assert.match(jsp, /data-chart-context="\$\{carlos:forHtmlAttribute\(page\.chartContext\)\}"/);
+    const viewModel = fs.readFileSync(path.join(__dirname,
+        '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java'), 'utf8');
+    assert.match(viewModel, /String chartContext = Objects\.toString\(ChartProgramContext\.token\(request\), ""\);/);
     const code = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterContext.js'), 'utf8');
     const document = {currentScript: {dataset: {chartContext: 'patient101.program11.signature'}}};
     const initial = {window: {}, document};

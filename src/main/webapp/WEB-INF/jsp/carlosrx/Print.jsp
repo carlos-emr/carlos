@@ -31,48 +31,35 @@
 <%--
     Shows the patient lookup for prescription printing. The search supplies searchSurname,
     searchPerformed and searchResults to distinguish an empty search from no matching patients.
+    Access control (_rx read for the form, _demographic read for search) is enforced by
+    PatientSelectionController.
 
     @since 2026-12-26
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <title>Print Preview</title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- This is the Rx patient chooser (ViewPrint and searchPatient): it runs before any patient is
      chosen and shows only search results, so it must not depend on per-patient Rx state. Resolving
      a bean here sent a session with no open Rx patient to the error page before the search form (#3908). --%>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
+        <carlos:stylesheet href="/carlosrx/styles.css"/>
     </head>
     <body>
     <table role="presentation"
            style="height: 100%; border-collapse: collapse"
            id="AutoNumber1" class="rx-layout">
-        <%@ include file="TopLinks.jsp"%><!-- Row One included here-->
+        <jsp:include page="/carlosrx/TopLinksFragment"/><!-- Row One included here-->
         <tr>
             <td></td>
             <td style="width: 100%; height: 100%; border-left: 2px solid #A9A9A9;">
@@ -80,8 +67,8 @@
                        style="height: 100%; border-collapse: collapse" class="rx-layout">
                     <tr>
                         <td style="width: 0%">
-                            <div class="DivCCBreadCrumbs"><a href="${pageContext.request.contextPath}/carlosrx/ViewPrint">
-                                <fmt:message key="SearchPatient.title"/></a> > <b><fmt:message key="ChoosePatient.title"/></b></div>
+                            <div class="DivCCBreadCrumbs"><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/carlosrx/ViewPrint">
+                                <fmt:message key="SearchPatient.title"/></a> &gt; <b><fmt:message key="ChoosePatient.title"/></b></div>
                         </td>
                     </tr>
 
@@ -97,12 +84,12 @@
                         </td>
                     </tr>
                     <tr>
-                        <td><form action="${pageContext.request.contextPath}/carlosrx/searchPatient" method="post" focus="surname">
+                        <td><form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/carlosrx/searchPatient" method="post">
                             <table role="presentation">
                                 <tr>
                                     <td><label for="surname"><fmt:message key="ChoosePatient.textBox"/></label></td>
-                                    <td><input type="text" name="surname" id="surname" size="16" maxlength="16"
-                                               value="<carlos:encode value='${requestScope.searchSurname}' context='htmlAttribute'/>" />
+                                    <td><input type="text" name="surname" id="surname" size="16" maxlength="16" data-start="focus"
+                                               value="${carlos:forHtmlAttribute(requestScope.searchSurname)}"/>
                                     </td>
                                     <td><input type="submit" name="submit" value="Search" class="ControlPushButton"/></td>
                                 </tr>
@@ -143,7 +130,7 @@
                                             <c:param name="demographicNo" value="${patient.demographicNo}"/>
                                         </c:url>
                                         <tr>
-                                            <td><a href="${choosePatientUrl}"><carlos:encode value="${patient.surname}" context="html"/>, <carlos:encode value="${patient.firstName}" context="html"/></a></td>
+                                            <td><a href="${carlos:forHtmlAttribute(choosePatientUrl)}"><carlos:encode value="${patient.surname}" context="html"/>, <carlos:encode value="${patient.firstName}" context="html"/></a></td>
                                             <td><carlos:encode value="${patient.sex}" context="html"/></td>
                                             <td><carlos:encode value="${patient.age}" context="html"/></td>
                                             <td><carlos:encode value="${patient.chartNo}" context="html"/></td>

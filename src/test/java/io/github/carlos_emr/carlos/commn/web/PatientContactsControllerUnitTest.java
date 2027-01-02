@@ -102,7 +102,7 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
     private final PageServletFixture pages = PageServletFixture.with(rights, PatientContactsController.class,
             () -> new PatientContactsController(
                     new PatientContactService(links, patients, contacts, providers, specialists, rights), rights,
-                    teamEditor, teamDisplay));
+                    teamEditor, teamDisplay, mock(io.github.carlos_emr.carlos.demographic.pageUtil.ManageContactsViewModelAssembler.class)));
 
     private MockHttpServletRequest request;
 

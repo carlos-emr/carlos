@@ -37,8 +37,8 @@ class ClinicalReportsLinksJspRegressionTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/report/ClinicalReports.jsp");
     private static final Pattern CONTEXT_LINK =
-            Pattern.compile("<a\\b[^>]*\\bhref=\"<%=\\s*request\\.getContextPath\\(\\)\\s*%>(/[^\"]*)\"");
-    private static final String FORM = "<form method=\"post\" action=\"<%= request.getContextPath() %>/report/";
+            Pattern.compile("<a\\b[^>]*\\bhref=\"\\$\\{pageContext\\.request\\.contextPath\\}(/[^\"]*)\"");
+    private static final String FORM = "<form method=\"post\" action=\"${pageContext.request.contextPath}/report/";
 
     @Test
     @DisplayName("should let every link on the page through the GET guard")
@@ -67,7 +67,7 @@ class ClinicalReportsLinksJspRegressionTest {
 
         assertThat(page).doesNotContain("RemoveClinicalReport?");
         assertThat(page).containsOnlyOnce(FORM + "RemoveClinicalReport\"").containsOnlyOnce(FORM + "RemoveAllClinicalReports\"");
-        assertThat(page).contains("name=\"key\" value=\"<carlos:encode value='<%= re.getKey() %>' context=\"htmlAttribute\"/>\"");
+        assertThat(page).contains("name=\"key\" value=\"${carlos:forHtmlAttribute(historyItem.key)}\"");
     }
 
     @Test
@@ -76,12 +76,12 @@ class ClinicalReportsLinksJspRegressionTest {
         assertThat(page).doesNotContain("request.getParameter(\"clear\")", "session.removeAttribute(\"ClinicalReports\")");
     }
 
-    /** The page's links to its own routes, with any scriptlet in the query (a list position) as 0. */
+    /** The page's links to its own routes, with any EL expression in the query as 0. */
     private static List<String> links() throws Exception {
         Matcher matcher = CONTEXT_LINK.matcher(Files.readString(JSP, StandardCharsets.UTF_8));
         List<String> links = new ArrayList<>();
         while (matcher.find()) {
-            links.add(matcher.group(1).replaceAll("<%=[^%]*%>", "0"));
+            links.add(matcher.group(1).replaceAll("\\$\\{[^}]*\\}", "0"));
         }
         return links;
     }

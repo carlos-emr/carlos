@@ -16,13 +16,13 @@
     refused upload as finished. This page cannot be mistaken for success.
 
     The messages can hold the name of the file, so they are encoded.
---%><%@ page contentType="text/html;charset=UTF-8" %>
-
+    SPDX-License-Identifier: GPL-3.0-or-later
+--%><%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <%--
     The page sets no status of its own. An upload page that names it as its
     "input" outcome keeps the 200 on purpose: a person reads it, scripts that
@@ -34,8 +34,10 @@
      localized message below in the right language. --%>
 <html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <title><fmt:message key="global.error"/></title>
 </head>
 <body class="p-4">
@@ -46,7 +48,7 @@
         <p class="mb-0"><fmt:message key="dms.addDocument.errorZeroSize"/></p>
     </c:if>
 </div>
-<button type="button" class="btn btn-secondary" onclick="history.back();">
+<button type="button" class="btn btn-secondary" data-on-click="go-back">
     <fmt:message key="global.btnBack"/>
 </button>
 </body>

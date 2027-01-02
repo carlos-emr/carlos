@@ -6,30 +6,49 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-for (const page of ['rx/chartDrugProfile.jsp', 'carlosrx/chartDrugProfile.jsp', 'lab/CA/ON/labValuesGraph.jsp']) {
+const EXTERNAL_RECOVERY = {
+    'rx/chartDrugProfile.jsp': {
+        starterName: 'chart.graphRecovery',
+        scriptPath: '/js/chartDrugProfile.js',
+    },
+    'carlosrx/chartDrugProfile.jsp': {
+        starterName: 'chart.graphRecovery',
+        scriptPath: '/js/chartDrugProfile.js',
+    },
+    'lab/CA/ON/labValuesGraph.jsp': {
+        starterName: 'lab.graphRecovery',
+        scriptPath: '/js/lab/labValuesGraph.js',
+    },
+};
+
+for (const page of Object.keys(EXTERNAL_RECOVERY)) {
     const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', page), 'utf8');
     const inlineScript = source.match(/<script data-carlos-graph-recovery>([\s\S]*?)<\/script>/)?.[1];
     let runRecovery;
     if (inlineScript) {
         runRecovery = (document) => vm.runInNewContext(inlineScript, {document});
-    } else if (page === 'lab/CA/ON/labValuesGraph.jsp') {
-        assert.match(source, /data-start="lab\.graphRecovery"/, `${page} must register its image failure recovery`);
-        assert.match(source, /<carlos:script src="\/js\/lab\/labValuesGraph\.js"/,
+    } else if (Object.hasOwn(EXTERNAL_RECOVERY, page)) {
+        const {starterName, scriptPath} = EXTERNAL_RECOVERY[page];
+        const escapedStarter = starterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedPath = scriptPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        assert.match(source, new RegExp(`data-start="${escapedStarter}"`), `${page} must register its image failure recovery`);
+        assert.match(source, new RegExp(`<carlos:script src="${escapedPath}"`),
             `${page} must load its graph recovery script`);
-        const externalScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/lab/labValuesGraph.js'), 'utf8');
+        const externalScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp', scriptPath.slice(1)), 'utf8');
         runRecovery = (document) => {
             let starter;
+            const carlosPage = {
+                start(name, fn) {
+                    if (name === starterName) starter = fn;
+                },
+                on() {}
+            };
             vm.runInNewContext(externalScript, {
                 document,
-                window: {location: {reload() {}}},
-                carlosPage: {
-                    start(name, fn) {
-                        if (name === 'lab.graphRecovery') starter = fn;
-                    },
-                    on() {}
-                }
+                window: {location: {reload() {}}, carlosPage},
+                carlosPage
             });
-            assert.equal(typeof starter, 'function', `${page} must register the lab.graphRecovery starter`);
+            assert.equal(typeof starter, 'function', `${page} must register the ${starterName} starter`);
             starter();
         };
     } else {

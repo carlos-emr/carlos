@@ -29,106 +29,28 @@
 
 --%>
 <%--
-    Preview2.jsp: prescription print preview.
+    Preview2.jsp: prescription print preview (CARLOS Rx).
 
-    Purpose: renders the printable prescription for the current Rx session:
-    clinic and practitioner header, patient block, drug lines and signature.
-    ViewScript2.jsp loads it into its preview frame for printing.
-
-    Features:
-    - Reads the prescription from the request's per-patient RxSessionBean
-      (RxSessionBeanResolver). With no bean for that patient the page redirects
-      to error.html instead of rendering.
-    - The prescription text and practitioner number are encoded for their
-      context (html or htmlAttribute) (#3873). Some older clinic header fields
-      are still written unencoded and need the same treatment.
-    - The hidden rx_no_newlines field carries the plain-text prescription that
-      ViewScript2.jsp copies into the encounter note when pasting to the eChart.
-
-    Parameters:
-    - scriptId: optional; the saved prescription to preview.
-
-    Reached through carlosrx/ViewPreview2 (PrintedPrescriptionController).
+    Renders the printable prescription from RxPreviewViewModel populated by
+    PrintedPrescriptionController. Keeps the non-write /carlosrx/ViewPreview2 form action.
 
     @since 2004-02-05
 --%>
-<%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/oscarProperties-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
-
-<%@ page import="io.github.carlos_emr.*,
-                 java.lang.*,
-                 java.util.Date,
-                 java.text.SimpleDateFormat,
-                 io.github.carlos_emr.carlos.prescript.util.RxUtil,
-                 org.springframework.web.context.WebApplicationContext,
-                 org.springframework.web.context.support.WebApplicationContextUtils,
-                 io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO,
-                 io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-
-<!-- Classes needed for signature injection -->
-<%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<!-- end -->
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String providerNo = loggedInInfo.getLoggedInProviderNo();
-    RxPreviewSnapshot previewSnapshot = (RxPreviewSnapshot) request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE);
-    String rx_enhance = CarlosProperties.getInstance().getProperty("rx_enhance");
-    RxSessionBean bean = null;
-%>
-
-<%@page import="io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.Objects" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.service.RxPharmacyService" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExt" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="java.io.File" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="dms.incomingDocs.page" var="pageLabel"/>
+<fmt:message key="dms.incomingDocs.of" var="ofLabel"/>
+<fmt:message key="RxPreview.msgTel" var="msgTel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
     <head>
         <meta charset="UTF-8">
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-            <%--<script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>--%>
-            <%--<script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/prototype.js"></script>--%>
-            <%--<script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>--%>
+        <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="RxPreview.title"/></title>
-        <fmt:message key="dms.incomingDocs.page" var="pageLabel"/>
-        <fmt:message key="dms.incomingDocs.of" var="ofLabel"/>
         <style media="print">
             .noprint {
                 display: none;
@@ -246,10 +168,10 @@
             }
 
             * {
-        font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
-        font-size: 12px;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
+                font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
+                font-size: 12px;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
             }
 
             #fax-success {
@@ -262,611 +184,246 @@
             }
         </style>
         <style id="paperSize" media="print"></style>
-        <link rel="stylesheet" media="screen" href="${pageContext.request.contextPath}/carlosrx/print/preview.css">
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-        <c:if test="${empty RxSessionBean}">
-            <% response.sendRedirect("error.html"); %>
-        </c:if>
-        <c:if test="${not empty pageScope.RxSessionBean}">
-            <%
-                // Directly access the RxSessionBean from the session
-                bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-                if (bean != null && !bean.isValid()) {
-                    response.sendRedirect("error.html");
-                    return; // Ensure no further JSP processing
-                }
-            %>
-        </c:if>
-
+        <carlos:stylesheet href="/carlosrx/print/preview.css" media="screen"/>
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/preview.js" defer="defer"/>
     </head>
     <body>
-
-    <%
-        Date rxDate = null;
-//String rePrint = request.getParameter("rePrint");
-        // Reprint state is per patient (#3908): only a reprint loaded for the patient this request
-        // resolved to renders here, never another open window's reprint.
-        RxReprintWorkspace.Entry reprintEntry = previewSnapshot == null ? RxReprintWorkspace.findForRequest(request, session, bean.getDemographicNo()) : null;
-        String rePrint = previewSnapshot != null
-                ? ("true".equals(request.getParameter("rePrint")) ? "true" : "")
-                : reprintEntry != null ? "true" : null;
-        String reprintedBy = RxReprintWorkspace.reprintedBy(loggedInInfo);
-        if ("true".equals(rePrint) && reprintedBy.isEmpty()) {
-            response.sendError(500, "Incomplete prescription reprint details");
-            return;
-        }
-        RxProviderData.Provider provider;
-        String signingProvider;
-        if (previewSnapshot != null || reprintEntry != null) {
-            bean = previewSnapshot != null ? previewSnapshot.bean() : reprintEntry.bean();
-            signingProvider = bean.getStashItem(0).getProviderNo();
-            provider = new RxProviderData().getProvider(signingProvider);
-            String ip = request.getRemoteAddr();
-            //LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, LogConst.CON_PRESCRIPTION, String.valueOf(bean.getDemographicNo()), ip);
-        } else {
-            bean = (RxSessionBean) pageContext.findAttribute("RxSessionBean");
-
-            rxDate = RxUtil.Today();
-            rePrint = "";
-            signingProvider = bean.getProviderNo();
-            provider = new RxProviderData().getProvider(bean.getProviderNo());
-        }
-
-        // Keep the history visible without issuing a signed, scannable prescription.
-        boolean hasVoidedOrder = java.util.Arrays.stream(bean.getStash()).anyMatch(line -> line.isVoidedOrSuperseded());
-
-        // Saved rows are ordered by profile position. Match the fax header even for past dates.
-        for (int idx = 0; idx < bean.getStashSize(); ++idx) {
-            Date candidate = bean.getStashItem(idx).getRxDate();
-            if (candidate != null && (rxDate == null || candidate.after(rxDate))) {
-                rxDate = candidate;
-            }
-        }
-
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-
-        RxPatientData.Patient patient = RxPatientData.getPatient(loggedInInfo, bean.getDemographicNo());
-        String patientAddress = patient.getAddress() == null ? "" : patient.getAddress();
-        String patientCity = patient.getCity() == null ? "" : patient.getCity();
-        String patientProvince = patient.getProvince() == null ? "" : ISO36612.forAddress(patient.getProvince());
-        String patientPostal = patient.getPostal() == null ? "" : patient.getPostal();
-        String patientPhone = patient.getPhone() == null ? "" : patient.getPhone();
-        String patientHin = patient.getHin() == null ? "" : patient.getHin();
-
-
-        RxPrescriptionData.Prescription rx = null;
-        int i;
-        ProSignatureData sig = new ProSignatureData();
-        boolean hasSig = sig.hasSignature(signingProvider);
-        String doctorName = "";
-        if (hasSig) {
-            doctorName = sig.getSignature(signingProvider);
-        } else {
-            doctorName = (provider.getFirstName() + ' ' + provider.getSurname());
-        }
-
-//doctorName = doctorName.replaceAll("\\d{6}","");
-//doctorName = doctorName.replaceAll("\\-","");
-
-        if ("true".equalsIgnoreCase(CarlosProperties.getInstance().getProperty("FIRST_NATIONS_MODULE"))) {
-            // Addition of First Nations Band Number to prescriptions
-            DemographicExt demographicExtStatusNum = demographicManager.getDemographicExt(loggedInInfo, bean.getDemographicNo(), "statusNum");
-            DemographicExt demographicExtBandName = null;
-            DemographicExt demographicExtBandFamily = null;
-            DemographicExt demographicExtBandFamilyPosition = null;
-            String bandNumber = "";
-            String bandName = "";
-            String bandFamily = "";
-            String bandFamilyPosition = "";
-
-            if (demographicExtStatusNum != null) {
-                bandNumber = demographicExtStatusNum.getValue();
-            }
-
-            if (bandNumber == null) {
-                bandNumber = "";
-            }
-
-            // if band number is empty try the alternate composite.
-            if (bandNumber.isEmpty()) {
-
-                demographicExtBandName = demographicManager.getDemographicExt(loggedInInfo, bean.getDemographicNo(), "fNationCom");
-                demographicExtBandFamily = demographicManager.getDemographicExt(loggedInInfo, bean.getDemographicNo(), "fNationFamilyNumber");
-                demographicExtBandFamilyPosition = demographicManager.getDemographicExt(loggedInInfo, bean.getDemographicNo(), "fNationFamilyPosition");
-
-                if (demographicExtBandName != null) {
-                    bandName = demographicExtBandName.getValue();
-                }
-
-                if (demographicExtBandFamily != null) {
-                    bandFamily = demographicExtBandFamily.getValue();
-                }
-
-                if (demographicExtBandFamilyPosition != null) {
-                    bandFamilyPosition = demographicExtBandFamilyPosition.getValue();
-                }
-
-                if (bandName == null) {
-                    bandName = "";
-                }
-
-                if (bandFamily == null) {
-                    bandFamily = "";
-                }
-
-                if (bandFamilyPosition == null) {
-                    bandFamilyPosition = "";
-                }
-
-                StringBuilder bandNumberString = new StringBuilder();
-
-                if (!bandName.isEmpty()) {
-                    bandNumberString.append(bandName);
-                }
-
-                if (!bandFamily.isEmpty()) {
-                    bandNumberString.append("-" + bandFamily);
-                }
-
-                if (!bandFamilyPosition.isEmpty()) {
-                    bandNumberString.append("-" + bandFamilyPosition);
-                }
-
-                bandNumber = bandNumberString.toString();
-            }
-
-            pageContext.setAttribute("bandNumber", bandNumber);
-        }
-
-        CarlosProperties props = CarlosProperties.getInstance();
-
-        String pracNo = provider.getPractitionerNo();
-        String pharmaFax = "";
-        String pharmaFax2 = "";
-        String pharmaName = "";
-        PharmacyInfo pharmacy;
-        String pharmacyId = request.getParameter("pharmacyId");
-
-        // viewScript builds this iframe URL with pharmacyId= EMPTY when the patient
-        // has no preferred pharmacy, so a blank value must mean "no pharmacy" here -
-        // it used to fall through to Integer.parseInt("") and 500 the whole preview.
-        if (pharmacyId != null && !pharmacyId.isBlank() && !"null".equalsIgnoreCase(pharmacyId)) {
-            pharmacy = SpringUtils.getBean(RxPharmacyService.class).getPharmacy(pharmacyId);
-            if (pharmacy != null) {
-                pharmaFax = pharmacy.getFax();
-                pharmaFax2 = "<fmt:message key='RxPreview.msgFax'/>" + ": " + pharmacy.getFax();
-                pharmaName = pharmacy.getName();
-            }
-        }
-
-        String patientDOBStr = RxUtil.DateToString(patient.getDOB(), "MMM d, yyyy");
-        String clinicDisplayName = provider.getClinicName().replaceAll("\\(\\d{6}\\)", "");
-        boolean showPatientDOB = false;
-
-//check if user prefer to show dob in print
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
-        UserPropertyDAO userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
-        UserProperty prop = userPropertyDAO.getProp(signingProvider, UserProperty.RX_SHOW_PATIENT_DOB);
-        if (prop != null && prop.getValue().equalsIgnoreCase("yes")) {
-            showPatientDOB = true;
-        }
-        String printReview = previewSnapshot == null ? "" : previewSnapshot.printReview();
-    %>
-    <form action="${pageContext.request.contextPath}/carlosrx/ViewPreview2" method="post" id="preview2Form"
-          data-print-review="<carlos:encode value='<%= printReview %>' context="htmlAttribute"/>"
-          data-script-id="<carlos:encode value='<%= bean.getStashSize() > 0 ? bean.getStashItem(0).getScript_no() : "" %>' context="htmlAttribute"/>">
-        <input type="hidden" name="demographic_no" value="<%=bean.getDemographicNo()%>"/>
-        <input type="hidden" name="previewReview" value="<carlos:encode value='<%= printReview %>' context="htmlAttribute"/>"/>
+    <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/carlosrx/ViewPreview2" method="post" id="preview2Form"
+          data-print-review="${carlos:forHtmlAttribute(preview.printReview)}"
+          data-script-id="${carlos:forHtmlAttribute(preview.scriptId)}">
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(preview.demographicNo)}"/>
+        <input type="hidden" name="previewReview" value="${carlos:forHtmlAttribute(preview.printReview)}"/>
         <input type="hidden" name="previewSignatureId" value=""/>
         <input type="hidden" name="previewCommentHash" value=""/>
-                    <table id="pwTable">
-                        <thead>
-                            <% if (hasVoidedOrder) { %>
-                            <tr><th colspan="2" id="voidedOrder" role="alert"><fmt:message key="carlosrx.print.voidedOrder"/></th></tr>
-                            <% } %>
-                            <tr>
-                                <th colspan="2">
-                                    <span style="float:right"><%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %></span>
-                                    <carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/>
-                                    <c:if test="${empty infirmaryView_programAddress}">
-                                        <br><span id="printClinicName"><carlos:encode value='<%= clinicDisplayName %>' context="html"/></span>
-                                    </c:if>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody class="rxDetails">
-                        <tr>
-                            <th scope="col">
-                                <button type="button" id="halfLetterPrint" disabled title="Print in a half letter size paper"
-                                        style="border:0;background:transparent;padding:0;cursor:pointer"
-                                        onclick="<%= SafeEncode.forHtmlAttribute("parent.printHalfLetter('" + ("true".equalsIgnoreCase(rePrint) ? "rePrint" : "print") + "', this.form.dataset.scriptId)") %>">
-                                    <img src="${pageContext.request.contextPath}/images/rx.gif" alt="Print prescription on half-letter paper"/>
-                                </button>
-                                <%
-                                    String clinicTitle = clinicDisplayName + "<br>";
-                                    clinicTitle += provider.getClinicAddress() + "<br>";
-                                    clinicTitle += provider.getClinicCity() + "   " + provider.getClinicPostal();
-
-                                    if (rx_enhance != null && rx_enhance.equals("true")) {
-                                        SimpleDateFormat formatter = new SimpleDateFormat("yyyy/MM/dd");
-                                        String patientDOB = patient.getDOB() == null ? "" : formatter.format(patient.getDOB());
-
-                                        String docInfo = doctorName + "\n" + clinicDisplayName
-                                                + "<fmt:message key='RxPreview.PractNo'/>" + pracNo
-                                                + "\n" + provider.getClinicAddress() + "\n"
-                                                + provider.getClinicCity() + "   "
-                                                + provider.getClinicPostal() + "\n"
-                                                + "<fmt:message key='RxPreview.msgTel'/>" + ": "
-                                                + provider.getClinicPhone() + "\n"
-                                                + "<fmt:message key='RxPreview.msgFax'/>" + ": "
-                                                + provider.getClinicFax();
-
-                                        String patientInfo = patient.getFirstName() + " "
-                                                + patient.getSurname() + "\n"
-                                                + patientAddress + "\n"
-                                                + patientCity + "   "
-                                                + patientPostal + "\n"
-                                                + "<fmt:message key='RxPreview.msgTel'/>" + ": " + patientPhone
-                                                + (patientDOB != null && !patientDOB.trim().equals("") ? "\n"
-                                                + "<fmt:message key='RxPreview.msgDOB'/>" + ": " + patientDOB : "")
-                                                + (!patientHin.trim().equals("") ? "\n" + "<fmt:message key='oscar.rx.hin'/>" + ": " + patientHin : "");
-                                    }
-                                %>
-                                <input type="hidden" name="doctorName"
-                                       value="<carlos:encode value='<%= doctorName %>' context="htmlAttribute"/>"/>
-                                <c:choose>
-                                    <c:when test="${empty infirmaryView_programAddress}">
-                                        <%
-                                            UserProperty phoneProp = userPropertyDAO.getProp(provider.getProviderNo(), "rxPhone");
-                                            String finalPhone = provider.getClinicPhone();
-
-                                            if (phoneProp != null && phoneProp.getValue().length() > 0) {
-                                                finalPhone = phoneProp.getValue();
-                                            }
-
-                                            request.setAttribute("phone", finalPhone);
-                                        %>
-                                        <%-- clinicTitle joins its lines with <br>; the PDF wants real line breaks. This is a
-                                             tag ATTRIBUTE, and the JSP spec unescapes "\\" to "\" inside attribute values, so the
-                                             former replaceAll("(<br>)", "\\\n") reached Java as "\\n": a replacement string of
-                                             backslash + n, which regex replacement reads as an escaped literal 'n'. Every <br>
-                                             became the letter n and the faxed clinic header rendered as one glued line
-                                             ("ClinicnAddressnCity"). A literal replace with a plain "\n" has no escaping layer
-                                             to fall through. --%>
-                                        <input type="hidden" name="clinicName"
-                                               value="<carlos:encode value='<%= clinicTitle.replace("<br>", "\n") %>' context="htmlAttribute"/>"/>
-                                        <input type="hidden" name="clinicPhone"
-                                               value="<carlos:encode value='<%= finalPhone %>' context="htmlAttribute"/>"/>
-                                        <input type="hidden" id="finalFax" name="clinicFax"
-                                               value="<carlos:encode value='<%= provider.getClinicFax() %>' context="htmlAttribute"/>"/>
-                                    </c:when>
-                                    <c:otherwise>
-                                        <%
-                                            UserProperty phoneProp = userPropertyDAO.getProp(provider.getProviderNo(), "rxPhone");
-                                            UserProperty faxProp = userPropertyDAO.getProp(provider.getProviderNo(), "faxnumber");
-
-                                            String finalPhone = (String) session.getAttribute("infirmaryView_programTel");
-                                            String finalFax = (String) session.getAttribute("infirmaryView_programFax");
-
-                                            if (phoneProp != null && phoneProp.getValue().length() > 0) {
-                                                finalPhone = phoneProp.getValue();
-                                            }
-                                            if (faxProp != null && faxProp.getValue().length() > 0) {
-                                                finalFax = faxProp.getValue();
-                                            }
-
-                                            request.setAttribute("phone", finalPhone);
-                                        %>
-                                        <input type="hidden" name="clinicName"
-                                               value="${carlos:forHtmlAttribute(infirmaryView_programAddress)}"/>
-                                        <input type="hidden" name="clinicPhone" value="<%= SafeEncode.forHtmlAttribute(finalPhone) %>"/>
-                                        <input type="hidden" id="finalFax" name="clinicFax"
-                                               value="<carlos:encode value='<%= finalFax %>' context="htmlAttribute"/>"/>
-                                    </c:otherwise>
-                                </c:choose>
-                                <input type="hidden" name="patientName"
-                                       value="<%= SafeEncode.forHtmlAttribute(patient.getFirstName())+ " " +SafeEncode.forHtmlAttribute(patient.getSurname()) %>"/>
-                                <input type="hidden" name="patientDOB"
-                                       value="<carlos:encode value='<%= patientDOBStr %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="faxPharmacyId" value="<carlos:encode value='<%= pharmacyId %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="pharmaFax" value="<carlos:encode value='<%= pharmaFax %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="pharmaName" value="<carlos:encode value='<%= pharmaName %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="pracNo" value="<carlos:encode value='<%= pracNo %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="showPatientDOB" value="<%=showPatientDOB%>"/>
-                                <input type="hidden" name="pdfId" id="pdfId" value=""/>
-                                <input type="hidden" name="patientAddress"
-                                       value="<carlos:encode value='<%= patientAddress %>' context="htmlAttribute"/>"/>
-                                <%
-                                    int check = (patientCity.trim().length() > 0 ? 1 : 0) | (patientProvince.trim().length() > 0 ? 2 : 0);
-                                    String patientCityPostal = String.format("%s%s%s %s",
-                                            patientCity,
-                                            check == 3 ? ", " : check == 2 ? "" : " ",
-                                            patientProvince,
-                                            patientPostal);
-                                %>
-                                <input type="hidden" name="patientCityPostal"
-                                       value="<carlos:encode value='<%= patientCityPostal %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="patientHIN"
-                                       value="<carlos:encode value='<%= patientHin %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="bandNumber" value="${carlos:forHtmlAttribute(bandNumber)}"/>
-                                <input type="hidden" name="patientPhone"
-                                       value="<fmt:message key="RxPreview.msgTel"/>: <carlos:encode value='<%= patientPhone %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="rxDate"
-                                       value="<carlos:encode value='<%= RxUtil.DateToString(rxDate, "MMMM d, yyyy") %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="sigDoctorName"
-                                       value="<carlos:encode value='<%= doctorName %>' context="htmlAttribute"/>"/>
-                                <!--img src="img/prescript.gif" border="0"-->
-                            </th>
-                            <th id="rxContacts" class="rx-contacts">
-                                <div id="clinicAddress">
-                                <b><%= SafeEncode.forHtmlContent(doctorName) %>
-                                </b><br>
-                                <c:choose>
-                                    <c:when test="${empty infirmaryView_programAddress}">
-                                        <span class="noprint"><carlos:encode value='<%= clinicDisplayName %>' context="html"/><br></span>
-                                        <%= SafeEncode.forHtmlContent(provider.getClinicAddress()) %><br>
-                                        <%= SafeEncode.forHtmlContent(provider.getClinicCity()) %>&nbsp;&nbsp;<%= SafeEncode.forHtmlContent(provider.getClinicProvince()) %>&nbsp;&nbsp;
-                                        <%= SafeEncode.forHtmlContent(provider.getClinicPostal()) %>
-                                        <% if (provider.getPractitionerNo() != null && !provider.getPractitionerNo().equals("")) { %>
-                                        <br><fmt:message key="RxPreview.PractNo"/>:<carlos:encode value='<%= provider.getPractitionerNo() %>'/>
-                                        <% } %>
-                                        <br>
-                                        <%
-                                            UserProperty phoneProp = userPropertyDAO.getProp(provider.getProviderNo(), "rxPhone");
-                                            UserProperty faxProp = userPropertyDAO.getProp(provider.getProviderNo(), "faxnumber");
-
-                                            String finalPhone = provider.getClinicPhone();
-                                            String finalFax = provider.getClinicFax();
-                                            //if(providerPhone != null) {
-                                            //	finalPhone = providerPhone;
-                                            //}
-                                            if (phoneProp != null && phoneProp.getValue().length() > 0) {
-                                                finalPhone = phoneProp.getValue();
-                                            }
-
-                                            if (faxProp != null && faxProp.getValue().length() > 0) {
-                                                finalFax = faxProp.getValue();
-                                            }
-
-                                            request.setAttribute("phone", finalPhone);
-
-                                        %>
-                                        <fmt:message key="RxPreview.msgTel"/>: <%= SafeEncode.forHtmlContent(finalPhone) %><br>
-                                        <oscar:oscarPropertiesCheck property="RXFAX" value="yes">
-                                            <fmt:message key="RxPreview.msgFax"/>: <%= SafeEncode.forHtmlContent(finalFax) %><br>
-                                        </oscar:oscarPropertiesCheck>
-                                    </c:when>
-                                    <c:otherwise>
-                                        <%
-                                            UserProperty phoneProp = userPropertyDAO.getProp(provider.getProviderNo(), "rxPhone");
-                                            UserProperty faxProp = userPropertyDAO.getProp(provider.getProviderNo(), "faxnumber");
-
-                                            String finalPhone = (String) session.getAttribute("infirmaryView_programTel");
-                                            String finalFax = (String) session.getAttribute("infirmaryView_programFax");
-
-                                            //if(providerPhone != null) {
-                                            //	finalPhone = providerPhone;
-                                            //}
-                                            if (phoneProp != null && phoneProp.getValue().length() > 0) {
-                                                finalPhone = phoneProp.getValue();
-                                            }
-
-                                            if (faxProp != null && faxProp.getValue().length() > 0) {
-                                                finalFax = faxProp.getValue();
-                                            }
-
-                                            request.setAttribute("phone", finalPhone);
-
-                                        %>
-                                        ${infirmaryView_programAddress}<br>
-                                        <fmt:message key="RxPreview.msgTel"/>: <%= SafeEncode.forHtmlContent(finalPhone) %><br>
-                                        <oscar:oscarPropertiesCheck property="RXFAX" value="yes">
-                                            <fmt:message key="RxPreview.msgFax"/>: <%= SafeEncode.forHtmlContent(finalFax) %>
-                                        </oscar:oscarPropertiesCheck>
-                                    </c:otherwise>
-                                </c:choose>
-                                </div>
-                            </th>
-                        </tr>
-                        <tr>
-                            <th colspan="2">
-                                <span style="float: left">
-                                    <span class="noprint"><carlos:encode value='<%= patient.getFirstName() %>' context="html"/> <carlos:encode value='<%= patient.getSurname() %>' context="html"/></span> <%if (showPatientDOB) {%><fmt:message key="RxPreview.msgDOB"/> <carlos:encode value='<%= patientDOBStr %>' context="html"/><br><%} else {%><br class="noprint"><%}%>
-                                        <carlos:encode value='<%= patientAddress %>' context="html"/><br>
-                                        <carlos:encode value='<%= patientCityPostal %>' context="html"/><br>
-                                        <carlos:encode value='<%= patientPhone %>' context="html"/><br>
-                                        <oscar:oscarPropertiesCheck value="true" property="showRxBandNumber">
-                                            <c:if test="${ not empty bandNumber }">
-                                                <span class="rx-paper-only"><br/>
-                                                    <b><fmt:message key="io.github.carlos_emr.carlos.rx.bandNumber"/></b>
-                                                    ${carlos:forHtml(bandNumber)}
-                                                </span>
-                                            </c:if>
-                                        </oscar:oscarPropertiesCheck>
-                                        <b>
-                                            <% if (!props.getProperty("showRxHin", "").equals("false")) { %>
-                                                <fmt:message key="io.github.carlos_emr.carlos.rx.hin"/><carlos:encode value='<%= patientHin %>' context="html"/>
-                                            <% } %>
-                                        </b><br>
-                                </span>
-                                <span class="noprint" style="float:right">
-                                    <%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %>
-                                </span>
-                                <div id="pharmInfo"></div>
-                            </th>
-                        </tr>
-                        </tbody>
-                        <tfoot>
-                        <% if (!hasVoidedOrder) { %>
-                        <tr>
-                            <td><fmt:message key="RxPreview.msgSignature"/>:</td>
-                            <td style="border-bottom: 2px solid;">
-                                <%
-                                    String signatureId = "";
-                                    String startimageUrl = request.getContextPath() + "/images/1x1.gif";
-
-                                    // Check for provider signature stamp (may differ from session user on reprints)
-                                    boolean hasRxStampSignature = false;
-                                    if (signingProvider != null && !signingProvider.trim().isEmpty()) {
-                                        try {
-                                            File imageFolder = new File(CarlosProperties.getInstance().getEformImageDirectory());
-                                            File rxStampFile = PathValidationUtils.validatePath(UserProperty.CONSULT_SIGNATURE_PREFIX + signingProvider + ".png", imageFolder);
-                                            hasRxStampSignature = rxStampFile.exists();
-                                        } catch (SecurityException e) {
-                                            MiscUtils.getLogger().warn("Blocked unexpected Rx signature stamp path for provider {}", signingProvider, e);
-                                        }
-                                    }
-
-                                    if (bean.getStashSize() > 0 && Objects.nonNull(bean.getStashItem(0).getDigitalSignatureId())) {
-                                        signatureId = String.valueOf(bean.getStashItem(0).getDigitalSignatureId());
-                                        startimageUrl = request.getContextPath() + "/imageRenderingServlet?source=signature_stored&digitalSignatureId=" + bean.getStashItem(0).getDigitalSignatureId();
-                                    } else if (previewSnapshot == null && !"true".equalsIgnoreCase(rePrint) && hasRxStampSignature) {
-                                        // Persisted previews always use the saved signature, regardless of caller-supplied rePrint.
-                                        // When the signing provider differs from the session user, request the actual signing provider's stamp.
-                                        startimageUrl = request.getContextPath() + "/provider/providerSignatureImage?providerNo=" + SafeEncode.forUriComponent(signingProvider);
-                                    }
-                                %>
-
-                                <img id="signature" data-signature-id="<%= SafeEncode.forHtmlAttribute(signatureId) %>" style="width:300px; height:60px" src="<%=SafeEncode.forHtmlAttribute(startimageUrl)%>"
-                                     alt="digital_signature"/>
-                                <input type="hidden" name="imgFile" id="imgFile" value=""/>
-
-                                &nbsp;
-                            </td>
-                        </tr>
-
-                        <% } %>
-                        <tr>
-                            <td>
-                                <%-- Topaz signature pad support removed - HTML5 signature capture is now standard --%>
-                            </td>
-                            <td>
-                                &nbsp; <carlos:encode value='<%= doctorName %>' context="html"/>
-                                <% if (pracNo != null && !pracNo.equals("") && !pracNo.equalsIgnoreCase("null")) { %>
+        <table id="pwTable">
+            <thead>
+                <c:if test="${preview.hasVoidedOrder}">
+                    <tr><th colspan="2" id="voidedOrder" role="alert"><fmt:message key="carlosrx.print.voidedOrder"/></th></tr>
+                </c:if>
+                <tr>
+                    <th colspan="2">
+                        <span style="float:right"><carlos:encode value="${preview.rxDateLong}" context="html"/></span>
+                        <carlos:encode value="${preview.patientFirstName}" context="html"/> <carlos:encode value="${preview.patientSurname}" context="html"/>
+                        <c:if test="${empty preview.infirmaryAddress}">
+                            <br><span id="printClinicName"><carlos:encode value="${preview.clinicDisplayName}" context="html"/></span>
+                        </c:if>
+                    </th>
+                </tr>
+            </thead>
+            <tbody class="rxDetails">
+            <tr>
+                <th scope="col">
+                    <button type="button" id="halfLetterPrint" disabled="disabled" title="Print in a half letter size paper"
+                            style="border:0;background:transparent;padding:0;cursor:pointer"
+                            data-method="${carlos:forHtmlAttribute(preview.halfLetterMethod)}"
+                            data-on-click="rx-preview.half-letter">
+                        <img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/rx.gif" alt="Print prescription on half-letter paper"/>
+                    </button>
+                    <input type="hidden" name="doctorName" value="${carlos:forHtmlAttribute(preview.doctorName)}"/>
+                    <c:choose>
+                        <c:when test="${empty preview.infirmaryAddress}">
+                            <input type="hidden" name="clinicName" value="${carlos:forHtmlAttribute(preview.clinicTitleHidden)}"/>
+                        </c:when>
+                        <c:otherwise>
+                            <input type="hidden" name="clinicName" value="${carlos:forHtmlAttribute(preview.infirmaryAddress)}"/>
+                        </c:otherwise>
+                    </c:choose>
+                    <input type="hidden" name="clinicPhone" value="${carlos:forHtmlAttribute(preview.clinicPhone)}"/>
+                    <input type="hidden" id="finalFax" name="clinicFax" value="${carlos:forHtmlAttribute(preview.clinicFaxHidden)}"/>
+                    <input type="hidden" name="patientName" value="${carlos:forHtmlAttribute(preview.patientFirstName)} ${carlos:forHtmlAttribute(preview.patientSurname)}"/>
+                    <input type="hidden" name="patientDOB" value="${carlos:forHtmlAttribute(preview.patientDob)}"/>
+                    <input type="hidden" name="faxPharmacyId" value="${carlos:forHtmlAttribute(preview.pharmacyId)}"/>
+                    <input type="hidden" name="pharmaFax" value="${carlos:forHtmlAttribute(preview.pharmaFax)}"/>
+                    <input type="hidden" name="pharmaName" value="${carlos:forHtmlAttribute(preview.pharmaName)}"/>
+                    <input type="hidden" name="pracNo" value="${carlos:forHtmlAttribute(preview.pracNo)}"/>
+                    <input type="hidden" name="showPatientDOB" value="${carlos:forHtmlAttribute(preview.showPatientDob)}"/>
+                    <input type="hidden" name="pdfId" id="pdfId" value=""/>
+                    <input type="hidden" name="patientAddress" value="${carlos:forHtmlAttribute(preview.patientAddress)}"/>
+                    <input type="hidden" name="patientCityPostal" value="${carlos:forHtmlAttribute(preview.patientCityPostal)}"/>
+                    <input type="hidden" name="patientHIN" value="${carlos:forHtmlAttribute(preview.patientHin)}"/>
+                    <input type="hidden" name="bandNumber" value="${carlos:forHtmlAttribute(preview.bandNumber)}"/>
+                    <input type="hidden" name="patientPhone" value="${carlos:forHtmlAttribute(msgTel)}: ${carlos:forHtmlAttribute(preview.patientPhone)}"/>
+                    <input type="hidden" name="rxDate" value="${carlos:forHtmlAttribute(preview.rxDateHidden)}"/>
+                    <input type="hidden" name="sigDoctorName" value="${carlos:forHtmlAttribute(preview.doctorName)}"/>
+                </th>
+                <th id="rxContacts" class="rx-contacts">
+                    <div id="clinicAddress">
+                        <b><carlos:encode value="${preview.doctorName}" context="html"/></b><br>
+                        <c:choose>
+                            <c:when test="${empty preview.infirmaryAddress}">
+                                <span class="noprint"><carlos:encode value="${preview.clinicDisplayName}" context="html"/><br></span>
+                                <carlos:encode value="${preview.clinicAddress}" context="html"/><br>
+                                <carlos:encode value="${preview.clinicCity}" context="html"/>&nbsp;&nbsp;<carlos:encode value="${preview.clinicProvince}" context="html"/>&nbsp;&nbsp;<carlos:encode value="${preview.clinicPostal}" context="html"/>
+                                <c:if test="${not empty preview.pracNo}">
+                                    <br><fmt:message key="RxPreview.PractNo"/>:<carlos:encode value="${preview.pracNo}" context="html"/>
+                                </c:if>
                                 <br>
-                                &nbsp;<fmt:message key="RxPreview.PractNo"/> <carlos:encode value='<%= pracNo %>'/>
-                                <% } %>
-                            </td>
-                        </tr>
-
-                        <%
-                            if (bean.getStashSize() > 0) {
-                                rx = bean.getStashItem(0);
-                                if (!hasVoidedOrder && rePrint.equalsIgnoreCase("true") && rx != null) {
-                                    String originalPrintDate = Objects.toString(rx.getPrintDate(), "");
-                        %>
-                        <tr>
-                            <td colspan="2">
-                                        <span style="float:right; font-size:10px;">
-                                            <fmt:message key="RxPreview.msgReprintBy"/> <carlos:encode value='<%= reprintedBy %>' context="html"/> <br>
-                                            <fmt:message key="RxPreview.msgOrigPrinted"/>:&nbsp;<% if (originalPrintDate.isEmpty()) { %>
-                                                <fmt:message key="WriteScript.msgUnknown"/>
-                                            <% } else { %>
-                                                <carlos:encode value='<%= originalPrintDate %>' context="html"/>
-                                            <% } %><br>
-                                            <fmt:message key="RxPreview.msgTimesPrinted"/>:&nbsp;<%=String.valueOf(rx.getNumPrints())%>
-                                        </span>
-                                <input type="hidden" name="origPrintDate" value="<carlos:encode value='<%= originalPrintDate %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="numPrints" value="<%=String.valueOf(rx.getNumPrints())%>"/>
-                                <input type="hidden" name="rxReprint" value="true"/>
-                            </td>
-                        </tr>
-                        <%
-                                }
-                            }
-                        %>
-
-                        </tfoot>
-                        <tbody>
-                        <%
-                            String strRx = "";
-                            StringBuffer strRxNoNewLines = new StringBuffer();
-
-                            for (i = 0; i < bean.getStashSize(); i++) {
-                                rx = bean.getStashItem(i);
-                                boolean lastDrug = i == bean.getStashSize() - 1;
-                                // The outline is the stored drug name and instructions, kept raw; it is encoded here,
-                                // once, line by line (#3952).
-                                String rawOutLine = rx.getFullOutLine();
-                                String fullOutLine = RxPrescriptionData.fullOutLineToHtml(rawOutLine);
-
-                                if (rawOutLine == null || rawOutLine.length() <= 6) {
-                                    io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
-                                    fullOutLine = "<span style=\"color:red;font-size:16;font-weight:bold\">An error occurred, please write a new prescription.</span><br />" + fullOutLine;
-                                }
-                        %>
-                        <%-- Keep the final medication with notes, QR and configured footer when they fit. --%>
-                        <% if (lastDrug) { %>
-                        </tbody>
-                        <tbody class="rxExtras">
-                        <% } %>
-                        <tr style="page-break-inside: avoid;">
-                            <td colspan="2">
-                                <% if (lastDrug && !hasVoidedOrder && PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) {
-                                    String scriptId = SafeEncode.forUriComponent(bean.getStashItem(0).getScript_no());
-                                %>
-                                <img id="prescriptionQr" hidden data-url="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"
-                                     alt="qr_code"/>
-                                <% } %>
-                                <%-- Keep each reviewed line separate, even if its instructions contain blank lines. --%>
-                                <input type="hidden" name="previewMedication" value="<carlos:encode value='<%= rawOutLine %>' context="htmlAttribute"/>"/>
-                                <div class="rx-directions"><%=fullOutLine%></div>
-                            </td>
-                        </tr>
-
-                        <%
-                                strRx += rx.getFullOutLine() + ";;";
-                                strRxNoNewLines.append(rx.getFullOutLine().replaceAll(";", " ") + "\n");
-                            }
-                            /*
-                             * ";" is the stash's internal line separator; FrmCustomedPDFServlet splits the
-                             * posted rx parameter on the platform line separator (";;" -> blank line between
-                             * scripts). This must be computed here in the scriptlet: writing the replaceAll
-                             * with a "\\\n" literal inline in the <carlos:encode> value attribute goes through
-                             * JSP tag-attribute unquoting, which turns the intended newline into a literal
-                             * "n" — the servlet then finds no line breaks and renders the prescription body
-                             * empty (drug/instructions/quantity silently missing from printed and faxed PDFs).
-                             */
-                            String strRxForPdf = strRx.replace(";", System.getProperty("line.separator"));
-                        %>
-                        <tr>
-                            <% if (hasVoidedOrder) {
-                                // History has no editor. Keep this text bound to the same saved rows,
-                                // even when the parent still holds an older, editable preview.
-                                String historyComment = previewSnapshot != null ? previewSnapshot.comment()
-                                        : reprintEntry != null ? reprintEntry.comment() : "";
-                            %>
-                            <td colspan="2" style="white-space: pre-wrap"><carlos:encode value='<%= historyComment %>' context="html"/></td>
-                            <% } else { %>
-                            <td colspan="2" id="additNotes"></td>
-                            <% } %>
-                        </tr>
-
-                        <input type="hidden" name="rx"
-                               value="<carlos:encode value='<%= strRxForPdf %>' context="htmlAttribute"/>"/>
-                        <input type="hidden" name="rx_no_newlines"
-                               value="<carlos:encode value='<%= strRxNoNewLines.toString() %>' context="htmlAttribute"/>"/>
-                        <input type="hidden" name="additNotes" value=""/>
-                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER") != null) {
-                            out.write(io.github.carlos_emr.CarlosProperties.getInstance().getProperty("RX_FOOTER"));
-                        } %>
-
-                        <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT").length() > 0) { %>
-                        <tr class="rx-promotion">
-                            <td colspan="2" style="font-size: 9px">
-                                <%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") %>
-                            </td>
-                        </tr>
-                        <% } %>
-                        </tbody>
-                    </table>
-        <div class="noprint" id="faxDisclaimer" hidden><carlos:encode value='<%= CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "") %>' context="html"/></div>
+                                <fmt:message key="RxPreview.msgTel"/>: <carlos:encode value="${preview.clinicPhone}" context="html"/><br>
+                                <c:if test="${preview.rxFaxEnabled}">
+                                    <fmt:message key="RxPreview.msgFax"/>: <carlos:encode value="${preview.clinicFax}" context="html"/><br>
+                                </c:if>
+                            </c:when>
+                            <c:otherwise>
+                                <carlos:encode value="${preview.infirmaryAddress}" context="html"/><br>
+                                <fmt:message key="RxPreview.msgTel"/>: <carlos:encode value="${preview.clinicPhone}" context="html"/><br>
+                                <c:if test="${preview.rxFaxEnabled}">
+                                    <fmt:message key="RxPreview.msgFax"/>: <carlos:encode value="${preview.clinicFax}" context="html"/>
+                                </c:if>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                </th>
+            </tr>
+            <tr>
+                <th colspan="2">
+                    <span style="float: left">
+                        <span class="noprint"><carlos:encode value="${preview.patientFirstName}" context="html"/> <carlos:encode value="${preview.patientSurname}" context="html"/></span>
+                        <c:choose>
+                            <c:when test="${preview.showPatientDob}">
+                                <fmt:message key="RxPreview.msgDOB"/> <carlos:encode value="${preview.patientDob}" context="html"/><br>
+                            </c:when>
+                            <c:otherwise>
+                                <br class="noprint">
+                            </c:otherwise>
+                        </c:choose>
+                        <carlos:encode value="${preview.patientAddress}" context="html"/><br>
+                        <carlos:encode value="${preview.patientCityPostal}" context="html"/><br>
+                        <carlos:encode value="${preview.patientPhone}" context="html"/><br>
+                        <c:if test="${preview.showRxBandNumber and not empty preview.bandNumber}">
+                            <span class="rx-paper-only"><br/>
+                                <b><fmt:message key="io.github.carlos_emr.carlos.rx.bandNumber"/></b>
+                                <carlos:encode value="${preview.bandNumber}" context="html"/>
+                            </span>
+                        </c:if>
+                        <b>
+                            <c:if test="${preview.showRxHin}">
+                                <fmt:message key="io.github.carlos_emr.carlos.rx.hin"/><carlos:encode value="${preview.patientHin}" context="html"/>
+                            </c:if>
+                        </b><br>
+                    </span>
+                    <span class="noprint" style="float:right">
+                        <carlos:encode value="${preview.rxDateLong}" context="html"/>
+                    </span>
+                    <div id="pharmInfo"></div>
+                </th>
+            </tr>
+            </tbody>
+            <tfoot>
+            <c:if test="${not preview.hasVoidedOrder}">
+                <tr>
+                    <td><fmt:message key="RxPreview.msgSignature"/>:</td>
+                    <td style="border-bottom: 2px solid;">
+                        <img id="signature" data-signature-id="${carlos:forHtmlAttribute(preview.signatureId)}"
+                             style="width:300px; height:60px" src="${carlos:forHtmlAttribute(preview.signatureUrl)}"
+                             alt="digital_signature"/>
+                        <input type="hidden" name="imgFile" id="imgFile" value=""/>
+                        &nbsp;
+                    </td>
+                </tr>
+            </c:if>
+            <tr>
+                <td>
+                    <%-- Topaz signature pad support removed - HTML5 signature capture is now standard --%>
+                </td>
+                <td>
+                    &nbsp; <carlos:encode value="${preview.doctorName}" context="html"/>
+                    <c:if test="${not empty preview.pracNo and preview.pracNo ne 'null'}">
+                        <br>
+                        &nbsp;<fmt:message key="RxPreview.PractNo"/> <carlos:encode value="${preview.pracNo}" context="html"/>
+                    </c:if>
+                </td>
+            </tr>
+            <c:if test="${preview.reprint}">
+                <tr>
+                    <td colspan="2">
+                        <span style="float:right; font-size:10px;">
+                            <fmt:message key="RxPreview.msgReprintBy"/> <carlos:encode value="${preview.reprintedBy}" context="html"/> <br>
+                            <fmt:message key="RxPreview.msgOrigPrinted"/>:&nbsp;<c:choose>
+                                <c:when test="${empty preview.originalPrintDate}">
+                                    <fmt:message key="WriteScript.msgUnknown"/>
+                                </c:when>
+                                <c:otherwise>
+                                    <carlos:encode value="${preview.originalPrintDate}" context="html"/>
+                                </c:otherwise>
+                            </c:choose><br>
+                            <fmt:message key="RxPreview.msgTimesPrinted"/>:&nbsp;<carlos:encode value="${preview.numPrints}" context="html"/>
+                        </span>
+                        <input type="hidden" name="origPrintDate" value="${carlos:forHtmlAttribute(preview.originalPrintDate)}"/>
+                        <input type="hidden" name="numPrints" value="${carlos:forHtmlAttribute(preview.numPrints)}"/>
+                        <input type="hidden" name="rxReprint" value="true"/>
+                    </td>
+                </tr>
+            </c:if>
+            </tfoot>
+            <tbody>
+            <c:forEach var="med" items="${preview.medications}">
+                <c:if test="${med.lastDrug}">
+                    </tbody>
+                    <tbody class="rxExtras">
+                </c:if>
+                <tr style="page-break-inside: avoid;">
+                    <td colspan="2">
+                        <c:if test="${med.showQr}">
+                            <img id="prescriptionQr" hidden="hidden" data-url="${carlos:forHtmlAttribute(med.qrUrl)}" alt="qr_code"/>
+                        </c:if>
+                        <input type="hidden" name="previewMedication" value="${carlos:forHtmlAttribute(med.rawOutLine)}"/>
+                        <div class="rx-directions">
+                            <c:if test="${med.error}">
+                                <span style="color:red;font-size:16px;font-weight:bold">An error occurred, please write a new prescription.</span><br />
+                            </c:if>
+                            <c:forEach var="line" items="${med.lines}" varStatus="lineStatus"><carlos:encode value="${line}" context="html"/><c:if test="${not lineStatus.last}"><br /></c:if></c:forEach>
+                        </div>
+                    </td>
+                </tr>
+            </c:forEach>
+            <tr>
+                <c:choose>
+                    <c:when test="${preview.hasVoidedOrder}">
+                        <td colspan="2" style="white-space: pre-wrap"><carlos:encode value="${preview.historyComment}" context="html"/></td>
+                    </c:when>
+                    <c:otherwise>
+                        <td colspan="2" id="additNotes"></td>
+                    </c:otherwise>
+                </c:choose>
+            </tr>
+            <input type="hidden" name="rx" value="${carlos:forHtmlAttribute(preview.rxForPdf)}"/>
+            <input type="hidden" name="rx_no_newlines" value="${carlos:forHtmlAttribute(preview.rxNoNewlines)}"/>
+            <input type="hidden" name="additNotes" value=""/>
+            <c:forEach var="footerRow" items="${preview.rxFooterRows}">
+                <c:choose>
+                    <c:when test="${not empty footerRow.cssClass}"><tr class="${carlos:forHtmlAttribute(footerRow.cssClass)}"></c:when>
+                    <c:otherwise><tr></c:otherwise>
+                </c:choose>
+                    <c:forEach var="footerCell" items="${footerRow.cells}">
+                        <c:choose>
+                            <c:when test="${not empty footerCell.colspan and not empty footerCell.cssClass}">
+                                <td colspan="${carlos:forHtmlAttribute(footerCell.colspan)}" class="${carlos:forHtmlAttribute(footerCell.cssClass)}"><carlos:encode value="${footerCell.text}" context="html"/></td>
+                            </c:when>
+                            <c:when test="${not empty footerCell.colspan}">
+                                <td colspan="${carlos:forHtmlAttribute(footerCell.colspan)}"><carlos:encode value="${footerCell.text}" context="html"/></td>
+                            </c:when>
+                            <c:when test="${not empty footerCell.cssClass}">
+                                <td class="${carlos:forHtmlAttribute(footerCell.cssClass)}"><carlos:encode value="${footerCell.text}" context="html"/></td>
+                            </c:when>
+                            <c:otherwise>
+                                <td><carlos:encode value="${footerCell.text}" context="html"/></td>
+                            </c:otherwise>
+                        </c:choose>
+                    </c:forEach>
+                </tr>
+            </c:forEach>
+            <c:if test="${not empty preview.promoText}">
+                <tr class="rx-promotion">
+                    <td colspan="2" style="font-size: 9px">
+                        <carlos:encode value="${preview.promoText}" context="html"/>
+                    </td>
+                </tr>
+            </c:if>
+            </tbody>
+        </table>
+        <div class="noprint" id="faxDisclaimer" hidden="hidden"><carlos:encode value="${preview.faxDisclaimer}" context="html"/></div>
     </form>
     </body>
 </html>

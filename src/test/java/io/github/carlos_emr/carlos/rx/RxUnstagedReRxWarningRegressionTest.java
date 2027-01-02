@@ -28,21 +28,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxUnstagedReRxWarningRegressionTest {
 
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
+    private static final Path SEARCH_DRUG_JS = Path.of("src/main/webapp/js/rx/searchDrug.js");
     private static final String SINGLE = "SearchDrug.js.unstagedReRxSingle";
     private static final String MULTIPLE = "SearchDrug.js.unstagedReRxMultiple";
 
     @Test
     @DisplayName("should show each locale's sentence as it is, with no English word added")
     void shouldShowLocaleSentenceAsIs_whenBuildingWarning() throws IOException {
-        String source = Files.readString(SEARCH_DRUG_JSP, StandardCharsets.UTF_8);
-        int start = source.indexOf("function buildConfirmationMessage(count) {");
+        String jsp = Files.readString(SEARCH_DRUG_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(SEARCH_DRUG_JS, StandardCharsets.UTF_8);
+        int start = js.indexOf("function buildConfirmationMessage(count) {");
         assertThat(start).isPositive();
-        String builder = source.substring(start, source.indexOf("\n    }", start));
+        String builder = js.substring(start, js.indexOf("\n    }", start));
 
-        assertThat(builder).doesNotContain("\"There \"")
-                .contains("return statusMessage + \"\\n\" + SAVE_WARNING + \"\\n\" + SAVE_PROMPT;");
+        assertThat(jsp)
+                .contains("<carlos:script src=\"/js/rx/searchDrug.js\" defer=\"defer\"/>")
+                .contains("<fmt:message key=\"" + SINGLE + "\" var=\"msg_unstagedReRxSingle\"/>")
+                .contains("<fmt:message key=\"" + MULTIPLE + "\" var=\"msg_unstagedReRxMultiple\"/>")
+                .contains("data-msg-unstaged-re-rx-single=\"${carlos:forHtmlAttribute(msg_unstagedReRxSingle)}\"")
+                .contains("data-msg-unstaged-re-rx-multiple=\"${carlos:forHtmlAttribute(msg_unstagedReRxMultiple)}\"");
+        assertThat(builder)
+                .doesNotContain("\"There \"")
+                .doesNotContain("'There '")
+                .contains("? jsMsg.unstagedReRxSingle")
+                .contains(": jsMsg.unstagedReRxMultiple.replace('{0}', count);")
+                .contains("return statusMessage + '\\n' + jsMsg.saveWarning + '\\n' + jsMsg.savePrompt;");
         // The count still goes in by replacing the literal {0} in the page's copy of the key.
-        assertThat(source).contains("MULTIPLE: (count) => jsMsg.unstagedReRxMultiple.replace('{0}', count)");
+        assertThat(js)
+                .contains("unstagedReRxSingle: ds.msgUnstagedReRxSingle || '',")
+                .contains("unstagedReRxMultiple: ds.msgUnstagedReRxMultiple || '',");
     }
 
     @Test

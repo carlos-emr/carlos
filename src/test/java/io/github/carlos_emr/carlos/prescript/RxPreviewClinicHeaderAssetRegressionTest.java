@@ -58,6 +58,22 @@ class RxPreviewClinicHeaderAssetRegressionTest {
 
     private static final Path PREVIEW2_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "Preview2.jsp");
+    private static final Path CARLOSRX_PREVIEW2_JSP =
+            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "carlosrx", "Preview2.jsp");
+    private static final Path VIEW_SCRIPT2_JSP =
+            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "ViewScript2.jsp");
+    private static final Path CARLOSRX_VIEW_SCRIPT2_JSP =
+            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "carlosrx", "ViewScript2.jsp");
+    private static final Path RX_VIEW_SCRIPT_JS =
+            Path.of("src", "main", "webapp", "js", "rx", "viewScript.js");
+    private static final Path CARLOSRX_VIEW_SCRIPT_JS =
+            Path.of("src", "main", "webapp", "js", "carlosrx", "viewScript.js");
+    private static final Path PREVIEW_ASSEMBLER = Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "prescript", "web",
+            "RxPreviewViewModelAssembler.java");
+    private static final Path VIEW_SCRIPT_ASSEMBLER = Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "prescript", "web",
+            "RxViewScriptViewModelAssembler.java");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -71,48 +87,86 @@ class RxPreviewClinicHeaderAssetRegressionTest {
     @Test
     @DisplayName("should resolve both satellite address label bundles from the supported browser language")
     void shouldResolveSatelliteLabels_whenPrimaryBrowserLanguageIsUnsupported() throws IOException {
-        String page = executableJsp(read(Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp")));
-        assertThat(page).doesNotContain("getBundle(\"oscarResources\", request.getLocale())");
-        assertThat(page.split(java.util.regex.Pattern.quote(
-                "io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request)"), -1))
-                .hasSize(3);
+        String assembler = read(VIEW_SCRIPT_ASSEMBLER);
+        String rxPage = executableJsp(read(VIEW_SCRIPT2_JSP));
+        String carlosRxPage = executableJsp(read(CARLOSRX_VIEW_SCRIPT2_JSP));
+
+        assertThat(assembler)
+                .doesNotContain("getBundle(\"oscarResources\", request.getLocale())")
+                .contains("LocaleUtils.getBundle(LocaleUtils.resolveBundleLocale(request))")
+                .contains("if (multisites)")
+                .contains("clinicSatelliteName");
+        assertThat(rxPage).doesNotContain("getBundle(\"oscarResources\", request.getLocale())");
+        assertThat(carlosRxPage).doesNotContain("getBundle(\"oscarResources\", request.getLocale())");
     }
 
     @Test
     void shouldRenderReadOnlyNotesFromTheSameSnapshot_whenThePreviewIsVoided() throws IOException {
-        Path pages = PREVIEW2_JSP.getParent().resolveSibling("carlosrx");
-        String preview = executableJsp(read(pages.resolve("Preview2.jsp")));
-        assertThat(preview).contains("previewSnapshot.comment()", "reprintEntry.comment()",
-                "value='<%= historyComment %>' context=\"html\"");
-        String controls = executableJsp(read(pages.resolve("ViewScript2.jsp")));
-        assertThat(controls).contains("if (notes) notes.readOnly = true;", "if (!hasPreview) return false;");
+        String assembler = read(PREVIEW_ASSEMBLER);
+        String preview = executableJsp(read(CARLOSRX_PREVIEW2_JSP));
+        String controlsJsp = executableJsp(read(CARLOSRX_VIEW_SCRIPT2_JSP));
+        String controlsJs = read(CARLOSRX_VIEW_SCRIPT_JS);
+
+        assertThat(assembler).contains("previewSnapshot.comment()", "reprintEntry.comment()");
+        assertThat(preview).contains("<c:when test=\"${preview.hasVoidedOrder}\">",
+                "<carlos:encode value=\"${preview.historyComment}\" context=\"html\"/>");
+        assertThat(controlsJsp).contains("/js/carlosrx/viewScript.js");
+        assertThat(controlsJs)
+                .contains("if (notes) {\n                notes.readOnly = true;\n            }")
+                .contains("function addNotes() {\n        if (!window.hasPreview) {\n            return false;\n        }");
     }
 
     @Test
     void shouldLeaveLineEndingsToFormSubmission_whenReprintingSavedNotes() throws IOException {
-        String page = executableJsp(read(PREVIEW2_JSP.getParent().resolveSibling("carlosrx").resolve("ViewScript2.jsp")));
-        assertThat(page).contains("notesInput.value = initialComment;")
+        String controlsJsp = executableJsp(read(CARLOSRX_VIEW_SCRIPT2_JSP));
+        String controlsJs = read(CARLOSRX_VIEW_SCRIPT_JS);
+
+        assertThat(controlsJsp).contains("/js/carlosrx/viewScript.js");
+        assertThat(controlsJs)
+                .contains("notesInput.value = initialComment;")
                 .doesNotContain("initialComment.replace(", "additNotesInput.value =");
     }
 
     @Test
     void shouldPreserveEncodedSatelliteFields_onPrintAndFaxWire() throws IOException {
-        String page = executableJsp(read(PREVIEW2_JSP.resolveSibling("ViewScript2.jsp")));
-        assertThat(page).contains("scAddress = \"<carlos:encode value='<%= (String)vecAddress.get(i) %>' context=\"uriComponent\"/>");
-        assertThat(page).doesNotContain("StringEscapeUtils.unescapeHtml4((String)vecAddress.get(i))");
+        String assembler = read(VIEW_SCRIPT_ASSEMBLER);
+        String rxPage = executableJsp(read(VIEW_SCRIPT2_JSP));
+        String rxJs = read(RX_VIEW_SCRIPT_JS);
+        String carlosRxJs = read(CARLOSRX_VIEW_SCRIPT_JS);
+
+        assertThat(assembler)
+                .contains("RxSatelliteClinicAddress.html(", "config.put(\"satelliteAddresses\", vecAddressHtml);")
+                .doesNotContain("unescapeHtml4");
+        assertThat(rxPage)
+                .contains("data-config=\"${carlos:forHtmlAttribute(viewScript.configJson)}\"", "/js/rx/viewScript.js")
+                .doesNotContain("unescapeHtml4");
+        assertThat(rxJs).contains("scAddress = encodeURIComponent(satelliteAddresses[idx]);");
+        assertThat(carlosRxJs).contains("scAddress = encodeURIComponent(satelliteAddresses[idx]);");
     }
 
     @Test
     @DisplayName("should convert the clinic header's <br> joins with a literal newline, not a regex replacement")
     void shouldConvertHeaderBreaks_withLiteralNewline() throws IOException {
-        String page = executableJsp(read(PREVIEW2_JSP));
+        String assembler = read(PREVIEW_ASSEMBLER);
+        String rxPreview = executableJsp(read(PREVIEW2_JSP));
+        String carlosRxPreview = executableJsp(read(CARLOSRX_PREVIEW2_JSP));
 
-        assertThat(page)
-                .as("clinicName is fed to the PDF servlet with real line breaks")
-                .contains("clinicTitle.replace(\"<br>\", \"\\n\")");
+        assertThat(assembler)
+                .as("clinicTitleHidden is assembled with literal newlines for the PDF servlet")
+                .contains("String clinicTitleHidden = (clinicDisplayName + \"\\n\"")
+                .contains("provider.getClinicAddress(), \"\") + \"\\n\"");
+        assertThat(assembler.replaceAll("\\s+", ""))
+                .doesNotContain("replaceAll(\"(<br>)\"");
+        assertThat(rxPreview)
+                .as("clinicName hidden input is bound directly from clinicTitleHidden")
+                .contains("<input type=\"hidden\" name=\"clinicName\" value=\"${carlos:forHtmlAttribute(preview.clinicTitleHidden)}\"/>");
+        assertThat(carlosRxPreview)
+                .contains("<input type=\"hidden\" name=\"clinicName\" value=\"${carlos:forHtmlAttribute(preview.clinicTitleHidden)}\"/>");
         // Whitespace-insensitive: the regex form must not come back in any layout. Inside a JSP
         // attribute, \\\n compiles to a replacement of backslash + n, i.e. the letter n.
-        assertThat(page.replaceAll("\\s+", ""))
+        assertThat(rxPreview.replaceAll("\\s+", ""))
+                .doesNotContain("clinicTitle.replaceAll(\"(<br>)\"");
+        assertThat(carlosRxPreview.replaceAll("\\s+", ""))
                 .doesNotContain("clinicTitle.replaceAll(\"(<br>)\"");
     }
 }

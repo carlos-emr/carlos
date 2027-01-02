@@ -26,13 +26,14 @@
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setLocale value="${ereferralLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(ereferralLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="ereferral.workqueue.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-4">
@@ -147,6 +148,6 @@
         </nav>
     </c:if>
 </main>
-<script src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
+<carlos:script src="/js/integration/ereferral-ui.js" defer="defer"/>
 </body>
 </html>

@@ -133,7 +133,7 @@ class CaseNoteTextareaWrapRegressionTest {
 
         // Whitespace between the value and </textarea> is textarea content: it was appended to
         // the note on every save from this form.
-        assertThat(jsp).contains("${carlos:forHtmlContent(caseManagementEntryForm.caseNote.note)}</textarea>");
+        assertThat(jsp).contains("${carlos:forHtmlContent(page.noteText)}</textarea>");
     }
 
     @Test

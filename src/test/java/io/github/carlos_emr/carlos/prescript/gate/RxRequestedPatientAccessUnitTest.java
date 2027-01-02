@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -54,10 +55,25 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSideMenuController;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.web.ChartDrugProfileViewModel;
+import io.github.carlos_emr.carlos.prescript.web.ChartDrugProfileViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.web.DrugInformationController;
 import io.github.carlos_emr.carlos.prescript.web.DrugProfileController;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfileOutcome;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfilePrintViewModel;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfilePrintViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.MedicationListViewModel;
+import io.github.carlos_emr.carlos.prescript.web.MedicationListViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
+import io.github.carlos_emr.carlos.prescript.web.PreviousPrintsViewModel;
+import io.github.carlos_emr.carlos.prescript.web.PreviousPrintsViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController;
+import io.github.carlos_emr.carlos.prescript.web.RenalDosingViewModel;
+import io.github.carlos_emr.carlos.prescript.web.RenalDosingViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.RxPreviewViewModel;
+import io.github.carlos_emr.carlos.prescript.web.RxPreviewViewModelAssembler;
+import io.github.carlos_emr.carlos.prescript.web.StaticScriptViewModel;
+import io.github.carlos_emr.carlos.prescript.web.StaticScriptViewModelAssembler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -103,6 +119,35 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(UserPropertyDAO.class);
+        MedicationListViewModelAssembler medicationLists =
+                createAndRegisterMock(MedicationListViewModelAssembler.class);
+        when(medicationLists.assemble(any(), any(), anyBoolean()))
+                .thenReturn(new DrugProfileOutcome.Ready<>(mock(MedicationListViewModel.class)));
+        ChartDrugProfileViewModelAssembler chartProfiles =
+                createAndRegisterMock(ChartDrugProfileViewModelAssembler.class);
+        when(chartProfiles.assemble(any(), any()))
+                .thenReturn(new DrugProfileOutcome.Ready<>(mock(ChartDrugProfileViewModel.class)));
+        DrugProfilePrintViewModelAssembler printProfiles =
+                createAndRegisterMock(DrugProfilePrintViewModelAssembler.class);
+        when(printProfiles.assemble(any(), any(), anyBoolean()))
+                .thenReturn(new DrugProfileOutcome.Ready<>(mock(DrugProfilePrintViewModel.class)));
+        PreviousPrintsViewModelAssembler previousPrints =
+                createAndRegisterMock(PreviousPrintsViewModelAssembler.class);
+        when(previousPrints.assemble(any(), any(), anyBoolean()))
+                .thenReturn(new DrugProfileOutcome.Ready<>(mock(PreviousPrintsViewModel.class)));
+        StaticScriptViewModelAssembler staticScripts =
+                createAndRegisterMock(StaticScriptViewModelAssembler.class);
+        when(staticScripts.assemble(any(), any(), anyBoolean()))
+                .thenReturn(new DrugProfileOutcome.Ready<>(mock(StaticScriptViewModel.class)));
+        RenalDosingViewModelAssembler renalDosing =
+                createAndRegisterMock(RenalDosingViewModelAssembler.class);
+        when(renalDosing.assemble(any(), any(), any(), any()))
+                .thenReturn(new RenalDosingViewModelAssembler.AssemblyResult(
+                        RenalDosingViewModelAssembler.ResultState.AVAILABLE, false, mock(RenalDosingViewModel.class)));
+        RxPreviewViewModelAssembler previewAssembler =
+                createAndRegisterMock(RxPreviewViewModelAssembler.class);
+        when(previewAssembler.assemble(any(), any(), any(), any(), anyBoolean()))
+                .thenReturn(new RxPreviewViewModelAssembler.AssemblyResult(mock(RxPreviewViewModel.class), null, null));
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);
@@ -111,7 +156,8 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "{1}")
     @MethodSource("patientPages")
     void shouldShowThePage_whenTheUserMayReadThePatient(Class<?> controller, String address, String page) throws Exception {
-        MockHttpServletResponse response = get(controller, address, Map.of("demographicNo", "42"), false);
+        boolean needsOpenWorkspace = controller == PrintedPrescriptionController.class;
+        MockHttpServletResponse response = get(controller, address, Map.of("demographicNo", "42"), needsOpenWorkspace);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo(page);
@@ -218,6 +264,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     private static void open(MockHttpServletRequest request, int demographicNo) {
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(demographicNo);
+        bean.setProviderNo("999998");
         RxSessionBeanResolver.register(request.getSession(), bean);
     }
 

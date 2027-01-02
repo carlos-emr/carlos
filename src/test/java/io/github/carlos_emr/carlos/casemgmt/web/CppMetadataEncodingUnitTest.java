@@ -34,8 +34,9 @@ class CppMetadataEncodingUnitTest {
         Path root = Path.of(System.getProperty("basedir", System.getProperty("user.dir")));
         Path script = root.resolve("src/main/webapp/js/newCaseManagementView.js");
         String jsp = Files.readString(root.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp"));
-        assertThat(jsp).contains("val = SafeEncode.forUriComponent(cme.getValue());")
-                .contains("value='<%= strNoteExts %>' context=\"javaScriptAttribute\"");
+        String model = Files.readString(root.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CppBoxViewModel.java"));
+        assertThat(model).contains("val = SafeEncode.forUriComponent(cme.getValue());");
+        assertThat(jsp).contains("data-note-exts=\"${carlos:forHtmlAttribute(note.noteExts)}\"");
         String relationship = "sibling; 50% + review";
         String fields = "Treatment;" + SafeEncode.forUriComponent(value)
                 + ";Relationship;" + SafeEncode.forUriComponent(relationship) + ";Start Date;2024-05";

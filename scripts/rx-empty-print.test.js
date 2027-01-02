@@ -5,20 +5,22 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
-const start = jsp.indexOf('function printIframe(');
-const end = jsp.indexOf('function printPaste2Parent(', start);
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/viewScript.js'), 'utf8');
+const start = js.indexOf('function printIframe(');
+const end = js.indexOf('function printPaste2Parent(', start);
 assert(start >= 0 && end > start);
-const printSource = jsp.slice(start, end);
+const printSource = js.slice(start, end);
 
 for (const scenario of ['uninitialized', 'empty', 'missing-frame', 'ready', 'legacy-browser']) {
   test(`ordinary prescription print handles ${scenario} preview without a missing-frame exception`, () => {
     const calls = [];
     const unload = () => {};
-    const context = vm.createContext({notesConflict: false,
+    const context = vm.createContext({notesConflict: false, msgs: {},
       frames: {}, navigator: { appName: scenario === 'legacy-browser' ? 'Microsoft Internet Explorer' : 'Netscape' },
-      window: { onbeforeunload: unload }, alert() { calls.push('alert'); },
+      onbeforeunload: unload, alert() { calls.push('alert'); },
       self: { focus() { calls.push('self-focus'); } },
     });
+    context.window = context;
     if (scenario !== 'uninitialized') context.hasPreview = scenario !== 'empty';
     if (['ready', 'legacy-browser'].includes(scenario)) {
       context.frames.preview = { document: { getElementById() { return {}; } }, focus() { calls.push('preview-focus'); }, print() { calls.push('print'); } };
@@ -37,15 +39,14 @@ for (const scenario of ['uninitialized', 'empty', 'missing-frame', 'ready', 'leg
 }
 
 test('ordinary Print is server-rendered disabled when no prescription preview exists', () => {
-  assert.match(jsp, /id="printButton"\s+<%= !previewAvailable \? "disabled='true'" : "" %>/);
+  assert.match(jsp, /id="printButton"\s+<c:if test="\$\{not viewScript\.previewAvailable\}">disabled="disabled"<\/c:if>/);
 });
 
-const commentStart = jsp.indexOf('function setComment(');
-const commentEnd = jsp.indexOf('function setDefaultAddr(', commentStart);
+const commentStart = js.indexOf('function setComment(');
+const commentEnd = js.indexOf('function setDefaultAddr(', commentStart);
 assert(commentStart >= 0 && commentEnd > commentStart);
 const literalComment = '  <img src=x onerror=alert(1)> & "clinical"\nnext line  ';
-const commentSource = jsp.slice(commentStart, commentEnd)
-  .replace("'<%=SafeEncode.forJavaScript(comment)%>'", JSON.stringify(literalComment));
+const commentSource = js.slice(commentStart, commentEnd);
 
 for (const scenario of ['empty', 'missing-frame', 'missing-document', 'missing-fields', 'inaccessible', 'ready']) {
   test(`initial prescription comment safely handles ${scenario} preview and stays literal`, () => {
@@ -63,7 +64,9 @@ for (const scenario of ['empty', 'missing-frame', 'missing-document', 'missing-f
       };
     }
     const context = vm.createContext({notesConflict: false, frames, hasPreview: scenario !== 'empty',
+      config: { comment: literalComment },
       document: { getElementById: () => null } });
+    context.window = context;
     vm.runInContext(commentSource, context);
     assert.doesNotThrow(() => context.setComment());
     if (scenario === 'ready') {
@@ -78,22 +81,23 @@ for (const scenario of ['empty', 'missing-frame', 'missing-document', 'missing-f
 }
 
 test('empty prescription address initialization returns before default-address and iframe access', () => {
-  const addressStart = jsp.indexOf('function addressSelect(');
-  const addressEnd = jsp.indexOf('function popupPrint(', addressStart);
-  const source = jsp.slice(addressStart, addressEnd);
-  assert.match(source, /function addressSelect\(rememberChoice\)\s*\{\s*if \(typeof hasPreview === 'undefined' \|\| !hasPreview \|\| !frames\['preview'\]\) return;/);
+  const addressStart = js.indexOf('function addressSelect(');
+  const addressEnd = js.indexOf('function popupPrint(', addressStart);
+  const source = js.slice(addressStart, addressEnd);
+  assert.match(source, /function addressSelect\(rememberChoice\)\s*\{\s*if \(!window\.hasPreview \|\| !window\.frames\.preview\) \{\s*return;\s*\}/);
 });
 
 test('only a hand-picked prescription address becomes the remembered default', () => {
   // Issue #4673: the page-load call must not store the address preselected for this patient's
   // visit site, or it becomes the default on the next patient's prescription.
-  const addressStart = jsp.indexOf('function addressSelect(');
-  const addressEnd = jsp.indexOf('function popupPrint(', addressStart);
-  const source = jsp.slice(addressStart, addressEnd);
-  assert.match(source, /if \(rememberChoice\) setDefaultAddr\(\);/);
-  assert.doesNotMatch(source.replace(/if \(rememberChoice\) setDefaultAddr\(\);/, ''), /setDefaultAddr\(\)/);
-  assert.match(jsp, /onload="addressSelect\(false\);showFaxWarning\(\);"/);
-  assert.match(jsp, /id="addressSel" onChange="addressSelect\(true\)"/);
+  const addressStart = js.indexOf('function addressSelect(');
+  const addressEnd = js.indexOf('function popupPrint(', addressStart);
+  const source = js.slice(addressStart, addressEnd);
+  assert.match(source, /if \(rememberChoice\) \{\s*setDefaultAddr\(\);\s*\}/);
+  assert.doesNotMatch(source.replace(/if \(rememberChoice\) \{\s*setDefaultAddr\(\);\s*\}/, ''), /setDefaultAddr\(\)/);
+  assert.match(js, /window\.addEventListener\('load', function \(\) \{\s*addressSelect\(false\);\s*showFaxWarning\(\);\s*\}\);/);
+  assert.match(jsp, /id="addressSel"[^>]*data-on-change="rx-view\.address-change"/);
+  assert.match(js, /'rx-view\.address-change': function \(\) \{\s*addressSelect\(true\);\s*\}/);
   assert.doesNotMatch(jsp, /session\.setAttribute\("RX_ADDR"/);
   assert.doesNotMatch(jsp, /"cur_appointment_no"/);
 });
@@ -103,7 +107,8 @@ for (const inaccessible of [false, true]) {
     const notice = {hidden: true}; const unload = () => {};
     const frame = {focus() { assert.fail('unfinished preview focused'); }, print() { assert.fail('unfinished preview printed'); }};
     Object.defineProperty(frame, 'document', {get() { if (inaccessible) throw new Error('unavailable'); return {getElementById() {return null;}}; }});
-    const context = vm.createContext({notesConflict: false,hasPreview: true, frames: {preview: frame}, document: {getElementById() {return notice;}}, window: {onbeforeunload: unload}});
+    const context = vm.createContext({notesConflict: false, hasPreview: true, frames: {preview: frame}, document: {getElementById() {return notice;}}, onbeforeunload: unload});
+    context.window = context;
     vm.runInContext(printSource, context);
     assert.doesNotThrow(() => context.printIframe());
     assert.equal(context.window.onbeforeunload, unload);

@@ -43,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -82,6 +83,11 @@ class RxChosenDrugUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         registerMock(AllergyDao.class, mock(AllergyDao.class));
         registerMock(PartialDateDao.class, mock(PartialDateDao.class));
+        RxSearchDrugViewModelAssembler searchDrugViewAssembler = mock(RxSearchDrugViewModelAssembler.class);
+        when(searchDrugViewAssembler.prepareView(any(), any(), anyBoolean()))
+                .thenAnswer(invocation -> Boolean.TRUE.equals(invocation.getArgument(2))
+                        ? "carlosrx/SearchDrug" : "rx/SearchDrug3");
+        registerMock(RxSearchDrugViewModelAssembler.class, searchDrugViewAssembler);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);

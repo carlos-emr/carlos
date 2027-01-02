@@ -22,53 +22,45 @@
 <%--
   Page role: gives the fields of a table their captions for the configured reports.
   Attributes: report, the one to go back to; tableName; fields, each with name and caption.
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <title><fmt:message key="report.reportFormCaption.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr bgcolor="#CCCCFF">
             <td>${carlos:forHtmlContent(report.reportName)} <fmt:message key="report.reportFormCaption.heading"/></td>
             <td width="10%" align="right" nowrap><a
-                    href="${pageContext.request.contextPath}/report/${tableName == 'demographic' ? 'ViewReportFormDemoConfig' : 'ViewReportFormConfig'}?id=${report.id}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormCaption.backToConfiguration"/></a></td>
+                    href="${pageContext.request.contextPath}/report/${tableName == 'demographic' ? 'ViewReportFormDemoConfig' : 'ViewReportFormConfig'}?id=${carlos:forUriComponent(report.id)}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormCaption.backToConfiguration"/></a></td>
         </tr>
     </table>
     <table width="70%" border="0" cellspacing="1" cellpadding="2">
         <c:forEach var="field" items="${fields}" varStatus="row">
+            <fmt:message key="${empty field.caption ? 'global.btnAdd' : 'report.reportFormCaption.button.update'}" var="captionBtnLabel"/>
             <tr bgcolor="${not empty field.caption ? 'gold' : row.index % 2 == 0 ? '#EEEEFF' : ''}">
                 <td width="50%"><input type="text" name="caption" form="caption${row.index}" size="36"
                                        value="${carlos:forHtmlAttribute(field.caption)}"/></td>
                 <td width="30%" nowrap>${carlos:forHtmlContent(field.name)}</td>
                 <td align="center">
                     <form id="caption${row.index}" method="post" action="${pageContext.request.contextPath}/report/ReportFormCaptionSave">
-                        <input type="hidden" name="id" value="${report.id}">
+                        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(report.id)}">
                         <input type="hidden" name="tableName" value="${carlos:forHtmlAttribute(tableName)}">
                         <input type="hidden" name="name" value="${carlos:forHtmlAttribute(field.name)}">
-                        <input type="submit" value="<fmt:message key="${empty field.caption ? 'global.btnAdd' : 'report.reportFormCaption.button.update'}"/>"/>
+                        <input type="submit" value="${carlos:forHtmlAttribute(captionBtnLabel)}"/>
                     </form>
                 </td>
             </tr>

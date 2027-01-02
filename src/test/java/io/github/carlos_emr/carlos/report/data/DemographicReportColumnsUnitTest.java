@@ -17,7 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Locale;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
@@ -25,6 +25,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.carlos_emr.carlos.report.pageUtil.DemographicReportViewModel;
+import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
+import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,8 +40,14 @@ class DemographicReportColumnsUnitTest {
     void shouldListExactlyThePageCheckboxes_forTheReportForm() throws IOException {
         Path page = Path.of(System.getProperty("basedir", "."),
                 "src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp");
-        List<String> posted = Pattern.compile("type=\"checkbox\" name=\"select\"[^>]*? value=\"([^\"]+)\"")
-                .matcher(Files.readString(page)).results().map(match -> match.group(1)).toList();
+        String jsp = Files.readString(page);
+        assertThat(jsp).contains("<c:forEach var=\"col\" items=\"${viewModel.selectColumns}\">",
+                "type=\"checkbox\" name=\"select\"",
+                "value=\"${carlos:forHtmlAttribute(col.value)}\"");
+
+        List<String> posted = buildViewModel().selectColumns().stream()
+                .map(DemographicReportViewModel.ColumnOption::value)
+                .toList();
         assertThat(posted).hasSize(29);
         assertThat(DemographicReportColumns.keys()).containsExactlyInAnyOrderElementsOf(posted);
         assertThat(posted).allSatisfy(key -> assertThat(RptDemographicColumnNames.getColumnTitle(key)).isNotBlank());
@@ -48,14 +58,27 @@ class DemographicReportColumnsUnitTest {
         String page = Files.readString(Path.of(System.getProperty("basedir", "."),
                 "src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp"));
         String list = StringUtils.substringBetween(page, "<select name=\"orderBy\"", "</select>");
-        List<String> offered = Pattern.compile("<option value=\"([^\"]+)\"").matcher(list).results()
-                .map(match -> match.group(1)).toList();
+        assertThat(list).contains("<c:forEach var=\"option\" items=\"${viewModel.orderByOptions}\">",
+                "<option value=\"${carlos:forHtmlAttribute(option.value)}\"");
+
+        List<String> offered = buildViewModel().orderByOptions().stream()
+                .map(DemographicReportViewModel.SelectOption::value)
+                .toList();
 
         assertThat(offered).hasSize(28).startsWith("0");
         assertThat(offered.subList(1, 28)).allSatisfy(title ->
                 assertThat(RptDemographicColumnNames.getOrder(title)).matches("d\\.[a-z0-9_]+|rand\\(\\)"));
         assertThat(RptDemographicColumnNames.getOrder("0")).isNull();
         assertThat(RptDemographicColumnNames.getOrder("Provider Name")).isNull();
+    }
+
+    private static DemographicReportViewModel buildViewModel() {
+        return DemographicReportViewModel.build(
+                new RptDemographicReport2Form(),
+                new DemographicReportLoader.Choices(List.of(), List.of(), List.of()),
+                false,
+                null,
+                Locale.ENGLISH);
     }
 
     @Test

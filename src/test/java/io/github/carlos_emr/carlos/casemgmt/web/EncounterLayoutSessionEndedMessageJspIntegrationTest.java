@@ -94,13 +94,15 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static UserPropertyDAO userProperties;
+    private static EchartDisplayPreferenceResolver preferences;
 
     @BeforeAll
     static void startServer() throws Exception {
-        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        userProperties = mock(UserPropertyDAO.class);
         when(userProperties.getProviderPropertiesAsMap(PROVIDER)).thenReturn(Map.of());
         // The eChart display preferences and the OSCAR 19 window title (#4741) read these.
-        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
+        preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         when(preferences.isOceanShown(any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
@@ -192,6 +194,8 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.setAttribute("page", EncounterLayoutViewModel.assemble(
+                request, login, null, PATIENT, null, userProperties, preferences, null, null));
     }
 
 }

@@ -97,8 +97,8 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(jsp)
                 .doesNotContain("<script", "fn:escapeXml(noteTxt)")
-                .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
-                .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
+                .contains("data-note-text=\"${carlos:forHtmlAttribute(issueList.noteText)}\"")
+                .contains("data-encounter-type=\"${carlos:forHtmlAttribute(issueList.encounterType)}\"");
         String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
         int initializer = linked.indexOf("function initializeNoteIssues() {");
         assertThat(initializer).isPositive();
@@ -117,7 +117,7 @@ class CaseManagementCppSaveRegressionTest {
         // note colour styling silently no-opped.
         assertThat(jsp)
                 .doesNotContain("<%=noteIndex%>")
-                .contains("data-index=\"${carlos:forHtmlAttribute(noteIndex)}\"");
+                .contains("data-index=\"${carlos:forHtmlAttribute(issueList.noteIndex)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("\"bgColour\" + data.index", "\"summary\" + data.index");
     }
@@ -195,19 +195,23 @@ class CaseManagementCppSaveRegressionTest {
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("${carlos:forHtmlContent(caseManagementEntryForm.caseNote.note)}")
-                .doesNotContain("${caseNote.note}");
+                .contains("${carlos:forHtmlContent(page.noteText)}")
+                .doesNotContain("${caseNote.note}", ">${page.noteText}<");
     }
 
     @Test
-    @DisplayName("the legacy entry view's autosave should post the note with encodeURIComponent")
+    @DisplayName("the legacy entry view's autosave should post the note with URLSearchParams")
     void shouldEncodeLegacyAutosaveNote_asOneParameter() throws IOException {
         // escape() leaves "+" alone and form decoding turns it into a space, so "H&P +1"
-        // arrived as "H&P  1" in the draft; encodeURIComponent keeps the note intact.
+        // arrived as "H&P  1" in the draft; URLSearchParams keeps the note intact.
         String jsp = Files.readString(CASE_MGMT_ENTRY_JSP, StandardCharsets.UTF_8);
+        String js = read(Path.of("src/main/webapp/js/casemgmt/caseManagementEntry.js"));
 
         assertThat(jsp)
-                .contains("\"&note=\" + encodeURIComponent(sentText)")
+                .contains("/js/casemgmt/caseManagementEntry.js")
+                .doesNotContain("<script", "escape(obj.value)");
+        assertThat(js)
+                .contains("new URLSearchParams()", "params.set('note', sentText);", "body: params")
                 .doesNotContain("escape(obj.value)");
     }
 
@@ -289,7 +293,7 @@ class CaseManagementCppSaveRegressionTest {
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
         assertThat(controller).contains("request.setAttribute(\"noteTxt\", noteTxt);");
-        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
+        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(issueList.savedNoteId)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")
                 .contains("noteContainer.id = \"nc\" + maxNcId;")

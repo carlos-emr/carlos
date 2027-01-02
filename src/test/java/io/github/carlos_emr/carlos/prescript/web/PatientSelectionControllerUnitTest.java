@@ -16,6 +16,7 @@ package io.github.carlos_emr.carlos.prescript.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -49,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -80,6 +82,11 @@ class PatientSelectionControllerUnitTest extends CarlosUnitTestBase {
         properties = createAndRegisterMock(UserPropertyDAO.class);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(PartialDateDao.class);
+        RxSearchDrugViewModelAssembler searchDrugViewAssembler =
+                createAndRegisterMock(RxSearchDrugViewModelAssembler.class);
+        when(searchDrugViewAssembler.prepareView(any(), any(), anyBoolean()))
+                .thenAnswer(invocation -> Boolean.TRUE.equals(invocation.getArgument(2))
+                        ? "carlosrx/SearchDrug" : "rx/SearchDrug3");
         when(rights.hasPrivilege(any(), anyString(), eq("r"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), eq(PATIENT))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(true);

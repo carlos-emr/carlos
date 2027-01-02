@@ -28,13 +28,14 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.admin.gatewayLog.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container-fluid py-4 px-4">
@@ -157,13 +158,13 @@
         <div class="d-flex gap-2">
             <c:if test="${oneIdGatewayPage gt 1}">
                 <a class="btn btn-outline-secondary btn-sm"
-                   href="${pageContext.request.contextPath}/admin/oneId/gatewayLog?page=${oneIdGatewayPage - 1}&amp;fromDate=<carlos:encode value='${not empty oneIdFromDate ? oneIdFromDate : param.fromDate}' context='uriComponent'/>&amp;toDate=<carlos:encode value='${not empty oneIdToDate ? oneIdToDate : param.toDate}' context='uriComponent'/>&amp;serviceCode=<carlos:encode value='${param.serviceCode}' context='uriComponent'/>&amp;outcomeCategory=<carlos:encode value='${param.outcomeCategory}' context='uriComponent'/>&amp;providerNo=<carlos:encode value='${param.providerNo}' context='uriComponent'/>&amp;demographicNo=<carlos:encode value='${param.demographicNo}' context='uriComponent'/>&amp;ref=<carlos:encode value='${param.ref}' context='uriComponent'/>">
+                   href="${pageContext.request.contextPath}/admin/oneId/gatewayLog?page=${carlos:forUriComponent(oneIdGatewayPage - 1)}&amp;fromDate=<carlos:encode value='${not empty oneIdFromDate ? oneIdFromDate : param.fromDate}' context='uriComponent'/>&amp;toDate=<carlos:encode value='${not empty oneIdToDate ? oneIdToDate : param.toDate}' context='uriComponent'/>&amp;serviceCode=<carlos:encode value='${param.serviceCode}' context='uriComponent'/>&amp;outcomeCategory=<carlos:encode value='${param.outcomeCategory}' context='uriComponent'/>&amp;providerNo=<carlos:encode value='${param.providerNo}' context='uriComponent'/>&amp;demographicNo=<carlos:encode value='${param.demographicNo}' context='uriComponent'/>&amp;ref=<carlos:encode value='${param.ref}' context='uriComponent'/>">
                     <fmt:message key="oneid.admin.gatewayLog.prev"/>
                 </a>
             </c:if>
             <c:if test="${oneIdGatewayPage lt oneIdGatewayTotalPages}">
                 <a class="btn btn-outline-secondary btn-sm"
-                   href="${pageContext.request.contextPath}/admin/oneId/gatewayLog?page=${oneIdGatewayPage + 1}&amp;fromDate=<carlos:encode value='${not empty oneIdFromDate ? oneIdFromDate : param.fromDate}' context='uriComponent'/>&amp;toDate=<carlos:encode value='${not empty oneIdToDate ? oneIdToDate : param.toDate}' context='uriComponent'/>&amp;serviceCode=<carlos:encode value='${param.serviceCode}' context='uriComponent'/>&amp;outcomeCategory=<carlos:encode value='${param.outcomeCategory}' context='uriComponent'/>&amp;providerNo=<carlos:encode value='${param.providerNo}' context='uriComponent'/>&amp;demographicNo=<carlos:encode value='${param.demographicNo}' context='uriComponent'/>&amp;ref=<carlos:encode value='${param.ref}' context='uriComponent'/>">
+                   href="${pageContext.request.contextPath}/admin/oneId/gatewayLog?page=${carlos:forUriComponent(oneIdGatewayPage + 1)}&amp;fromDate=<carlos:encode value='${not empty oneIdFromDate ? oneIdFromDate : param.fromDate}' context='uriComponent'/>&amp;toDate=<carlos:encode value='${not empty oneIdToDate ? oneIdToDate : param.toDate}' context='uriComponent'/>&amp;serviceCode=<carlos:encode value='${param.serviceCode}' context='uriComponent'/>&amp;outcomeCategory=<carlos:encode value='${param.outcomeCategory}' context='uriComponent'/>&amp;providerNo=<carlos:encode value='${param.providerNo}' context='uriComponent'/>&amp;demographicNo=<carlos:encode value='${param.demographicNo}' context='uriComponent'/>&amp;ref=<carlos:encode value='${param.ref}' context='uriComponent'/>">
                     <fmt:message key="oneid.admin.gatewayLog.next"/>
                 </a>
             </c:if>

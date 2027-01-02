@@ -14,6 +14,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotesViewModel;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -267,7 +268,14 @@ class EchartCalculatorsJspIntegrationTest {
         Document chart = server.request(CHART_NOTES)
                 .header("Accept-Language", "en")
                 .parameter("demographicNo", PATIENT)
-                .render(EchartCalculatorsJspIntegrationTest::signIn)
+                .render(request -> {
+                    signIn(request);
+                    request.setAttribute("page", ChartNotesViewModel.assemble(
+                            request, LoggedInInfo.getLoggedInInfoFromSession(request), PATIENT, null,
+                            demographics, mock(ProgramManager2.class),
+                            new EchartCalculatorResolver(switches),
+                            null, switches));
+                })
                 .assertOk()
                 .document();
         assertThat(chart.select("script[src$=/js/chartNotes.js][integrity^=sha384-]")).hasSize(1);

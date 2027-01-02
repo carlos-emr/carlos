@@ -15,6 +15,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -25,8 +26,11 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
@@ -34,12 +38,15 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -115,6 +122,14 @@ class ChartIssueIdentityJspIntegrationTest {
 
     private static final CaseManagementManager CASES = mock(CaseManagementManager.class);
     private static final CaseManagementIssueDAO PATIENT_ISSUES = mock(CaseManagementIssueDAO.class);
+    private static final DemographicManager DEMOGRAPHICS = mock(DemographicManager.class);
+    private static final ProgramManager2 PROGRAM_MANAGER_2 = mock(ProgramManager2.class);
+    private static final ProgramDao PROGRAM_DAO = mock(ProgramDao.class);
+    private static final SystemPreferencesDao SYSTEM_PREFS = mock(SystemPreferencesDao.class);
+    private static final EchartDisplayPreferenceResolver PREFERENCES = mock(EchartDisplayPreferenceResolver.class);
+    private static final EchartCalculatorResolver CALCULATORS = new EchartCalculatorResolver(SYSTEM_PREFS);
+    private static final SecObjPrivilegeDao EDITOR_PRIVILEGES = mock(SecObjPrivilegeDao.class);
+    private static SelectedRoleAccess selectedRoles;
 
     @TempDir
     static Path directory;
@@ -122,11 +137,20 @@ class ChartIssueIdentityJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
-        when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        when(PREFERENCES.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        when(EDITOR_PRIVILEGES.findByObjectNames(any())).thenAnswer(call -> {
+            List<String> names = call.getArgument(0);
+            return names.stream().map(name -> {
+                SecObjPrivilege grant = new SecObjPrivilege();
+                grant.setId(new SecObjPrivilegePrimaryKey("doctor", name));
+                grant.setPrivilege("x");
+                return grant;
+            }).toList();
+        });
+        selectedRoles = new SelectedRoleAccess(security, EDITOR_PRIVILEGES);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, NOTE_ISSUES, ISSUE_SEARCH, NOTE_SEARCH)
                 .controller(CaseManagementIssueController.class, () -> newController(CaseManagementIssueController.class,
@@ -134,15 +158,14 @@ class ChartIssueIdentityJspIntegrationTest {
                         mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
                         mock(TicklerManager.class), security, CASES))
                 .grantRole("doctor", "x", security)
-                .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProgramManager2.class, mock(ProgramManager2.class))
-                .bean(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class, mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class))
-                .bean(SystemPreferencesDao.class, mock(SystemPreferencesDao.class))
-                .bean(EchartDisplayPreferenceResolver.class, preferences)
+                .bean(DemographicManager.class, DEMOGRAPHICS)
+                .bean(ProgramManager2.class, PROGRAM_MANAGER_2)
+                .bean(ProgramDao.class, PROGRAM_DAO)
+                .bean(SystemPreferencesDao.class, SYSTEM_PREFS)
+                .bean(EchartDisplayPreferenceResolver.class, PREFERENCES)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 // ChartNotes.jsp's Calculators drop-down; EchartCalculatorsJspIntegrationTest covers it.
-                .bean(EchartCalculatorResolver.class,
-                        new EchartCalculatorResolver(mock(SystemPreferencesDao.class)))
+                .bean(EchartCalculatorResolver.class, CALCULATORS)
                 .start();
     }
 
@@ -219,7 +242,10 @@ class ChartIssueIdentityJspIntegrationTest {
     void shouldCarryAnEmptyChangeDiagnosisIssueIdAndNoListIndexInputs_inTheChartNoteForm() throws Exception {
         JspRenderServer.RenderedPage page = server.request(CHART_NOTES)
                 .parameter("demographicNo", PATIENT)
-                .render(ChartIssueIdentityJspIntegrationTest::signInToChart)
+                .render(request -> {
+                    signInToChart(request);
+                    publishChartNotesModel(request);
+                })
                 .assertOk();
 
         Document html = page.document();
@@ -255,6 +281,7 @@ class ChartIssueIdentityJspIntegrationTest {
                     if (published) {
                         request.setAttribute("roles", List.of(doctorRole()));
                     }
+                    publishChartNotesModel(request);
                 })
                 .assertOk().document();
 
@@ -315,6 +342,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 .render(request -> {
                     signInToChart(request);
                     request.setAttribute("changeDiagnosisIssueId", hostile);
+                    publishChartNotesModel(request);
                 })
                 .assertOk()
                 .document()
@@ -327,6 +355,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 .render(request -> {
                     signInToChart(request);
                     request.setAttribute("change_diagnosis_id", "5101");
+                    publishChartNotesModel(request);
                 })
                 .assertOk()
                 .document()
@@ -349,6 +378,7 @@ class ChartIssueIdentityJspIntegrationTest {
                     request.setAttribute("change_diagnosis", Boolean.TRUE);
                     request.setAttribute("changeDiagnosisIssueId", request.getParameter("changeDiagnosisIssueId"));
                     request.setAttribute("showList", "false");
+                    request.setAttribute("page", IssueSearchViewModel.assemble(request, null));
                 })
                 .assertOk()
                 .document();
@@ -380,9 +410,11 @@ class ChartIssueIdentityJspIntegrationTest {
                     request.setAttribute("change_diagnosis", request.getParameter("change_diagnosis"));
                     request.setAttribute("changeDiagnosisIssueId", request.getParameter("changeDiagnosisIssueId"));
                     request.setAttribute("showList", "true");
-                    request.setAttribute("newIssueCheckList", new CheckIssueBoxBean[] {
+                    CheckIssueBoxBean[] results = new CheckIssueBoxBean[] {
                             replacement(61L, "FAKE-R61", "FAKE Replacement diagnosis"),
-                            replacement(62L, "FAKE-R62", "FAKE Other diagnosis")});
+                            replacement(62L, "FAKE-R62", "FAKE Other diagnosis")};
+                    request.setAttribute("newIssueCheckList", results);
+                    request.setAttribute("page", IssueSearchViewModel.assemble(request, results));
                 })
                 .assertOk()
                 .document();
@@ -397,7 +429,11 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(html.select("ul.errorMessage")).isEmpty();
         Element add = form.selectFirst("input[name=submit_add_issue]");
         assertThat(add.attr("data-address")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntryChangeDiagnosisSave");
-        assertThat(add.attr("onclick")).contains("this.form.action=this.dataset.address", "this.form.submit()");
+        assertThat(add.attr("data-on-click")).isEqualTo("casemgmt.issueSearch.addIssue");
+        assertThat(add.hasAttr("onclick")).isFalse();
+        assertThat(html.select("script[src*=/js/casemgmt/issueSearch.js]")).hasSize(1);
+        assertThat(Files.readString(Path.of("src/main/webapp/js/casemgmt/issueSearch.js"), StandardCharsets.UTF_8))
+                .contains("form.action = button.dataset.address;", "form.submit();");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
     }
 
@@ -411,9 +447,11 @@ class ChartIssueIdentityJspIntegrationTest {
                     signIn(request);
                     request.setAttribute("change_diagnosis", changeDiagnosis);
                     request.setAttribute("showList", "true");
-                    request.setAttribute("newIssueCheckList", new CheckIssueBoxBean[] {
+                    CheckIssueBoxBean[] results = new CheckIssueBoxBean[] {
                             replacement(61L, "FAKE-R61", "FAKE diagnosis 61"),
-                            replacement(62L, "FAKE-R62", "FAKE diagnosis 62")});
+                            replacement(62L, "FAKE-R62", "FAKE diagnosis 62")};
+                    request.setAttribute("newIssueCheckList", results);
+                    request.setAttribute("page", IssueSearchViewModel.assemble(request, results));
                 })
                 .assertOk()
                 .document();
@@ -533,7 +571,9 @@ class ChartIssueIdentityJspIntegrationTest {
                 .render(request -> {
                     signIn(request);
                     request.setAttribute("showList", "true");
-                    request.setAttribute("newIssueCheckList", new CheckIssueBoxBean[] {found});
+                    CheckIssueBoxBean[] results = new CheckIssueBoxBean[] {found};
+                    request.setAttribute("newIssueCheckList", results);
+                    request.setAttribute("page", IssueSearchViewModel.assemble(request, results));
                 })
                 .assertOk()
                 .document();
@@ -552,6 +592,7 @@ class ChartIssueIdentityJspIntegrationTest {
                     signIn(request);
                     request.setAttribute("change_diagnosis", Boolean.TRUE);
                     request.setAttribute("changeDiagnosisIssueId", hostile);
+                    request.setAttribute("page", IssueSearchViewModel.assemble(request, null));
                 })
                 .assertOk()
                 .document();
@@ -649,6 +690,16 @@ class ChartIssueIdentityJspIntegrationTest {
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles));
+        request.setAttribute(NoteIssueListViewModel.ATTRIBUTE,
+                NoteIssueListViewModel.assemble(request, login, form, SYSTEM_PREFS, PROGRAM_DAO));
+    }
+
+    private static void publishChartNotesModel(HttpServletRequest request) {
+        request.setAttribute("page", ChartNotesViewModel.assemble(
+                request, LoggedInInfo.getLoggedInInfoFromSession(request), PATIENT, null,
+                DEMOGRAPHICS, PROGRAM_MANAGER_2, CALCULATORS, PREFERENCES, SYSTEM_PREFS));
     }
 
     private static CheckBoxBean issue(long caseIssueId, long issueId, String description, String location,

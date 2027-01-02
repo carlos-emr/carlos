@@ -18,9 +18,13 @@ import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.jsoup.nodes.Document;
@@ -150,14 +154,41 @@ class ContactSearchJspIntegrationTest {
 
     @Test
     void shouldAskForExternalProfessionals_fromTheirRowOfTheContactsEditor() throws Exception {
+        ManageContactsViewModelAssembler assembler = new ManageContactsViewModelAssembler(mock(DemographicDao.class));
+        AtomicReference<String> contextPath = new AtomicReference<>("");
         Document editor = server.request(CONTACTS_EDITOR).render(prepared -> {
             signIn(prepared);
+            String ctx = prepared.getContextPath() != null ? prepared.getContextPath() : "";
+            contextPath.set(ctx);
             prepared.setAttribute("contacts", List.of());
             prepared.setAttribute("procontacts", List.of());
+            prepared.setAttribute("page", assembler.assemble(ctx, 1001, List.of(), List.of(), prepared.getLocale()));
         }).assertOk().document();
 
-        assertThat(editor.select("script").stream().map(script -> script.data()).toList())
-                .anySatisfy(script -> assertThat(script).containsPattern(PROFESSIONALS + "\\?form=contactForm[^;]*'&contactType=2';"));
+        assertThat(editor.getElementById("scrollNumber1").attr("data-start"))
+                .isEqualTo("demographic.manage-contacts");
+        JsonNode settings = new ObjectMapper().readTree(
+                editor.getElementById("scrollNumber1").attr("data-settings"));
+        assertThat(settings.path("proContactSearchUrl").asText())
+                .isEqualTo(contextPath.get() + PROFESSIONALS);
+        assertThat(settings.path("contactType").asInt()).isEqualTo(2);
+        assertThat(editor.select("script[src]").eachAttr("src"))
+                .anySatisfy(src -> assertThat(src).matches(".*/js/demographic/manage-contacts\\.js(\\?v=.*)?$"));
+
+        String script = Files.readString(Path.of("src/main/webapp/js/demographic/manage-contacts.js"));
+        assertThat(script).contains(
+                "function searchProContact(nameEl, valueEl) {",
+                "form: 'contactForm'",
+                "contactType: String(settings.contactType)",
+                "openSearchPopup(settings.proContactSearchUrl + '?' + params.toString());",
+                "else if (type === String(settings.contactType)) {",
+                "searchProContact('procontact_' + id + '.contactName', 'procontact_' + id + '.contactId');");
+        String rowScript = Files.readString(Path.of("src/main/webapp/js/demographic/procontact.js"));
+        assertThat(rowScript).contains(
+                "'procontact.search'",
+                "window.doProfessionalSearch(control.dataset.rowId);");
+        String rowJsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic/procontact.jsp"));
+        assertThat(rowJsp).contains("data-on-click=\"procontact.search\"");
     }
 
     private static Document draw(JspRenderServer.Request request) throws Exception {

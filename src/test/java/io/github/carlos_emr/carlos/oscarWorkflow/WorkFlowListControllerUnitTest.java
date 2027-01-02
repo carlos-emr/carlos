@@ -51,7 +51,9 @@ class WorkFlowListControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        servlet = PageServletFixture.with(rights, WorkFlowListController.class, WorkFlowListController::new);
+        WorkFlowListViewModelAssembler assembler = mock(WorkFlowListViewModelAssembler.class);
+        servlet = PageServletFixture.with(rights, WorkFlowListController.class,
+                () -> new WorkFlowListController(assembler));
     }
 
     @AfterEach

@@ -22,121 +22,34 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
 <%--
-    Shows interactions for the authorised patient’s staged prescriptions. Uses the workspace
+    Shows interactions for the authorised patient's staged prescriptions. Uses the workspace
     interaction results and distinguishes a failed check from an empty list.
 
     @since 2026-12-26
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ page
-        import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-    if (bean == null) {
-        return;
-    }
-
-    RxDrugData.Interaction[] interactions = (RxDrugData.Interaction[]) bean.getInteractions();
-    if (interactions != null && interactions.length > 0) {
-        for (int i = 0; i < interactions.length; i++) { %>
-<div
-        style="background-color:<%=sigColor(interactions[i].significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
-    <carlos:encode value='<%= interactions[i].affectingdrug %>' context="html"/> <%=effect(interactions[i].effect)%> <carlos:encode value='<%= interactions[i].affecteddrug %>' context="html"/>
-    &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interactions[i].significance)%>
-    &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interactions[i].evidence)%><br/>
-    <carlos:encode value='<%= interactions[i].comment %>' context="html"/>
-</div>
-<% }
-} else if (interactions == null && bean.getStashSize() > 1) { %>
-<div>Drug to Drug Interaction Service not available</div>
-<% } %>
-<%!
-
-    String effect(String s) {
-        Hashtable h = new Hashtable();
-        h.put("a", "augments (no clinical effect)");
-        h.put("A", "augments");
-        h.put("i", "inhibits  (no clinical effect)");
-        h.put("I", "inhibits");
-        h.put("n", "has no effect on");
-        h.put("N", "has no effect on");
-        h.put(" ", "unknown effect on");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown effect on";
-        }
-        return retval;
-    }
-
-    String significance(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "minor");
-        h.put("2", "moderate");
-        h.put("3", "major");
-        h.put(" ", "unknown");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown";
-        }
-        return retval;
-    }
-
-    String evidence(String s) {
-        Hashtable h = new Hashtable();
-        h.put("P", "poor");
-        h.put("F", "fair");
-        h.put("G", "good");
-        h.put(" ", "unknown");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown";
-        }
-        return retval;
-    }
-
-
-    String sigColor(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "yellow");
-        h.put("2", "orange");
-        h.put("3", "red");
-        h.put(" ", "greenyellow");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "greenyellow";
-        }
-        return retval;
-    }
-%>
+<carlos:stylesheet href="/css/rx/interactionDisplay.css"/>
+<c:choose>
+    <c:when test="${not empty page.rows}">
+        <c:forEach items="${page.rows}" var="interaction">
+            <div class="rx-interaction-card ${carlos:forHtmlAttribute(interaction.severityClass)}">
+                <carlos:encode value="${interaction.affectingDrug}" context="html"/>
+                <carlos:encode value="${interaction.effectLabel}" context="html"/>
+                <carlos:encode value="${interaction.affectedDrug}" context="html"/>
+                &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <carlos:encode value="${interaction.significanceLabel}" context="html"/>
+                &nbsp;&nbsp;&nbsp;EVIDENCE = <carlos:encode value="${interaction.evidenceLabel}" context="html"/><br/>
+                <carlos:encode value="${interaction.comment}" context="html"/>
+            </div>
+        </c:forEach>
+    </c:when>
+    <c:when test="${page.unavailable}">
+        <div>Drug to Drug Interaction Service not available</div>
+    </c:when>
+</c:choose>

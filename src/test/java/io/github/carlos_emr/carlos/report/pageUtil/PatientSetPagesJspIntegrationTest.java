@@ -134,8 +134,11 @@ class PatientSetPagesJspIntegrationTest {
         Document page = membersPage("en");
 
         assertThat(page.select("#demoTable tbody input[type=checkbox]").eachAttr("name")).containsExactly("demoNo");
-        assertThat(page.select("script").stream().map(Element::data).toList())
-                .anySatisfy(script -> assertThat(script).contains("getElementById('select_all')", "#demoTable input[name=\"demoNo\"]"));
+        assertThat(page.selectFirst("#select_all").attr("data-on-change")).isEqualTo("report.patientSetEdit.selectAll");
+        assertThat(page.selectFirst("#mainContent").attr("data-start")).isEqualTo("report.patientSetEdit");
+        assertThat(page.select("script[src]").eachAttr("src"))
+                .anySatisfy(src -> assertThat(src).contains("/js/report/patientSetEdit.js"));
+        assertThat(page.select("script:not([src])")).isEmpty();
     }
 
     @Test

@@ -23,18 +23,20 @@
     Ontario ONE ID Emergency Recovery & Bulk Reconciliation Page
     @since 2026-12-05
 --%>
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" import="java.util.Date" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.admin.recovery.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-4">
@@ -44,11 +46,12 @@
         <div class="alert alert-success" role="status">
             <fmt:message key="oneid.admin.recovery.completedSuccess"/>
             <c:if test="${not empty oneIdReconcileSummary}">
-                <fmt:message key="oneid.admin.recovery.reconcileCounts">
+                <fmt:message key="oneid.admin.recovery.reconcileCounts" var="oneIdReconcileCountsMsg">
                     <fmt:param value="${oneIdReconcileSummary.disabledSwitches}"/>
                     <fmt:param value="${oneIdReconcileSummary.revokedLinks}"/>
                     <fmt:param value="${oneIdReconcileSummary.clearedTokens}"/>
                 </fmt:message>
+                <carlos:encode value="${oneIdReconcileCountsMsg}"/>
             </c:if>
             <c:if test="${not empty oneIdSupportRef}">
                 (<code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>)
@@ -103,7 +106,7 @@
                             <p class="text-success mb-0"><fmt:message key="oneid.admin.recovery.linkRequest.confirmed"/></p>
                         </c:when>
                         <c:otherwise>
-                            <c:set var="waitingId"><carlos:encode value="${waiting.attemptId}" context="htmlAttribute"/></c:set>
+                            <c:set var="waitingId" value="${carlos:forHtmlAttribute(waiting.attemptId)}"/>
                             <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryConfirmLink" autocomplete="off">
                                 <input type="hidden" name="attemptId" value="${waitingId}"/>
                                 <div class="row g-3">
@@ -150,10 +153,10 @@
                         </thead>
                         <tbody>
                             <c:forEach items="${oneIdActiveLinks}" var="link">
-                                <c:set var="linkedNo"><carlos:encode value="${link.securityNo}" context="htmlAttribute"/></c:set>
+                                <c:set var="linkedNo" value="${carlos:forHtmlAttribute(link.securityNo)}"/>
                                 <tr>
                                     <td id="linkedAccount${linkedNo}"><carlos:encode value="${oneIdAccountNames[link.securityNo]}" context="html"/></td>
-                                    <td><fmt:formatDate value="${Date.from(link.linkedAt)}" dateStyle="medium"/></td>
+                                    <td><c:if test="${not empty link.linkedAt}"><fmt:parseDate value="${fn:substring(link.linkedAt, 0, 19)}" pattern="yyyy-MM-dd'T'HH:mm:ss" timeZone="UTC" var="linkedDate"/><fmt:formatDate value="${linkedDate}" dateStyle="medium"/></c:if></td>
                                     <td>
                                         <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryEmergencyUnlink" class="d-flex gap-2">
                                             <input type="hidden" name="targetSecurityNo" value="${linkedNo}"/>

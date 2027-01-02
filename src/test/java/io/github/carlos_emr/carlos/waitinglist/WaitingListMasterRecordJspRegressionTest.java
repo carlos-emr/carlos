@@ -132,17 +132,23 @@ class WaitingListMasterRecordJspRegressionTest {
                 .doesNotContain("value=\"<%=wlReferralDate%>\"");
     }
 
+    private static final Path REPORT_INDEX_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportIndexViewModelAssembler.java");
+
     @Test
     @DisplayName("should give the waiting-list management page a Report menu entry while the feature is on")
     void shouldLinkWaitingListManagement_fromTheReportIndex() throws IOException {
         String jsp = read(REPORT_INDEX_JSP);
-        int gate = jsp.indexOf("<oscar:oscarPropertiesCheck property=\"DEMOGRAPHIC_WAITING_LIST\" value=\"true\">");
+        String assembler = read(REPORT_INDEX_ASSEMBLER);
+        int gate = jsp.indexOf("<c:if test=\"${page.showWaitingList}\">");
         int link = jsp.indexOf("/waitinglist/SetupDisplayWaitingList");
 
         assertThat(gate).isNotNegative();
         assertThat(link).isGreaterThan(gate);
-        assertThat(jsp.substring(gate, link)).contains("objectName=\"_demographic\" rights=\"r\"");
         assertThat(jsp).contains("<fmt:message key=\"report.reportindex.btnWaiting\"/>");
+        assertThat(assembler)
+                .contains("properties.getProperty(\"DEMOGRAPHIC_WAITING_LIST\")")
+                .contains("\"_demographic\", SecurityInfoManager.READ");
     }
 
     @ParameterizedTest

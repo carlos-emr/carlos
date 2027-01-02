@@ -9,8 +9,17 @@ const vm = require('node:vm');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const gate = fs.readFileSync(path.join(web, 'share/javascript/rx-save-checks.js'), 'utf8');
+const searchJsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
 const page = require('./lib/read-rx-card-page')(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
-const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
+const js = fs.readFileSync(path.join(web, 'js/carlosrx/searchDrug.js'), 'utf8');
+const legacyJs = fs.readFileSync(path.join(web, 'js/rx/searchDrug.js'), 'utf8');
+const printProfile = js.slice(js.indexOf('function stagedRenewals('), js.indexOf('function changeLt('));
+const sliceBetween = (src, a, b) => {
+    const start = src.indexOf(a);
+    const end = src.indexOf(b, start + 1);
+    assert.ok(start >= 0 && end > start, `missing slice ${a}..${b}`);
+    return src.slice(start, end);
+};
 
 function favoriteEditor() {
     const requests = [], notices = [], lists = [];
@@ -20,7 +29,7 @@ function favoriteEditor() {
     };
     const editor = {
         ctx: '/clinic', URLSearchParams, jsMsg: {favoriteRefreshFailed: 'refresh failed'},
-        window: {prompt: () => 'Daily', alert: message => notices.push(message)},
+        prompt: () => 'Daily', alert: message => notices.push(message),
         document: {
             getElementById: id => fields[id],
             querySelector: selector => selector === '.rx-favorites' && {replaceWith: list => lists.push(list)}
@@ -31,7 +40,8 @@ function favoriteEditor() {
         CarlosAjax: {request(url, options) { requests.push({url, ...options}); }},
         reportRefusedRequest: () => notices.push('refused')
     };
-    vm.runInNewContext(page.slice(page.indexOf('let favoriteRefresh'), page.indexOf('function setSearchedDrug(')), editor);
+    editor.window = editor;
+    vm.runInNewContext(sliceBetween(js, 'var favoriteRefresh', 'function setSearchedDrug('), editor);
     return {editor, fields, requests, notices, lists, add: () => editor.addFav('42', 'Synthetic drug')};
 }
 
@@ -266,17 +276,16 @@ test('leaving the tab during checks cancels the save and any pending timeout con
 });
 
 test('legacy Save requires a fresh check after leaving during unstaged renewal removal', () => {
-    const legacy = fs.readFileSync(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
     const requests = [];
     const context = {
+        document: {getElementById: () => null},
         selectedReRxIDs: [12], confirm: () => true, buildConfirmationMessage: String,
         removeReRxDrugId(id, success) { requests.push(success); },
         getReRxCheckboxByUiRefId: () => null, updateReRxStageConfirmBoxVisibility() {}
     };
-    vm.runInNewContext(legacy.slice(legacy.indexOf('function cancelAndClearSelection('),
-        legacy.indexOf('function stageSelectedReRxMedications(')) +
-        legacy.slice(legacy.indexOf('function showUnstagedReRxConfirmation('),
-            legacy.indexOf('function buildConfirmationMessage(')), context);
+    context.window = context;
+    vm.runInNewContext(sliceBetween(legacyJs, 'function cancelAndClearSelection(', 'function stageSelectedReRxMedications(') +
+        sliceBetween(legacyJs, 'function showUnstagedReRxConfirmation(', 'function reopenRxPage('), context);
     const state = startSave({confirmSelection: context.showUnstagedReRxConfirmation});
     state.finish();
     assert.equal(requests.length, 1);
@@ -358,7 +367,8 @@ test('strict medication term checks every card and rejects an unset term before 
         isMedTermChecked(id) { visited.push(id); return id === '2'; },
         alert() {}, jsMsg: {}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function checkMedTerm('), page.indexOf('function isMedTermChecked(')), context);
+    context.window = context;
+    vm.runInNewContext(sliceBetween(js, 'function checkMedTerm(', 'function medTermCheckOne('), context);
     assert.equal(context.checkMedTerm(), false);
     assert.deepEqual(visited, ['1', '2']);
     context.isMedTermChecked = () => true;
@@ -368,13 +378,14 @@ test('strict medication term checks every card and rejects an unset term before 
 test('selecting long term from repeats clears a previously selected short term', () => {
     const checked = {'#shortTerm_1': true};
     const context = {
+        config: {selectLongTermWhenRepeat: true},
         jQuery: selector => ({
             val: () => '2',
             prop(name, value) { assert.equal(name, 'checked'); checked[selector] = value; }
         })
     };
-    const start = page.indexOf('function updateShortTerm(');
-    vm.runInNewContext(page.slice(start, page.indexOf('</script>', start)).replace(/<%.*?%>/g, ''), context);
+    context.window = context;
+    vm.runInNewContext(sliceBetween(js, 'function updateShortTerm(', 'window.confirmDraftNavigation ='), context);
     context.updateLongTerm('1');
     assert.equal(checked['#longTermY_1'], true);
     assert.equal(checked['#shortTerm_1'], false);
@@ -389,8 +400,9 @@ test('skipping unstaged renewals cannot remove a draft or defer Save until a lat
         confirm: () => true, buildConfirmationMessage: String,
         CarlosAjax: {request: () => assert.fail('unstaged selections must not mutate the server stash')}
     };
-    const selections = page.slice(page.indexOf('function setRenewalChecked('), page.indexOf('function rePrescribeMulti('));
-    const confirmSave = page.slice(page.indexOf('function showUnstagedReRxConfirmation('), page.indexOf('function buildConfirmationMessage('));
+    const selections = sliceBetween(js, 'function setRenewalChecked(', 'function rePrescribeMulti(');
+    const confirmSave = sliceBetween(js, 'function showUnstagedReRxConfirmation(', 'function reopenRxPage(');
+    context.window = context;
     vm.runInNewContext(selections + confirmSave, context);
     context.updateReRxStatusForPrescribedDrug(box, 12);
     let instructions = 'daily';
@@ -407,11 +419,12 @@ test('unstaged renewals survive profile filters for printing and stage as one ex
     let url;
     const context = {
         document: {querySelectorAll: () => [{dataset: {drugRefId: '31'}}], getElementById: () => null},
-        ctx: '/clinic', selectedReRxIDs,
+        ctx: '/clinic', demoNo: '1', selectedReRxIDs,
         popupWindow(height, width, target) { url = target; },
         rePrescribeMulti(ids) { staged.push(...ids); }
     };
-    vm.runInNewContext(printProfile + page.slice(page.indexOf('function updateReRxStageConfirmBoxVisibility('), page.indexOf('function rePrescribeMulti(')), context);
+    context.window = context;
+    vm.runInNewContext(printProfile + sliceBetween(js, 'function updateReRxStageConfirmBoxVisibility(', 'function rePrescribeMulti('), context);
     context.printDrugProfile();
     assert.equal(url, '/clinic/carlosrx/ViewPrintDrugProfile2?ids=12,99,31');
     context.stageSelectedReRxMedications();
@@ -430,15 +443,15 @@ test('bulk staging removes only rendered renewals from the skip prompt and resto
             getElementById: id => id === 'rxStageCount' ? {} : null
         }
     };
-    vm.runInNewContext(printProfile + page.slice(page.indexOf('function syncRenewals('), page.indexOf('function rePrescribeMulti('))
-        + page.slice(page.indexOf('function updateCurrentInteractions('), page.indexOf('RxInteractionWarnings.watch(')), context);
+    vm.runInNewContext(printProfile + sliceBetween(js, 'function syncRenewals(', 'function rePrescribeMulti(')
+        + sliceBetween(js, 'function updateCurrentInteractions(', 'function toDrugSearchItem('), context);
     context.updateCurrentInteractions();
     assert.deepEqual([...selectedReRxIDs], [99]);
     assert.deepEqual(boxes.map(box => box.checked), [true, true, true, false]);
     cards.shift();
     context.updateCurrentInteractions();
     assert.equal(boxes[0].checked, false);
-    assert.match(page, /if \(!loading\) syncRenewals\(\)/);
+    assert.match(js, /if \(!loading\) \{\s*syncRenewals\(\);\s*\}/);
 });
 
 test('long-term changes block a pending Save, refresh interactions and retire a pending renewal only on confirmed replacement', () => {
@@ -447,14 +460,15 @@ test('long-term changes block a pending Save, refresh interactions and retire a 
         const selectedReRxIDs = new Set([40, 50]);
         let request, checks = 0;
         const context = {
-            ctx: '', confirm: () => true, selectedReRxIDs, changeDraft: state.change,
+            ctx: '', ds: {}, confirm: () => true, selectedReRxIDs, changeDraft: state.change,
             CarlosAjax: {request(url, options) { request = options; }},
             refreshDrugProfile() {}, updateCurrentInteractions() { checks++; },
             jsMsg: {longTermConflict: 'conflict'}, alert: message => assert.equal(message, 'conflict'),
             checkboxRevertStatus() {}
         };
-        vm.runInNewContext(page.slice(page.indexOf('function changeLt('), page.indexOf('function checkboxRevertStatus('))
-            + page.slice(page.indexOf('function changeProfile('), page.indexOf('function Delete2(')), context);
+        context.window = context;
+        vm.runInNewContext(sliceBetween(js, 'function changeLt(', 'function checkboxRevertStatus(')
+            + sliceBetween(js, 'function changeProfile(', 'function delete2('), context);
         context.changeLt({checked: true, dataset: {version: 'v1', imported: String(imported)}}, '40');
         state.finish();
         assert.equal(state.saves(), 0, 'the previous answer no longer describes the current drug list');
@@ -476,40 +490,42 @@ test('only a confirmed deletion or discontinuation withdraws that drug from pend
     const selectedReRxIDs = new Set([12, 31, 99]);
     let request;
     const context = {
-        ctx: '', jsMsg: {discontinueFailed: 'Discontinuation failed'}, selectedReRxIDs, confirm: () => true,
+        ctx: '', demoNo: '1', jsMsg: {discontinueFailed: 'Discontinuation failed'}, selectedReRxIDs, confirm: () => true,
         changeDraft: (send, options) => send(options),
         alert: message => assert.equal(message, 'Discontinuation failed'),
         CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById: () => ({value: '99'})},
         reportRefusedDelete() {}, reportRefusedRequest() {}, refreshDrugProfile() {}, updateCurrentInteractions() {}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function changeProfile('), page.indexOf('function checkAllergy('))
-        + page.slice(page.indexOf('function Discontinue2('), page.indexOf('//represcribe long term meds')), context);
-    context.Delete2({id: 'del_12'});
+    context.window = context;
+    vm.runInNewContext(sliceBetween(js, 'function changeProfile(', 'function checkAllergy(')
+        + sliceBetween(js, 'function discontinue2(', 'function rePrescribeLongTerm('), context);
+    context.delete2({id: 'del_12'});
     request.onFailure();
     assert.deepEqual([...selectedReRxIDs], [12, 31, 99]);
     request.onSuccess();
     assert.deepEqual([...selectedReRxIDs], [31, 99]);
-    context.Discontinue2('31', 'reason', '', 'medication');
+    context.discontinue2('31', 'reason', '', 'medication');
     request.onSuccess({responseText: '{"id":99}'});
     assert.deepEqual([...selectedReRxIDs], [31, 99]);
     request.onSuccess({responseText: '{"id":31}'});
     assert.deepEqual([...selectedReRxIDs], [99]);
     selectedReRxIDs.add(31);
-    context.Discontinue2('31', 'reason', '', 'medication');
+    context.discontinue2('31', 'reason', '', 'medication');
     request.onFailure({status: 500, responseJSON: {error: 'RX_DISCONTINUE_FAILED'}});
     assert.deepEqual([...selectedReRxIDs], [99, 31]);
-    context.Discontinue2('31', 'reason', '', 'medication');
+    context.discontinue2('31', 'reason', '', 'medication');
     request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
     assert.deepEqual([...selectedReRxIDs], [99]);
 });
 
 test('a pending product status check holds Save until the result is displayed', () => {
-    const source = page.slice(page.indexOf('function checkIfInactive('), page.indexOf('function Discontinue('));
+    const source = sliceBetween(js, 'function checkIfInactive(', 'function discontinue(');
     for (const [answer, status] of [[null, 'checked'], ['2026-01-01', 'review'], ['invalid', 'review']]) {
         let request;
         const target = {dataset: {}, setAttribute() {}};
         const context = {document: {getElementById: () => target}, ctx: '', CarlosAjax: {request(url, options) { request = options; }}};
+        context.window = context;
         vm.runInNewContext(source, context);
         context.checkIfInactive('1', '123');
         assert.equal(target.dataset.checkStatus, 'pending');
@@ -533,15 +549,16 @@ test('a removal invalidates the original Save immediately and parallel edits hol
 });
 
 test('a late allergy response cannot overwrite a new card with the same ID', () => {
-    const source = page.slice(page.indexOf('function checkAllergy('), page.indexOf('function checkIfInactive('));
+    const source = sliceBetween(js, 'function checkAllergy(', 'function checkIfInactive(');
     let table = {};
     const requests = [];
     const renders = [];
     const context = {
-        document: {getElementById: () => table}, ctx: '',
+        document: {getElementById: () => table}, ctx: '', demoNo: '1',
         CarlosAllergyAlert: {render(doc, id, result) { renders.push(result); }},
         CarlosAjax: {request(url, options) { requests.push(options); }}
     };
+    context.window = context;
     vm.runInNewContext(source, context);
     context.checkAllergy(7, 'original', '123');
     table = {};
@@ -564,7 +581,8 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
         clearStashDisplay() { cleared++; },
         jsMsg: {reopenToContinue: 'reopen'}, showRxRecoveryNotice() { notices++; }
     };
-    vm.runInNewContext(page.slice(page.indexOf('function resetStash()'), page.indexOf('function iterateStash()')), state);
+    state.window = state;
+    vm.runInNewContext(sliceBetween(js, 'function resetStash()', 'function iterateStash()'), state);
     state.resetStash();
     assert.equal(request.parameters, 'draftCount=1&draftRevision_42=shown&calculationAck_42=3');
     assert.equal(cards.inert, true);
@@ -586,19 +604,21 @@ test('Reset binds the displayed revisions and leaves newer cards visible on conf
 });
 
 test('the initial stash renders before staging controls, favorites and long-term renewals run', () => {
-    assert.match(page, /id="searchDrugWrapper" <% if \(hasRxWriteAccess\) \{ %>inert/);
-    assert.doesNotMatch(page, /<body[^>]*checkReRxLongTerm/);
+    assert.match(searchJsp, /id="searchDrugWrapper" <c:if test="\$\{searchDrugView\.hasRxWriteAccess\}">inert="inert"<\/c:if>/);
+    assert.doesNotMatch(searchJsp, /<body[^>]*checkReRxLongTerm/);
     for (const installed of [true, false]) {
         const workspace = {inert: true}, calls = [];
         let pending;
         const state = {
             ctx: '', document: {getElementById: () => workspace},
             stageCards(url, options) { pending = options; },
+            beginInsertedCards() {},
             renderRxStage() { calls.push('render'); }, checkFav() { calls.push('favorite'); },
             checkReRxLongTerm() { calls.push('renew'); }, reportRefusedRequest() {},
             jsMsg: {}, showRxRecoveryNotice() { calls.push('reopen'); }
         };
-        vm.runInNewContext(page.slice(page.indexOf('function iterateStash()'), page.indexOf('function rxPageSizeSelect()')), state);
+        state.window = state;
+        vm.runInNewContext(sliceBetween(js, 'function iterateStash()', 'function rxPageSizeSelect()'), state);
         state.iterateStash();
         assert.equal(workspace.inert, true);
         assert.deepEqual(calls, []);
@@ -615,7 +635,8 @@ test('closing a card sends the displayed calculation sequence alongside its revi
         changeDraft: (send, options) => send(options), reportRefusedRemoval() {},
         CarlosAjax: {request(url, options) { sent = new URLSearchParams(options.parameters); }}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function deletePrescribe('), page.indexOf('function useFav2(')), state);
+    state.window = state;
+    vm.runInNewContext(sliceBetween(js, 'function deletePrescribe(', 'function useFav2('), state);
     state.deletePrescribe('42', 'original');
     assert.equal(sent.get('calculationAck'), '5');
     assert.equal(sent.get('draftRevision'), 'original');
@@ -625,11 +646,12 @@ test('same-tab links warn before losing staged fields and renewal selections', (
     let staged = true, consent = false, prompts = 0;
     const state = {
         selectedReRxIDs: new Set(), jsMsg: {leaveDraft: 'leave?'},
-        window: {confirm() { prompts++; return consent; }},
+        confirm() { prompts++; return consent; },
         document: {querySelector: selector => selector === '#rxText fieldset.rx-card' && staged,
             addEventListener(name, listener) { this[name] = listener; }}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function confirmDraftNavigation('), page.indexOf('function saveLinks(')), state);
+    state.window = state;
+    vm.runInNewContext(sliceBetween(js, 'function confirmLeavingDraft(', 'function saveLinks('), state);
     const link = {getAttribute: () => '/carlosrx/allergies?demographicNo=7', protocol: 'https:'};
     function follow(options) {
         let allowed = true;
@@ -661,12 +683,14 @@ test('reloading a favorite or long-term renewal link cannot restage a saved or r
             assert.equal(state, this.state);
             location.href = href;
         }};
-        const handlers = page.slice(page.indexOf('function checkFav('), page.indexOf('function renderRxStage('))
-            + page.slice(page.indexOf('function checkReRxLongTerm('), page.indexOf('function changeContainerHeight('));
+        const handlers = sliceBetween(js, 'function checkFav(', 'function renderRxStage(')
+            + sliceBetween(js, 'function checkReRxLongTerm(', 'function changeContainerHeight(');
         for (let load = 0; load < 2; load++) {
-            vm.runInNewContext(handlers + '\ncheckFav(); checkReRxLongTerm();', {
-                URL, window: {location, history}, useFav2: id => calls.push(id), RePrescribeLongTerm: () => calls.push('renew')
-            });
+            const ctxObj = {
+                URL, location, history, useFav2: id => calls.push(id), rePrescribeLongTerm: () => calls.push('renew')
+            };
+            ctxObj.window = ctxObj;
+            vm.runInNewContext(handlers + '\ncheckFav(); checkReRxLongTerm();', ctxObj);
         }
         assert.deepEqual(calls, expected);
         assert.equal(location.href, base + (query === 'otherltm=true' ? '&' + query : '') + '#profile');
@@ -686,8 +710,9 @@ test('Reset preserves renewals selected while its request was pending', () => {
         changeDraft: (send, options) => send(options),
         CarlosAjax: {request(url, options) { request = options; }}
     };
-    vm.runInNewContext(page.slice(page.indexOf('function clearStashDisplay('), page.indexOf('function iterateStash()'))
-        + page.slice(page.indexOf('function syncRenewals()'), page.indexOf('function updateReRxStatusForPrescribedDrug(')), state);
+    state.window = state;
+    vm.runInNewContext(sliceBetween(js, 'function clearStashDisplay(', 'function iterateStash()')
+        + sliceBetween(js, 'function syncRenewals()', 'function updateReRxStatusForPrescribedDrug('), state);
     state.resetStash();
     state.selectedReRxIDs.add(22);
     request.onSuccess();
@@ -705,16 +730,17 @@ test('profile print drops archived renewal sources on save and receipt recovery'
         const saved = {scriptId: 99, draftRevisions: {42: 'saved'}, error: result};
         let url;
         const state = {
-            selectedReRxIDs: new Set(), ctx: '', jsMsg: {}, alert() {},
+            selectedReRxIDs: new Set(), ctx: '', demoNo: '1', jsMsg: {}, alert() {},
             document: {
                 querySelectorAll: () => [card],
                 getElementById: id => id === 'set_42' ? card : {elements: {namedItem: () => ({})}}
             },
             refreshDrugProfile() {}, popForm2() {}, popupWindow(h, w, target) { url = target; }
         };
+        state.window = state;
         vm.runInNewContext(printProfile
-            + page.slice(page.indexOf('function openSavedPrescriptionPreview('), page.indexOf('function popForm2('))
-            + page.slice(page.indexOf('var RX_SAVE_PRE_WRITE_ERRORS'), page.indexOf('function reportRefusedSave('))
+            + sliceBetween(js, 'function openSavedPrescriptionPreview(', 'function popForm2(')
+            + sliceBetween(page, 'var RX_SAVE_PRE_WRITE_ERRORS', 'function reportRefusedSave(')
             + page.slice(page.indexOf('function reportRefusedSave('), page.indexOf('\n    }', page.indexOf('function reportRefusedSave(')) + 6), state);
         state.printDrugProfile();
         assert.match(url, /ids=31$/);
@@ -724,8 +750,8 @@ test('profile print drops archived renewal sources on save and receipt recovery'
         state.printDrugProfile();
         assert.equal(url, '/carlosrx/ViewPrintDrugProfile2', result);
     }
-    assert.match(fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8'),
-        /rx\.getDrugId\(\) > 0 \? 0 : rx\.getDrugReferenceId\(\)/);
+    assert.match(fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescribeViewModelAssembler.java'), 'utf8'),
+        /carlosRx && rx\.getDrugId\(\) > 0 \? 0 : rx\.getDrugReferenceId\(\)/);
 });
 
 test('a pending favourite keeps its card inert until the reviewed calculation succeeds or fails', () => {
@@ -753,14 +779,13 @@ test('a pending favourite keeps its card inert until the reviewed calculation su
 });
 
 test('a favourite never copies the previous product after an unacknowledged custom rename', () => {
-    const classic = require('./lib/read-rx-card-page')(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-    for (const source of [page, classic]) {
+    for (const source of [js, legacyJs]) {
         const {editor, fields, requests, notices, add} = favoriteEditor();
         const field = fields.drugName_42 = {
             dataset: {customNote: 'false'}, defaultValue: 'Previous product', value: 'New product',
             focus() {}, removeAttribute() {}, setAttribute() {}
         };
-        vm.runInNewContext(source.slice(source.indexOf('function addFav('), source.indexOf('function setSearchedDrug(')), editor);
+        vm.runInNewContext(sliceBetween(source, 'function addFav(', 'function setSearchedDrug('), editor);
         // A valid new spelling after a failed request is still unsaved.
         editor.validateCustomName = () => true;
         add();

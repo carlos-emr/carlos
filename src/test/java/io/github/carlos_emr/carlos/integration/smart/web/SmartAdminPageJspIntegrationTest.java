@@ -239,7 +239,7 @@ class SmartAdminPageJspIntegrationTest {
                 .eachAttr("data-confirm-message")).containsExactly(text(locale, "smart.admin.btn.revokeGrants") + "?");
         assertThat(html.select("form[method=post][data-confirm-action=revoke][action$=/admin/smart/revokeGrantsOfProvider]")
                 .eachAttr("data-confirm-message")).containsExactly(text(locale, "smart.admin.btn.revokeProviderGrants") + "?");
-        assertThat(html.select("script[src$=/js/integration/ereferral-ui.js]")).hasSize(1);
+        assertThat(html.select("script[src*=/js/integration/ereferral-ui.js]")).hasSize(1);
         assertThat(html.select("[role=status]")).isEmpty();
     }
 

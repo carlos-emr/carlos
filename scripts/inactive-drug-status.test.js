@@ -4,8 +4,11 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-const source = jsp.slice(jsp.indexOf('function checkIfInactive('), jsp.indexOf('function Discontinue('));
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+const start = js.indexOf('function checkIfInactive(');
+const end = js.indexOf('function discontinue(', start);
+assert.ok(start >= 0 && end > start, 'checkIfInactive not found in js/rx/searchDrug.js');
+const source = js.slice(start, end);
 function check(response, failure = false) {
   const target = { textContent: 'old warning', setAttribute() {} };
   let sent;
@@ -17,6 +20,7 @@ function check(response, failure = false) {
       else options.onSuccess({responseText: response});
     },
   }};
+  context.window = context;
   vm.runInNewContext(source, context);
   context.checkIfInactive('row&1', '02245547');
   return {target, sent};

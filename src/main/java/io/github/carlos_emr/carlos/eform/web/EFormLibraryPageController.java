@@ -16,6 +16,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.eform.viewmodel.EFormUploadViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Controller;
@@ -33,9 +35,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class EFormLibraryPageController {
 
     private final EFormLibraryViewModelAssembler assembler;
+    private final SecRoleDao secRoleDao;
 
-    public EFormLibraryPageController(EFormLibraryViewModelAssembler assembler) {
+    /**
+     * Creates the controller with library page assembler and role repository.
+     *
+     * @param assembler  EFormLibraryViewModelAssembler assembler for library pages
+     * @param secRoleDao SecRoleDao role repository for the upload partial dropdown
+     */
+    public EFormLibraryPageController(EFormLibraryViewModelAssembler assembler, SecRoleDao secRoleDao) {
         this.assembler = assembler;
+        this.secRoleDao = secRoleDao;
     }
 
     @GetMapping("/eform/efmformmanager")
@@ -82,7 +92,8 @@ public class EFormLibraryPageController {
     }
 
     @GetMapping("/eform/partials/upload")
-    public String upload() {
+    public String upload(Model model) {
+        model.addAttribute("page", EFormUploadViewModel.from(secRoleDao));
         return "eform/partials/upload";
     }
 

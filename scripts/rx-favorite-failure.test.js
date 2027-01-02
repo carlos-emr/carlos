@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const source = fs.readFileSync('src/main/webapp/js/rx/searchDrug.js', 'utf8');
 const start = source.indexOf('    function useFav2(favoriteId)');
 const end = source.indexOf('    function calculateRxData(', start);
 assert.ok(start > 0 && end > start);
@@ -12,9 +12,10 @@ assert.ok(start > 0 && end > start);
 function harness() {
   let request; const alerts = []; let renders = 0;
   const context = { ctx: '/carlos', jsMsg: { requestRefused: 'Favorite unavailable' },
-    alert: message => alerts.push(message), renderRxStage: () => renders++,
+    alert: message => alerts.push(message), renderRxStage: () => renders++, beginInsertedCards() {},
     CarlosAjax: { updater: (target, url, options) => { request = { target, url, options }; } } };
-  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('function reportRefusedRequest('), source.indexOf('function updateReRxStatusForPrescribedDrug(')), context);
+  context.window = context;
+  vm.runInNewContext(source.slice(start, end) + source.slice(source.indexOf('    function reportRefusedRequest('), source.indexOf('    function updateReRxStatusForPrescribedDrug(')), context);
   context.useFav2(42);
   return { context, alerts, get request() { return request; }, get renders() { return renders; } };
 }

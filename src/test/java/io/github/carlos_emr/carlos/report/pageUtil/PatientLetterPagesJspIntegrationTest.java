@@ -76,7 +76,7 @@ class PatientLetterPagesJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/report/GenerateLetters.jsp", "/WEB-INF/jsp/report/ManageLetters.jsp")
                 .controller(PatientLettersController.class, () -> new PatientLettersController(TEMPLATES,
-                        mock(PatientLetterBatchService.class), ENVELOPES))
+                        mock(PatientLetterBatchService.class), ENVELOPES, security))
                 .controller(PatientLetterTemplatesController.class, () -> new PatientLetterTemplatesController(TEMPLATES,
                         mock(PatientLetterPdfService.class)))
                 .grantRole("doctor", "x", security)
@@ -124,7 +124,7 @@ class PatientLetterPagesJspIntegrationTest {
         Document page = server.open(LETTERS).parameter("demo", "1").render(PatientLetterPagesJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(page.select("select[name=reportLetter], input[type=submit]")).isEmpty();
-        assertThat(page.select("input[type=button][onclick*=genEnvelopes]")).hasSize(1);
+        assertThat(page.select("input[type=button][data-on-click=report.letters.generateEnvelopes]")).hasSize(1);
         assertThat(page.select("input[name=demos]")).hasSize(1);
     }
 

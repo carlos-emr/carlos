@@ -56,8 +56,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("casemgmt")
 class EncounterHeaderPatientIsolationUnitTest {
 
-    private static final Path HEADER_JSP = Path.of(System.getProperty("basedir", ""))
-            .toAbsolutePath().resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp");
+    private static final Path ROOT = Path.of(System.getProperty("basedir", "")).toAbsolutePath();
+    private static final Path HEADER_JSP =
+            ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp");
+    private static final Path CHART_HEADER_PATIENT =
+            ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartHeaderPatient.java");
+    private static final Path ENCOUNTER_LAYOUT_VM =
+            ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EncounterLayoutViewModel.java");
+    private static final Path ENTRY_CONTROLLER =
+            ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java");
+    private static final Path VIEW_CONTROLLER =
+            ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern JAVA_LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
@@ -70,22 +79,37 @@ class EncounterHeaderPatientIsolationUnitTest {
     @Test
     @DisplayName("should resolve the banner patient from the chart request that includes it")
     void shouldResolveBannerPatient_fromTheExplicitChartRequest() throws IOException {
-        String source = headerSource();
+        String header = headerSource();
+        String prep = Files.readString(CHART_HEADER_PATIENT, StandardCharsets.UTF_8);
+        String layoutVm = Files.readString(ENCOUNTER_LAYOUT_VM, StandardCharsets.UTF_8);
+        String viewController = Files.readString(VIEW_CONTROLLER, StandardCharsets.UTF_8);
+        String entryController = Files.readString(ENTRY_CONTROLLER, StandardCharsets.UTF_8);
 
-        assertThat(source)
-                .contains("demoNo = EncounterPatientContext.requireDemographicNo(request);")
-                .contains("request.getAttribute(\"chartHeaderPatient\")")
-                .contains("!Integer.valueOf(demoNo).equals(demographic.getDemographicNo())")
-                .contains("demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo))")
-                .contains("pageContext.setAttribute(\"popupDemographicNo\", demoNo);");
+        assertThat(prep)
+                .contains("manager.getDemographicWithExt(login, patientNo);")
+                .contains("request.setAttribute(\"chartHeaderPatient\", patient);");
+        assertThat(viewController)
+                .contains("EncounterPatientContext.requireDemographicNo(request)")
+                .contains("ChartHeaderPatient.prepare(request, response, demographicManager, user, patientNo)");
+        assertThat(entryController)
+                .contains("support.getDemographicNo(request)")
+                .contains("ChartHeaderPatient.prepare(request, response, demographicManager, login, patientNo)");
+        assertThat(layoutVm)
+                .contains("demographicManager.getDemographicWithExt(loggedInInfo, patientNo)")
+                .contains("Objects.toString(demographicNo, \"\")");
+        assertThat(header)
+                .contains("page.header.demographicNo")
+                .contains("page.header.view");
     }
 
     @Test
     @DisplayName("should not read the login-wide encounter bean anywhere in the banner")
     void shouldNotReadLoginWideEncounterBean_forTheBanner() throws IOException {
         String source = headerSource();
+        String prep = Files.readString(CHART_HEADER_PATIENT, StandardCharsets.UTF_8);
+        String layoutVm = Files.readString(ENCOUNTER_LAYOUT_VM, StandardCharsets.UTF_8);
 
-        assertThat(source)
+        assertThat(source + prep + layoutVm)
                 .doesNotContain("\"EctSessionBean\"")
                 .doesNotContain("EctSessionBean ")
                 .doesNotContain("bean.");
@@ -94,12 +118,17 @@ class EncounterHeaderPatientIsolationUnitTest {
     @Test
     @DisplayName("should take the calculator link's sex from the requested patient's record")
     void shouldDerivePatientSex_fromTheRequestedDemographic() throws IOException {
-        String source = headerSource();
+        String prep = Files.readString(CHART_HEADER_PATIENT, StandardCharsets.UTF_8);
+        String layoutVm = Files.readString(ENCOUNTER_LAYOUT_VM, StandardCharsets.UTF_8);
+        String header = headerSource();
 
         // An unknown or unreadable patient must stop the banner instead of dereferencing null.
-        assertThat(source)
-                .contains("String popupPatientSex = demographic.getSex() == null ? \"\" : demographic.getSex();")
-                .containsPattern("if \\(demographic == null\\) \\{\\s*response\\.sendRedirect\\(");
+        assertThat(prep)
+                .containsPattern("if \\(patient == null\\) \\{\\s*response\\.sendRedirect\\(");
+        assertThat(layoutVm)
+                .contains("patient == null ? \"\" : Objects.toString(patient.getSex(), \"\")");
+        assertThat(header)
+                .contains("sex=${carlos:forUriComponent(page.header.patientSex)}");
     }
 
     @Test

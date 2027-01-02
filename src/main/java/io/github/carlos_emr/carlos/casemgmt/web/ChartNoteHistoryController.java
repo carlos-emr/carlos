@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteAuditData;
@@ -82,13 +83,15 @@ public class ChartNoteHistoryController {
     private final SecurityInfoManager security;
     private final GroupNoteDao groupNotes;
     private final SystemPreferencesDao preferences;
+    private final ProviderManager providerManager;
 
     public ChartNoteHistoryController(CaseManagementManager caseManagement, SecurityInfoManager security,
-            GroupNoteDao groupNotes, SystemPreferencesDao preferences) {
+            GroupNoteDao groupNotes, SystemPreferencesDao preferences, ProviderManager providerManager) {
         this.caseManagement = caseManagement;
         this.security = security;
         this.groupNotes = groupNotes;
         this.preferences = preferences;
+        this.providerManager = providerManager;
     }
 
     /** All versions of a note, each with its date and its author. */
@@ -140,10 +143,14 @@ public class ChartNoteHistoryController {
                 current.add(latest.getUpdate_date().compareTo(note.getUpdate_date()) <= 0);
             }
         }
-        model.addAttribute(PATIENT_NAME, caseManagement.getDemoName(patient));
+        String demoName = caseManagement.getDemoName(patient);
+        String title = issueNames(issueIds) + " " + text(locale, "encounter.history.title");
+        model.addAttribute(PATIENT_NAME, demoName);
         model.addAttribute(HISTORY, shown);
         model.addAttribute("current", current);
-        model.addAttribute("title", issueNames(issueIds) + " " + text(locale, "encounter.history.title"));
+        model.addAttribute("title", title);
+        model.addAttribute("page", ShowHistoryViewModel.assemble(title, demoName, shown, current, false,
+                providerManager, locale));
         return VERSIONS;
     }
 
@@ -229,10 +236,14 @@ public class ChartNoteHistoryController {
     private String showVersions(NoteVersions found, LoggedInInfo user, Locale locale, Model model) {
         LogAction.addLogStrict(user, LogConst.READ, LogConst.CON_CME_NOTE, Long.toString(found.noteId()),
                 found.patient(), null);
-        model.addAttribute(PATIENT_NAME, caseManagement.getDemoName(found.patient()));
+        String demoName = caseManagement.getDemoName(found.patient());
+        String title = text(locale, "encounter.noteHistory.title");
+        model.addAttribute(PATIENT_NAME, demoName);
         model.addAttribute(HISTORY, found.versions());
         model.addAttribute("showStoredNoteHistory", !found.shared());
-        model.addAttribute("title", text(locale, "encounter.noteHistory.title"));
+        model.addAttribute("title", title);
+        model.addAttribute("page", ShowHistoryViewModel.assemble(title, demoName, found.versions(), null,
+                !found.shared(), providerManager, locale));
         return VERSIONS;
     }
 

@@ -62,7 +62,7 @@ class ReportDaySheetJspIntegrationTest {
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .controller(ReportDaySheetController.class,
-                        () -> new ReportDaySheetController(DAY_SHEETS, ACKNOWLEDGEMENTS, SECURITY))
+                        () -> new ReportDaySheetController(DAY_SHEETS, ACKNOWLEDGEMENTS, SECURITY, mock(ProviderDao.class)))
                 .grantRole("doctor", "x", SECURITY)
                 .start();
     }

@@ -22,53 +22,31 @@
 <%--
   Page role: the list of the configured reports, or of the deleted ones.
   Attributes: reports; deletedReports, whether they are the deleted ones.
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
+        <carlos:script src="/js/report/reportFormRecord.js" defer="defer"/>
         <title><c:if test="${deletedReports}"><fmt:message key="report.reportList.deleted"/> </c:if><fmt:message key="report.reportList.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
-        <fmt:message key="report.reportList.confirm${deletedReports ? 'Restore' : 'Delete'}" var="question"/>
-        <fmt:message key="report.reportList.validName" var="validName"/>
-        <script>
-            function confirmChange() {
-                return confirm("${carlos:forJavaScript(question)}");
-            }
-
-            function checkName(form) {
-                if (form.elements.namedItem("name").value.length < 2) {
-                    alert("${carlos:forJavaScript(validName)}");
-                    return false;
-                }
-                return true;
-            }
-
-            function goPage(id) {
-                self.location.href = "${pageContext.request.contextPath}/report/ViewReportFilter?id=" + id;
-            }
-        </script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/css/report/reportFormRecord.css"/>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+    <fmt:message key="report.reportList.confirm${deletedReports ? 'Restore' : 'Delete'}" var="confirmQuestion"/>
+    <fmt:message key="report.reportList.validName" var="validNameMessage"/>
+    <fmt:message key="report.reportList.${deletedReports ? 'btnRestore' : 'btnDelete'}" var="rowActionLabel"/>
+    <fmt:message key="report.reportList.btnAdd" var="addReportLabel"/>
     <br>
     <center>
         <table border="1" cellpadding="0" cellspacing="0" width="80%">
@@ -87,17 +65,18 @@
     </table>
     <table width="100%" border="0" cellspacing="2" cellpadding="2">
         <c:forEach var="item" items="${reports}" varStatus="row">
-            <c:set var="colour" value="${row.index % 2 == 0 ? '#EEEEFF' : ''}"/>
-            <tr bgcolor="${colour}">
+            <tr bgcolor="${row.index % 2 == 0 ? '#EEEEFF' : ''}">
                 <td align="right"><b>${row.count}</b></td>
-                <td onmouseover="this.style.cursor='pointer';this.style.backgroundColor='pink';"
-                    onmouseout="this.style.backgroundColor='${colour}';"
-                    onclick="goPage('${carlos:forJavaScriptAttribute(item.id)}')">${carlos:forHtmlContent(item.reportName)}</td>
+                <td class="report-record-link"
+                    data-on-click="report.formRecord.open"
+                    data-href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${carlos:forUriComponent(item.id)}">${carlos:forHtmlContent(item.reportName)}</td>
                 <td width="5%" align="right">
-                    <form method="post" action="${pageContext.request.contextPath}/report/${deletedReports ? 'ReportFormRecordRestore' : 'ReportFormRecordDelete'}"
-                          onsubmit="return confirmChange();">
-                        <input type="hidden" name="id" value="${item.id}">
-                        <input type="submit" value="<fmt:message key="report.reportList.${deletedReports ? 'btnRestore' : 'btnDelete'}"/>">
+                    <form method="post"
+                          action="${pageContext.request.contextPath}/report/${deletedReports ? 'ReportFormRecordRestore' : 'ReportFormRecordDelete'}"
+                          data-on-submit="report.formRecord.confirmChange"
+                          data-confirm-message="${carlos:forHtmlAttribute(confirmQuestion)}">
+                        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}">
+                        <input type="submit" value="${carlos:forHtmlAttribute(rowActionLabel)}">
                     </form>
                 </td>
             </tr>
@@ -106,9 +85,11 @@
 
     <hr>
     <p><fmt:message key="report.reportList.addNewReport"/></p>
-    <form method="post" action="${pageContext.request.contextPath}/report/ReportFormRecordAdd" onsubmit="return checkName(this);">
+    <form method="post" action="${pageContext.request.contextPath}/report/ReportFormRecordAdd"
+          data-on-submit="report.formRecord.checkName"
+          data-valid-name-message="${carlos:forHtmlAttribute(validNameMessage)}">
         <input type="text" name="name" value="" size="60"/>
-        <input type="submit" value="<fmt:message key="report.reportList.btnAdd"/>"/>
+        <input type="submit" value="${carlos:forHtmlAttribute(addReportLabel)}"/>
     </form>
 
     </body>

@@ -59,6 +59,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -112,6 +113,7 @@ class DxresearchReportControllerTest extends CarlosUnitTestBase {
     void prepare() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         registry = createAndRegisterMock(DxresearchDAO.class);
+        createAndRegisterMock(ProviderDao.class);
         groups = createAndRegisterMock(MyGroupDao.class);
         codingSystems = createAndRegisterMock(CodingSystemManager.class);
         quickLists = createAndRegisterMock(QuickListDao.class);

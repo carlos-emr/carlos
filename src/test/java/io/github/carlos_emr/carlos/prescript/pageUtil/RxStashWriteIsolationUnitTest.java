@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -108,6 +109,11 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(DrugDao.class, mockDrugDao);
+        RxSearchDrugViewModelAssembler searchDrugViewAssembler = mock(RxSearchDrugViewModelAssembler.class);
+        when(searchDrugViewAssembler.prepareView(any(), any(), anyBoolean()))
+                .thenAnswer(invocation -> Boolean.TRUE.equals(invocation.getArgument(2))
+                        ? "carlosrx/SearchDrug" : "rx/SearchDrug3");
+        registerMock(RxSearchDrugViewModelAssembler.class, searchDrugViewAssembler);
         registerMock(org.springframework.transaction.PlatformTransactionManager.class, mockTransactionManager);
         when(mockTransactionManager.getTransaction(any()))
                 .thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());

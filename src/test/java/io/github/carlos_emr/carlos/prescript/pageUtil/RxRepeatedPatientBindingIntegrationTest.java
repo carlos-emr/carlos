@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -90,6 +91,12 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
         // Collaborators that the controllers resolve; none is used by these requests.
         replaceSpringUtilsBean(RxManager.class, mock(RxManager.class));
         replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
+        replaceSpringUtilsBean(RxPrescribeViewModelAssembler.class, mock(RxPrescribeViewModelAssembler.class));
+        RxSearchDrugViewModelAssembler searchDrugViewAssembler = mock(RxSearchDrugViewModelAssembler.class);
+        when(searchDrugViewAssembler.prepareView(any(), any(), anyBoolean()))
+                .thenAnswer(invocation -> Boolean.TRUE.equals(invocation.getArgument(2))
+                        ? "carlosrx/SearchDrug" : "rx/SearchDrug3");
+        replaceSpringUtilsBean(RxSearchDrugViewModelAssembler.class, searchDrugViewAssembler);
         pages = PageServletFixture.withRegisteredMocks(RxStashController.class, RxSavePrescriptionController.class,
                 RxRetiredEditorController.class, PatientSelectionController.class,
                 RxSearchDrugController.class);
@@ -246,6 +253,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     void shouldKeepThePatientAndSkipDrugLookup_whenReturningFromFavorites() throws Exception {
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
             MockHttpServletRequest request = post("/rx/searchDrug", Map.of("demographicNo", new String[]{"1001"}));
+            RxSessionBeanResolver.activate(request, 1001, "999998");
 
             assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/ChooseDrug.jsp");
 
@@ -261,6 +269,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
             MockHttpServletRequest request = post("/rx/searchDrug", Map.of(
                     "searchString", new String[]{"zz"},
                     "demographicNo", new String[]{"1001", "1001"}));
+            RxSessionBeanResolver.activate(request, 1001, "999998");
 
             assertThat(pages.send(request).getStatus()).isEqualTo(200);
 

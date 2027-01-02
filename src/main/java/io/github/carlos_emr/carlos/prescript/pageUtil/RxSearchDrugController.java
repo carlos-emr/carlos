@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
+import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -78,8 +79,7 @@ public class RxSearchDrugController {
     public String showResults(@RequestParam(required = false) String genericSearch,
             @RequestParam(required = false) String searchRoute, @RequestParam(required = false) String searchString,
             HttpServletRequest request) {
-        search(genericSearch, searchRoute, searchString, request);
-        return "rx/ChooseDrug";
+        return prepareResults(genericSearch, searchRoute, searchString, request, false);
     }
 
     /** The same for the pages of CARLOS Rx. */
@@ -88,13 +88,17 @@ public class RxSearchDrugController {
     public String showResultsInCarlosRx(@RequestParam(required = false) String genericSearch,
             @RequestParam(required = false) String searchRoute, @RequestParam(required = false) String searchString,
             HttpServletRequest request) {
-        search(genericSearch, searchRoute, searchString, request);
-        return "carlosrx/ChooseDrug";
+        return prepareResults(genericSearch, searchRoute, searchString, request, true);
     }
 
-    private static void search(String genericSearch, String searchRoute, String searchString,
-            HttpServletRequest request) {
+    private String prepareResults(String genericSearch, String searchRoute, String searchString,
+            HttpServletRequest request, boolean carlosRx) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
+        if (bean == null || !bean.isValid()) {
+            return carlosRx ? "redirect:/carlosrx/error.html" : "redirect:/rx/error.html";
+        }
         RxDrugData.DrugSearch found = null;
+        boolean searchNotSubmitted = false;
         try {
             RxDrugData drugs = new RxDrugData();
             if (genericSearch != null) {
@@ -105,6 +109,7 @@ public class RxSearchDrugController {
                 found = drugs.listDrug(searchString);
             } else {
                 // DrugRef takes a missing term as a request for every product.
+                searchNotSubmitted = true;
                 request.setAttribute("rxSearchNotSubmitted", Boolean.TRUE);
             }
         } catch (Exception failure) {
@@ -113,7 +118,11 @@ public class RxSearchDrugController {
         request.setAttribute("drugSearch", found);
         // The links of the page carry the patient on to the next one. The resolver accepts a repeated number.
         int patient = RxSessionBeanResolver.requestedDemographicNo(request);
-        request.setAttribute("demoNo", patient > 0 ? String.valueOf(patient) : null);
+        String demoParam = patient > 0 ? String.valueOf(patient) : null;
+        request.setAttribute("demoNo", demoParam);
+        request.setAttribute("chooseDrugView", RxChooseDrugViewModelAssembler.assemble(
+                request, bean, found, demoParam, searchNotSubmitted, carlosRx));
+        return carlosRx ? "carlosrx/ChooseDrug" : "rx/ChooseDrug";
     }
 
     /**

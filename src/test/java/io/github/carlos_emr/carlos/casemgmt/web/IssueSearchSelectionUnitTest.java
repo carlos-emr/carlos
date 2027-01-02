@@ -50,7 +50,11 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -104,6 +108,14 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         session.setAttribute("userrole", "doctor");
         when(permissions.hasPrivilege(eq(user), anyString(), anyString(), any())).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
+        Secuserrole doctorRole = new Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(permissions.getRoles(user)).thenReturn(List.of(doctorRole));
+        SecObjPrivilegeDao privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        SecObjPrivilege issueWrite = new SecObjPrivilege();
+        issueWrite.setId(new SecObjPrivilegePrimaryKey("doctor", "_casemgmt.issues"));
+        issueWrite.setPrivilege("x");
+        when(privileges.findByObjectNames(List.of("_casemgmt.issues"))).thenReturn(List.of(issueWrite));
         MockHttpServletRequest chart = new MockHttpServletRequest();
         chart.setSession(session);
         chart.setParameter("demographicNo", "101");

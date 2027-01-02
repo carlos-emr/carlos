@@ -28,7 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page session="false" %>
+<%@ page session="false" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%--
     Answer 403, not 200. This page is the global result for SecurityException, so
     every authorization failure in the application renders it -- and it used to
@@ -46,9 +46,12 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
+    <title><fmt:message key="error.description"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 </head>
 <body>
@@ -57,21 +60,14 @@
 
 You tried to access a resource with insufficient privileges.
 <%-- Set by PageExceptionResolver: the id on the WARN line that records this refusal. --%>
-<% Object incidentId = request.getAttribute("carlosIncidentId"); if (incidentId != null) { %>
-<p id="incident-reference">Reference: <code><carlos:encode value='<%= String.valueOf(incidentId) %>' context="html"/></code></p>
-<% } %>
+<c:if test="${carlosIncidentId ne null}">
+<p id="incident-reference">Reference: <code><carlos:encode value="${carlosIncidentId}" context="html"/></code></p>
+</c:if>
 
-<%
-    String[] vals = request.getParameterValues("type");
-    if (vals != null) {
-        for (String val : vals) {
-%>
-<h5>Object:<carlos:encode value='<%= val %>' context="html"/>
+<c:forEach var="val" items="${paramValues.type}">
+<h5>Object:<carlos:encode value="${val}" context="html"/>
 </h5>
-<%
-        }
-    }
-%>
+</c:forEach>
 <%-- Without an incident id a page led here, such as the sheet of the day. These pages ask the roles that the session got
      at login, so a right that an administrator added since then counts only after the next login. --%>
 <c:if test="${not empty param.type and empty carlosIncidentId}">

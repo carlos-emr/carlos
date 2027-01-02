@@ -75,6 +75,7 @@ public class EmailComposeController {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String WINDOW = "email/emailCompose";
+    private static final EmailComposeFieldLimits FIELD_LIMITS = EmailComposeFieldLimits.defaults();
     private static final String REFUSED = "This email was not sent: this window has expired,"
             + " or its attachments do not belong to this patient. Close it and start the email again.";
 
@@ -107,13 +108,14 @@ public class EmailComposeController {
         }
         try {
             showDraft(draft, session, user, locale, request, response, model);
-            return WINDOW;
+            return window(model);
         } catch (SecurityException e) {
             EmailComposeStaging.restore(session, key, draft);
             throw e;
         } catch (PDFGenerationException | RuntimeException e) {
             // With its draft back, the window can be loaded again to try once more.
             EmailComposeStaging.restore(session, key, draft);
+            model.addAttribute("composeLocale", LocaleUtils.resolveBundleLocale(request));
             model.addAttribute("errorMessage",
                     reportFailure(request, "the eForm email", e, EmailFailureMessage.EFORM_ATTACHMENTS_KEY, locale));
             return "email/emailComposeError";
@@ -211,7 +213,7 @@ public class EmailComposeController {
             return closeWith(reportFailure(request, "attachments to resend an email", e,
                     EmailFailureMessage.RESEND_ATTACHMENTS_KEY, locale), model);
         }
-        return WINDOW;
+        return window(model);
     }
 
     private void showEarlier(EmailLog earlier, boolean viewOnly, Locale locale, Model model) {
@@ -287,7 +289,7 @@ public class EmailComposeController {
         }
         emailComposeManager.discardPreparedAttachments(prepared.attachments());
         showOutcome(email, form, prepared, user, model);
-        return WINDOW;
+        return window(model);
     }
 
     private void showOutcome(EmailLog email, EmailForm form, EmailAttachmentStaging.Prepared prepared,
@@ -386,7 +388,7 @@ public class EmailComposeController {
         model.addAttribute("isUnconfirmedEmailCopy", form.unconfirmedEmailCopy());
         keepFiles(session, prepared.demographicNo(), prepared.attachments(), prepared.formDataId(),
                 prepared.deleteAfterSend(), model);
-        return WINDOW;
+        return window(model);
     }
 
     private String refuse(EmailAttachmentStaging.Prepared prepared, Model model) {
@@ -398,6 +400,11 @@ public class EmailComposeController {
     private static String closeWith(String message, Model model) {
         model.addAttribute("isEmailError", true);
         model.addAttribute("emailErrorMessage", message);
+        return window(model);
+    }
+
+    private static String window(Model model) {
+        model.addAttribute("emailFieldLimits", FIELD_LIMITS);
         return WINDOW;
     }
 

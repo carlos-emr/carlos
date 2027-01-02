@@ -55,6 +55,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NoteObservationDateJspRegressionTest {
 
     private static final Path NOTE_ISSUE_LIST = Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp");
+    private static final Path NOTE_ISSUE_LIST_VM =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteIssueListViewModel.java");
     private static final Path CLOSE_WITH_ERROR = Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/closeWithError.jsp");
     private static final Pattern OBSERVATION_INPUT = Pattern.compile(
             "<input\\b[^>]*?\\bid=\"observationDate\"[^>]*?\\bvalue=\"(.*?)\">", Pattern.DOTALL);
@@ -66,8 +68,10 @@ class NoteObservationDateJspRegressionTest {
     @Test
     void shouldNeverFormatObservationDateWithJstl_forEditorFragment() throws IOException {
         String jsp = read(NOTE_ISSUE_LIST);
-        assertThat(jsp).doesNotContainPattern("formatDate[^>]*observation_date");
-        assertThat(jsp).contains("NoteObservationDate.format(");
+        String viewModel = read(NOTE_ISSUE_LIST_VM);
+        assertThat(jsp).doesNotContainPattern("formatDate[^>]*observation_date")
+                .contains("issueList.observationDateText");
+        assertThat(viewModel).contains("NoteObservationDate.format(");
     }
 
     @Test
@@ -75,7 +79,7 @@ class NoteObservationDateJspRegressionTest {
         Matcher input = OBSERVATION_INPUT.matcher(read(NOTE_ISSUE_LIST));
         assertThat(input.find()).as("noteIssueList.jsp renders the observationDate input").isTrue();
         assertThat(input.group(1))
-                .isEqualTo("<carlos:encode value=\"<%= observationDateText %>\" context=\"htmlAttribute\"/>");
+                .isEqualTo("${carlos:forHtmlAttribute(issueList.observationDateText)}");
         assertThat(input.group(0)).contains("name=\"observation_date\"");
     }
 

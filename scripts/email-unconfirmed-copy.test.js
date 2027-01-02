@@ -12,8 +12,30 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const COMPOSE = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp');
+const COMPOSE_JS = path.join(__dirname, '../src/main/webapp/js/email/emailCompose.js');
 const CANCELLED = path.join(path.dirname(COMPOSE), 'emailCancelled.jsp');
+const CANCELLED_JS = path.join(path.dirname(COMPOSE_JS), 'emailCancelled.js');
+const CARLOS_PAGE_JS = path.join(__dirname, '../src/main/webapp/js/carlosPage.js');
 const [SEND, CANCEL] = ['${ctx}/email/SendEmail', '${ctx}/email/CancelEmail'];
+
+function classList() {
+  const names = new Set();
+  return {
+    add: name => names.add(name),
+    remove: name => names.delete(name),
+    toggle: (name, force) => (force === undefined
+      ? (names.has(name) ? (names.delete(name), false) : (names.add(name), true))
+      : (force ? (names.add(name), true) : (names.delete(name), false))),
+  };
+}
+
+function errorEl() {
+  return {
+    textContent: '',
+    parentNode: {firstElementChild: {classList: classList()}},
+    scrollIntoView: () => {},
+  };
+}
 
 /**
  * Presses a button of the filled window, which runs the handler of the form that the button submits.
@@ -21,12 +43,12 @@ const [SEND, CANCEL] = ['${ctx}/email/SendEmail', '${ctx}/email/CancelEmail'];
  */
 function press(id, {copy, answer = true, complete = true, senders = 1, recipients = 1}) {
   const source = fs.readFileSync(COMPOSE, 'utf8');
-  const functionText = name => {
-    const start = source.indexOf(`function ${name}() {`);
-    assert.ok(start >= 0, `${name} not found in emailCompose.jsp`);
-    return source.slice(start, source.indexOf('\n    }\n', start) + 7);
-  };
+  assert.match(source, /<carlos:script\s+src="\/js\/carlosPage\.js"/);
+  assert.match(source, /<carlos:script\s+src="\/js\/email\/emailCompose\.js"/);
   const attribute = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+  const [root] = source.match(/<div\b[^>]*\sid="bodyrow"[^>]*>/);
+  assert.equal(attribute(root, 'data-start'), 'email.compose');
+  assert.equal(attribute(root, 'data-msg-unconfirmed-copy-confirm'), '${carlos:forHtmlAttribute(emailComposeUnconfirmedCopyConfirm)}');
   const [button] = source.match(new RegExp(`<button\\b[^>]*\\sid="${id}"[^>]*>`));
   assert.equal(attribute(button, 'type'), 'submit');
   const formId = attribute(button, 'form') ?? 'emailComposeForm';
@@ -42,22 +64,56 @@ function press(id, {copy, answer = true, complete = true, senders = 1, recipient
   const elements = {
     unconfirmedEmailCopy: {value: String(copy)}, totalSenderEmails: {value: String(senders)},
     totalRecipintEmails: {value: String(recipients)}, totalInvalidRecipintEmails: {value: '0'},
-    emailComposeForm: {elements: controls},
+    emailComposeForm: {elements: controls, querySelectorAll: () => [], submit: () => {}},
+    isEmailViewOnly: {value: 'false'}, isEmailError: {value: 'false'}, isEmailSuccessful: {value: ''},
+    emailRejectedForLength: {value: 'false'}, emailPatientChartOption: {value: 'addFullNote'},
+    encryptionSwitch: {checked: false}, encryptAttachmentSwitch: {checked: false},
+    isEncryption: {textContent: '', classList: classList()}, encryptionOptions: {classList: classList()},
+    isEmailEncrypted: {value: 'false'}, encryptionDisabledWarning: {classList: classList()},
+    subjectEmail: {name: 'subjectEmail', id: 'subjectEmail', value: complete ? 'FAKE subject' : ''},
+    bodyEmail: {name: 'bodyEmail', id: 'bodyEmail', value: complete ? 'FAKE body' : ''},
+    subjectError: errorEl(), bodyError: errorEl(),
+    addFullNoteOption: {checked: true}, internalCommentContainer: {classList: classList()},
+    internalComment: {name: 'internalComment', id: 'internalComment', value: ''},
+    internalCommentError: errorEl(),
   };
+  const actions = {submit: {}, click: {}, change: {}};
+  const starters = {};
   const seen = {sentTo: null, questions: [], spinning: false};
-  const context = vm.createContext({
+  const context = {
     bootstrap: {Modal: class { show() {} }},
-    document: {getElementById: name => elements[name]},
-    validateForm: () => complete,
+    carlosPage: {
+      on: (type, handlers) => Object.assign(actions[type], handlers),
+      start: (name, starter) => { starters[name] = starter; },
+    },
+    document: {
+      getElementById: name => elements[name] ?? null,
+      getElementsByClassName: () => [],
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+    },
+    Element: class {},
+    TextEncoder,
     ShowSpin: () => { seen.spinning = true; },
     confirm: question => { seen.questions.push(question); return answer; },
-    emailComposeUnconfirmedCopyConfirmMsg: 'Send the copy anyway?',
+    setTimeout: () => 0,
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(COMPOSE_JS, 'utf8'), context, {filename: COMPOSE_JS});
+  starters['email.compose']({
+    dataset: {
+      slideUp: 'false', chartNoteMissing: 'false', autoSend: 'false',
+      msgUnconfirmedCopyConfirm: 'Send the copy anyway?',
+    },
   });
-  vm.runInContext(['validateEmailForm', 'disableForm', 'displayErrorOnInvalidEmail'].map(functionText).join('\n'), context);
-  vm.runInContext('displayErrorOnInvalidEmail()', context);
   if (controls.find(control => control.id === id).disabled) return seen;
-  const handler = attribute(form, 'onsubmit');
-  if (!handler || vm.runInContext(`(function () { ${handler} })()`, context)) seen.sentTo = attribute(form, 'action');
+  const submitAction = attribute(form, 'data-on-submit');
+  let prevented = false;
+  if (submitAction) {
+    actions.submit[submitAction](form, {preventDefault() { prevented = true; }});
+  }
+  if (!prevented) seen.sentTo = attribute(form, 'action');
   return seen;
 }
 
@@ -97,16 +153,48 @@ test('Cancel posts the key of the window and its eForm, each once and never swit
 
 test('the reply to Cancel closes the window', () => {
   const page = fs.readFileSync(CANCELLED, 'utf8');
-  const [, script] = page.match(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i);
+  assert.match(page, /<carlos:script\s+src="\/js\/carlosPage\.js"/);
+  assert.match(page, /<carlos:script\s+src="\/js\/email\/emailCancelled\.js"/);
+  const startMatch = page.match(/<body\b[^>]*\sdata-start="([^"]+)"/);
+  assert.ok(startMatch, 'emailCancelled.jsp body must declare data-start');
+  const starters = {};
   let closed = false;
-  vm.runInNewContext(script, {window: {close() { closed = true; }}});
+  const context = {
+    carlosPage: {start: (name, starter) => { starters[name] = starter; }},
+    window: {close() { closed = true; }},
+  };
+  vm.runInNewContext(fs.readFileSync(CANCELLED_JS, 'utf8'), context, {filename: CANCELLED_JS});
+  assert.equal(typeof starters[startMatch[1]], 'function');
+  starters[startMatch[1]]();
   assert.equal(closed, true);
 });
 
 test('the reply to Cancel offers a working Close button if the window stays open', () => {
   const page = fs.readFileSync(CANCELLED, 'utf8');
-  const [, click] = page.match(/<button\b[^>]*type="button"[^>]*onclick="([^"]+)"/);
+  assert.match(page, /<carlos:script\s+src="\/js\/carlosPage\.js"/);
+  const buttonMatch = page.match(/<button\b[^>]*type="button"[^>]*data-on-click="([^"]+)"/);
+  assert.ok(buttonMatch, 'emailCancelled.jsp must offer a Close button with data-on-click');
+  const listeners = {};
   let closed = false;
-  vm.runInNewContext(click, {window: {close() { closed = true; }}});
+  class FakeElement {}
+  const button = Object.assign(new FakeElement(), {
+    hasAttribute: name => name === 'data-on-click',
+    getAttribute: name => (name === 'data-on-click' ? buttonMatch[1] : null),
+  });
+  const context = {
+    Element: FakeElement,
+    document: {
+      readyState: 'complete',
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      querySelectorAll: () => [],
+    },
+    performance: {getEntriesByType: () => []},
+    console,
+    close() { closed = true; },
+  };
+  context.window = context;
+  vm.runInNewContext(fs.readFileSync(CARLOS_PAGE_JS, 'utf8'), context, {filename: CARLOS_PAGE_JS});
+  assert.equal(typeof listeners.click, 'function');
+  listeners.click({type: 'click', cancelBubble: false, composedPath: () => [button]});
   assert.equal(closed, true);
 });

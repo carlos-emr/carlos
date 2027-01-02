@@ -206,7 +206,7 @@ class RecordedProviderNamesJspIntegrationTest {
                 .controller(DemographicSearchController.class, () -> new DemographicSearchController(
                         security, searchBarAssembler, searchResultsAssembler, pickerAssembler))
                 .controller(ReportDaySheetController.class, () -> new ReportDaySheetController(daySheets,
-                        mock(AppointmentDaySheetService.class), security))
+                        mock(AppointmentDaySheetService.class), security, providers))
                 .controller(ViewAppointmentWriteController.class, () -> new ViewAppointmentWriteController(
                         addAssembler, mock(AppointmentCardSaveService.class)))
                 .controller(ViewEditAppointmentWriteController.class, () -> new ViewEditAppointmentWriteController(

@@ -27,33 +27,23 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title></title>
-    <script>
-        function c() {
-            <%
-                String parentAjaxId = request.getParameter("parentAjaxId");
-                if(parentAjaxId == null) {
-                    parentAjaxId = (String) request.getAttribute("parentAjaxId");
-                }
-                if(parentAjaxId != null) {
-            %>
-            window.opener.reloadNav('<carlos:encode value='<%= parentAjaxId %>' context="javaScriptBlock"/>');
-            window.close();
-            <% } else { %>
-            window.opener.location.reload();
-            window.close();
-            <% } %>
-
-        }
-    </script>
+    <title>Episode Saved</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/episode/success.js" defer="defer"/>
 </head>
-<body onload="c()">
-
+<c:set var="resolvedParentAjaxId" value="${not empty param.parentAjaxId ? param.parentAjaxId : parentAjaxId}"/>
+<body data-start="episode.success" data-parent-ajax-id="${carlos:forHtmlAttribute(resolvedParentAjaxId)}">
 </body>
 </html>

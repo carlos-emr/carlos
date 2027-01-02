@@ -27,6 +27,7 @@
  */
 package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 
+import java.io.IOException;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * Counts how many patients of a group (the denominator) meet one or more conditions (the numerators), and keeps the
@@ -74,16 +76,27 @@ public class ClinicalReportController {
 
     private static final String PAGE = "report/ClinicalReports";
 
+    private final ClinicalReportsViewModelAssembler viewModelAssembler;
+
+    /**
+     * Creates the clinical report controller.
+     *
+     * @param viewModelAssembler ClinicalReportsViewModelAssembler prepares view state and CSV draft
+     */
+    public ClinicalReportController(ClinicalReportsViewModelAssembler viewModelAssembler) {
+        this.viewModelAssembler = viewModelAssembler;
+    }
+
     @GetMapping("/RunClinicalReport")
-    public String open() {
-        return PAGE;
+    public String open(HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
+        return render(request, user, model);
     }
 
     @PostMapping("/RunClinicalReport")
-    public String evaluate(HttpServletRequest request, LoggedInInfo user, Model model) {
+    public String evaluate(HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
         ClinicalReportForm form = ClinicalReportForm.read(request);
         if (!form.namesAReport()) {
-            return PAGE;
+            return render(request, user, model);
         }
         List<Map.Entry<String, String>> measurements = form.measurements();
         if (measurements.size() > MAX_MEASUREMENT_FIELDS) {
@@ -95,7 +108,7 @@ public class ClinicalReportController {
         ClinicalReportForm.Choice group = form.denominator();
         Denominator denominator = reports.getDenominatorById(group.id());
         if (denominator == null) {
-            return unknownReport(model, group);
+            return unknownReport(request, user, model, group);
         }
         if (denominator.hasReplaceableValues()) {
             denominator.setReplaceableValues(values(group, model, denominator.getReplaceableKeys()));
@@ -106,12 +119,12 @@ public class ClinicalReportController {
         ClinicalReportForm.Choice condition = form.numerator();
         Numerator numerator = reports.getNumeratorById(condition.id()); // nosemgrep: java.lang.security.audit.ssrf.ssrf-java
         if (numerator == null) {
-            return unknownReport(model, condition);
+            return unknownReport(request, user, model, condition);
         }
         model.addAttribute("numeratorId", condition.id());
         model.addAttribute("denominatorId", group.id());
         if (!takesValues(condition, model, numerator)) {
-            return PAGE;
+            return render(request, user, model);
         }
 
         Numerator[] more = new Numerator[form.moreNumerators().size()];
@@ -121,7 +134,7 @@ public class ClinicalReportController {
             more[i] = reports.getNumeratorById(further.id());
             if (more[i] == null) {
                 if (further.isMade()) {
-                    return unknownReport(model, further);
+                    return unknownReport(request, user, model, further);
                 }
                 continue;
             }
@@ -129,7 +142,7 @@ public class ClinicalReportController {
             model.addAttribute(further.field() + "Id", further.id());
             model.addAttribute("max_numerator", last);
             if (!takesValues(further, model, more[i])) {
-                return PAGE;
+                return render(request, user, model);
             }
         }
         model.addAttribute("max_numerator", last);
@@ -139,7 +152,11 @@ public class ClinicalReportController {
 
         ReportEvaluator report = new ReportEvaluator();
         report.evaluate(user, denominator, numerator, more, measurements, form.includeNonPositiveResults());
-        ClinicalReportHistory.add(request.getSession(), report);
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        ClinicalReportHistory.add(session, report);
 
         model.addAttribute("extraValues", measurements);
         model.addAttribute("name", report.getName());
@@ -150,19 +167,26 @@ public class ClinicalReportController {
         model.addAttribute("list", report.getReportResultList());
         model.addAttribute("outputfields", numerator.getOutputFields());
         model.addAttribute("includeNonPositiveResults", form.includeNonPositiveResults());
-        return PAGE;
+        return render(request, user, model);
     }
 
     @PostMapping(path = "/report/RemoveClinicalReport", params = "!clear")
-    public String remove(@RequestParam(required = false) String key, HttpServletRequest request) {
-        ClinicalReportHistory.remove(request.getSession(), key);
-        return PAGE;
+    public String remove(@RequestParam(required = false) String key, HttpServletRequest request,
+                         LoggedInInfo user, Model model) throws IOException {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            ClinicalReportHistory.remove(session, key);
+        }
+        return render(request, user, model);
     }
 
     @PostMapping("/report/RemoveAllClinicalReports")
-    public String removeAll(HttpServletRequest request) {
-        ClinicalReportHistory.clear(request.getSession());
-        return PAGE;
+    public String removeAll(HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            ClinicalReportHistory.clear(session);
+        }
+        return render(request, user, model);
     }
 
     /**
@@ -220,10 +244,16 @@ public class ClinicalReportController {
      * An old page, or an entry that was removed from ClinicalReports.xml: the page says so, and the log names the entry for
      * an administrator. The id names a definition, not a patient.
      */
-    private static String unknownReport(Model model, ClinicalReportForm.Choice choice) {
+    private String unknownReport(HttpServletRequest request, LoggedInInfo user, Model model,
+                                 ClinicalReportForm.Choice choice) throws IOException {
         logger.warn("Clinical report {} is not a usable entry of ClinicalReports.xml: {}", choice.field(),
                 LogSafe.sanitize(choice.id()));
         model.addAttribute("clinicalReportUnknown", true);
+        return render(request, user, model);
+    }
+
+    private String render(HttpServletRequest request, LoggedInInfo user, Model model) throws IOException {
+        model.addAttribute("page", viewModelAssembler.assemble(request, model.asMap(), user));
         return PAGE;
     }
 }

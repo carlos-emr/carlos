@@ -35,11 +35,11 @@
     @since 2026-12-20
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
@@ -47,10 +47,10 @@
     <meta charset="UTF-8"/>
     <title><fmt:message key="olis.search.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-resume.js"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-search.js"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-code-lookup.js"></script>
+    <carlos:stylesheet href="/share/css/olis.css"/>
+    <carlos:script src="/share/javascript/olis-resume.js" defer="defer"/>
+    <carlos:script src="/share/javascript/olis-search.js" defer="defer"/>
+    <carlos:script src="/share/javascript/olis-code-lookup.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="olisSearchApp" class="container-fluid py-3 olis-shell"

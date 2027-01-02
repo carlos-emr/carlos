@@ -168,7 +168,8 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
 
-        try (var pages = PageServletFixture.with(security, ClinicalReportController.class, ClinicalReportController::new)) {
+        try (var pages = PageServletFixture.with(security, ClinicalReportController.class,
+                () -> new ClinicalReportController(mock(io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsViewModelAssembler.class)))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/RunClinicalReport");
             request.setParameter("numerator", "n");
             request.setParameter("denominator", "d");

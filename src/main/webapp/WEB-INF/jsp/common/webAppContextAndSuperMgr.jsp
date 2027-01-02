@@ -26,13 +26,7 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-<%-- This code makes new business logic facade OscarSuperManager bean accessible from jsp layer --%>
-<%@ page import="org.springframework.web.context.WebApplicationContext" %>
-<%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.service.OscarSuperManager" %>
-<%
-    WebApplicationContext webApplicationContext = WebApplicationContextUtils.getRequiredWebApplicationContext(
-            request.getSession().getServletContext());
-    OscarSuperManager oscarSuperManager = (OscarSuperManager) webApplicationContext.getBean(OscarSuperManager.class);
-%>
+<%-- Deprecated unused fragment: inject OscarSuperManager through Spring controllers/assemblers instead of JSP scriptlets. --%>

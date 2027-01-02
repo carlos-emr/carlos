@@ -46,28 +46,43 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxUpdateFormJspRegressionUnitTest {
 
     private static final Path UPDATE_FORM_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/updateForm.jsp");
+    private static final Path DRUG_RECORD_CONTROLLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/prescript/web/DrugRecordController.java");
 
     @Test
     @DisplayName("should post to a real address, so that CSRFGuard adds its token")
     void shouldPostToRealAddress_forCsrfTokenInjection() throws IOException {
         String jsp = Files.readString(UPDATE_FORM_JSP, StandardCharsets.UTF_8);
+        String controller = Files.readString(DRUG_RECORD_CONTROLLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("<form action=\"<%= request.getContextPath() %>/rx/updateDrugForm\" method=\"post\">")
+        assertThat(jsp)
+                .contains("<form action=\"${carlos:forHtmlAttribute(page.formAction)}\" method=\"post\">")
                 .doesNotContain("<form action=\"\" method=\"post\">");
+        assertThat(controller)
+                .contains("String formAction = contextPath + basePath + \"/updateDrugForm\";")
+                .contains("readForm(id, user, request, \"/rx\", model);")
+                .contains("storeForm(id, drugForm, originalVersion, user, request, \"/rx\", response, model);");
     }
 
     @Test
     @DisplayName("should keep the drug id on the update POST and leave loading and authorising to the gate")
     void shouldPostDrugId_andRenderOnlyGateAttributes() throws IOException {
         String jsp = Files.readString(UPDATE_FORM_JSP, StandardCharsets.UTF_8);
+        String controller = Files.readString(DRUG_RECORD_CONTROLLER, StandardCharsets.UTF_8);
 
         // The form posts to a concrete URL without a query string, so the drug id travels as a
         // hidden input; without it the POST had no id and the update failed (#3908). The gate
         // (DrugRecordController) loads the drug, authorises it against its own patient and
-        // changes it, so the page never reads the drug by a request id itself.
+        // changes it, so the page renders only the controller-populated view model.
         assertThat(jsp)
-                .contains("<input type=\"hidden\" name=\"id\" value=\"<carlos:encode value='<%= id %>' context=\"htmlAttribute\"/>\"/>")
-                .doesNotContain("drugDao").doesNotContain("DrugDao").doesNotContain("request.getParameter(\"id\")")
-                .contains("request.getAttribute(\"drugId\")").contains("request.getAttribute(\"drugForm\")");
+                .contains("<input type=\"hidden\" name=\"id\" value=\"${carlos:forHtmlAttribute(page.drugId)}\"/>")
+                .contains("<carlos:encode value=\"${page.drugForm}\"/>")
+                .contains("data-stored-form=\"${carlos:forHtmlAttribute(page.drugForm)}\"")
+                .doesNotContain("drugDao").doesNotContain("DrugDao")
+                .doesNotContain("request.getParameter(\"id\")").doesNotContain("param.id");
+        assertThat(controller)
+                .contains("model.addAttribute(\"page\", new DrugFormUpdateViewModel(")
+                .contains("model.addAttribute(\"drugId\", drugId);")
+                .contains("model.addAttribute(\"drugForm\", form);");
     }
 }

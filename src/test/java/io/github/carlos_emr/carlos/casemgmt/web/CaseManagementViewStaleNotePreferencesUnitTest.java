@@ -8,7 +8,10 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +46,9 @@ class CaseManagementViewStaleNotePreferencesUnitTest extends CarlosUnitTestBase 
     void prepare() {
         request = new MockHttpServletRequest();
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(UserPropertyDAO.class);
+        createAndRegisterMock(EchartDisplayPreferenceResolver.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         request.setParameter("demographicNo", "101");

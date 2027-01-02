@@ -375,7 +375,10 @@ test('shouldReadAYearOrAYearAndMonth_onlyWhereThePageAcceptsThem', () => {
   assert.equal(read('Y-m-d', '2019-05-06', { partial: true }), '2019-05-06 00:00:00');
   assert.equal(read('Y-m-d', '2019-13', { partial: true }), undefined);
   const allergy = fs.readFileSync(path.join(CALENDAR, '..', '..', 'WEB-INF', 'jsp', 'rx', 'AddReaction2.jsp'), 'utf8');
-  assert.match(allergy, /inputField: "startDate",[^}]*partialDates: true/, 'the allergy start date accepts them (#4807)');
+  assert.match(allergy, /<carlos:script src="\/js\/rx\/addReaction\.js"/, 'the allergy page loads its reaction script');
+  assert.match(allergy, /data-start="rx\.addReaction"/, 'the allergy form starts its reaction script');
+  const allergyScript = fs.readFileSync(path.join(CALENDAR, '..', '..', 'js', 'rx', 'addReaction.js'), 'utf8');
+  assert.match(allergyScript, /inputField:\s*['"]startDate['"],[^}]*partialDates:\s*true/, 'the allergy start date accepts them (#4807)');
 });
 
 test('shouldLeaveTheParsingToFlatpickr_whenTheFormatIsUnknown', () => {

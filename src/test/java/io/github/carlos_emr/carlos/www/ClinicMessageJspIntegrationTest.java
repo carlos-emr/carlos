@@ -76,7 +76,7 @@ class ClinicMessageJspIntegrationTest {
                 .jsp("/WEB-INF/jsp/admin/messages/clinicMessageList.jsp", "/WEB-INF/jsp/admin/messages/clinicMessageForm.jsp")
                 .grantRole("doctor", "x", rights)
                 .controller(ClinicMessageController.class,
-                        () -> new ClinicMessageController(messages, new ClinicMessageSiteLoader(messages, SITES)))
+                        () -> new ClinicMessageController(messages, new ClinicMessageSiteLoader(messages, SITES), rights))
                 .start();
     }
 

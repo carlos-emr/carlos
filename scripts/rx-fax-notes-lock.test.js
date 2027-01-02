@@ -12,6 +12,7 @@ const acknowledged = value => ({ok: true, headers: {get: name => name === 'X-Car
 // Execute the actual JSP's browser functions. No browser, server or duplicate
 // implementation is needed to exercise the delayed-save/click/event ordering.
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/viewScript.js'), 'utf8');
 test('Print and Paste initially disables reprints and missing previews without fax JavaScript', () => {
   const marker = jsp.indexOf('id="printPasteButton"');
   const start = jsp.lastIndexOf('<input ', marker);
@@ -19,16 +20,13 @@ test('Print and Paste initially disables reprints and missing previews without f
   assert.ok(marker > start && start >= 0);
   assert.equal((button.match(/<input\b/g) || []).length, 1);
   assert.ok(button);
-  assert.match(button, /reprint\.equals\("true"\) \|\| !previewAvailable \? "disabled='true'"/);
+  assert.match(button, /<c:if test="\$\{viewScript\.reprint or not viewScript\.previewAvailable\}">disabled="disabled"<\/c:if>/);
 });
 function browserFunction(name, nextName) {
-  const start = jsp.indexOf(`function ${name}(`);
-  const end = jsp.indexOf(`function ${nextName}(`, start + 1);
-  assert.ok(start >= 0 && end > start, `missing JSP function ${name}`);
-  return jsp.slice(start, end)
-    .replace(/<%--[\s\S]*?--%>/g, '')
-    .replace(/<%[\s\S]*?%>/g, '1')
-    .replace(/<carlos:encode\b[^>]*\/>/g, '1');
+  const start = js.indexOf(`function ${name}(`);
+  const end = js.indexOf(`function ${nextName}(`, start + 1);
+  assert.ok(start >= 0 && end > start, `missing JS function ${name}`);
+  return js.slice(start, end);
 }
 
 function setup(priorReadOnly = false, priorSaveDisabled = false) {
@@ -68,13 +66,31 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
   const saveGate = new Promise((resolve) => { releaseSave = resolve; });
   const context = vm.createContext({
     console,
+    ctx: '/carlos',
+    viewScriptDemographicNo: '1',
+    viewScriptChartContext: '1',
+    satelliteAddresses: [],
+    msgs: {},
+    config: {
+      pdfActionBase: '/carlos/form/createcustomedpdf',
+      signatureRequestId: 'fixture-req',
+      prefPharmacy: 'Example Pharmacy',
+      pharmacyFax: '5555555555',
+      pharmacyPhoneSegment: '',
+      loggedInProviderName: 'Dr Example',
+      providerNo: '1',
+      providerName: 'Dr Example',
+      faxTimestamp: '11-Sep-2026 01:23 PM',
+      pasteAsterisk: false,
+    },
     document: { getElementById: (id) => elements[id] || null },
     frames: { preview: { document: {
       getElementById: (id) => previewElements[id],
       getElementsByName: () => [{ value: '' }],
     } } },
-    window: { onbeforeunload: () => 'unsaved', top: { close: () => { closedWindows.push(true); } },
-      addEventListener: (event, handler) => windowHandlers.set(event, handler) },
+    onbeforeunload: () => 'unsaved',
+    top: { close: () => { closedWindows.push(true); } },
+    addEventListener: (event, handler) => windowHandlers.set(event, handler),
     parent: { document: { getElementById: () => modal } },
     setTimeout: (fn) => { deferredTimeouts.push(fn); return deferredTimeouts.length; },
     clearTimeout: (id) => { clearedTimeouts.push(id); },
@@ -108,15 +124,17 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
       return acknowledged(new URLSearchParams(options.body).get('comment'));
     },
   });
+  context.window = context;
   for (const [name, next] of [
     ['cancelPendingFax', 'bindFaxModalCancellation'],
-    ['bindFaxModalCancellation', 'onPrint2'],
+    ['bindFaxModalCancellation', 'resetStash'],
     ['addNotes', 'printIframe'],
     ['lockFaxNotes', 'unlockFaxNotes'],
     ['unlockFaxNotes', 'setFaxControlsDisabled'],
     ['setFaxControlsDisabled', 'shouldDisableFaxControls'],
     ['shouldDisableFaxControls', 'resetFailedFaxSubmission'],
-    ['resetFailedFaxSubmission', 'enterFaxPasteRecovery'],
+    ['resetFailedFaxSubmission', 'matchesFaxPreview'],
+    ['matchesFaxPreview', 'restoreFaxPreviewAfterFailure'],
     ['enterFaxPasteRecovery', 'retryFaxPaste'],
     ['retryFaxPaste', 'refreshImage'],
     ['sendFax', 'unloadMess'],
@@ -139,7 +157,7 @@ test('a failed blur save is observed immediately, stays rejected for fax, and sh
   context.addNotes();
   await context.pendingNotesSave;
   assert.equal(elements.additionalNotesSaveError.hidden, true);
-  assert.match(jsp, /<p id="additionalNotesSaveError"[^>]*role="alert"[^>]*hidden>/);
+  assert.match(jsp, /<p id="additionalNotesSaveError"[^>]*role="alert"[^>]*hidden(?:="hidden")?>/);
 });
 
 for (const previewState of ['absent-frame', 'absent-document', 'absent-elements', 'inaccessible']) {
@@ -182,8 +200,8 @@ for (const [input, expected] of [
 
   test(`Print and Paste trims surrounding notes and omits blank notes: ${JSON.stringify(input)}`, async () => {
     const { context, notes } = setup();
-    context.window.parent = { opener: null };
-    context.preview = { document: { forms: [{ rx_no_newlines: { value: 'prescription' } }] } };
+    context.parent = { opener: null };
+    context.frames.preview = { document: { forms: [{ rx_no_newlines: { value: 'prescription' } }], getElementById: () => ({}) } };
     const writes = [];
     context.writeToEncounter = (_print, text) => { writes.push(text); return Promise.resolve(true); };
     context.alert = message => { throw new Error(message); };
@@ -341,7 +359,11 @@ function faxResultFixture({ submitThrows = false, notesReject = false, notesGate
   context.setFaxControlsDisabled(true);
   if (notesReject) context.pendingNotesSave = Promise.reject(new Error('notes not saved'));
   if (notesGate) context.pendingNotesSave = notesGate;
+  vm.runInContext(browserFunction('printHalfLetter', 'onPrint2'), context);
+  vm.runInContext(browserFunction('restoreFaxPreviewAfterFailure', 'markFaxSubmissionUncertain'), context);
+  vm.runInContext(browserFunction('markFaxSubmissionUncertain', 'enterFaxPasteRecovery'), context);
   vm.runInContext(browserFunction('onPrint2', 'setComment'), context);
+  context.bindFaxModalCancellation();
   context.onPrint2('oscarRxFax', '12345', 'attempt-id', false, 'captured prescription text', () => 'unsaved');
   return { ...fixture, submissions: () => submissions, load: (state) => { result = state; handler(); } };
 }
@@ -383,6 +405,7 @@ test('half-letter printing preserves a delayed fax target and locked notes', asy
 test('half-letter printing requires an available preview and permits reprints', () => {
   const { context } = setup();
   const submissions = [];
+  vm.runInContext(browserFunction('printHalfLetter', 'onPrint2'), context);
   context.onPrint2 = (...args) => submissions.push(args);
   context.hasPreview = false;
   context.printHalfLetter('print', '12345');
@@ -433,7 +456,7 @@ test('dismissal after the fax POST starts never resets an uncertain in-flight op
 });
 
 test('prescription reset and clear actions cancel the deferred fax before changing the stash', () => {
-  assert.match(browserFunction('resetStash', 'cancelPendingFax'), /function resetStash\(\)\s*\{\s*cancelPendingFax\(\);/);
+  assert.match(browserFunction('resetStash', 'printHalfLetter'), /function resetStash\(\)\s*\{\s*cancelPendingFax\(\);/);
   assert.match(browserFunction('clearPending', 'clearPendingFax'), /function clearPending\(\)\s*\{\s*cancelPendingFax\(\);/);
 });
 
@@ -570,12 +593,12 @@ test('Print and Paste works without fax-only variables and rejects historical re
   context.isReprint = true;
   assert.equal(await context.printPaste2Parent(true, false, true, 'old prescription'), false);
   assert.equal(writes.length, 1);
-  // The declarations must remain in the unconditional script, not under the
-  // later isRxFaxEnabled JSP branch that supplies the fax-only variables.
-  const declarations = jsp.slice(jsp.indexOf('var POLL_TIME'), jsp.indexOf('function lockFaxNotes'));
-  assert.match(declarations, /var hasPreview =/);
-  assert.match(declarations, /var isReprint =/);
-  assert.ok(!declarations.includes('if (CarlosProperties'));
+  // The declarations must remain unconditional, not under the later rxFaxEnabled branch
+  // that supplies the fax-only variables.
+  const declarations = js.slice(js.indexOf('window.POLL_TIME'), js.indexOf('if (rxFaxEnabled)'));
+  assert.match(declarations, /window\.hasPreview =/);
+  assert.match(declarations, /window\.isReprint =/);
+  assert.ok(!declarations.includes('if (rxFaxEnabled)'));
 });
 
 test('the Rx opener shortcut requires the originating patient and chart program context', () => {
@@ -598,8 +621,8 @@ test('chart reopening preserves another program window and uses an origin-specif
   const opened = [];
   const form = { elements: { demographicNo: { value: '1' }, chartContext: { value: 'other-program' } } };
   const opener = { location: 'other-program-chart', document: { forms: { caseManagementEntryForm: form } } };
-  context.window.parent = { opener };
-  context.window.open = (url, name) => { opened.push({ url, name }); return { opened: true }; };
+  context.parent = { opener };
+  context.open = (url, name) => { opened.push({ url, name }); return { opened: true }; };
   vm.runInContext(browserFunction('matchesRxChart', 'writeToEncounter'), context);
   vm.runInContext(browserFunction('openEncounter', 'pasteRxToEchart'), context);
   context.openEncounter();

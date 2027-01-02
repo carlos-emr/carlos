@@ -22,50 +22,25 @@
 --%>
 <%--
   Page role: Renders `addEditTemplate.jsp` for the reporting workflow.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Access checks and view attributes are supplied by ReportTemplateLibraryController.
 --%>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ include file="rbtAuthoring.jspf" %>
-<% if (!rbtCanAuthor) { %>
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
-        authed = false;
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
-<%
-    }
-    if (!authed) {
-        return;
-    }
-%>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet" type="text/css">
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-
-        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
+        <title>Add / Edit Template</title>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/oscarReport/reportByTemplate/reportByTemplateLayout.css"/>
+        <carlos:stylesheet href="/css/report/reportByTemplate.css"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportTemplateEditor.js" defer="defer"/>
     </head>
 
     <body class="rbt-page">
@@ -78,7 +53,6 @@
         <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
     </div>
 </c:if>
-
 
     <%@ include file="rbtTopNav.jspf" %>
 
@@ -109,94 +83,64 @@
             </c:otherwise>
         </c:choose>
     </c:if>
-    <% if (rbtCanAuthor) { %>
-    <c:if test="${ empty opentext }">
-        <form class="" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/${action eq 'edit' ? 'uploadChangedTemplate' : 'uploadNewTemplate'}"
-                   method="post" enctype="multipart/form-data" onsubmit="return validateFileUpload()">
-            <div class="row">
-                <div class="card card-body bg-body-tertiary">
-                    <div class="mb-3">
-                        <label class="form-label" for="uploadReportXml">Select template</label>
-                        <div>
-                            <input type="file" id="uploadReportXml" class="input-file" name="templateFile"
-                                   title="Upload a formatted template file. The extension is usually xml or txt">
+    <c:if test="${rbtCanAuthor}">
+        <c:if test="${ empty opentext }">
+            <form action="${ctx}/oscarReport/reportByTemplate/${action eq 'edit' ? 'uploadChangedTemplate' : 'uploadNewTemplate'}"
+                  method="post" enctype="multipart/form-data"
+                  data-start="rbt.editor.upload-form"
+                  data-on-submit="rbt.editor.validate-upload">
+                <div class="row">
+                    <div class="card card-body bg-body-tertiary">
+                        <div class="mb-3">
+                            <label class="form-label" for="uploadReportXml">Select template</label>
+                            <div>
+                                <input type="file" id="uploadReportXml" class="input-file" name="templateFile"
+                                       title="Upload a formatted template file. The extension is usually xml or txt">
+                            </div>
+                        </div>
+                        <c:if test="${ action eq 'edit' }">
+                            <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
+                        </c:if>
+                        <div class="mb-3">
+                            <div>
+                                <input type="submit" class="btn btn-primary float-end"
+                                       value="Upload &amp; ${action eq 'edit' ? 'Edit' : 'Add'}">
+                            </div>
                         </div>
                     </div>
-                    <c:if test="${ action eq 'edit' }">
+                </div>
+            </form>
+        </c:if>
+        <c:if test="${ opentext eq '1' }">
+            <form class="form" action="${ctx}/oscarReport/reportByTemplate/${action eq 'edit' ? 'updateTemplate' : 'addTemplate'}" method="post">
+                <div class="row">
+                    <div class="card card-body bg-body-tertiary">
+                        <textarea id="xmltext" name="xmltext" class="rbt-xml-textarea"
+                                  data-on-keyup="rbt.editor.hide-alerts">${carlos:forHtmlContent(templatexml)}</textarea>
+                        <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(opentext)}">
                         <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
-                    </c:if>
-                    <div class="mb-3">
-                        <div>
-                            <input type="submit" class="btn btn-primary float-end"
-                                   value="Upload & ${action eq 'edit' ? 'Edit' : 'Add'}">
-                        </div>
+                        <input type="hidden" name="uuid" value="${carlos:forHtmlAttribute(curreport.uuid)}">
+                    </div>
+
+                    <div class="form-actions">
+                        <input type="submit" class="btn float-end" value="Save">
+
+                        <c:if test="${ action eq 'edit' }">
+                            <input type="submit" class="btn btn-primary float-end" name="done" value="Done">
+                        </c:if>
+                        <c:if test="${ action ne 'edit' }">
+                            <input type="button" class="btn float-end" name="cancel" value="Cancel"
+                                   data-on-click="rbt.editor.cancel"
+                                   data-href="${ctx}/oscarReport/reportByTemplate/ViewHomePage">
+                        </c:if>
                     </div>
                 </div>
-            </div>
-        </form>
+            </form>
+        </c:if>
     </c:if>
-    <c:if test="${ opentext eq '1' }">
-
-        <form class="form" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/${action eq 'edit' ? 'updateTemplate' : 'addTemplate'}" method="post">
-            <div class="row">
-                <div class="card card-body bg-body-tertiary">
-                    <textarea id="xmltext" name="xmltext"
-                              style="width:99%;height:300px;overflow-y:scroll;">${carlos:forHtmlContent(templatexml)}</textarea>
-                    <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(opentext)}">
-                    <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
-                    <input type="hidden" name="uuid" value="${carlos:forHtmlAttribute(curreport.uuid)}">
-                </div>
-
-                <div class="form-actions">
-                    <input type="submit" class="btn float-end" value="Save">
-
-                    <c:if test="${ action eq 'edit' }">
-                        <input type="submit" class="btn btn-primary float-end" name="done" value="Done">
-                    </c:if>
-                    <c:if test="${ action ne 'edit' }">
-                        <input type="button" class="btn float-end" name="cancel" value="Cancel"
-                               onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewHomePage'">
-                    </c:if>
-                </div>
-            </div>
-        </form>
-
-    </c:if>
-
-    <% } %>
-    <% if (!rbtCanAuthor) { %>
+    <c:if test="${not rbtCanAuthor}">
         <div class="alert alert-warning">Only users with _admin or _admin.reporting write access can add or change report templates.</div>
-    <% } %>
-
-    <script type="text/javascript">
-        document.getElementById('xmltext')?.addEventListener('keyup', function () {
-            document.querySelectorAll('.alert').forEach(function (el) { el.style.display = 'none'; });
-        });
-    </script>
-
-    <script type="text/javascript">
-        // The report title comes from the XML. Keep local filenames out of the request:
-        // even a training file ending in "local.xml" is a restricted filename in CRS (#7838).
-        document.getElementById('uploadReportXml')?.form.addEventListener('formdata', function (event) {
-            const file = event.formData.get('templateFile');
-            if (file instanceof File && /\.xml$/i.test(file.name)) {
-                event.formData.set('templateFile', file, 'report-template.xml');
-            }
-        });
-
-        function validateFileUpload() {
-            var fileUpload = document.getElementById('uploadReportXml');
-            if (fileUpload.files.length == 0) {
-                alert('Please upload a file before submitting the form.');
-                return false;
-            }
-            return true;
-        }
-
-        document.getElementById('xmltext')?.addEventListener('keyup', function () {
-            document.querySelectorAll('.alert').forEach(function (el) { el.style.display = 'none'; });
-        });
-    </script>
+    </c:if>
 
     </body>
 </html>

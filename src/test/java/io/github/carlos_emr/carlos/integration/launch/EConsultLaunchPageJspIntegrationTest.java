@@ -70,7 +70,7 @@ class EConsultLaunchPageJspIntegrationTest {
         assertThat(html.select("main#econsultLaunch[data-demographic-no=1003][data-encounter-id=FAKE-e1]"
                 + "[data-service-request-id=FAKE-s1]")).hasSize(1);
         assertThat(html.select("#econsultLaunch " + wayToOneId + "[data-econsult-leave]")).hasSize(1);
-        assertThat(html.select("script[src$=/share/javascript/econsult-resume.js]")).hasSize(1);
+        assertThat(html.select("script[src*=/share/javascript/econsult-resume.js]")).hasSize(1);
         assertThat(html.text()).doesNotContain("???");
     }
 

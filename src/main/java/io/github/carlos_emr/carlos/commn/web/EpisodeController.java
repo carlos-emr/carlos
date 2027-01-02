@@ -70,7 +70,9 @@ public class EpisodeController {
     @GetMapping(value = "/Episode", params = "!method")
     public String list(@RequestParam Integer demographicNo, LoggedInInfo user, Model model) {
         requireAccess(user, demographicNo, SecurityInfoManager.READ);
-        model.addAttribute("episodes", episodes.episodes(demographicNo));
+        List<Episode> episodeList = episodes.episodes(demographicNo);
+        model.addAttribute("episodes", episodeList);
+        model.addAttribute("page", EpisodeListViewModel.of(episodeList));
         return "episode/episodeList";
     }
 
@@ -89,17 +91,20 @@ public class EpisodeController {
             throw refused(UNREADABLE_PATIENT);
         }
         int patient = demographicNo != null ? demographicNo : 0;
+        Episode stored = null;
         if (id != null) {
-            Episode stored = episodes.find(id);
+            stored = episodes.find(id);
             if (stored == null || (demographicNo == null ? !isReadable(user, stored) : stored.getDemographicNo() != patient)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Episode not found");
             }
             patient = stored.getDemographicNo();
             model.addAttribute("episode", stored);
         }
-        model.addAttribute("codingSystems",
-                List.of(CarlosProperties.getInstance().getProperty("dxResearch_coding_sys", "").split(",")));
+        List<String> codingSystems = List.of(
+                CarlosProperties.getInstance().getProperty("dxResearch_coding_sys", "").split(","));
+        model.addAttribute("codingSystems", codingSystems);
         model.addAttribute("demographicNo", Integer.toString(patient));
+        model.addAttribute("page", EpisodeFormViewModel.of(patient, stored, codingSystems));
         return "episode/episodeForm";
     }
 

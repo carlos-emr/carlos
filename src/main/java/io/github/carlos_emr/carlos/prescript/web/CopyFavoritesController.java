@@ -52,9 +52,12 @@ public class CopyFavoritesController {
     private static final int MOST_COPIES = 10_000;
 
     private final RxFavoriteCopyService favorites;
+    private final CopyFavoritesViewModelAssembler viewModelAssembler;
 
-    public CopyFavoritesController(RxFavoriteCopyService favorites) {
+    public CopyFavoritesController(RxFavoriteCopyService favorites,
+            CopyFavoritesViewModelAssembler viewModelAssembler) {
         this.favorites = favorites;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     /**
@@ -63,27 +66,33 @@ public class CopyFavoritesController {
      */
     @GetOrPostMapping("/rx/copyFavorite")
     public String show(@RequestParam(name = "ddl_provider", defaultValue = "") String source,
-            @RequestParam(required = false) Integer copied, LoggedInInfo user, Model model) {
-        addOffer(source, copied, user, model);
+            @RequestParam(required = false) Integer copied, LoggedInInfo user, HttpServletRequest request,
+            Model model) {
+        addOffer(source, copied, user, request, "/rx", model);
         return "rx/CopyFavorites2";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @GetOrPostMapping("/carlosrx/copyFavorite")
     public String showInCarlosRx(@RequestParam(name = "ddl_provider", defaultValue = "") String source,
-            @RequestParam(required = false) Integer copied, LoggedInInfo user, Model model) {
-        addOffer(source, copied, user, model);
+            @RequestParam(required = false) Integer copied, LoggedInInfo user, HttpServletRequest request,
+            Model model) {
+        addOffer(source, copied, user, request, "/carlosrx", model);
         return "carlosrx/CopyFavorites2";
     }
 
-    private void addOffer(String source, Integer copied, LoggedInInfo user, Model model) {
-        RxFavoriteCopyService.Offer offer = favorites.offer(user.getLoggedInProviderNo(), source.strip());
+    private void addOffer(String source, Integer copied, LoggedInInfo user, HttpServletRequest request,
+            String basePath, Model model) {
+        String selectedSource = source.strip();
+        RxFavoriteCopyService.Offer offer = favorites.offer(user.getLoggedInProviderNo(), selectedSource);
         model.addAttribute("providerNo", user.getLoggedInProviderNo());
-        model.addAttribute("copyProviderNo", source.strip());
+        model.addAttribute("copyProviderNo", selectedSource);
         model.addAttribute("copyFavorites", offer.favorites());
         model.addAttribute("sharedProviders", offer.providers());
         model.addAttribute("shareFavorites", offer.shared());
         model.addAttribute("copiedFavoritesCount", copied);
+        model.addAttribute("page", viewModelAssembler.assemble(
+                user.getLoggedInProviderNo(), selectedSource, copied, offer, request, basePath));
     }
 
     @PostMapping("/rx/copySelectedFavorites")

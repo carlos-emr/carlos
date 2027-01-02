@@ -78,7 +78,7 @@ class ClinicMessageControllerUnitTest extends CarlosUnitTestBase {
         features = mockStatic(IsPropertiesOn.class);
         var clinicMessages = new ClinicMessageManagerImpl(messages, sites, rights);
         servlet = PageServletFixture.with(rights, ClinicMessageController.class,
-                () -> new ClinicMessageController(clinicMessages, new ClinicMessageSiteLoader(clinicMessages, sites)));
+                () -> new ClinicMessageController(clinicMessages, new ClinicMessageSiteLoader(clinicMessages, sites), rights));
     }
 
     @AfterEach
@@ -156,6 +156,17 @@ class ClinicMessageControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("clinicMessages")).isEqualTo(List.of(message));
         assertThat(request.getAttribute("siteNames")).isNull();
+        assertThat(request.getAttribute("canWriteClinicMessages")).isEqualTo(Boolean.FALSE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_admin", "_admin.systemMessage"})
+    void shouldAllowWriteControls_whenUserHoldsWriteRight(String right) throws Exception {
+        grant(right, "r", "w");
+
+        var request = page(servlet.signedIn("GET", "/ClinicMessage"), LIST);
+
+        assertThat(request.getAttribute("canWriteClinicMessages")).isEqualTo(Boolean.TRUE);
     }
 
     @Test

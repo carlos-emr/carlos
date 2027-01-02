@@ -23,18 +23,13 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/oscarSecuritytag" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="hasHrmAccess" value="true"/>
-<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_hrm" rights="r" reverse="true">
-    <c:set var="hasHrmAccess" value="false"/>
-    <c:redirect url="/securityError?type=_hrm"/>
-</security:oscarSec>
-<c:if test="${hasHrmAccess}">
+<carlos:scriptPolicy/>
+<fmt:message key="global.i18n.datatablescode" var="dtLang"/>
 <c:set var="vm" value="${requestScope.hrmDocListViewModel}"/>
 <c:set var="ctxPath" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
@@ -42,36 +37,22 @@
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="hrm.displayHRMDocList.displaydocs"/></title>
-    <link rel="stylesheet" type="text/css" href="${ctxPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
-    <link rel="stylesheet" type="text/css" href="${ctxPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
-    <script src="${ctxPath}/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="${ctxPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-    <script src="${ctxPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-    <script>
-        function openHrmReportWindow(url) {
-            var popupWidth = Math.min(1100, Math.max(820, window.screen.availWidth - 80));
-            var popupHeight = Math.min(820, Math.max(620, window.screen.availHeight - 100));
-            var win = window.open(url, "hrmReportPopup",
-                "width=" + popupWidth + ",height=" + popupHeight + ",resizable=yes,scrollbars=yes");
-            if (win) {
-                win.focus();
-            }
-            return false;
-        }
-        jQuery(function () {
-            jQuery("#tblHRM").DataTable({
-                order: [],
-                language: {
-                    url: "${carlos:forJavaScriptBlock(ctxPath)}/library/DataTables/i18n/<fmt:message key='global.i18n.datatablescode'/>.json"
-                }
-            });
-        });
-    </script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+    <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/dataTable.js" defer="defer"/>
+    <carlos:script src="/js/hospitalReportManager/displayHRMDocList.js" defer="defer"/>
 </head>
 <body class="p-3">
 <div class="container-fluid">
     <h1 class="h4 mb-3"><fmt:message key="hrm.displayHRMDocList.displaydocs"/></h1>
-    <table id="tblHRM" class="table table-striped table-bordered table-sm w-100">
+    <table id="tblHRM" class="table table-striped table-bordered table-sm w-100"
+           data-start="data-table"
+           data-order="[]"
+           data-language='{"url": "${ctxPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLang)}.json"}'>
         <thead>
             <tr>
                 <th><fmt:message key="hrm.displayHRMDocList.reportType"/></th>
@@ -92,7 +73,7 @@
                 <tr>
                     <td>
                         <a href="${carlos:forHtmlAttribute(reportUrl)}"
-                           onclick="return openHrmReportWindow('${carlos:forJavaScriptAttribute(reportUrl)}');">
+                           data-on-click="hrm.docList.openReport">
                             ${carlos:forHtml(doc.reportType)}
                             <c:if test="${requestScope.hrmUnreadableIds.contains(doc.id)}">
                                 <span class="badge text-bg-warning ms-1"><fmt:message key="${requestScope.hrmTooLargeIds.contains(doc.id) ? 'hrm.tooLarge' : 'hrm.unreadable'}"/></span>
@@ -124,4 +105,3 @@
 </div>
 </body>
 </html>
-</c:if>

@@ -23,8 +23,11 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
@@ -79,6 +82,9 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
         manager = createAndRegisterMock(CaseManagementManager.class);
         locks = createAndRegisterMock(CasemgmtNoteLockDao.class);
         createAndRegisterMock(OscarAppointmentDao.class);
+        createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramDao.class);
         registerMock(org.springframework.transaction.PlatformTransactionManager.class,
                 new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
         security = createAndRegisterMock(SecurityInfoManager.class);

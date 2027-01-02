@@ -12,14 +12,21 @@ public final class CdmReportFormState {
     private final boolean submitted;
 
     public CdmReportFormState(HttpServletRequest request) {
-        this.request = request;
         // Selecting a report also POSTs, but has no submitted report fields.
         // Restore raw values only on a validation INPUT response, including conversion errors.
+        this(request, hasErrorAttributes(request));
+    }
+
+    public CdmReportFormState(HttpServletRequest request, boolean submitted) {
+        this.request = request;
+        this.submitted = "POST".equals(request.getMethod()) && submitted;
+    }
+
+    private static boolean hasErrorAttributes(HttpServletRequest request) {
         Object actionErrors = request.getAttribute("actionErrors");
         Object fieldErrors = request.getAttribute("fieldErrors");
-        this.submitted = "POST".equals(request.getMethod())
-                && (actionErrors instanceof Collection<?> actionMessages && !actionMessages.isEmpty()
-                    || fieldErrors instanceof Map<?, ?> fieldMessages && !fieldMessages.isEmpty());
+        return actionErrors instanceof Collection<?> actionMessages && !actionMessages.isEmpty()
+                || fieldErrors instanceof Map<?, ?> fieldMessages && !fieldMessages.isEmpty();
     }
 
     public String value(String name, int index, String initial) {

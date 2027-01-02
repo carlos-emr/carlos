@@ -22,205 +22,157 @@
 --%>
 <%--
   Page role: Renders `resultReport.jsp` for the reporting workflow.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Access checks and the reportResult view model are populated by ReportTemplateRunController (DEF-260).
 --%>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-%>
-
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.report.reportByTemplate.*" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <title>Report by Template</title>
-
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-        <script src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-        <script>
-            function clearSession() {
-                navigator.sendBeacon('<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewClearSession');
-            }
-
-            jQuery(document).ready(function () {
-                jQuery('.reportTable').DataTable(
-                    {
-                        "aLengthMenu": [[-1, 10, 25, 50, 100], ["All", 10, 25, 50, 100]]
-                    }
-                );
-            });
-        </script>
-        <style media="print">
-            .noprint, .showhidequery, .sqlBorderDiv, .controls, .dataTables_length, .dataTables_filter, .dataTables_paginate {
-                display: none;
-            }
-
-            div.sub-actions a + .result-btn {
-                display: inline-block;
-                padding-left: 5px;
-                border-left: #0088cc 2px solid;
-            }
-
-        </style>
-        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
+        <carlos:stylesheet href="/oscarReport/reportByTemplate/reportByTemplateLayout.css"/>
+        <carlos:stylesheet href="/css/report/reportByTemplate.css"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportTemplateResult.js" defer="defer"/>
     </head>
-    <%
 
-        ReportObjectGeneric curreport = (ReportObjectGeneric) request.getAttribute("reportobject");
-        Integer sequenceLength = (Integer) request.getAttribute("sequenceLength");
-        List<String> sqlList = new ArrayList<String>();
-        List<String> htmlList = new ArrayList<String>();
-        // Which queries' CSV went over the CSV limit and is held back (#5849, D260).
-        List<Boolean> csvWithheldList = new ArrayList<Boolean>();
-        // The CSV stays on the server (ReportCsvDownloads): the page gets only the result's token and which
-        // queries (by index) can be downloaded, never the CSV itself.
-        Object csvDownloadFlags = request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE);
-        List<?> csvDownloads = csvDownloadFlags instanceof List ? (List<?>) csvDownloadFlags : Collections.emptyList();
-        String csvDownloadToken = (String) request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE);
+    <body class="rbt-page"
+          data-start="rbt.result"
+          data-clear-session-url="${ctx}/oscarReport/reportByTemplate/ViewClearSession">
 
-        if (curreport.isSequence()) {
-            for (int x = 0; x < sequenceLength; x++) {
-                sqlList.add((String) request.getAttribute("sql-" + x));
-                htmlList.add((String) request.getAttribute("resultsethtml-" + x));
-                csvWithheldList.add(Boolean.TRUE.equals(request.getAttribute("csvWithheld-" + x)));
-            }
-        } else {
-            sqlList.add((String) request.getAttribute("sql"));
-            htmlList.add((String) request.getAttribute("resultsethtml"));
-            csvWithheldList.add(Boolean.TRUE.equals(request.getAttribute("csvWithheld")));
-        }
-
-        pageContext.setAttribute("htmlList", htmlList);
-        pageContext.setAttribute("csvWithheldList", csvWithheldList);
-        pageContext.setAttribute("sequenced", curreport.isSequence());
-
-    %>
-
-    <body class="rbt-page" onpagehide="if (!event.persisted) clearSession()">
-
-        <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3 id="rbtReportHeading">
-        ${carlos:forHtml(reportobject.title)}<br>
-        <small>${carlos:forHtml(reportobject.description)}</small>
+        ${carlos:forHtml(reportResult.title)}<br>
+        <small>${carlos:forHtml(reportResult.description)}</small>
     </h3>
 
     <c:if test="${not empty errormsg}">
         <div class="alert alert-warning" role="alert">
-        <%-- A limit refusal names its limit in the user's language (#5849) and, while an administrator can still
-             raise that limit, the carlos.properties setting to change; other errors keep their English text. --%>
-        <c:choose>
-            <c:when test="${not empty errormsgKey}"><fmt:message key="${errormsgKey}"><fmt:param value="${errormsgArg}"/></fmt:message><c:if test="${not empty errormsgSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${errormsgSetting}"/></fmt:message></c:if></c:when>
-            <c:otherwise>${carlos:forHtml(errormsg)}</c:otherwise>
-        </c:choose>
+            <%-- A limit refusal names its limit in the user's language (#5849) and, while an administrator can still
+                 raise that limit, the carlos.properties setting to change; other errors keep their English text. --%>
+            <c:choose>
+                <c:when test="${not empty errormsgKey}"><fmt:message key="${errormsgKey}" var="errormsgText"><fmt:param value="${errormsgArg}"/></fmt:message><carlos:encode value="${errormsgText}" context="html"/><c:if test="${not empty errormsgSetting}"><fmt:message key="report.limit.administratorCanRaise" var="errormsgSettingText"><fmt:param value="${errormsgSetting}"/></fmt:message> <carlos:encode value="${errormsgSettingText}" context="html"/></c:if></c:when>
+                <c:otherwise>${carlos:forHtml(errormsg)}</c:otherwise>
+            </c:choose>
         </div>
     </c:if>
 
     <div class="reportBorderDiv row" role="region" aria-labelledby="rbtReportHeading" tabindex="0">
-        <c:forEach items="${ htmlList }" var="htmlOut" varStatus="query">
+        <c:forEach items="${reportResult.queries}" var="query">
             <%-- Shown above a result whose CSV went over the CSV limit, so its downloads are held back (#5849, D260).
                  In a sequence it names the query, as the export buttons below do. --%>
-            <c:if test="${csvWithheldList[query.index]}">
-                <div class="alert alert-info" role="status"><c:if test="${sequenced}"><strong><fmt:message key="report.byTemplate.queryNumber"><fmt:param value="${query.count}"/></fmt:message>:</strong> </c:if><fmt:message key="report.byTemplate.csvWithheld"><fmt:param value="${csvWithheldMb}"/></fmt:message><c:if test="${not empty csvWithheldSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${csvWithheldSetting}"/></fmt:message></c:if></div>
+            <c:if test="${query.csvWithheld}">
+                <div class="alert alert-info" role="status"><c:if test="${reportResult.sequenced}"><fmt:message key="report.byTemplate.queryNumber" var="queryNumberText"><fmt:param value="${query.count}"/></fmt:message><strong><carlos:encode value="${queryNumberText}" context="html"/>:</strong> </c:if><fmt:message key="report.byTemplate.csvWithheld" var="csvWithheldText"><fmt:param value="${reportResult.csvWithheldMb}"/></fmt:message><carlos:encode value="${csvWithheldText}" context="html"/><c:if test="${not empty reportResult.csvWithheldSetting}"><fmt:message key="report.limit.administratorCanRaise" var="csvWithheldSettingText"><fmt:param value="${reportResult.csvWithheldSetting}"/></fmt:message> <carlos:encode value="${csvWithheldSettingText}" context="html"/></c:if></div>
             </c:if>
             <c:choose>
-                <c:when test="${ not fn:startsWith(htmlOut, '<table') }">
+                <c:when test="${not query.tableResult}">
                     <div class="alert alert-danger">
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                        ${carlos:forHtml(htmlOut)}
+                        ${carlos:forHtml(query.html)}
                     </div>
                 </c:when>
                 <c:otherwise>
-                    ${ htmlOut }
+                    <table class="${carlos:forHtmlAttribute(query.table.tableClass)}">
+                        <c:if test="${not empty query.table.headerRows}">
+                            <thead>
+                            <c:forEach var="row" items="${query.table.headerRows}">
+                                <c:choose>
+                                    <c:when test="${not empty row.cssClass}"><tr class="${carlos:forHtmlAttribute(row.cssClass)}"></c:when>
+                                    <c:otherwise><tr></c:otherwise>
+                                </c:choose>
+                                <c:forEach var="cell" items="${row.cells}">
+                                    <c:choose>
+                                        <c:when test="${cell.header and not empty cell.cssClass}"><th class="${carlos:forHtmlAttribute(cell.cssClass)}"><carlos:encode value="${cell.text}" context="html"/></th></c:when>
+                                        <c:when test="${cell.header}"><th><carlos:encode value="${cell.text}" context="html"/></th></c:when>
+                                        <c:when test="${not empty cell.cssClass}"><td class="${carlos:forHtmlAttribute(cell.cssClass)}"><carlos:encode value="${cell.text}" context="html"/></td></c:when>
+                                        <c:otherwise><td><carlos:encode value="${cell.text}" context="html"/></td></c:otherwise>
+                                    </c:choose>
+                                </c:forEach>
+                                </tr>
+                            </c:forEach>
+                            </thead>
+                        </c:if>
+                        <tbody>
+                        <c:forEach var="row" items="${query.table.bodyRows}">
+                            <c:choose>
+                                <c:when test="${not empty row.cssClass}"><tr class="${carlos:forHtmlAttribute(row.cssClass)}"></c:when>
+                                <c:otherwise><tr></c:otherwise>
+                            </c:choose>
+                            <c:forEach var="cell" items="${row.cells}">
+                                <c:choose>
+                                    <c:when test="${cell.header and not empty cell.cssClass}"><th class="${carlos:forHtmlAttribute(cell.cssClass)}"><carlos:encode value="${cell.text}" context="html"/></th></c:when>
+                                    <c:when test="${cell.header}"><th><carlos:encode value="${cell.text}" context="html"/></th></c:when>
+                                    <c:when test="${not empty cell.cssClass}"><td class="${carlos:forHtmlAttribute(cell.cssClass)}"><carlos:encode value="${cell.text}" context="html"/></td></c:when>
+                                    <c:otherwise><td><carlos:encode value="${cell.text}" context="html"/></td></c:otherwise>
+                                </c:choose>
+                            </c:forEach>
+                            </tr>
+                        </c:forEach>
+                        </tbody>
+                    </table>
+                    <c:if test="${not empty query.trailingText}">
+                        <p class="text-danger text-center"><carlos:encode value="${query.trailingText}" context="html"/></p>
+                    </c:if>
                 </c:otherwise>
             </c:choose>
         </c:forEach>
     </div>
 
     <div class="noprint form-actions">
-
-        <div style="margin-bottom:15px;" class="d-flex gap-2">
+        <div class="d-flex gap-2 rbt-actions-row">
             <input type="button" class="btn btn-primary" value="Back"
-                   onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${carlos:forUriComponent(reportobject.templateId)}'">
-            <input type="button" class="btn btn-primary" value="Print" onclick="window.print();">
-
-            <%
-                for (int x = 0; csvDownloadToken != null && x < csvDownloads.size(); x++) {
-                    if (!Boolean.TRUE.equals(csvDownloads.get(x))) continue;
-                    pageContext.setAttribute("queryNumber", x + 1);
-                    pageContext.setAttribute("queryIndex", x);
-            %>
+                   data-on-click="rbt.result.navigate"
+                   data-href="${ctx}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${carlos:forUriComponent(reportResult.templateId)}"/>
+            <input type="button" class="btn btn-primary" value="Print" data-on-click="print-page"/>
 
             <%-- The export posts only the token of the result kept on the server, the query's index and the
                  template (for the "run the report again" link once the result has expired). --%>
-            <form style="display:inline;" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ReportResultExportCsv" method="post">
-                <%-- Every export in a sequence names its query; a query whose CSV is held back has none (#5849). --%>
-                <c:if test="${sequenced}">
-                <span class="align-middle"><fmt:message key="report.byTemplate.queryNumber"><fmt:param value="${queryNumber}"/></fmt:message></span>
-                </c:if>
-                <input type="hidden" name="resultToken" value="${carlos:forHtmlAttribute(csvDownloadToken)}">
-                <input type="hidden" name="resultIndex" value="${carlos:forHtmlAttribute(queryIndex)}">
-                <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(reportobject.templateId)}">
-                <input type="submit" class="btn btn-secondary" name="getCSV" value="Export to CSV">
-                <input type="submit" class="btn btn-secondary" name="getXLS" value="Export to XLSX"
-                       formaction="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ReportResultExportSpreadsheet">
-            </form>
-
-            <% } %>
+            <c:forEach items="${reportResult.exports}" var="exportItem">
+                <form class="rbt-inline-form" action="${ctx}/oscarReport/reportByTemplate/ReportResultExportCsv" method="post">
+                    <%-- Every export in a sequence names its query; a query whose CSV is held back has none (#5849). --%>
+                    <c:if test="${reportResult.sequenced}">
+                        <fmt:message key="report.byTemplate.queryNumber" var="exportQueryNumberText"><fmt:param value="${exportItem.queryNumber}"/></fmt:message>
+                        <span class="align-middle"><carlos:encode value="${exportQueryNumberText}" context="html"/></span>
+                    </c:if>
+                    <input type="hidden" name="resultToken" value="${carlos:forHtmlAttribute(reportResult.csvDownloadToken)}">
+                    <input type="hidden" name="resultIndex" value="${carlos:forHtmlAttribute(exportItem.queryIndex)}">
+                    <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(reportResult.templateId)}">
+                    <input type="submit" class="btn btn-secondary" name="getCSV" value="Export to CSV">
+                    <input type="submit" class="btn btn-secondary" name="getXLS" value="Export to XLSX"
+                           formaction="${ctx}/oscarReport/reportByTemplate/ReportResultExportSpreadsheet">
+                </form>
+            </c:forEach>
         </div>
         <div class="row sub-actions">
-            <a href="#" class="showhidequery result-btn" onclick="showHideItem('sqlDiv')">
+            <a href="#" class="showhidequery result-btn" data-on-click="rbt.result.toggle-sql" data-target="sqlDiv">
                 Show/Hide Query
             </a>
             <%-- Template changes require _admin or _admin.reporting write. --%>
-            <% if (rbtCanAuthor) { %>
-            <a href="javascript:void(0)" class="edit result-btn"
-               style="padding-left: 5px;border-left:#0088cc 2px solid;"
-               onclick="document.location='<%= request.getContextPath() %>/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(reportobject.templateId)}&opentext=1'">
-                Edit Template
-            </a>
-            <% } %>
-            <div class="sqlBorderDiv" id="sqlDiv" style="display:none;background-color:white;padding:5px;">
-                <samp style="font-size: 11px;">
-                    <%
-                        for (int x = 0; x < sqlList.size(); x++) {
-                            out.println((x + 1) + ")" + SafeEncode.forHtml(sqlList.get(x).trim()));
-                        }
-                    %>
+            <c:if test="${rbtCanAuthor}">
+                <a href="${ctx}/oscarReport/reportByTemplate/ViewAddEditTemplate?templateid=${carlos:forUriComponent(reportResult.templateId)}&amp;opentext=1"
+                   class="edit result-btn rbt-edit-link">Edit Template</a>
+            </c:if>
+            <div class="sqlBorderDiv rbt-sql-div" id="sqlDiv">
+                <samp class="rbt-sql-samp">
+                    <c:forEach items="${reportResult.sqlLines}" var="sqlLine"><carlos:encode value="${sqlLine.lineNumber}" context="html"/>)<carlos:encode value="${sqlLine.text}" context="html"/>
+</c:forEach>
                 </samp>
             </div>
         </div>
     </div>
 
+    </body>
 </html>

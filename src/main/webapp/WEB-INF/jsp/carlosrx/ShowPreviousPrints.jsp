@@ -37,122 +37,70 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) return;
-    RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-    if (bean == null || !bean.isValid()) {
-        response.sendRedirect("error.html");
-        return;
-    }
-    RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo());
-    if (patient == null || patient.getDemographicNo() != bean.getDemographicNo()) {
-        response.sendRedirect("error.html");
-        return;
-    }
-    pageContext.setAttribute("profilePatient", patient);
-%>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%
-    String scriptNo = request.getParameter("scriptNo");
-    RxPrescriptionData.Prescription prescription = null;
-    // Only a prescription returned for the authorised patient can supply the print history.
-    for (RxPrescriptionData.Prescription candidate : patient.getPrescribedDrugScripts()) {
-        if (scriptNo != null && scriptNo.equals(candidate.getScript_no())) {
-            prescription = candidate;
-            break;
-        }
-    }
-    if (prescription == null) {
-        response.sendError(404);
-        return;
-    }
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    Provider original = providerDao.getProvider(prescription.getProviderNo());
-%>
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title><fmt:message key="carlosrx.print.history"/></title>
-        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/carlosrx/print/workspace.css">
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script src="${pageContext.request.contextPath}/carlosrx/js/rx-patient-context.js"
-                data-demographic-no="<%= bean.getDemographicNo() %>"
-                data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
-    </head>
-    <body>
-        <div class="rx-person">
-            <span>&#8478; ${carlos:forHtmlContent(profilePatient.surname)}, ${carlos:forHtmlContent(profilePatient.firstName)}</span>
-            <c:if test="${not empty profilePatient.DOB}">
-                <span><fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/></span>
-            </c:if>
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title><fmt:message key="carlosrx.print.history"/></title>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <carlos:stylesheet href="/carlosrx/print/workspace.css"/>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/carlosrx/js/rx-patient-context.js"
+                   data-demographic-no="${page.demographicNo}"
+                   data-chart-context="${page.chartContext}"/>
+</head>
+<body>
+<div class="rx-person">
+    <span>&#8478; <carlos:encode value="${page.patientSurname}"/>, <carlos:encode value="${page.patientFirstName}"/></span>
+    <c:if test="${page.dobPresent}">
+        <span><fmt:message key="RxPreview.msgDOB"/> <carlos:encode value="${page.patientDob}"/></span>
+    </c:if>
+</div>
+<header class="rx-title">
+    <fmt:message key="carlosrx.print.history"/>
+    <button type="button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
+</header>
+<main class="rx-workspace">
+    <section class="rx-stage">
+        <div class="rx-sheet">
+            <table>
+                <thead>
+                <tr><th colspan="2">
+                    <span><carlos:encode value="${page.printedDate}"/></span>
+                    <carlos:encode value="${page.patientFirstName}"/> <carlos:encode value="${page.patientSurname}"/>
+                    <c:if test="${page.dobPresent}">
+                        &nbsp; <fmt:message key="RxPreview.msgDOB"/> <carlos:encode value="${page.patientDob}"/>
+                    </c:if>
+                </th></tr>
+                </thead>
+                <tbody>
+                <tr>
+                    <th scope="col"><fmt:message key="carlosrx.print.date"/></th>
+                    <th scope="col"><fmt:message key="appointment.addappointment.msgProvider"/></th>
+                </tr>
+                <tr>
+                    <td><carlos:encode value="${page.originalPrintDate}"/></td>
+                    <td><carlos:encode value="${page.originalProviderName}"/></td>
+                </tr>
+                <c:forEach var="reprint" items="${page.reprints}">
+                    <tr>
+                        <td><carlos:encode value="${reprint.printDate}"/></td>
+                        <td><carlos:encode value="${reprint.providerName}"/></td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
         </div>
-        <header class="rx-title">
-            <fmt:message key="carlosrx.print.history"/>
-            <button type="button" onclick="window.close()"><fmt:message key="global.btnClose"/></button>
-        </header>
-        <main class="rx-workspace">
-            <section class="rx-stage">
-                <div class="rx-sheet">
-                    <table>
-                        <thead>
-                            <tr><th colspan="2">
-                                <span><fmt:formatDate value="<%= new java.util.Date() %>" pattern="yyyy-MM-dd"/></span>
-                                ${carlos:forHtmlContent(profilePatient.firstName)} ${carlos:forHtmlContent(profilePatient.surname)}
-                                <c:if test="${not empty profilePatient.DOB}">
-                                    &nbsp; <fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/>
-                                </c:if>
-                            </th></tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <th scope="col"><fmt:message key="carlosrx.print.date"/></th>
-                                <th scope="col"><fmt:message key="appointment.addappointment.msgProvider"/></th>
-                            </tr>
-                            <tr>
-                                <td><fmt:formatDate value="<%= prescription.getPrintDate() %>" pattern="yyyy-MM-dd"/></td>
-                                <td><carlos:encode value='<%= original == null ? prescription.getProviderNo() : original.getFormattedName() %>' context="html"/></td>
-                            </tr>
-                            <% for (String entry : java.util.Objects.toString(prescription.getDatesReprinted(), "").split(",")) {
-                                if (entry.isBlank()) continue;
-                                String[] fields = entry.split(";", 2);
-                                String number = fields.length > 1 ? fields[1].trim() : "";
-                                Provider reprintedBy = number.isBlank() ? null : providerDao.getProvider(number);
-                            %>
-                            <tr>
-                                <td><carlos:encode value='<%= fields[0] %>' context="html"/></td>
-                                <td><carlos:encode value='<%= reprintedBy == null ? number : reprintedBy.getFormattedName() %>' context="html"/></td>
-                            </tr>
-                            <% } %>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-            <aside>
-                <button type="button" class="primary" onclick="window.print()"><fmt:message key="ViewScript.msgPrint"/></button>
-                <button type="button" onclick="window.close()"><fmt:message key="global.btnClose"/></button>
-            </aside>
-        </main>
-    </body>
+    </section>
+    <aside>
+        <button type="button" class="primary" data-on-click="print-page"><fmt:message key="ViewScript.msgPrint"/></button>
+        <button type="button" data-on-click="close-window"><fmt:message key="global.btnClose"/></button>
+    </aside>
+</main>
+</body>
 </html>

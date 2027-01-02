@@ -38,8 +38,9 @@ import org.junit.jupiter.api.Test;
 class ClinicalReportsCsvFormulaGuardJspRegressionTest
         extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
 
-    private static final Path REPORTS_JSP =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "report", "ClinicalReports.jsp");
+    private static final Path REPORTS_ASSEMBLER =
+            Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
+                    "ClinicalReports", "PageUtil", "ClinicalReportsViewModelAssembler.java");
     private static final Path FIXTURE =
             Path.of("scripts", "fixtures", "spreadsheet-csv-cell-cases.json");
 
@@ -49,10 +50,10 @@ class ClinicalReportsCsvFormulaGuardJspRegressionTest
     @Test
     @DisplayName("should pass every CSV header and data cell through the shared formula guard")
     void shouldSanitizeEveryCsvCell_whenClinicalReportCsvIsBuilt() throws Exception {
-        String jsp = Files.readString(REPORTS_JSP, StandardCharsets.UTF_8);
+        String source = Files.readString(REPORTS_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("io.github.carlos_emr.carlos.utility.SpreadsheetCsv");
-        Matcher calls = PRINT_CALL.matcher(jsp);
+        assertThat(source).contains("io.github.carlos_emr.carlos.utility.SpreadsheetCsv");
+        Matcher calls = PRINT_CALL.matcher(source);
         int found = 0;
         while (calls.find()) {
             found++;
@@ -67,10 +68,10 @@ class ClinicalReportsCsvFormulaGuardJspRegressionTest
     @Test
     @DisplayName("should use only the guarded printer for the CSV text")
     void shouldNotPrintCsvCellsAnyOtherWay_whenClinicalReportCsvIsBuilt() throws Exception {
-        String jsp = Files.readString(REPORTS_JSP, StandardCharsets.UTF_8);
+        String source = Files.readString(REPORTS_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).doesNotContain("printRecord(").doesNotContain("printRecords(");
-        assertThat(jsp.split("new CSVPrinter\\(", -1)).as("one CSV printer").hasSize(2);
+        assertThat(source).doesNotContain("printRecord(").doesNotContain("printRecords(");
+        assertThat(source.split("new CSVPrinter\\(", -1)).as("one CSV printer").hasSize(2);
     }
 
     @Test

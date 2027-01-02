@@ -69,8 +69,13 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -111,6 +116,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
     private final AtomicReference<Runnable> afterTheFirstWrite = new AtomicReference<>();
     private final List<Long> catalogue = new ArrayList<>();
     private final SecurityInfoManager permissions = mock(SecurityInfoManager.class);
+    private SelectedRoleAccess selectedRoles;
 
     private TransactionTemplate tx;
     private CaseManagementManager manager;
@@ -194,6 +200,15 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
         when(permissions.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        Secuserrole doctorRole = new Secuserrole();
+        doctorRole.setRoleName("doctor");
+        when(permissions.getRoles(any())).thenReturn(List.of(doctorRole));
+        SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
+        SecObjPrivilege issueWrite = new SecObjPrivilege();
+        issueWrite.setId(new SecObjPrivilegePrimaryKey("doctor", "_casemgmt.issues"));
+        issueWrite.setPrivilege("w");
+        when(privileges.findByObjectNames(List.of("_casemgmt.issues"))).thenReturn(List.of(issueWrite));
+        selectedRoles = new SelectedRoleAccess(permissions, privileges);
     }
 
     @AfterEach
@@ -552,7 +567,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageMessages messages = PageRequests.messageKeys();
         CaseManagementIssueController controller = newController(CaseManagementIssueController.class, manager,
-                permissions, caseManagementIssueDAO, issueDAO,
+                permissions, selectedRoles, caseManagementIssueDAO, issueDAO,
                 new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
         try {
             String outcome = PageRequests.call(controller, operation, request, response, messages);

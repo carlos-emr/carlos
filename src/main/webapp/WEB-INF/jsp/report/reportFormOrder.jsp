@@ -23,74 +23,50 @@
   Page role: puts the fields of a configured report into another order.
   Attributes: report; tableName, the table of the form to go back to; savedAs, the name under which the fields are stored;
   configuredFields in their order.
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
+        <carlos:script src="/js/report/reportFormOrder.js" defer="defer"/>
         <title><fmt:message key="report.reportFormOrder.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
-        <fmt:message key="report.reportFormOrder.alertOneSelection" var="alertOneSelection"/>
-        <fmt:message key="report.reportFormOrder.alertMoreThanOneSelection" var="alertMoreThanOneSelection"/>
-        <script>
-            function selectedFields() {
-                return document.querySelectorAll('input[name="nameSelected"]:checked').length;
-            }
-
-            function checkSelection() {
-                if (selectedFields() !== 1) {
-                    alert('${carlos:forJavaScript(alertOneSelection)}');
-                    return false;
-                }
-                return true;
-            }
-
-            function onSelection(box, index) {
-                if (box.checked && selectedFields() > 1) {
-                    alert('${carlos:forJavaScript(alertMoreThanOneSelection)}');
-                    box.checked = false;
-                }
-                box.closest('tr').className = box.checked ? 'trSelected' : index % 2 === 0 ? 'trOdd' : 'trEven';
-            }
-        </script>
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
+    <fmt:message key="report.reportFormOrder.alertOneSelection" var="alertOneSelection"/>
+    <fmt:message key="report.reportFormOrder.alertMoreThanOneSelection" var="alertMoreThanOneSelection"/>
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr bgcolor="#CCCCFF">
             <td>${carlos:forHtmlContent(report.reportName)} <fmt:message key="report.reportFormOrder.heading"/></td>
-            <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${report.id}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormOrder.backToConfiguration"/></a></td>
+            <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${carlos:forUriComponent(report.id)}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormOrder.backToConfiguration"/></a></td>
         </tr>
     </table>
-    <form method="post" action="${pageContext.request.contextPath}/report/ReportFormOrderMove" onsubmit="return checkSelection()">
-        <input type="hidden" name="id" value="${report.id}"/>
+    <form method="post" action="${pageContext.request.contextPath}/report/ReportFormOrderMove"
+          data-on-submit="report.formOrder.checkSelection"
+          data-alert-one="${carlos:forHtmlAttribute(alertOneSelection)}"
+          data-alert-more="${carlos:forHtmlAttribute(alertMoreThanOneSelection)}">
+        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(report.id)}"/>
         <input type="hidden" name="save" value="${carlos:forHtmlAttribute(savedAs)}">
         <input type="hidden" name="tableName" value="${carlos:forHtmlAttribute(tableName)}"/>
         <table width="70%" border="0" cellspacing="1" cellpadding="2">
             <c:forEach var="field" items="${configuredFields}" varStatus="row">
                 <tr class="${row.index % 2 == 0 ? 'trOdd' : 'trEven'}">
-                    <td width="20%" align="right"><input type="checkbox" name="nameSelected" value="${field.id}"
-                                                         onclick="onSelection(this, ${row.index});"/></td>
+                    <td width="20%" align="right"><input type="checkbox" name="nameSelected"
+                                                         value="${carlos:forHtmlAttribute(field.id)}"
+                                                         data-on-click="report.formOrder.select"
+                                                         data-row-index="${row.index}"/></td>
                     <td width="30%" nowrap><span title="${carlos:forHtmlAttribute(field.name)}">${carlos:forHtmlContent(field.caption)}</span></td>
-                    <td align="center"><button type="submit" name="target" value="${field.id}"><fmt:message key="report.reportFormOrder.button.moveHere"/></button></td>
+                    <td align="center"><button type="submit" name="target" value="${carlos:forHtmlAttribute(field.id)}"><fmt:message key="report.reportFormOrder.button.moveHere"/></button></td>
                 </tr>
             </c:forEach>
         </table>

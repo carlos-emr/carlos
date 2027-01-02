@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.report.gate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -55,7 +56,9 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
         previousRegion = Optional.ofNullable(CarlosProperties.getInstance().getProperty("billregion"));
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), any())).thenReturn(true);
-        pages = PageServletFixture.withRegisteredMocks(OntarioReportController.class);
+        OntarioReportViewModelAssembler assembler = mock(OntarioReportViewModelAssembler.class);
+        pages = PageServletFixture.with(security, OntarioReportController.class,
+                () -> new OntarioReportController(assembler));
     }
 
     @AfterEach

@@ -38,7 +38,7 @@
     <head>
         <meta charset="UTF-8">
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <base href="${pageContext.request.contextPath}/">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <carlos:stylesheet href="/css/casemgmt.css" type="text/css"/>
         <carlos:stylesheet href="/css/print.css" type="text/css" media="print"/>
         <carlos:script src="/js/global.js" defer="defer"/>

@@ -50,12 +50,16 @@ import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedExceptio
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -134,6 +138,9 @@ public class CaseManagementEntryController {
     private final OscarAppointmentDao appointmentDao;
     private final NoteLockService noteLockService;
     private final SelectedRoleAccess selectedRoles;
+    private final UserPropertyDAO userPropertyDao;
+    private final EchartDisplayPreferenceResolver displayPreferences;
+    private final EchartHeaderViewModelAssembler headerAssembler;
 
     /**
      * Creates the chart note entry controller.
@@ -152,6 +159,9 @@ public class CaseManagementEntryController {
      * @param appointmentDao OscarAppointmentDao appointment reason lookup
      * @param noteLockService NoteLockService transactional note lock mutations and lookups
      * @param selectedRoles SelectedRoleAccess session-selected role checks for chart photo display
+     * @param userPropertyDao UserPropertyDAO window size/maximize properties
+     * @param displayPreferences EchartDisplayPreferenceResolver viewer display settings
+     * @param headerAssembler EchartHeaderViewModelAssembler chart header builder
      */
     @SuppressWarnings("java:S107")
     public CaseManagementEntryController(CaseManagementEntrySupport support,
@@ -167,7 +177,10 @@ public class CaseManagementEntryController {
                                          DemographicManager demographicManager,
                                          OscarAppointmentDao appointmentDao,
                                          NoteLockService noteLockService,
-                                         SelectedRoleAccess selectedRoles) {
+                                         SelectedRoleAccess selectedRoles,
+                                         UserPropertyDAO userPropertyDao,
+                                         EchartDisplayPreferenceResolver displayPreferences,
+                                         EchartHeaderViewModelAssembler headerAssembler) {
         this.support = support;
         this.caseManagementMgr = caseManagementMgr;
         this.caseManagementNoteExtDao = caseManagementNoteExtDao;
@@ -182,6 +195,9 @@ public class CaseManagementEntryController {
         this.appointmentDao = appointmentDao;
         this.noteLockService = noteLockService;
         this.selectedRoles = selectedRoles;
+        this.userPropertyDao = userPropertyDao;
+        this.displayPreferences = displayPreferences;
+        this.headerAssembler = headerAssembler;
     }
 
     /**
@@ -219,7 +235,8 @@ public class CaseManagementEntryController {
                 return null;
             }
         }
-        if (ChartHeaderPatient.prepare(request, response, demographicManager, login, patientNo) == null) {
+        Demographic headerPatient = ChartHeaderPatient.prepare(request, response, demographicManager, login, patientNo);
+        if (headerPatient == null) {
             return null;
         }
         if (message != null) {
@@ -235,6 +252,9 @@ public class CaseManagementEntryController {
         if (img != null) {
             request.setAttribute("image_exists", "true");
         }
+        request.setAttribute("page", EncounterLayoutViewModel.assemble(
+                request, login, headerPatient, patientNumber, demographicManager,
+                userPropertyDao, displayPreferences, headerAssembler, selectedRoles));
         return "casemgmt/newEncounterLayout";
     }
 
@@ -537,15 +557,15 @@ public class CaseManagementEntryController {
         String chain = request.getParameter("chain");
         return switch (StringUtils.trimToEmpty(chain)) {
             case "list" -> "forward:/CaseManagementView";
-            case "view" -> "casemgmt/CaseManagementEntry";
-            case "issueList_ajax" -> "casemgmt/noteIssueList";
+            case "view" -> support.publishEditor(request);
+            case "issueList_ajax" -> support.publishIssueList(request, cform);
             default -> {
                 if (StringUtils.isNotBlank(chain)) {
                     logger.warn("Rejected invalid chain result target");
                 }
                 yield "true".equalsIgnoreCase(request.getParameter("ajax"))
-                        ? "casemgmt/noteIssueList"
-                        : "casemgmt/CaseManagementEntry";
+                        ? support.publishIssueList(request, cform)
+                        : support.publishEditor(request);
             }
         };
     }
@@ -606,7 +626,7 @@ public class CaseManagementEntryController {
         String chain = request.getParameter("chain");
         return switch (StringUtils.trimToEmpty(chain)) {
             case "list" -> "forward:/CaseManagementView";
-            case "issueList_ajax" -> "casemgmt/noteIssueList";
+            case "issueList_ajax" -> support.publishIssueList(request, null);
             default -> {
                 if (StringUtils.isNotBlank(chain) && !"view".equals(StringUtils.trimToEmpty(chain))) {
                     logger.warn("Rejected invalid chain result target");
@@ -845,7 +865,7 @@ public class CaseManagementEntryController {
         request.setAttribute("noteTxt", noteTxt);
         LogAction.addLog(providerNo, newNote ? LogConst.ADD : LogConst.UPDATE, LogConst.CON_CME_NOTE,
                 String.valueOf(note.getId()), request.getRemoteAddr(), demo, NoteAuditData.describe(note));
-        return "casemgmt/noteIssueList";
+        return support.publishIssueList(request, newform);
     }
 
     /**

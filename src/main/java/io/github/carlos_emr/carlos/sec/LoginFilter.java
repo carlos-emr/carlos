@@ -243,6 +243,8 @@ public class LoginFilter implements Filter {
             "/EFormImageViewForPdfGenerationServlet",
             "/EFormApCacheForPdfGenerationServlet",
             "/js/global.js",
+            "/js/carlosPage.js",
+            "/js/mobile/denied.js",
             "/css/fontawesome-all.min.css",
             "/loginResource/",
 		"/csrfguard",
@@ -322,6 +324,8 @@ public class LoginFilter implements Filter {
             // user-triggered /schedule/workspace/events reads still count as activity.
             "/schedule/workspace/poll",
             "/js/global.js",
+            "/js/carlosPage.js",
+            "/js/mobile/denied.js",
             "/css/fontawesome-all.min.css",
             "/loginResource/",
             // Heartbeat polling must not extend the inactivity timer, otherwise

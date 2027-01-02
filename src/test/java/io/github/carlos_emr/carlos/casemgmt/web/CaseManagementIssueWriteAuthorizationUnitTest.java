@@ -5,9 +5,15 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -538,6 +544,18 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".101", "0");
         response = new MockHttpServletResponse();
         // The page's issue list has tests of its own.
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramDao.class);
+        if (accessible) {
+            var doctorRole = new Secuserrole();
+            doctorRole.setRoleName("doctor");
+            when(permissions.getRoles(user)).thenReturn(List.of(doctorRole));
+            var issueWrite = new SecObjPrivilege();
+            issueWrite.setId(new SecObjPrivilegePrimaryKey("doctor", "_casemgmt.issues"));
+            issueWrite.setPrivilege("w");
+            when(privileges.findByObjectNames(List.of("_casemgmt.issues"))).thenReturn(List.of(issueWrite));
+        }
         var issueListLoader = mock(CaseManagementIssueListLoader.class);
         var action = newController(CaseManagementIssueController.class, manager, permissions, issues, issueListLoader);
         var entryAction = newController(CaseManagementEntryController.class, manager, permissions, issues, issueListLoader);

@@ -63,7 +63,7 @@ class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
     void shouldShowThePageOfTheLibrary_withTheRightToChangeIt(String page, String file) throws Exception {
         String address = "/eform/" + page;
         try (PageServletFixture pages = PageServletFixture.with(rights, EFormLibraryPageController.class,
-                () -> new EFormLibraryPageController(libraryAssembler))) {
+                () -> new EFormLibraryPageController(libraryAssembler, null))) {
             // The right to fill in eForms does not open the library.
             grant("_eform", "w");
             grant("_admin.eform", "r");
@@ -84,7 +84,7 @@ class EFormPageAddressesUnitTest extends CarlosUnitTestBase {
     void shouldShowTheEditor_forAPostedForm() throws Exception {
         grant("_admin.eform", "w");
         try (PageServletFixture pages = PageServletFixture.with(rights, EFormLibraryPageController.class,
-                () -> new EFormLibraryPageController(libraryAssembler))) {
+                () -> new EFormLibraryPageController(libraryAssembler, null))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/eform/efmformmanageredit");
             request.setParameter("formHtmlG", "<html></html>");
             assertShows(pages.send(request), "efmformmanageredit.jsp");

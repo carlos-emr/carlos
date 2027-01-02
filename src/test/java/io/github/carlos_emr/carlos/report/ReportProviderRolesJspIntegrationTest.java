@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.ProviderDet
 import io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDao.ProviderRole;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.gate.ReportProviderListViewModelAssembler;
 import io.github.carlos_emr.carlos.report.gate.ReportProviderRolesViewModelAssembler;
 import io.github.carlos_emr.carlos.report.gate.ReportProvidersController;
 import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
@@ -59,9 +60,12 @@ class ReportProviderRolesJspIntegrationTest {
         when(rights.hasPrivilege(eq(actor), eq("_report"), eq("r"), nullable(String.class))).thenReturn(true);
         var assembler = new ReportProviderRolesViewModelAssembler(report, targets);
 
+        var listAssembler = mock(ReportProviderListViewModelAssembler.class);
+
         try (var server = JspRenderServer.builder(directory).jsp(PAGE)
                 .bean(SecurityInfoManager.class, rights)
-                .controller(ReportProvidersController.class, () -> new ReportProvidersController(roleService, assembler))
+                .controller(ReportProvidersController.class,
+                        () -> new ReportProvidersController(roleService, assembler, listAssembler))
                 .start()) {
             var response = server.open("/report/ViewReportonbilledvisitprovider").render(request -> {
                 request.getSession().setAttribute("userrole", "admin");

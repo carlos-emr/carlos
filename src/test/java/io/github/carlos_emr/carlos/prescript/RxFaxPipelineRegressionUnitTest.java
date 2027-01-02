@@ -62,6 +62,14 @@ class RxFaxPipelineRegressionUnitTest {
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp"));
     private static final Path VIEW_SCRIPT2_JSP =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp"));
+    private static final Path VIEW_SCRIPT_JS =
+            resolveProjectPath(Path.of("src/main/webapp/js/rx/viewScript.js"));
+    private static final Path PREVIEW_ASSEMBLER = resolveProjectPath(Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxPreviewViewModelAssembler.java"));
+    private static final Path VIEW_SCRIPT_ASSEMBLER = resolveProjectPath(Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java"));
+    private static final Path PRINTED_PRESCRIPTION_CONTROLLER = resolveProjectPath(Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/PrintedPrescriptionController.java"));
 
     private static final Pattern FAX_DISABLED_PREDICATE = Pattern.compile(
             "function\\s+shouldDisableFaxControls\\(\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
@@ -69,25 +77,36 @@ class RxFaxPipelineRegressionUnitTest {
             "function\\s+resetFailedFaxSubmission\\([^)]*\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
 
     @Test
-    @DisplayName("should build the rx parameter with real line separators in a scriptlet")
+    @DisplayName("should build the rx parameter with real line separators in Java")
     void shouldBuildRxParameter_withScriptletLineSeparators() throws IOException {
+        String assembler = Files.readString(PREVIEW_ASSEMBLER);
         String preview2 = Files.readString(PREVIEW2_JSP);
-        // The conversion must run inside a scriptlet block (no JSP tag-attribute unquoting).
-        assertThat(preview2).contains("strRx.replace(\";\", System.getProperty(\"line.separator\"))");
+        // The conversion must run in Java (no JSP tag-attribute unquoting).
+        assertThat(assembler)
+                .contains("strRx.toString().replace(\";\", System.getProperty(\"line.separator\"))")
+                .doesNotContain("strRx.replaceAll(");
         // The broken inline form was strRx.replaceAll with an escaped-newline literal inside
         // a JSP tag attribute — unquoting degrades it to a literal "n" and empties the faxed
-        // body. The fixed code uses replace() in the scriptlet, so no strRx.replaceAll remains.
-        assertThat(preview2).doesNotContain("strRx.replaceAll(");
+        // body. The JSP binds the pre-converted value directly.
+        assertThat(preview2)
+                .contains("<input type=\"hidden\" name=\"rx\" value=\"${carlos:forHtmlAttribute(preview.rxForPdf)}\"/>")
+                .doesNotContain("strRx.replaceAll(");
     }
 
     @Test
     @DisplayName("should read the CSRF token at call time in ViewScript2")
     void shouldReadCsrfToken_atCallTimeInViewScript() throws IOException {
         String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
-        assertThat(viewScript2).contains("function getCsrfToken()");
-        // A parse-time capture ("var csrfToken = ...") runs before CSRFGuard populates the
-        // hidden input on DOMContentLoaded, so every fetch() would send an empty token.
-        assertThat(viewScript2).doesNotContain("'CSRF-TOKEN': csrfToken");
+        String viewScriptJs = Files.readString(VIEW_SCRIPT_JS);
+        assertThat(viewScript2)
+                .contains("/js/rx/viewScript.js")
+                .doesNotContain("'CSRF-TOKEN': csrfToken");
+        assertThat(viewScriptJs)
+                .contains("function getCsrfToken()")
+                .contains("'CSRF-TOKEN': getCsrfToken()")
+                // A parse-time capture ("var csrfToken = ...") runs before CSRFGuard populates the
+                // hidden input on DOMContentLoaded, so every fetch() would send an empty token.
+                .doesNotContain("'CSRF-TOKEN': csrfToken");
     }
 
     @Test
@@ -95,8 +114,8 @@ class RxFaxPipelineRegressionUnitTest {
     void shouldEncodePharmacyFields_inFaxFormAttributes() throws IOException {
         String preview2 = Files.readString(PREVIEW2_JSP);
         assertThat(preview2)
-                .contains("value='<%= pharmaFax %>' context=\"htmlAttribute\"")
-                .contains("value='<%= pharmaName %>' context=\"htmlAttribute\"")
+                .contains("<input type=\"hidden\" name=\"pharmaFax\" value=\"${carlos:forHtmlAttribute(preview.pharmaFax)}\"/>")
+                .contains("<input type=\"hidden\" name=\"pharmaName\" value=\"${carlos:forHtmlAttribute(preview.pharmaName)}\"/>")
                 .doesNotContain("name=\"pharmaFax\" value=\"<%=pharmaFax%>\"")
                 .doesNotContain("name=\"pharmaName\" value=\"<%=pharmaName%>\"");
     }
@@ -104,90 +123,109 @@ class RxFaxPipelineRegressionUnitTest {
     @Test
     @DisplayName("should gate stored pharmacy fax numbers using the selected providers' dialing rules")
     void shouldGatePharmacyFax_toProviderRules() throws IOException {
+        String assembler = Files.readString(VIEW_SCRIPT_ASSEMBLER);
         String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
-        assertThat(viewScript2)
+        assertThat(assembler)
                 .contains("pharmacy == null ? null : pharmacy.faxAsNumber(), account.getProviderType()")
-                .contains("phone.faxExtensionNotDialled")
                 .contains("boolean hasPharmacyFax = !usableFaxSenderNumbers.isEmpty()")
-                .contains("usableFaxSenderNumbers.contains(faxConfig.getFaxNumber()) ? \"\" : \"disabled\"")
+                .contains("boolean usable = usableFaxSenderNumbers.contains(number);")
+                .contains("!usable,");
+        assertThat(viewScript2)
+                .contains("phone.faxExtensionNotDialled")
+                .contains("<c:if test=\"${sender.disabled}\">disabled=\"disabled\"</c:if>")
                 .doesNotContain("selected=\"<%=providerFax.equals");
     }
 
     @Test
     @DisplayName("should bind notes preview signature and fax to the server-resolved displayed prescription")
     void shouldBindAllPrescriptionOperations_toServerResolvedScript() throws IOException {
+        String assembler = Files.readString(VIEW_SCRIPT_ASSEMBLER);
         String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
+        String viewScriptJs = Files.readString(VIEW_SCRIPT_JS);
         // The number belongs to the prescription that the controller has loaded; no URL can override it.
-        assertThat(viewScript2.indexOf("String scriptIdForFax = previewSnapshot == null ? \"\" : previewSnapshot.scriptId();"))
-                .isBetween(0, viewScript2.indexOf("function addNotes()"));
+        assertThat(assembler)
+                .contains("String scriptIdForFax = previewSnapshot == null ? \"\" : Objects.toString(previewSnapshot.scriptId(), \"\");")
+                .contains("\"/ViewPreview2?scriptId=\"")
+                .contains("SafeEncode.forUriComponent(scriptIdForFax)")
+                .contains("config.put(\"scriptId\", scriptIdForFax);")
+                .doesNotContain("request.getParameter(\"scriptId\")")
+                .doesNotContain("request.getAttribute(\"scriptId\")");
         assertThat(viewScript2)
                 .doesNotContain("request.getParameter(\"scriptId\")")
                 .doesNotContain("request.getAttribute(\"scriptId\")")
-                .contains("\"scriptNo=\" + encodeURIComponent(faxScriptNo)")
-                .contains("var faxScriptNo = \"<carlos:encode value='<%= scriptIdForFax %>'")
-                .contains("/rx/ViewPreview2?scriptId=<%= scriptIdForFax %>")
-                .contains("associateSavedSignature(e, '<%= scriptIdForFax %>')")
-                .contains("onPrint2('oscarRxFax', faxScriptNo,");
+                .contains("data-config=\"${carlos:forHtmlAttribute(viewScript.configJson)}\"")
+                .contains("src=\"${carlos:forHtmlAttribute(viewScript.previewIframeSrc)}\"");
+        assertThat(viewScriptJs.indexOf("window.faxScriptNo = config.scriptId || '';"))
+                .isBetween(0, viewScriptJs.indexOf("function addNotes()"));
+        assertThat(viewScriptJs)
+                .contains("'scriptNo=' + encodeURIComponent(window.faxScriptNo)")
+                .contains("associateSavedSignature(e, config.scriptId);")
+                .contains("onPrint2('oscarRxFax', window.faxScriptNo,");
     }
 
     @Test
     @DisplayName("should render the selected saved script independently of later session changes")
     void shouldRenderSnapshot_whenBoundToRequest() throws IOException {
-        String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
-        String preview2 = Files.readString(PREVIEW2_JSP);
-        assertThat(viewScript2)
-                .contains("RxReprintWorkspace.findForRequest(request, session, viewScriptDemographicNo)")
-                .contains("request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)")
+        String controller = Files.readString(PRINTED_PRESCRIPTION_CONTROLLER);
+        String viewScriptAssembler = Files.readString(VIEW_SCRIPT_ASSEMBLER);
+        String previewAssembler = Files.readString(PREVIEW_ASSEMBLER);
+        assertThat(controller)
+                .contains("model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, prescription);")
+                .contains("viewScriptAssembler.assemble(")
+                .contains("previewAssembler.assemble(");
+        assertThat(viewScriptAssembler)
+                .contains("RxReprintWorkspace.findForRequest(request, session, demographicNo)")
                 .contains("bean = previewSnapshot.bean();")
                 .contains("bean = emptyPreview;")
-                .contains("String comment = reprintEntry != null ? reprintEntry.comment()");
-        assertThat(preview2)
-                .contains("request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)")
+                .contains("String comment = reprintEntry != null ? Objects.toString(reprintEntry.comment(), \"\")");
+        assertThat(previewAssembler)
+                .contains("RxReprintWorkspace.findForRequest(request, session, bean.getDemographicNo())")
                 .contains("bean = previewSnapshot != null ? previewSnapshot.bean() : reprintEntry.bean();")
-                .contains("else if (previewSnapshot == null && !\"true\".equalsIgnoreCase(rePrint) && hasRxStampSignature)");
+                .contains("else if (previewSnapshot == null && !isReprint && hasRxStampSignature)");
     }
 
     @Test
     @DisplayName("should require patient demographic read permission before enabling fax buttons")
     void shouldRequireDemographicRead_whenEnablingFaxButtons() throws IOException {
-        String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
-        int gateStart = viewScript2.indexOf("canFaxScript = faxSecurityManager.hasPrivilege");
-        int gateEnd = viewScript2.indexOf(';', gateStart);
-        assertThat(viewScript2.substring(gateStart, gateEnd))
-                .contains("\"_rx\", \"w\", String.valueOf(faxTarget.getDemographicId())")
-                .contains("\"_demographic\", \"r\", String.valueOf(faxTarget.getDemographicId())")
+        String assembler = Files.readString(VIEW_SCRIPT_ASSEMBLER);
+        int gateStart = assembler.indexOf("String targetPatient = String.valueOf(faxTarget.getDemographicId());");
+        int gateEnd = assembler.indexOf("faxTargetSigned =", gateStart);
+        assertThat(gateStart).isGreaterThanOrEqualTo(0);
+        assertThat(gateEnd).isGreaterThan(gateStart);
+        assertThat(assembler.substring(gateStart, gateEnd))
+                .contains("\"_rx\", \"w\", targetPatient")
+                .contains("\"_demographic\", \"r\", targetPatient")
                 .contains("\"_fax\", \"w\", null");
     }
 
     @Test
     @DisplayName("should reapply every current fax prerequisite after a failed submission")
     void shouldReapplyFaxPrerequisites_afterFailedSubmission() throws IOException {
-        String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
+        String viewScriptJs = Files.readString(VIEW_SCRIPT_JS);
 
-        Matcher predicateMatcher = FAX_DISABLED_PREDICATE.matcher(viewScript2);
+        Matcher predicateMatcher = FAX_DISABLED_PREDICATE.matcher(viewScriptJs);
         assertThat(predicateMatcher.find()).isTrue();
         assertThat(predicateMatcher.group(1))
-                .contains("faxSubmissionPending")
-                .contains("faxSubmissionUncertain")
-                .contains("typeof hasPreview === 'undefined'")
-                .contains("!hasPreview")
-                .contains("!hasFaxNumber")
-                .contains("!hasFaxSenderAccount")
-                .contains("!canFaxScript")
-                .contains("!(isSignatureSaved || hasStoredSignature)");
+                .contains("window.faxSubmissionPending")
+                .contains("window.faxSubmissionUncertain")
+                .contains("!window.hasPreview")
+                .contains("!window.hasFaxNumber")
+                .contains("!window.hasFaxSenderAccount")
+                .contains("!window.canFaxScript")
+                .contains("!(window.isSignatureSaved || window.hasStoredSignature)");
 
-        Matcher resetMatcher = FAILED_FAX_RESET.matcher(viewScript2);
+        Matcher resetMatcher = FAILED_FAX_RESET.matcher(viewScriptJs);
         assertThat(resetMatcher.find()).isTrue();
         assertThat(resetMatcher.group(1))
-                .contains("faxSubmissionPending = false")
+                .contains("window.faxSubmissionPending = false")
                 .contains("setFaxControlsDisabled(shouldDisableFaxControls())")
                 .doesNotContain("setFaxControlsDisabled(false)");
 
-        int signatureHandlerStart = viewScript2.indexOf("function signatureHandler(e)");
-        int signatureSaveBranch = viewScript2.indexOf("if (e.isSave)", signatureHandlerStart);
+        int signatureHandlerStart = viewScriptJs.indexOf("function signatureHandler(e)");
+        int signatureSaveBranch = viewScriptJs.indexOf("if (e.isSave)", signatureHandlerStart);
         assertThat(signatureHandlerStart).isGreaterThanOrEqualTo(0);
         assertThat(signatureSaveBranch).isGreaterThan(signatureHandlerStart);
-        assertThat(viewScript2.substring(signatureHandlerStart, signatureSaveBranch))
+        assertThat(viewScriptJs.substring(signatureHandlerStart, signatureSaveBranch))
                 .contains("setFaxControlsDisabled(shouldDisableFaxControls());");
     }
 

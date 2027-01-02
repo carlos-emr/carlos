@@ -135,7 +135,7 @@ async function visit({ context, p, base }, t) {
       .locator(t.scope === 'active' ? 'input[type=submit]' : 'input[data-record-click="search-' + t.scope + '"]')
       .first()
   );
-  const ids = (await page.locator('a[title="Master Demographic File"]').allTextContents())
+  const ids = (await page.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents())
     .filter((v) => /^\d+$/.test(v.trim()))
     .map(Number)
     .sort((a, b) => a - b);

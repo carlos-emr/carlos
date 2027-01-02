@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -51,6 +52,7 @@ public class MasterRecordWindowController {
     private final DemographicApptHistoryViewModelAssembler appointmentHistory;
     private final DemographicAuditViewModelAssembler auditView;
     private final FirstNationsDisplayViewModelAssembler firstNationsDisplay;
+    private final EnrollmentHistoryViewModelAssembler enrollmentHistory;
 
     /**
      * Creates the master record popup window controller.
@@ -60,18 +62,21 @@ public class MasterRecordWindowController {
      * @param appointmentHistory DemographicApptHistoryViewModelAssembler for appointment history
      * @param auditView DemographicAuditViewModelAssembler for demographic audit log view
      * @param firstNationsDisplay FirstNationsDisplayViewModelAssembler for First Nations display view
+     * @param enrollmentHistory EnrollmentHistoryViewModelAssembler for enrollment history view
      */
     public MasterRecordWindowController(
             SecurityInfoManager security,
             FirstNationsModuleViewModelAssembler firstNations,
             DemographicApptHistoryViewModelAssembler appointmentHistory,
             DemographicAuditViewModelAssembler auditView,
-            FirstNationsDisplayViewModelAssembler firstNationsDisplay) {
+            FirstNationsDisplayViewModelAssembler firstNationsDisplay,
+            EnrollmentHistoryViewModelAssembler enrollmentHistory) {
         this.security = security;
         this.firstNations = firstNations;
         this.appointmentHistory = appointmentHistory;
         this.auditView = auditView;
         this.firstNationsDisplay = firstNationsDisplay;
+        this.enrollmentHistory = enrollmentHistory;
     }
 
     @GetMapping("/demographic/ViewDemographicAudit")
@@ -85,8 +90,14 @@ public class MasterRecordWindowController {
     @GetMapping("/demographic/ViewEnrollmentHistory")
     @RequiresPrivilege("_demographic")
     public String showEnrolments(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE,
-                PatientReadAccess.requireNamedPatient(request, security, user));
+        String canonicalPatient = PatientReadAccess.requireNamedPatient(request, security, user);
+        EnrollmentHistoryViewModel viewModel = enrollmentHistory.assemble(
+                canonicalPatient, LocaleUtils.resolveBundleLocale(request));
+        if (viewModel == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        model.addAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE, canonicalPatient);
+        model.addAttribute("page", viewModel);
         return "demographic/EnrollmentHistory";
     }
 

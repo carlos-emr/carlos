@@ -49,11 +49,8 @@
 <fmt:message key="demographic.search.btnCreateNewTitle" var="createNewTitle"/>
 <fmt:message key="global.prescriptions" var="prescriptionsLabel"/>
 <fmt:message key="global.tickler" var="ticklerLabel"/>
-<fmt:message key="demographic.demographiceditdemographic.btnConsultation" var="consultLabel"/>
-<fmt:message key="encounter.Index.masterFile" var="masterFileLabel"/>
-<fmt:message key="demographic.demographiceditdemographic.btnEChart" var="encounterLabel"/>
 
-<html lang="${pageContext.request.locale.language}">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <carlos:scriptPolicy/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -159,7 +156,7 @@
                                 </c:when>
                                 <c:otherwise>
                                     <button type="button" class="link-button"
-                                            title="${carlos:forHtmlAttribute(masterFileLabel)}"
+                                            title="Master Demographic File"
                                             data-on-click="demographic.open-popup"
                                             data-height="800" data-width="1200"
                                             data-url="${carlos:forHtmlAttribute(row.editUrl)}"><carlos:encode value="${row.demographicNo}"/></button>
@@ -170,7 +167,7 @@
                             <td class="links">
                                 <c:if test="${results.canReadEChart}">
                                     <button type="button" class="encounterBtn plain-button"
-                                            title="${carlos:forHtmlAttribute(encounterLabel)}"
+                                            title="Encounter"
                                             data-on-click="demographic.open-echart"
                                             data-height="800" data-width="1200"
                                             data-url="${carlos:forHtmlAttribute(row.encounterUrl)}">E</button>
@@ -191,7 +188,7 @@
                                 </c:if>
                                 <c:if test="${results.canReadConsult}">
                                     <button type="button" class="consultBtn plain-button"
-                                            title="${carlos:forHtmlAttribute(consultLabel)}"
+                                            title="Consultation"
                                             data-on-click="demographic.open-popup"
                                             data-height="800" data-width="1200"
                                             data-url="${carlos:forHtmlAttribute(row.consultUrl)}">C</button>

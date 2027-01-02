@@ -7,11 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-const start = jsp.indexOf('function popForm2(');
-const end = jsp.indexOf("var drugProfile = document.getElementById('drugProfile');", start);
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+const start = js.indexOf('function popForm2(');
+const end = js.indexOf("var drugProfile = document.getElementById('drugProfile');", start);
 assert.ok(start >= 0 && end > start);
-const source = jsp.slice(start, end).replace(/\$\{[^}]*\}/g, 'Edit Rx');
+const source = js.slice(start, end);
 
 function launch(token, saveAndPrint = false) {
   const created = [];
@@ -20,8 +20,9 @@ function launch(token, saveAndPrint = false) {
   const modal = { appendChild() {}, style: {} };
   function Modal() { this.show = () => {}; }
   Modal.getInstance = () => null;
-  vm.runInNewContext(`${source}\npopForm2(789, ${saveAndPrint});`, {
+  const context = {
     ctx: '/carlos',
+    ds: { msgEditRx: 'Edit Rx' },
     // Per-patient Rx state (#3875): the preview POST names the window's patient.
     RxPatientContext: require('../src/main/webapp/share/javascript/rx-patient-context.js').create('1001'),
     jQuery: () => ({ val: () => JSON.stringify({ id: '5&other=value' }) }),
@@ -41,7 +42,9 @@ function launch(token, saveAndPrint = false) {
         return element;
       },
     },
-  });
+  };
+  context.window = context;
+  vm.runInNewContext(`${source}\npopForm2(789, ${saveAndPrint});`, context);
   return { created, errors, submissions };
 }
 
@@ -80,14 +83,16 @@ test('only the successful save handoff requests signing its explicit saved scrip
     '/carlos/rx/viewScript');
 });
 
-const savedPreviewSource = jsp.slice(jsp.indexOf('function openSavedPrescriptionPreview('), start);
+const savedPreviewSource = js.slice(js.indexOf('function openSavedPrescriptionPreview('), start);
 for (const responseText of ['{"scriptId":"789"}', '{"scriptId":789}']) {
   test(`successful save binds the print handoff to its returned identity: ${responseText}`, () => {
     const previews = [];
-    vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
+    const ctxObj = {
       responseText, popForm2: (...args) => previews.push(args), refreshDrugProfile() {},
       alert: () => assert.fail('valid saved identity was refused'),
-    });
+    };
+    ctxObj.window = ctxObj;
+    vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, ctxObj);
     assert.equal(String(previews[0][0]), '789');
     assert.equal(previews[0][1], true);
   });
@@ -95,12 +100,14 @@ for (const responseText of ['{"scriptId":"789"}', '{"scriptId":789}']) {
 for (const responseText of ['<html>legacy result</html>', '{}', 'null', '{"scriptId":0}', '{"scriptId":"bad"}']) {
   test(`unidentified saved preview fails closed without retry: ${responseText}`, () => {
     const refused = [];
-    vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
+    const ctxObj = {
       responseText, popForm2: () => assert.fail('missing saved identity must not select session state'),
       reportRefusedSave: transport => refused.push(transport.responseText),
       refreshDrugProfile: () => assert.fail('an unconfirmed save must use its outcome handler'),
       alert: () => assert.fail('an unconfirmed save must use its outcome handler'),
-    });
+    };
+    ctxObj.window = ctxObj;
+    vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, ctxObj);
     assert.deepEqual(refused, [responseText]);
   });
 }
@@ -110,7 +117,7 @@ test('successful save refreshes only this window’s draft versions before Edit 
   const acknowledgement = { value: '3' };
   const card = { _rxSequence: 3, _rxObservedSequence: 3, dataset: { calculationSequence: '3' } };
   const previews = [];
-  vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
+  const ctxObj = {
     responseText: JSON.stringify({ scriptId: '789', draftRevisions: { '123': 'new-version' } }),
     document: { getElementById: id => {
       if (id === 'calculationAck_123') return acknowledgement;
@@ -123,7 +130,9 @@ test('successful save refreshes only this window’s draft versions before Edit 
     } },
     popForm2: (...args) => previews.push(args), refreshDrugProfile() {},
     alert: () => assert.fail('valid saved identity was refused'),
-  });
+  };
+  ctxObj.window = ctxObj;
+  vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, ctxObj);
   assert.equal(field.value, 'new-version');
   assert.equal(acknowledgement.value, '0');
   assert.equal(card._rxSequence, 0);

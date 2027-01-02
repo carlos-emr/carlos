@@ -32,128 +32,83 @@
 
 <%-- Updated by Eugene Petruhin on 08 jan 2009 while fixing #2482832 & #2494061 --%>
 
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.issues" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_casemgmt.issues");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    String demographicNo = request.getParameter("demographicNo");
-    String sessionFrmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
-    CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName);
-    pageContext.setAttribute("caseManagementEntryForm", form);
-%>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Issue Search</title>
-    <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/casemgmt.css" type="text/css">
+    <carlos:stylesheet href="/css/carlosPage.css"/>
+    <carlos:stylesheet href="/css/casemgmt.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/casemgmt/issueSearch.js" defer="defer"/>
 </head>
 
 <body>
-<form action="<%= request.getContextPath() %>/CaseManagementEntryIssueSearch" method="post">
-    <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
-    <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
-    <% } %>
-    <c:url value="/casemgmt/ViewCaseManagementEntry?demographicNo=${param.demographicNo}&providerNo=${param.providerNo}&demoName=${requestScope.demoName}&demoAge=${requestScope.demoAge}&demoDOB=${requestScope.demoDOB}"
-           var="url">
-        <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
-        <c:param name="chartContext" value="<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>"/>
-        <% } %>
-    </c:url>
-    <script type="text/javascript">
-        function backToNote(from) {
-
-            if (from == null) location.href = "${carlos:forJavaScript(url)}";
-            else location.href = "${carlos:forJavaScript(url)}" + "&from=" + from;
-            return false;
-        }
-
-    </script>
-    <input type="hidden" name="demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(param.demographicNo)}"/>
-    <input type="hidden" name="providerNo" id="providerNo" value="${carlos:forHtmlAttribute(param.providerNo)}"/>
+<form action="${pageContext.request.contextPath}/CaseManagementEntryIssueSearch" method="post">
+    <c:if test="${not empty page.chartContext}">
+        <input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(page.chartContext)}"/>
+    </c:if>
+    <input type="hidden" name="demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+    <input type="hidden" name="providerNo" id="providerNo" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
     <input type="hidden" name="lastPage" value="true"/>
-    <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(change_diagnosis)}"/>
-    <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(changeDiagnosisIssueId)}"/>
+    <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(page.changeDiagnosis)}"/>
+    <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(page.changeDiagnosisIssueId)}"/>
 
-    <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
+    <c:if test="${page.fromCasemgmt}">
         <input type="hidden" name="from" value="casemgmt"/>
     </c:if>
 
-    <b>Client name: <I>${carlos:forHtml(requestScope.demoName)}</I></b>
+    <b>Client name: <i><carlos:encode value="${page.demoName}"/></i></b>
     <br><br>
 
     <carlos:messages value="${actionErrors}" cssClass="errorMessage error"/>
 
-    <P><b><label for="issue-search">Search the Issue </label></b></P>
-    <input type="text" id="issue-search" name="searString" />
-    <input type="submit" value="search" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryIssueSearch" />
+    <p><b><label for="issue-search">Search the Issue </label></b></p>
+    <input type="text" id="issue-search" name="searString"/>
+    <input type="submit" value="search" formaction="${pageContext.request.contextPath}/CaseManagementEntryIssueSearch"/>
 
-    <c:if test="${showList == 'true'}">
-        <P><b>Issue List</b></P>
-        <table width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#C0C0C0">
+    <c:if test="${page.showList}">
+        <p><b>Issue List</b></p>
+        <table class="cell-spacing-1 cell-padding-0" style="width: 100%; border: 0; background-color: #C0C0C0;">
             <tr class="title">
-                <td></td>
-                <td>Issue Location</td>
-                <td>Issue Code</td>
-                <td>Issue Description</td>
-                <td>Issue Role</td>
+                <th scope="col"></th>
+                <th scope="col">Issue Location</th>
+                <th scope="col">Issue Code</th>
+                <th scope="col">Issue Description</th>
+                <th scope="col">Issue Role</th>
             </tr>
 
-                <%-- table contents --%>
-
-                <c:forEach var="row" items="${newIssueCheckList}" varStatus="status">
-                    <tr bgcolor="${status.index % 2 == 0 ? '#EEEEFF' : 'white'}" align="center">
-                        <td>
-                            <%-- Which issue, not which row: a search in another tab replaces the results in the session.
-                                 Only one issue can take the place of a diagnosis. --%>
-                            <input type="${change_diagnosis == 'true' ? 'radio' : 'checkbox'}" id="issue-result-${status.index}" name="issueId" value="${carlos:forHtmlAttribute(row.issue.id)}" />
-                        </td>
-                        <td>
-                            <c:if test="${row.communityString == 'false'}">
-                                Local
-                            </c:if>
-                            <c:if test="${row.communityString != 'false'}">
-                                Community
-                            </c:if>
-                        </td>
-                        <td><carlos:encode value="${row.issue.code}"/></td>
-                        <td bgcolor="${row.issue.priority == 'allergy' ? 'yellow' : ''}">
-                            <label for="issue-result-${status.index}"><carlos:encode value="${row.issue.description}"/></label>
-                        </td>
-                        <td><carlos:encode value="${row.issue.role}"/></td>
-                    </tr>
-                </c:forEach>
+            <c:forEach var="row" items="${page.rows}" varStatus="status">
+                <tr class="align-center" style="background-color: ${status.index % 2 == 0 ? '#EEEEFF' : 'white'};">
+                    <td>
+                        <%-- Which issue, not which row: a search in another tab replaces the results in the session.
+                             Only one issue can take the place of a diagnosis. --%>
+                        <input type="${page.changeDiagnosis == 'true' ? 'radio' : 'checkbox'}" id="issue-result-${carlos:forHtmlAttribute(status.index)}" name="issueId" value="${carlos:forHtmlAttribute(row.issueId)}"/>
+                    </td>
+                    <td>${row.community ? 'Community' : 'Local'}</td>
+                    <td><carlos:encode value="${row.code}"/></td>
+                    <td style="${row.allergy ? 'background-color: yellow;' : ''}">
+                        <label for="issue-result-${carlos:forHtmlAttribute(status.index)}"><carlos:encode value="${row.description}"/></label>
+                    </td>
+                    <td><carlos:encode value="${row.role}"/></td>
+                </tr>
+            </c:forEach>
         </table>
         <br>
         <input type="button" value="add checked issue" name="submit_add_issue"
-               data-address="${carlos:forHtmlAttribute(pageContext.request.contextPath)}${change_diagnosis == 'true' ? '/CaseManagementEntryChangeDiagnosisSave' : '/CaseManagementEntryIssueAdd'}"
-               onclick="this.form.action=this.dataset.address; this.disabled = true; this.className='processing' ;this.form.submit();"/>
+               data-address="${carlos:forHtmlAttribute(page.addActionPath)}"
+               data-on-click="casemgmt.issueSearch.addIssue"/>
     </c:if>
 
-    <c:if test="${from == 'casemgmt'}">
-        <input type="submit" value="back to notes" onclick="backToNote('casemgmt');return false;" />
-    </c:if>
-    <c:choose>
-        <c:when test="${from != 'casemgmt'}">
-            <input type="submit" value="back to notes" onclick="backToNote(); return false;" />
-        </c:when>
-    </c:choose>
-
+    <input type="submit" value="back to notes"
+           data-back-url="${carlos:forHtmlAttribute(page.backUrl)}"
+           data-on-click="casemgmt.issueSearch.back"/>
 </form>
 </body>
 </html>

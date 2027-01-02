@@ -71,14 +71,14 @@ async function workflow(s) {
     await ui.clickAndAwaitReload(search, search.locator("input[type='submit']").first(), { timeout: TIMEOUT, label: `search ${mode}` });
     const response=await responsePromise;
     if (allowWafRefusal && await isVerifiedAttackRefusal(response)) {
-      h.assert(await search.locator('a[title="Master Demographic File"]').count()===0,'Rejected search disclosed patient results');
+      h.assert(await search.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').count()===0,'Rejected search disclosed patient results');
       consumeExpectedFailure(s.recorder,mark,{status:403,path:/\/demographic\/DemographicSearch$/});guarded=true;return false;
     }
     h.assert(response.status()===200,`Patient search answered HTTP ${response.status()}`);
     const submitted = mode === 'search_name' ? term.toLowerCase() : term;
     h.assert(await search.locator('#search-sort input[name="keyword"]').inputValue() === submitted,
       'The search keyword changed while being rendered into the sort form');
-    return await search.locator(`a[title="Master Demographic File"][onclick*="demographic_no=${id}"]`).count() > 0;
+    return await search.locator(`[title="Master Demographic File"][onclick*="demographic_no=${id}"], [title="Master Demographic File"][data-url*="demographic_no=${id}"]`).count() > 0;
   }
 
   await s.step('a control search by the plain run tag finds both patients', async () => {
@@ -103,7 +103,7 @@ async function workflow(s) {
         continue;
       }
       await k.clickSort(search, 'demographic_no');
-      h.assert(await search.locator(`a[title="Master Demographic File"][onclick*="demographic_no=${id}"]`).count() > 0,
+      h.assert(await search.locator(`[title="Master Demographic File"][onclick*="demographic_no=${id}"], [title="Master Demographic File"][data-url*="demographic_no=${id}"]`).count() > 0,
         `Sorting lost the match for ${label}`);
       h.assert(await search.locator('#search-sort input[name="keyword"]').inputValue()
         === (mode === 'search_name' ? term.toLowerCase() : term), `Sorting altered the keyword for ${label}`);

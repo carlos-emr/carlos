@@ -8,10 +8,15 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
-const start = jsp.indexOf('var initialPharmacy =');
-const end = jsp.indexOf('</script>', start);
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/viewScript.js'), 'utf8');
+const previewJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/preview.js'), 'utf8');
+const start = js.indexOf('function pharmacyText(');
+const end = js.indexOf('window.getCsrfToken =', start);
 assert.ok(start >= 0 && end > start);
-const source = jsp.slice(start, end).replace(/<fmt:message\b[^>]*\/>/g, 'paper-size warning');
+const loadStart = js.lastIndexOf("var previewFrame = document.getElementById('preview');");
+const loadEnd = js.indexOf("window.addEventListener('load',", loadStart);
+assert.ok(loadStart >= 0 && loadEnd > loadStart);
+const source = js.slice(start, end) + '\n' + js.slice(loadStart, loadEnd);
 
 function setup(hasFrame = true, hasWarning = true, initialPharmacy = null) {
   let target = null;
@@ -22,13 +27,16 @@ function setup(hasFrame = true, hasWarning = true, initialPharmacy = null) {
   };
   const warning = { hidden: true };
   const context = vm.createContext({
-    document: { getElementById: (id) => id === 'preview' ? (hasFrame ? frame : null) : (hasWarning ? warning : null) },
+    msgs: { msgRemovePharmacyInfo: 'Remove' },
+    initialPharmacy,
+    pharmacyPreviewHtml: '',
+    setComment() {},
+    updateHalfLetterPrintControls() {},
+    document: { getElementById: (id) => id === 'preview' ? (hasFrame ? frame : null) : id === 'selectedPharmacy' ? (hasWarning ? warning : null) : null },
     parent: { document: { querySelector: () => null } },
   });
-  const rendered = source.replace('<carlos:encode value="<%= pharmacyPreviewJson %>" context="javaScript"/>',
-    JSON.stringify(JSON.stringify(initialPharmacy)).slice(1, -1).replace(/'/g, '\\x27'))
-    .replace('${carlos:forJavaScript(msg_removePharmacyInfo)}', 'Remove');
-  vm.runInContext(rendered, context);
+  context.window = context;
+  vm.runInContext(source, context);
   return { context, frame, warning, setTarget: (value) => { target = value; }, load: () => load() };
 }
 
@@ -65,7 +73,9 @@ test('pharmacy text escapes HTML and attribute delimiters, including missing val
 });
 
 test('pharmacy warning exists in the real JSP rather than only in the mock DOM', () => {
-  assert.match(jsp, /<p id="selectedPharmacy" role="status" hidden><fmt:message key="oscarRx.printPharmacyInfo.paperSizeWarning"\/><\/p>/);
+  assert.match(jsp, /<p id="selectedPharmacy" role="status" hidden(?:="hidden")?><fmt:message key="oscarRx\.printPharmacyInfo\.paperSizeWarning"\/><\/p>/);
+  assert.match(js, /data-on-click="rx-preview\.remove-pharmacy"/);
+  assert.match(previewJs, /'rx-preview\.remove-pharmacy'[\s\S]*?window\.parent\.reducePreview\(\)/);
 });
 
 for (const [hasFrame, hasWarning] of [[false, true], [true, false], [false, false]]) {

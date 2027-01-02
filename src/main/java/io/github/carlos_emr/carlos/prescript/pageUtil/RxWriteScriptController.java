@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import com.google.common.base.Ascii;
@@ -87,16 +88,21 @@ public class RxWriteScriptController {
     private static final String FIELD_MAXIMUM = "maximum";
 
     private final SecurityInfoManager securityInfoManager;
+    private final RxPrescribeViewModelAssembler prescribeCards;
+    private final RxSearchDrugViewModelAssembler searchDrugViewAssembler;
 
-    RxWriteScriptController(SecurityInfoManager securityInfoManager) {
+    RxWriteScriptController(SecurityInfoManager securityInfoManager,
+            RxPrescribeViewModelAssembler prescribeCards, RxSearchDrugViewModelAssembler searchDrugViewAssembler) {
         this.securityInfoManager = securityInfoManager;
+        this.prescribeCards = prescribeCards;
+        this.searchDrugViewAssembler = searchDrugViewAssembler;
     }
 
     /** Shows the prescribing page of the patient. Old bookmarks use this address. */
     @GetMapping(path = "/rx/writeScript", params = "!parameterValue")
-    public String showPrescribingPage(HttpServletRequest request) {
+    public String showPrescribingPage(LoggedInInfo user, HttpServletRequest request) {
         return RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r") == null
-                ? "redirect:/rx/error.html" : "rx/SearchDrug3";
+                ? "redirect:/rx/error.html" : searchDrugViewAssembler.prepareView(user, request, false);
     }
 
     /** Reads new directions of a card: dose, frequency, duration and the quantity they suggest. */
@@ -538,14 +544,22 @@ public class RxWriteScriptController {
     /** Makes a drug of the drug database a custom one with the name that the prescriber gives it. */
     @PostMapping("/rx/writeScriptChangeToCustomDrug")
     public String changeToCustomDrug(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return changeToCustom(request, response) ? "rx/prescribe" : null;
+        if (!changeToCustom(request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/writeScriptChangeToCustomDrug")
     public String changeToCustomDrugInCarlosRx(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        return changeToCustom(request, response) ? "carlosrx/prescribe" : null;
+        if (!changeToCustom(request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean changeToCustom(HttpServletRequest request, HttpServletResponse response) throws IOException {

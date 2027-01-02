@@ -61,7 +61,11 @@ class InlineHandlerEncodingJspRegressionTest {
                 .doesNotContain("javascript:void(0)")
                 .contains("data-on-submit=\"documentManager.showDocument.acknowledge\"");
         assertThat(readJsp("casemgmt/ChartNotesAjax.jsp"))
-                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>\"");
+                .doesNotContain("onclick=")
+                .doesNotContain("onsubmit=")
+                .doesNotContain("javaScriptAttribute")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.viewLinkUrl)}\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.groupNoteClientUrl)}\"");
     }
 
     @Test

@@ -80,6 +80,8 @@ public class QueryByExampleController {
         Run run = queries.run(user, sql);
         model.addAttribute("problem", run.problem());
         model.addAttribute("result", run.result());
+        model.addAttribute("resultTable",
+                run.result() == null ? null : QueryByExampleResultTableViewModel.fromHtml(run.result().html()));
         model.addAttribute("missingInHistory", run.missingInHistory());
         model.addAttribute("rowLimit", RptByExampleData.MAX_ROWS);
         model.addAttribute("characterLimit", RptByExampleData.MAX_OUTPUT_CHARACTERS);

@@ -47,27 +47,22 @@ import org.junit.jupiter.api.Test;
 class CaseManagementEntryBillingGateUnitTest {
 
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp");
+    private static final Path MODEL = Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryViewModel.java");
 
     @Test
     @DisplayName("should gate add billing on the _billing privilege for the classic note editor")
     void shouldGateAddBillingOnBillingPrivilege_forClassicNoteEditor() throws IOException {
         String page = Files.readString(JSP, StandardCharsets.UTF_8);
+        String model = Files.readString(MODEL, StandardCharsets.UTF_8);
 
         assertThat(page).doesNotContain("caisirole:SecurityAccess accessName=\"billing\"");
+        assertThat(model).contains("selectedRoles.allows(\n                loggedInInfo, userRole, user, \"_billing\", SecurityInfoManager.READ)");
 
         int button = page.indexOf("value=\"add billing\"");
         assertThat(button).as("add billing button").isPositive();
-        int gate = page.lastIndexOf("<security:oscarSec", button);
-        assertThat(gate).as("security:oscarSec opening before the button").isNotNegative();
-        int gateEnd = page.indexOf("</security:oscarSec>", gate);
-        assertThat(gateEnd).as("security:oscarSec closing after the button").isGreaterThan(button);
-
-        // Attributes are quoted, so the opening tag ends at the first "> (the %> of the scriptlet does not).
-        String opening = page.substring(gate, page.indexOf("\">", gate) + 2);
-        assertThat(opening)
-                .contains("objectName=\"_billing\"")
-                .contains("rights=\"r\"")
-                .contains("roleName=\"<%=roleName$%>\"");
-        assertThat(page.substring(gate, gateEnd)).doesNotContain("</security:oscarSec>");
+        int gate = page.lastIndexOf("<c:if test=\"${page.fromCasemgmt and page.canReadBilling}\">", button);
+        assertThat(gate).as("canReadBilling gate opening before the button").isNotNegative();
+        int gateEnd = page.indexOf("</c:if>", gate);
+        assertThat(gateEnd).as("canReadBilling gate closing after the button").isGreaterThan(button);
     }
 }

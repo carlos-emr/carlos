@@ -163,12 +163,26 @@ for (const timestamp of ['2026-09-09', 'not-a-timestamp']) {
 }
 
 function prescriptionHeader() {
-  const source = fs.readFileSync(path.join(root, 'rx/TopLinks2.jspf'), 'utf8');
-  const script = source.slice(source.indexOf('function getDrugRefStatus('), source.indexOf('document.addEventListener("DOMContentLoaded"'));
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/webapp/js/rx/topLinks2.js'), 'utf8');
+  const assembler = fs.readFileSync(path.join(__dirname, '..',
+    'src/main/java/io/github/carlos_emr/carlos/prescript/web/RxTopLinks2ViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /workspacePrefix \+ "\/drugrefVersion"/);
+  assert.match(assembler, /!carlosRx\);/);
+  const start = source.indexOf('let settings = null;');
+  const end = source.indexOf('window.carlosPage.start(', start);
+  assert.ok(start >= 0 && end > start, 'getDrugRefStatus not found in js/rx/topLinks2.js');
+  const script = source.slice(start, end) + '\nsettings = headerSettings;';
   const nodes = Object.fromEntries(['drugrefHeaderAlert', 'drugrefHeaderMetadata', 'dbDateTime', 'drugDatabaseVersion', 'drugDatabase'].map(id => [id, { textContent: '', hidden: false }]));
   const timers = [];
   const context = vm.createContext({
-    Intl, Date, msgDrugrefUpdating: 'updating', msgDrugrefUnavailable: 'unavailable', msgDrugrefUnavailableContact: 'contact',
+    Intl, Date,
+    headerSettings: {
+      statusUrl: '/carlos/rx/drugrefVersion',
+      supportsAutoRefresh: true,
+      msgUpdating: 'updating',
+      msgUnavailable: 'unavailable',
+      msgUnavailableContact: 'contact',
+    },
     document: Object.assign(new EventTarget(), {
       hidden: false,
       getElementById(id) {
@@ -178,6 +192,7 @@ function prescriptionHeader() {
     }),
     setTimeout(fn, delay) { timers.push({ fn, delay }); },
   });
+  context.window = context;
   vm.runInContext(script, context);
   return { context, nodes, timers };
 }

@@ -185,7 +185,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         int baselineCount = systemMessageDao.findAll().size();
         var clinicMessages = registered(ClinicMessageManager.class);
         ClinicMessageController controller = new ClinicMessageController(clinicMessages,
-                new ClinicMessageSiteLoader(clinicMessages, registered(SiteDao.class)));
+                new ClinicMessageSiteLoader(clinicMessages, registered(SiteDao.class)), permissiveSecurity);
         ClinicMessageForm draft = new ClinicMessageForm(null, "FAKE-SYSMSG-3059", null, "2099-12-31", "23:59");
 
         request.setMethod("GET");

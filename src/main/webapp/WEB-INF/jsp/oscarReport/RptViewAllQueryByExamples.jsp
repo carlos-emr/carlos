@@ -27,6 +27,8 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
 
 <%--
@@ -37,7 +39,8 @@
 
     Features:
     - Bootstrap 5 / HTML5 compliant layout
-    - OWASP encoding for all user-supplied values
+    - Strict script policy with external Flatpickr and carlosPage.js initialization
+    - OWASP null-safe CARLOS encoding for all dynamic values
     - i18n via oscarResources bundle
     - Date-range filter to narrow query history
     - "Add to Favourite" button opens the editor (RptByExamplesFavoriteEdit) with the selected query
@@ -48,44 +51,24 @@
     - endDate     — End date filter currently applied (String)
 
     Security:
-    - Requires _report or _admin read privilege
+    - Enforced by QueryByExampleController (_report or _admin read privilege)
     - CSRF token auto-injected by CsrfGuardScriptInjectionFilter
 
     @since 2001-2002
 --%>
-
-<%@ page import="java.util.*" %>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    Locale requestLocale = request.getLocale();
-    pageContext.setAttribute("requestLanguageTag", requestLocale != null ? requestLocale.toLanguageTag() : "");
-%>
-<c:set var="flatpickrLanguage" value="${pageContext.request.locale.language == 'es' || pageContext.request.locale.language == 'fr' || pageContext.request.locale.language == 'pl' || pageContext.request.locale.language == 'pt' ? pageContext.request.locale.language : 'en'}"/>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="button.close" var="closeLabel"/>
+<fmt:message key="yyyy-mm-dd" var="datePlaceholder"/>
+<fmt:message key="oscarReport.RptByExample.MsgAddToFavorite" var="addToFavoriteLabel"/>
+<c:set var="flatpickrLanguage"
+       value="${pageContext.request.locale.language == 'es' || pageContext.request.locale.language == 'fr' || pageContext.request.locale.language == 'pl' || pageContext.request.locale.language == 'pt' ? pageContext.request.locale.language : 'en'}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="${requestLanguageTag}">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
@@ -95,92 +78,30 @@
     </title>
 
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" type="text/css" media="all"
-          href="${pageContext.request.contextPath}/share/css/extractedFromPages.css">
-
-    <!-- Flatpickr -->
-        <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
-        <c:if test="${flatpickrLanguage != 'en'}">
-        <script type="text/javascript" src="${pageContext.request.contextPath}/library/flatpickr/l10n/${carlos:forUriComponent(flatpickrLanguage)}.js"></script>
-        </c:if>
-        <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css">
-
-    <script type="text/javascript">
-        function set(text) {
-            document.getElementById('newQuery').value = text;
-        }
-    </script>
- <script>
-          document.addEventListener("DOMContentLoaded", function () {
-            const localeCode = "${carlos:forJavaScript(flatpickrLanguage)}";
-            const fromPickerOptions = {
-              dateFormat: "Y-m-d",
-              allowInput: true,
-              onChange: syncFrom,
-              onClose: syncFrom
-            };
-            const toPickerOptions = {
-              dateFormat: "Y-m-d",
-              allowInput: true,
-              onChange: syncTo,
-              onClose: syncTo
-            };
-
-            const hasRequestedLocale = localeCode !== "en"
-              && window.flatpickr
-              && flatpickr.l10ns
-              && flatpickr.l10ns[localeCode];
-
-            if (hasRequestedLocale) {
-               fromPickerOptions.locale = localeCode;
-               toPickerOptions.locale = localeCode;
-             }
-
-            const fromPicker = flatpickr("#startDateInput", fromPickerOptions);
-            const toPicker = flatpickr("#endDateInput", toPickerOptions);
-            // Expose pickers so allYear() can update Flatpickr state, not just .value
-            window._FromPicker = fromPicker;
-            window._ToPicker = toPicker;
-        
-            function syncFrom(selectedDates, dateStr, instance) {
-              const fromDate = instance.selectedDates[0];
-              const toDate = toPicker.selectedDates[0];
-        
-              if (fromDate) {
-                toPicker.set("minDate", fromDate);
-        
-                // auto-correct if To < From
-                if (toDate && toDate < fromDate) {
-                  toPicker.setDate(fromDate, true);
-                }
-              } else {
-                toPicker.set("minDate", null);
-              }
-            }
-        
-            function syncTo(selectedDates, dateStr, instance) {
-              const toDate = instance.selectedDates[0];
-              const fromDate = fromPicker.selectedDates[0];
-        
-              if (toDate) {
-                fromPicker.set("maxDate", toDate);
-        
-                // auto-correct if From > To
-                if (fromDate && fromDate > toDate) {
-                  fromPicker.setDate(toDate, true);
-                }
-              } else {
-                fromPicker.set("maxDate", null);
-              }
-            }
-        
-          });
-        </script>
-
+    <carlos:stylesheet href="/share/css/extractedFromPages.css" media="all"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <c:choose>
+        <c:when test="${flatpickrLanguage == 'es'}">
+            <carlos:script src="/library/flatpickr/l10n/es.js" defer="defer"/>
+        </c:when>
+        <c:when test="${flatpickrLanguage == 'fr'}">
+            <carlos:script src="/library/flatpickr/l10n/fr.js" defer="defer"/>
+        </c:when>
+        <c:when test="${flatpickrLanguage == 'pl'}">
+            <carlos:script src="/library/flatpickr/l10n/pl.js" defer="defer"/>
+        </c:when>
+        <c:when test="${flatpickrLanguage == 'pt'}">
+            <carlos:script src="/library/flatpickr/l10n/pt.js" defer="defer"/>
+        </c:when>
+    </c:choose>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/queryByExampleHistory.js" defer="defer"/>
 </head>
 <body>
 
-<div class="container">
+<div class="container" data-start="report.qbe.history"
+     data-flatpickr-language="${carlos:forHtmlAttribute(flatpickrLanguage)}">
 
     <!-- Alert banner — hidden by default; surfaced via JS on error -->
     <div id="jsAlertBanner"
@@ -190,8 +111,8 @@
         <span id="jsAlertText"></span>
         <button type="button"
                 class="btn-close"
-                onclick="this.closest('.alert').style.display='none'"
-                aria-label="<fmt:message key='button.close'/>"></button>
+                data-on-click="report.qbe.dismissAlert"
+                aria-label="${carlos:forHtmlAttribute(closeLabel)}"></button>
     </div>
 
     <!-- Page header bar: report label on the left, date-range refresh form on the right -->
@@ -201,14 +122,12 @@
             <i class="fas fa-search text-secondary" aria-hidden="true"></i>
             <span class="fw-semibold"><fmt:message key="oscarReport.CDMReport.msgReport"/></span>
         </div>
-        <!-- Refresh form: form wraps controls directly — no table needed -->
         <form action="${pageContext.request.contextPath}/oscarReport/RptViewAllQueryByExamples"
               method="post"
               class="d-flex align-items-center gap-2">
             <label for="startDateInput" class="form-label form-label-sm mb-0">
                 <fmt:message key="oscarReport.RptByExample.MsgAllQueriesExecutedFrom"/>:
             </label>
-            <fmt:message key="yyyy-mm-dd" var="datePlaceholder"/>
             <input type="text" id="startDateInput" name="startDate"
                    value="${carlos:forHtmlAttribute(startDate)}"
                    class="form-control form-control-sm" placeholder="${carlos:forHtmlAttribute(datePlaceholder)}"
@@ -228,13 +147,12 @@
     <div class="bg-light border rounded p-2">
         <div class="row g-2">
 
-            <!-- Left sidebar column (empty, mirrors OSCAR MainTableLeftColumn) -->
+            <!-- Left sidebar column -->
             <div class="col-12 col-md-2"></div>
 
             <!-- Right content column: all-queries table -->
             <div class="col-12 col-md-10">
 
-                <!-- favouriteForm wraps the table — correct HTML5 nesting -->
                 <form id="favouriteForm"
                       action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavoriteEdit"
                       method="post">
@@ -252,14 +170,15 @@
                         <tbody>
                             <c:forEach var="queryInfo" items="${queries}">
                                 <tr>
-                                    <td>${carlos:forHtml(queryInfo.date)}</td>
-                                    <td>${carlos:forHtml(queryInfo.query)}</td>
-                                    <td>${carlos:forHtml(queryInfo.lastName)}, ${carlos:forHtml(queryInfo.firstName)}</td>
+                                    <td>${carlos:forHtmlContent(queryInfo.date)}</td>
+                                    <td>${carlos:forHtmlContent(queryInfo.query)}</td>
+                                    <td>${carlos:forHtmlContent(queryInfo.lastName)}, ${carlos:forHtmlContent(queryInfo.firstName)}</td>
                                     <td>
                                         <input type="button"
                                                class="btn btn-outline-secondary btn-sm"
-                                               value="<fmt:message key="oscarReport.RptByExample.MsgAddToFavorite"/>"
-                                               onclick="set('${carlos:forJavaScriptAttribute(queryInfo.query)}'); document.getElementById('favouriteForm').submit();"/>
+                                               value="${carlos:forHtmlAttribute(addToFavoriteLabel)}"
+                                               data-query="${carlos:forHtmlAttribute(queryInfo.query)}"
+                                               data-on-click="report.qbe.addToFavorite"/>
                                     </td>
                                 </tr>
                             </c:forEach>

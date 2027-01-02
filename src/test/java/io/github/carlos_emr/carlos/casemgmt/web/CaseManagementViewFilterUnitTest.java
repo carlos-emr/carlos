@@ -20,11 +20,17 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
@@ -82,6 +88,10 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(SecObjPrivilegeDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(UserPropertyDAO.class);
+        EchartDisplayPreferenceResolver preferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(any())).thenReturn(EchartDisplayPreferences.defaults());
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         request.setParameter("demographicNo", "101");
@@ -275,9 +285,11 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     private CaseManagementViewController chart() {
         createAndRegisterMock(ClientImageManager.class);
         createAndRegisterMock(CdsTemporalReadService.class);
+        createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DemographicDao.class);
         createAndRegisterMock(ProgramManager.class);
-        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramManager2.class);
+        createAndRegisterMock(EchartHeaderViewModelAssembler.class);
         when(createAndRegisterMock(RolesManager.class).getRoles()).thenReturn(List.of(new Secrole()));
         return newController(CaseManagementViewController.class, manager, security);
     }

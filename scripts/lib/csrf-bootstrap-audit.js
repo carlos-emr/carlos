@@ -372,7 +372,9 @@ function routesRenderingFile(routes, jspPath, webappRoot = WEBAPP) {
  * the match stays a substring; only comments are excluded.
  */
 function hostsOf(file, files, routes, webappRoot = WEBAPP) {
-  const base = path.basename(file);
+  const base = file.endsWith('.js')
+    ? path.relative(webappRoot, file).split(path.sep).join('/')
+    : path.basename(file);
   const needles = [base, ...routesRenderingFile(routes, file, webappRoot)];
   return files.filter((candidate) => {
     if (candidate === file) {
@@ -457,9 +459,21 @@ const isSelfContained = (source) => /<html\b/i.test(source);
 function auditWebapp(options = {}) {
   const root = options.root || WEBAPP;
   const routes = options.routes || pageRoutes();
-  // The chart's pagehide beacon moved from a generated JSP into a static file.
-  // Keep auditing it against the documents that supply its token.
-  const files = options.files || [...jspFiles(root), path.join(root, 'js/newCaseManagementView.js')];
+  // Chart and Rx medication-list scripts moved from generated JSPs into static files.
+  // Keep auditing them against the documents that supply their token (searchDrug.js
+  // fetches ViewListDrugs into SearchDrug3.jsp / carlosrx/SearchDrug.jsp).
+  const files = options.files || [
+    ...jspFiles(root),
+    path.join(root, 'js/newCaseManagementView.js'),
+    path.join(root, 'js/rx/listDrugs.js'),
+    path.join(root, 'js/carlosrx/listDrugs.js'),
+    path.join(root, 'js/rx/searchDrug.js'),
+    path.join(root, 'js/carlosrx/searchDrug.js'),
+  ];
+  const satisfiesToken = (hostSource) => BOOTSTRAP_INCLUDE.test(hostSource)
+    || hasServerToken(hostSource)
+    || hasRealPostForm(hostSource)
+    || INLINE_BOOTSTRAP.every((pattern) => pattern.test(hostSource));
   const repoRoot = path.join(root, '..', '..', '..');
   const results = [];
   const unattributed = [];
@@ -479,13 +493,22 @@ function auditWebapp(options = {}) {
     // A fragment that does not satisfy the rule itself is satisfied when every
     // page that renders it does -- the token input lives in the host document.
     const directHosts = hostsOf(file, files, routes, root);
-    // A shared script tag in a JSP fragment runs in each including document.
-    // An orphaned tag must still fail the audit.
-    const hosts = directHosts.flatMap(host => {
-      if (!file.endsWith('.js') || !host.endsWith('.jspf')) return [host];
-      const pages = hostsOf(host, files, routes, root);
-      return pages.length ? pages : [host];
-    });
+    // A shared script tag in a JSP fragment or JS loader runs in each including/parent document.
+    // An orphaned fragment must still fail the audit.
+    const visited = new Set([file]);
+    const expandHost = (host) => {
+      if (visited.has(host)) return [];
+      const hostSource = fs.readFileSync(host, 'utf8');
+      if (!file.endsWith('.js') || satisfiesToken(hostSource) || isSelfContained(hostSource)) {
+        return [host];
+      }
+      const isExpandable = host.endsWith('.jspf') || host.endsWith('.js') || host.endsWith('.jsp');
+      if (!isExpandable) return [host];
+      visited.add(host);
+      const pages = hostsOf(host, files, routes, root).filter((page) => !visited.has(page));
+      return pages.length ? pages.flatMap(expandHost) : [host];
+    };
+    const hosts = [...new Set(directHosts.flatMap(expandHost))];
     if (hosts.length === 0) {
       unattributed.push({
         ...verdict,
@@ -494,13 +517,7 @@ function auditWebapp(options = {}) {
       });
       continue;
     }
-    const unsatisfiedHosts = hosts.filter((host) => {
-      const hostSource = fs.readFileSync(host, 'utf8');
-      return !(BOOTSTRAP_INCLUDE.test(hostSource)
-        || hasServerToken(hostSource)
-        || hasRealPostForm(hostSource)
-        || INLINE_BOOTSTRAP.every((pattern) => pattern.test(hostSource)));
-    });
+    const unsatisfiedHosts = hosts.filter((host) => !satisfiesToken(fs.readFileSync(host, 'utf8')));
     if (unsatisfiedHosts.length === 0) {
       results.push({
         file: relative,

@@ -152,7 +152,9 @@ class PhoneReviewViewModelAssemblerUnitTest {
                 "<script>", "", null, null), "");
         assertThat(page.finish(null).rows().getFirst().detail()).isEqualTo("<script>");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/phoneReview.jsp"));
-        assertThat(jsp).contains("<c:out value=\"${row.before()}\"/>", "<c:out value=\"${row.after()}\"/>",
-                "<c:out value=\"${row.detail()}\"/>", "<carlos:encode value='${row.source()}' context='htmlAttribute'/>");
+        assertThat(jsp).contains("<carlos:encode value=\"${row.before()}\"/>",
+                "<carlos:encode value=\"${row.after()}\"/>",
+                "<carlos:encode value=\"${row.detail()}\"/>",
+                "<carlos:encode value='${row.source()}' context='htmlAttribute'/>");
     }
 }

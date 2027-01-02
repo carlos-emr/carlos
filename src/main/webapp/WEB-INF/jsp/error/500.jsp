@@ -28,11 +28,13 @@
 
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%
     io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().error("Application request failed with HTTP 500");
     response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     response.setHeader("Cache-Control", "no-store");
 %>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>

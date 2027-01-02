@@ -30,20 +30,19 @@
 
     @since 2026-07-26
 --%>
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
 <head>
     <title><fmt:message key="eform.renderMissingContent.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <style>
-        .missing-content-card { max-width: 720px; margin: 32px auto; }
-    </style>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/eform/eformRenderMissingContent.css"/>
 </head>
 <body>
 <div class="card missing-content-card">
@@ -86,9 +85,10 @@
                              cap, a count above the list size means repeats of the shown lines, not
                              hidden distinct errors. --%>
                         <c:if test="${fn:length(severeConsoleErrorDetails) ge 10 and severeConsoleErrors > fn:length(severeConsoleErrorDetails)}">
-                            <li><fmt:message key="eform.renderIssue.severeConsoleErrorsMore">
+                            <fmt:message key="eform.renderIssue.severeConsoleErrorsMore" var="moreConsoleErrorsMsg">
                                 <fmt:param value="${severeConsoleErrors - fn:length(severeConsoleErrorDetails)}"/>
-                            </fmt:message></li>
+                            </fmt:message>
+                            <li><carlos:encode value="${moreConsoleErrorsMsg}"/></li>
                         </c:if>
                     </ul>
                 </li>
@@ -103,7 +103,7 @@
                  shown at that URL, and APCache.js reads the form id from the page's own query string for every
                  lookup it sends. Without them each lookup there answered "Invalid fid" and the fields stayed blank
                  (#4979). The approval itself is still decided by the hidden fields and the one-time token. --%>
-            <form method="post" action="${pageContext.request.contextPath}/${approvalAction}<c:if test="${not empty approvalFormId}">?efmfid=${carlos:forUriComponent(approvalFormId)}&amp;efmdemographic_no=${carlos:forUriComponent(demographicNo)}</c:if>">
+            <form method="post" action="${pageContext.request.contextPath}/${carlos:forUri(approvalAction)}<c:if test="${not empty approvalFormId}">?efmfid=${carlos:forUriComponent(approvalFormId)}&amp;efmdemographic_no=${carlos:forUriComponent(demographicNo)}</c:if>">
                 <input type="hidden" name="fdid" value="<carlos:encode value="${fdid}" context="htmlAttribute"/>">
                 <input type="hidden" name="demographicNo" value="<carlos:encode value="${demographicNo}" context="htmlAttribute"/>">
                 <input type="hidden" name="parentAjaxId" value="eforms">

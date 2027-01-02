@@ -41,14 +41,14 @@ public class RxFavoriteGroupsController {
     @GetMapping(value = "/rx/favoriteGroups", params = "!command")
     @RequiresPrivilege("_rx")
     public String show(LoggedInInfo user, HttpServletRequest request, Model model) {
-        addGroups(user, patient(request), request, model);
+        addGroups(user, patient(request), request, "/rx", null, model);
         return "rx/FavoriteGroups";
     }
 
     @GetMapping(value = "/carlosrx/favoriteGroups", params = "!command")
     @RequiresPrivilege("_rx")
     public String showInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
-        addGroups(user, patient(request), request, model);
+        addGroups(user, patient(request), request, "/carlosrx", null, model);
         return "carlosrx/FavoriteGroups";
     }
 
@@ -157,7 +157,7 @@ public class RxFavoriteGroupsController {
     private String store(Runnable change, String address, String page, Window window) {
         HttpServletRequest request = window.request();
         int patient = patient(request);
-        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(false),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.RX_FAVORITE_GROUP,
                 binding(window.user(), patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         String refusal;
@@ -171,7 +171,8 @@ public class RxFavoriteGroupsController {
         }
         if (refusal != null) {
             window.model().addAttribute("favoriteGroupError", refusal);
-            addGroups(window.user(), patient, request, window.model());
+            String basePath = address.startsWith("/carlosrx/") ? "/carlosrx" : "/rx";
+            addGroups(window.user(), patient, request, basePath, refusal, window.model());
             return page;
         }
         return "redirect:" + LocalAddress.of(address).with("demographicNo", patient)
@@ -205,12 +206,18 @@ public class RxFavoriteGroupsController {
         return reason;
     }
 
-    private void addGroups(LoggedInInfo user, int patient, HttpServletRequest request, Model model) {
-        model.addAttribute("favoriteGroupSubmission", FormSubmissionGuard.issue(request.getSession(),
-                FormSubmissionGuard.Scope.RX_FAVORITE_GROUP, binding(user, patient)));
-        model.addAttribute("favoriteGroupView", groups.view(user.getLoggedInProviderNo()));
+    private void addGroups(LoggedInInfo user, int patient, HttpServletRequest request, String basePath,
+            String errorKey, Model model) {
+        String submission = FormSubmissionGuard.issue(request.getSession(false),
+                FormSubmissionGuard.Scope.RX_FAVORITE_GROUP, binding(user, patient));
+        RxFavoriteGroupService.View view = groups.view(user.getLoggedInProviderNo());
+        String chartContext = ChartProgramContext.token(request);
+        model.addAttribute("favoriteGroupSubmission", submission);
+        model.addAttribute("favoriteGroupView", view);
         model.addAttribute("favoriteGroupPatient", patient);
-        model.addAttribute("favoriteGroupChartContext", ChartProgramContext.token(request));
+        model.addAttribute("favoriteGroupChartContext", chartContext);
+        model.addAttribute("page", RxFavoriteGroupsViewModelAssembler.assemble(
+                request.getContextPath(), basePath, patient, chartContext, submission, errorKey, view));
     }
 
     private static String binding(LoggedInInfo user, int patient) {

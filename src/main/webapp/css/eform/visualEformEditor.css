@@ -1,0 +1,260 @@
+/*
+ * Copyright (c) 2012-2018. CloudPractice Inc. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+        body {
+            margin: 10px;
+            background: #d7d7d7;
+        }
+
+        #main_container {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: nowrap;
+            width: 100%;
+        }
+
+        #eform_container {
+            height: 100%;
+            min-height: 100%;
+            max-height: calc(100vh - 20px);
+            /*subtract body margin space*/
+            ;
+            overflow: auto;
+            width: auto;
+            padding: 0 25px 0 0;
+        }
+
+        #eform_view_wrapper {
+            height: 100%;
+        }
+
+        /* pop-in grab bar for resizing eform viewport/controls */
+        #eform_view_wrapper>.ui-resizable-e {
+            background-color: transparent;
+            transition: 2s;
+        }
+
+        #eform_view_wrapper>.ui-resizable-e:hover {
+            background-color: #f19901;
+            transition-delay: 1s;
+            transition-duration: 2s;
+        }
+
+        @media screen {
+            .page_container {
+                margin: 0 0 10px 0 !important;
+                /* shadows */
+                -moz-box-shadow: 3px 3px 5px 0 #a0a0a0;
+                -webkit-box-shadow: 3px 3px 5px 0 #a0a0a0;
+                box-shadow: 3px 3px 5px 0 #a0a0a0;
+            }
+        }
+
+        .flexV {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .flexH {
+            display: flex;
+            flex-direction: row;
+        }
+
+        .gen-editingBanner {
+            margin: 0 0 8px 0;
+            padding: 6px 10px;
+            background: #ffffff;
+            border-left: 4px solid #8198c3;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 16px;
+            align-items: baseline;
+        }
+
+        .gen-editingBanner[hidden], .gen-editingBanner [hidden] {
+            display: none;
+        }
+
+        .gen-editingBanner p {
+            flex-basis: 100%;
+            margin: 0;
+            color: #8a4b00;
+        }
+
+        #control {
+            padding: 0 10px 0 10px;
+            width: auto;
+            flex: 1;
+            overflow: auto;
+            max-height: calc(100vh - 20px);
+            /*subtract body margin space*/
+        }
+
+        #control_menu_1-page_setup fieldset {
+            flex: 1;
+        }
+
+        .gen-control-menu {
+            box-sizing: border-box;
+        }
+
+        .gen-control-menu label {
+            display: inline-block;
+            width: 200px;
+            text-align: right;
+            padding: 2px 5px 2px 5px;
+        }
+
+        .gen-control-menu input[type=text] {
+            display: inline-block;
+            padding: 2px 5px 2px 5px;
+            margin: 2px;
+            width: calc(100% - 220px);
+            /* 100% - label width + padding */
+        }
+
+        .gen-control-menu input[type=checkbox] {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* these classes are added by jquery ui but we need to ensure that disabled resizables don't show */
+        .ui-resizable-disabled .ui-resizable-handle,
+        .ui-resizable-autohide .ui-resizable-handle {
+            display: none !important;
+        }
+
+        .gen-trash_frame {
+            border: dashed #d9534f;
+            padding: 3px;
+            box-sizing: border-box;
+            text-align: center;
+            float: left;
+            width: 35%;
+            min-width: 150px;
+            height: 100%;
+            max-height: 215px;
+            min-height: 215px;
+        }
+
+        .gen-trashHover {
+            background: rgba(217, 83, 79, 0.75);
+        }
+
+        .gen-stitch_frame {
+            padding: 10px;
+            margin: 10px;
+            background: #8198c3;
+            color: #fff;
+            line-height: 1.3em;
+            border: 2px dashed #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 0 4px #8198c3, 2px 1px 6px 4px rgba(255, 255, 255, 0.5);
+        }
+
+        .gen-draggable {
+            cursor: default;
+        }
+
+        .gen-selectOverflow {
+            max-height: 200px;
+        }
+
+        .divHighlight {
+            background-color: #bcd5eb !important;
+            outline: 2px solid #5166bb !important;
+        }
+
+        .selectedHighlight {
+            outline: 2px solid #0bbb00 !important;
+        }
+
+        .gen-snapGuide,
+        .gen-snapLine {
+            position: absolute;
+            background: transparent;
+            border: 0 solid;
+            top: 0;
+            left: 0;
+        }
+
+        .handle {
+            position: absolute;
+            width: 7px;
+            height: 7px;
+            top: 0;
+            left: 0;
+            padding: 0;
+            z-index: 90;
+        }
+
+        .gen-snapLine.vertical {
+            border-right: 1px solid red;
+            width: 0;
+            height: 100%;
+            left: 100%;
+            z-index: 90;
+        }
+
+        .gen-snapLine.vertical>.handle {
+            margin: 0 0 0 -3px;
+            height: 100%;
+            cursor: e-resize;
+        }
+
+        .gen-snapLine.vertical>.ruler {
+            background: linear-gradient(to bottom, rgba(255, 0, 0, 0.50) 1px, transparent 0px);
+            background-size: 100% 10px;
+        }
+
+        .gen-snapLine.horizontal {
+            border-bottom: 1px solid red;
+            width: 100%;
+            height: 0;
+            top: 100%;
+            z-index: 90;
+        }
+
+        .gen-snapLine.horizontal>.handle {
+            margin: -3px 0 0 0;
+            width: 100%;
+            cursor: s-resize;
+        }
+
+        .gen-snapLine.horizontal>.ruler {
+            background: linear-gradient(to left, rgba(255, 0, 0, 0.50) 1px, transparent 0px);
+            background-size: 10px 100%;
+        }
+
+        /* only used by eform generator draggables */
+        .gen-widget {
+            position: relative;
+            z-index: 1;
+        }
+
+        .gen-widget .inputOverride {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 85;
+        }
+
+        .gen-widget .inputOverride[disabled] {
+            z-index: -1;
+        }
+
+        /* highlight inputs that are tagged for various auto-fills on startup */
+        input[type="checkbox"][class*="gender_precheck_"] {
+            outline: 1px solid rgba(245, 190, 255, 1.0) !important;
+        }
+
+        [class*="gender_precheck_"] {
+            background-color: rgba(245, 190, 255, 1.0) !important;
+        }
+
+        [oscarDB] {
+            background-color: rgba(245, 190, 255, 0.50) !important;
+        }
+

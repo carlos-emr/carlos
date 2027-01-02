@@ -4,9 +4,12 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -179,6 +182,9 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("chain", "list");
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
+        createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(UserPropertyDAO.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
         try (PageServletFixture pages = PageServletFixture.with(permissions, CaseManagementEntryController.class,
                 () -> newController(CaseManagementEntryController.class, permissions, manager, images, messages))) {
             return pages.send(request);

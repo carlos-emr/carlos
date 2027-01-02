@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.io.IOException;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
@@ -60,10 +62,15 @@ public class DemographicRelationshipController {
 
     private final SecurityInfoManager rights;
     private final DemographicRelationshipService relationships;
+    private final AddAlternateContactViewModelAssembler viewModelAssembler;
 
-    public DemographicRelationshipController(SecurityInfoManager rights, DemographicRelationshipService relationships) {
+    public DemographicRelationshipController(
+            SecurityInfoManager rights,
+            DemographicRelationshipService relationships,
+            AddAlternateContactViewModelAssembler viewModelAssembler) {
         this.rights = rights;
         this.relationships = relationships;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     /**
@@ -71,14 +78,25 @@ public class DemographicRelationshipController {
      * person hands the patient back in {@code remarks}. Without a patient the page is an empty search.
      */
     @GetOrPostMapping(value = "/demographic/AddRelation", params = "!linkingDemo")
-    public String show(@RequestParam(required = false) Integer origDemo, @RequestParam(required = false) Integer demo,
-            @RequestParam(required = false) Integer remarks, LoggedInInfo user, Model model) {
+    public String show(
+            @RequestParam(required = false) Integer origDemo,
+            @RequestParam(required = false) Integer demo,
+            @RequestParam(required = false) Integer remarks,
+            @RequestParam(name = "search_mode", required = false) String searchMode,
+            @RequestParam(name = "demographic_no", required = false) String linkingDemo,
+            @RequestParam(required = false) String name,
+            LoggedInInfo user,
+            HttpServletRequest request,
+            Model model) {
         Integer patient = origDemo != null ? origDemo : demo != null ? demo : remarks;
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
         if (patient == null) {
+            model.addAttribute("page",
+                    viewModelAssembler.assemble(user, null, searchMode, linkingDemo, name, locale));
             return "demographic/AddAlternateContact";
         }
         PatientRecordAccess.require(rights, user, number(patient), "_demographic", "w");
-        return page(patient, model);
+        return page(patient, searchMode, linkingDemo, name, user, locale, model);
     }
 
     /** Stores a relation and its counterpart. Without a second patient or a kind of relation it only shows the page. */
@@ -88,12 +106,12 @@ public class DemographicRelationshipController {
             @RequestParam(required = false) String emergContact, @RequestParam(required = false) String notes,
             LoggedInInfo user, Model model, HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (linkingDemo == null || StringUtils.isBlank(relation)) {
-            return show(origDemo, null, null, user, model);
+            return show(origDemo, null, null, null, null, null, user, request, model);
         }
         number(origDemo);
         number(linkingDemo);
         var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm), "yes".equals(emergContact), notes, null);
-        return answer(relationships.add(user, origDemo, linkingDemo, details), origDemo, model, request, response);
+        return answer(relationships.add(user, origDemo, linkingDemo, details), origDemo, user, model, request, response);
     }
 
     /** Removes a relation of the patient {@code origDemo} and its counterpart. */
@@ -102,13 +120,13 @@ public class DemographicRelationshipController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         number(origDemo);
         number(id);
-        return answer(relationships.delete(user, origDemo, id), origDemo, model, request, response);
+        return answer(relationships.delete(user, origDemo, id), origDemo, user, model, request, response);
     }
 
-    private static String answer(DemographicRelationshipService.Result result, Integer patient, Model model,
+    private String answer(DemographicRelationshipService.Result result, Integer patient, LoggedInInfo user, Model model,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         return switch (result) {
-            case SAVED -> page(patient, model);
+            case SAVED -> page(patient, null, null, null, user, LocaleUtils.resolveBundleLocale(request), model);
             case MISSING_PATIENT -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             case INCOMPLETE_PAIR, CONFLICT -> {
                 RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
@@ -118,8 +136,11 @@ public class DemographicRelationshipController {
         };
     }
 
-    private static String page(Integer patient, Model model) {
+    private String page(Integer patient, String searchMode, String linkingDemo, String name,
+            LoggedInInfo user, Locale locale, Model model) {
         model.addAttribute("demo", patient.toString());
+        model.addAttribute("page",
+                viewModelAssembler.assemble(user, patient, searchMode, linkingDemo, name, locale));
         return "demographic/AddAlternateContact";
     }
 

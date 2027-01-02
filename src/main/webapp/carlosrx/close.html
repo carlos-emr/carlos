@@ -23,18 +23,17 @@
  * Ontario, Canada
  */
 -->
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
     <title>Close prescription</title>
-    <script language=javascript>
-        window.close();
-    </script>
+    <script src="../js/carlosPage.js" integrity="sha384-i5MgkxbqgyxNDRfLN+rmQqPP80ChhPUQKwAs8SnD0yWd90aXAEhZN/BnpMoZ6nIW" defer="defer"></script>
+    <script src="../js/rx/closeWindow.js" integrity="sha384-+ZbzIbEpdIlCmBr6j2C3iFRwwm1E99oUNb7/EhJTj2aHKKY7ymVX0PsCleV1XbQD" defer="defer"></script>
 </head>
-<body>
+<body data-start="rx.auto-close">
 Click
-<a href="javascript:window.close();">here</a>
+<a href="#" data-on-click="rx.close-window">here</a>
 to close this window.
 </body>
 </html>

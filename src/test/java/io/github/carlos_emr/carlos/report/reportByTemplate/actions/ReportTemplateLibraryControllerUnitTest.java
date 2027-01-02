@@ -71,7 +71,7 @@ class ReportTemplateLibraryControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ReportManager templates = mock(ReportManager.class);
-    private final ReportTemplateLibraryController controller = new ReportTemplateLibraryController(templates, rights);
+    private final ReportTemplateLibraryController controller = new ReportTemplateLibraryController(templates, null, rights);
     private final ReportObjectGeneric stored = new ReportObjectGeneric("7", "FAKE title", "FAKE description");
     private PageServletFixture pages;
     private MockHttpServletRequest request;
@@ -283,7 +283,7 @@ class ReportTemplateLibraryControllerUnitTest {
     void shouldCheckTemplateConfiguration_whenReportReaderCanAlsoAuthor() throws Exception {
         grant("_report", "r");
         assertThat(send("GET", "ViewHomePage").getForwardedUrl()).isEqualTo(LIBRARY);
-        verifyNoInteractions(templates);
+        verify(templates, never()).findRefusedTemplates();
 
         grantReadOnly("_admin.reporting", "w");
         assertThat(send("GET", "ViewHomePage").getForwardedUrl()).isEqualTo(LIBRARY);

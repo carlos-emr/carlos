@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,12 +69,14 @@ public class PatientSelectionController {
     private final SecurityInfoManager securityInfoManager;
     private final DemographicManager demographics;
     private final UserPropertyDAO userProperties;
+    private final RxSearchDrugViewModelAssembler searchDrugViewAssembler;
 
     PatientSelectionController(SecurityInfoManager securityInfoManager, DemographicManager demographics,
-            UserPropertyDAO userProperties) {
+            UserPropertyDAO userProperties, RxSearchDrugViewModelAssembler searchDrugViewAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.demographics = demographics;
         this.userProperties = userProperties;
+        this.searchDrugViewAssembler = searchDrugViewAssembler;
     }
 
     /** The search by surname. It shows nothing about a patient; one whom the request names has to be a permitted one. */
@@ -110,28 +113,30 @@ public class PatientSelectionController {
     @GetMapping("/rx/choosePatient")
     @RequiresPrivilege("_demographic")
     public String open(LoggedInInfo user, HttpServletRequest request) {
-        return openWorkspace(user, request) ? "rx/SearchDrug3" : PATIENT_UNAVAILABLE;
+        return openWorkspace(user, request)
+                ? searchDrugViewAssembler.prepareView(user, request, false) : PATIENT_UNAVAILABLE;
     }
 
     @GetMapping("/carlosrx/prescribe")
     @RequiresPrivilege("_demographic")
     public String openInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
-        return openWorkspace(user, request) ? "carlosrx/SearchDrug" : PATIENT_UNAVAILABLE;
+        return openWorkspace(user, request)
+                ? searchDrugViewAssembler.prepareView(user, request, true) : PATIENT_UNAVAILABLE;
     }
 
     /** The prescribing page as it was left, for a patient whose page is open in this session. */
     @GetOrPostMapping("/rx/prescribing")
     @RequiresPrivilege("_rx")
-    public String show(HttpServletRequest request) {
+    public String show(LoggedInInfo user, HttpServletRequest request) {
         requireOpenWorkspace(request);
-        return "rx/SearchDrug3";
+        return searchDrugViewAssembler.prepareView(user, request, false);
     }
 
     @GetOrPostMapping("/carlosrx/prescribing")
     @RequiresPrivilege("_rx")
-    public String showInCarlosRx(HttpServletRequest request) {
+    public String showInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
         requireOpenWorkspace(request);
-        return "carlosrx/SearchDrug";
+        return searchDrugViewAssembler.prepareView(user, request, true);
     }
 
     private void requireOpenWorkspace(HttpServletRequest request) {

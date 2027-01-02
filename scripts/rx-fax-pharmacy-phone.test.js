@@ -14,52 +14,46 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/viewScript.js'), 'utf8');
+const assembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java'), 'utf8');
 
-const PHONE_EXPR = '<%= SafeEncode.forJavaScript(pharmacyPhoneSegment) %>';
-const NAME_EXPR = '<%= pharmacy!=null?SafeEncode.forJavaScript(pharmacy.getName()):""%>';
-const FAX_EXPR = '<%= pharmacy!=null?SafeEncode.forJavaScript(pharmacy.getFax()):""%>';
-const TIMESTAMP_EXPR = '<%= timeStamp %>';
-
-/** Enough of OWASP Encode.forJavaScript for these fixtures: every character that ends a JS string or a script block. */
-function forJavaScript(value) {
-  return String(value).replace(/[\\'"&/\r\n]/g, (c) => ({
-    '\\': '\\\\', '\'': '\\x27', '"': '\\x22', '&': '\\x26', '/': '\\/', '\r': '\\r', '\n': '\\n',
-  })[c]);
-}
-
-/** Mirrors the scriptlet in ViewScript2.jsp: " Tel: <phones>" or "" (composePharmacyPhone is unit-tested in Java). */
+/** Mirrors the segment construction in RxViewScriptViewModelAssembler: " Tel: <phones>" or "" (composePharmacyPhone is unit-tested in Java). */
 function segmentFor(phones) {
   return phones ? ` Tel: ${phones}` : '';
 }
 
-function printPaste2ParentSource({ name, fax, phones }) {
-  const start = jsp.indexOf('function printPaste2Parent(');
-  const end = jsp.indexOf('function writeToEncounter(', start);
-  assert.ok(start >= 0 && end > start, 'printPaste2Parent is missing from ViewScript2.jsp');
-  let source = jsp.slice(start, end).replace(/<%--[\s\S]*?--%>/g, '');
-  for (const [expr, value] of [[PHONE_EXPR, forJavaScript(segmentFor(phones))], [NAME_EXPR, forJavaScript(name)],
-    [FAX_EXPR, forJavaScript(fax)], [TIMESTAMP_EXPR, '26-Sep-2026 10:15 AM']]) {
-    assert.ok(source.includes(expr), `printPaste2Parent no longer contains ${expr}`);
-    source = source.split(expr).join(value);
-  }
-  // Every other scriptlet (property switches, the provider name, the demographic number) is
-  // irrelevant here; replace it the same way scripts/rx-fax-notes-lock.test.js does.
-  return source.replace(/<%[\s\S]*?%>/g, '1').replace(/<carlos:encode\b[^>]*\/>/g, 'Dr Example');
+function printPaste2ParentSource() {
+  const start = js.indexOf('function printPaste2Parent(');
+  const end = js.indexOf('function matchesRxChart(', start);
+  assert.ok(start >= 0 && end > start, 'printPaste2Parent is missing from js/rx/viewScript.js');
+  return js.slice(start, end);
 }
 
 function run(pharmacy) {
   const writes = [];
-  const context = vm.createContext({notesConflict: false,
+  const context = vm.createContext({
+    notesConflict: false,
     faxSubmissionUncertain: false, faxPreviewReloading: false, isReprint: false, hasPreview: true,
     faxQueued: false, faxSubmissionPending: false, faxPasteCanRetry: false, lastFaxPasteText: null,
-    window: { parent: { opener: null } },
+    viewScriptDemographicNo: '1', viewScriptChartContext: '',
+    msgs: {},
+    config: {
+      pasteAsterisk: false,
+      prefPharmacy: pharmacy.name,
+      pharmacyFax: pharmacy.fax,
+      pharmacyPhoneSegment: segmentFor(pharmacy.phones),
+      loggedInProviderName: 'Dr Example',
+      faxTimestamp: '26-Sep-2026 10:15 AM',
+    },
+    parent: { opener: null },
     frames: { preview: { document: { getElementById() { return {}; } } } },
     document: { getElementById: () => null, all: undefined },
     alert: (message) => { throw new Error(String(message)); },
     Promise,
     writeToEncounter: (print, text) => { writes.push(text); return Promise.resolve(true); },
   });
-  vm.runInContext(printPaste2ParentSource(pharmacy), context);
+  context.window = context;
+  vm.runInContext(printPaste2ParentSource(), context);
   return { context, writes };
 }
 
@@ -80,7 +74,7 @@ test('with no phone on file the note is exactly the pre-feature text', async () 
   assert.doesNotMatch(line, /Tel:|null| {2}/);
 });
 
-test('script-significant phone text stays inside the JavaScript string and arrives verbatim', async () => {
+test('script-significant phone text stays inside JSON config data and arrives verbatim', async () => {
   const hostile = '\'"</script><b>1';
   const { context, writes } = run({ name: 'Main St Pharmacy', fax: '5550101', phones: hostile });
   await context.printPaste2Parent(false, true, true, 'Amoxicillin 500 mg\n');
@@ -103,11 +97,12 @@ test('the print path does not gain a Tel: segment', async () => {
   assert.doesNotMatch(writes[0], /Tel:|Rx faxed to/);
 });
 
-test('the segment is built server-side from composePharmacyPhone and JavaScript-encoded', () => {
-  assert.match(jsp, /String pharmacyPhone = RxPharmacyService\.composePharmacyPhone\(pharmacy\);/);
-  assert.match(jsp, /String pharmacyPhoneSegment = pharmacyPhone\.isEmpty\(\) \? "" : " Tel: " \+ pharmacyPhone;/);
-  // One output of the segment, and only in the single-quoted JS string after the Fax#: part.
-  assert.equal(jsp.split('pharmacyPhoneSegment').length - 1, 2); // its declaration and its one output
-  assert.ok(jsp.includes(`text += '${PHONE_EXPR}';`));
-  assert.ok(jsp.indexOf(`text += '${PHONE_EXPR}';`) > jsp.indexOf(`" Fax#: " + '${FAX_EXPR}';`));
+test('the segment is built server-side from composePharmacyPhone and encoded via config JSON', () => {
+  assert.match(assembler, /String pharmacyPhone = RxPharmacyService\.composePharmacyPhone\(pharmacy\);/);
+  assert.match(assembler, /String pharmacyPhoneSegment = pharmacyPhone\.isEmpty\(\) \? "" : " Tel: " \+ pharmacyPhone;/);
+  assert.match(assembler, /config\.put\("pharmacyPhoneSegment", pharmacyPhoneSegment\);/);
+  assert.match(jsp, /data-config="\$\{carlos:forHtmlAttribute\(viewScript\.configJson\)\}"/);
+  const source = printPaste2ParentSource();
+  assert.equal(source.split('pharmacyPhoneSegment').length - 1, 1);
+  assert.ok(source.indexOf('config.pharmacyPhoneSegment') > source.indexOf("' Fax#: ' + (config.pharmacyFax || '')"));
 });

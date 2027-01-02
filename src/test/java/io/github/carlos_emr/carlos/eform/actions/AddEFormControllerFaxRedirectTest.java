@@ -220,10 +220,14 @@ class AddEFormControllerFaxRedirectTest extends CarlosUnitTestBase {
     @DisplayName("should render only the narrow protected POST without replaying clinical fields")
     void shouldRenderOnlyTheNarrowProtectedPost_withoutReplayingClinicalFields() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/EFormFaxPreparation.jsp"));
+        String script = Files.readString(Path.of("src/main/webapp/js/eform/eformFaxPreparation.js"));
         assertThat(jsp).contains("method=\"post\"", "<csrf:tokenname/>", "<csrf:tokenvalue/>",
-                "${requestScope.preparedFaxTarget}", "context=\"htmlAttribute\"", "form.requestSubmit()");
+                "${requestScope.preparedFaxTarget}", "context=\"htmlAttribute\"",
+                "id=\"eform-fax-preparation\"",
+                "<carlos:script src=\"/js/eform/eformFaxPreparation.js\" defer=\"defer\"/>");
         assertThat(jsp).doesNotContain("paramValues", "parameterMap", "carlos-image-link", "sendRedirect");
         assertThat(jsp.split("<input ", -1)).hasSize(2);
+        assertThat(script).contains("document.getElementById('eform-fax-preparation')", "form.requestSubmit()");
         assertThat(PageRoutes.of("/eform/addEForm").pages())
                 .contains("/WEB-INF/jsp/eform/EFormFaxPreparation.jsp");
     }

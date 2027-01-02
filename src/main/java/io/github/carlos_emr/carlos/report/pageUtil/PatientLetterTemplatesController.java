@@ -34,6 +34,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.gate.ReportCalendarLocale;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateDto;
@@ -103,10 +105,10 @@ public class PatientLetterTemplatesController {
     /** Stores a template that holds only what a letter may hold, and that a trial shows to be printable. */
     @PostMapping("/report/ManageLetters")
     public String upload(@RequestParam(required = false) String reportName,
-            @RequestParam(required = false) MultipartFile reportFile, LoggedInInfo user, Model model,
-            HttpServletResponse response) {
+            @RequestParam(required = false) MultipartFile reportFile, LoggedInInfo user,
+            HttpServletRequest request, Model model, HttpServletResponse response) {
         if (StringUtils.isBlank(reportName) || reportName.length() > MAX_NAME_LENGTH || reportFile == null) {
-            return refuse(List.of(), HttpServletResponse.SC_BAD_REQUEST, model, response);
+            return refuse(reportName, List.of(), HttpServletResponse.SC_BAD_REQUEST, model, response);
         }
         PatientLetterTemplateDto template;
         try {
@@ -114,34 +116,43 @@ public class PatientLetterTemplatesController {
             pdfs.preview(template);
         } catch (PatientLetterTemplateException refused) {
             log.warn("Letter template upload refused ({})", refused.problems().getFirst().reason().name());
-            return refuse(refused.problems(), HttpServletResponse.SC_BAD_REQUEST, model, response);
+            return refuse(reportName, refused.problems(), HttpServletResponse.SC_BAD_REQUEST, model, response);
         } catch (IOException failure) {
             log.error("The file of a letter template could not be read ({})", failure.getClass().getSimpleName());
-            return refuse(List.of(), HttpServletResponse.SC_INTERNAL_SERVER_ERROR, model, response);
+            return refuse(reportName, List.of(), HttpServletResponse.SC_INTERNAL_SERVER_ERROR, model, response);
         } catch (PatientLetterRenderException failure) {
             log.warn("Letter template upload refused, the trial print failed ({})", failure.reason().name());
             return failure.reason() == PatientLetterRenderException.Reason.BUSY
-                    ? refuse(List.of(), HttpServletResponse.SC_SERVICE_UNAVAILABLE, model, response)
-                    : refuse(List.of(new Problem(Reason.CANNOT_PRINT, "")), HttpServletResponse.SC_BAD_REQUEST,
-                            model, response);
+                    ? refuse(reportName, List.of(), HttpServletResponse.SC_SERVICE_UNAVAILABLE, model, response)
+                    : refuse(reportName, List.of(new Problem(Reason.CANNOT_PRINT, "")),
+                            HttpServletResponse.SC_BAD_REQUEST, model, response);
         }
         try {
             templates.add(user.getLoggedInProviderNo(), reportName.strip(),
                     storedFileName(reportFile.getOriginalFilename()), template);
         } catch (RuntimeException failure) {
             log.error("A letter template was not stored: {}", LogSafe.exceptionTrace(failure));
-            return refuse(List.of(), HttpServletResponse.SC_INTERNAL_SERVER_ERROR, model, response);
+            return refuse(reportName, List.of(), HttpServletResponse.SC_INTERNAL_SERVER_ERROR, model, response);
         }
         model.addAttribute("letterTemplates", templates.listUsable());
+        // The caller already passed class-level template-management privilege checks.
+        model.addAttribute("page", new GenerateLettersViewModel(
+                true,
+                ReportCalendarLocale.calendarScript(request.getLocale()),
+                false,
+                "",
+                "",
+                List.of()));
         return "report/GenerateLetters";
     }
 
     /** For example an empty file. */
     @ExceptionHandler
-    public String uploadRefused(UploadRefusedException refused, PageMessages messages, Model model,
-            HttpServletResponse response) {
+    public String uploadRefused(UploadRefusedException refused, PageMessages messages, HttpServletRequest request,
+            Model model, HttpServletResponse response) {
         messages.addErrors(refused);
-        return refuse(List.of(), HttpServletResponse.SC_BAD_REQUEST, model, response);
+        return refuse(request.getParameter("reportName"), List.of(), HttpServletResponse.SC_BAD_REQUEST,
+                model, response);
     }
 
     /** The stored file, also one of the older format, so that its wording can be used in a new one. */
@@ -207,8 +218,10 @@ public class PatientLetterTemplatesController {
         return list(model);
     }
 
-    private String refuse(List<Problem> problems, int status, Model model, HttpServletResponse response) {
+    private String refuse(String reportName, List<Problem> problems, int status, Model model,
+            HttpServletResponse response) {
         response.setStatus(status);
+        model.addAttribute("reportName", StringUtils.defaultString(reportName));
         model.addAttribute("letterUploadFailed", true);
         model.addAttribute("letterUploadProblems", problems);
         return list(model);

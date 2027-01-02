@@ -58,14 +58,21 @@ class JspJavaScriptEncodingRegressionTest {
     @Test
     void shouldContainEncodedInlineHandlers_inJavaScriptAttributeContext() throws Exception {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
+        String chartNotesViewModel = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
         String multiPageJsp = readJsp("documentManager/MultiPageDocDisplay.jsp");
         String documentReportJsp = readJsp("documentManager/documentReport.jsp");
 
         assertThat(chartNotesJsp)
                 .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
                 .doesNotContain("onclick=")
-                .contains("request.getContextPath() + ((NoteDisplayNonNote) note).getLinkInfo()")
-                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>");
+                .doesNotContain("<%=")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.viewLinkUrl)}\"")
+                .contains("data-url=\"${carlos:forHtmlAttribute(note.groupNoteClientUrl)}\"");
+        assertThat(chartNotesViewModel)
+                .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
+                .contains("viewLinkUrl = ctx + ((NoteDisplayNonNote) note).getLinkInfo();");
         assertThat(multiPageJsp)
                 .doesNotContain("firstPage('<%=docId%>')")
                 .doesNotContain("prevPage('<%=docId%>')")
@@ -110,24 +117,30 @@ class JspJavaScriptEncodingRegressionTest {
     @Test
     void shouldUseGuardedIpAddressVariable_forChartNotesAjax() throws Exception {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
-        int declarationStart = chartNotesJsp.indexOf("String noteLockIpAddress");
-        int assignmentIndex = chartNotesJsp.indexOf("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
+        String chartNotesViewModel = Files.readString(
+                JSP_ROOT.resolve("../../../java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        int declarationStart = chartNotesViewModel.indexOf("String noteLockIpAddress");
+        int assignmentIndex = chartNotesViewModel.indexOf(
+                "noteLockIpAddress = Objects.toString(noteLock.getIpAddress(), \"\");");
+        int constructorArgIndex = chartNotesViewModel.indexOf("noteLockIpAddress,", assignmentIndex);
         int confirmStart = chartNotesJsp.indexOf("data-lock-address=");
         int confirmEnd = chartNotesJsp.indexOf("data-single-line=", confirmStart);
         assertThat(declarationStart).isGreaterThanOrEqualTo(0);
-        assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(confirmStart);
+        assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(constructorArgIndex);
         assertThat(confirmStart).isGreaterThanOrEqualTo(0);
         assertThat(confirmEnd).isGreaterThan(confirmStart);
-        String lockPreparationSnippet = chartNotesJsp.substring(declarationStart, confirmStart);
+        String lockPreparationSnippet = chartNotesViewModel.substring(declarationStart, constructorArgIndex);
         String confirmSnippet = chartNotesJsp.substring(confirmStart, confirmEnd);
 
         assertThat(lockPreparationSnippet)
                 .containsPattern("String\\s+noteLockIpAddress\\s*=\\s*\"\"\\s*;")
                 .containsPattern("if\\s*\\(noteLockedBySameUser\\)\\s*\\{")
-                .contains("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
+                .contains("noteLockIpAddress = Objects.toString(noteLock.getIpAddress(), \"\");");
         assertThat(confirmSnippet)
-                .contains("<%= noteLockIpAddress %>", "context=\"htmlAttribute\"")
-                .doesNotContain("casemgmtNoteLock.getIpAddress()");
+                .contains("${carlos:forHtmlAttribute(page.lockAddress)}")
+                .doesNotContain("getIpAddress()")
+                .doesNotContain("casemgmtNoteLock");
     }
 
     @Test

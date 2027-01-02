@@ -15,6 +15,7 @@ package io.github.carlos_emr.carlos.prescript.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -85,6 +86,13 @@ class PrintedPrescriptionControllerUnitTest extends CarlosUnitTestBase {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         prescriptions = createAndRegisterMock(PrintedPrescriptionLoader.class);
         stamps = createAndRegisterMock(PrescriptionSignatureStampService.class);
+        RxPreviewViewModelAssembler previewAssembler = createAndRegisterMock(RxPreviewViewModelAssembler.class);
+        when(previewAssembler.assemble(any(), any(), any(), any(), anyBoolean()))
+                .thenReturn(new RxPreviewViewModelAssembler.AssemblyResult(mock(RxPreviewViewModel.class), null, null));
+        RxViewScriptViewModelAssembler viewScriptAssembler =
+                createAndRegisterMock(RxViewScriptViewModelAssembler.class);
+        when(viewScriptAssembler.assemble(any(), any(), any(), any(), anyBoolean(), anyBoolean()))
+                .thenReturn(mock(RxViewScriptViewModel.class));
         for (String level : new String[] {"r", "w"}) {
             when(rights.hasPrivilege(any(), eq("_rx"), eq(level), isNull())).thenReturn(true);
             when(rights.hasPrivilege(any(), eq("_rx"), eq(level), eq(PATIENT))).thenReturn(true);
@@ -402,6 +410,7 @@ class PrintedPrescriptionControllerUnitTest extends CarlosUnitTestBase {
             }
         };
         open.setDemographicNo(PATIENT);
+        open.setProviderNo(PROVIDER);
         open.getStashList().add(saved(11, "77"));
         MockHttpServletRequest request = request("GET", "/rx/viewScript", null);
 
@@ -507,6 +516,7 @@ class PrintedPrescriptionControllerUnitTest extends CarlosUnitTestBase {
     private static RxSessionBean drugsOf(int patient, RxPrescriptionData.Prescription... drugs) {
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(patient);
+        bean.setProviderNo(PROVIDER);
         bean.getStashList().addAll(Arrays.asList(drugs));
         return bean;
     }

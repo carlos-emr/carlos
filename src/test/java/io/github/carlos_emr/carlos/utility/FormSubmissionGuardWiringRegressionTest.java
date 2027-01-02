@@ -160,8 +160,8 @@ class FormSubmissionGuardWiringRegressionTest {
     @Test
     void shouldRenderTheIssuedToken_inThePregnancyCreateForm() throws IOException {
         String page = read(JSP.resolve(Path.of("pregnancy", "form.jsp")));
-        assertThat(page).contains("name=\"<%= FormSubmissionGuard.PARAMETER %>\"");
-        assertThat(page).contains("request.getAttribute(\"formSubmissionToken\")");
+        assertThat(page).contains("name=\"${carlos:forHtmlAttribute(page.formSubmissionParameter)}\"");
+        assertThat(page).contains("value=\"${carlos:forHtmlAttribute(page.formSubmissionToken)}\"");
     }
 
     @Test

@@ -37,6 +37,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <fmt:message key="chartspace.chartSpace.title" var="csTitle"/>
 <fmt:message key="chartspace.template.title" var="csTemplateTitle"/>
 <fmt:message key="chartspace.layout.temporary" var="csLayoutTemporary"/>
@@ -337,8 +338,8 @@
         <c:otherwise><title><carlos:encode value="${csPage.patientName}"/>${empty csPage.patientAge ? '' : ' &middot; '}<carlos:encode value="${csPage.patientAge}"/> &middot; <carlos:encode value="${csTitle}"/></title></c:otherwise>
     </c:choose>
     <%@ include file="/WEB-INF/jspf/bootstrap-css.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/chartspace.css?v=${carlos:forUriComponent(csPage.assetVersion)}">
+    <carlos:stylesheet href="/share/css/global.css"/>
+    <carlos:stylesheet href="/css/chartspace.css"/>
 </head>
 <body class="cs-page${not empty csPage.sample ? ' cs-template' : ''}" data-preset="<carlos:encode value="${csPage.layout.presetId}" context="htmlAttribute"/>" data-sample="<carlos:encode value="${csPage.sample.id}" context="htmlAttribute"/>">
 <%-- The patient bar (#4349): up to three rows of header items, as the layout places them

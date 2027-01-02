@@ -22,35 +22,26 @@
 <%--
   Page role: shows the rows of a configured report.
   Attributes: report; result, with the captions of the columns and the values of each row.
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <title><fmt:message key="report.reportList.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
+        <carlos:stylesheet href="/web.css"/>
         <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
     <br>
     <center>
         <table border="1" cellpadding="0" cellspacing="0" width="80%">
@@ -61,7 +52,7 @@
     </center>
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr bgcolor="#CCCCFF">
-            <td align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${report.id}"><fmt:message key="report.reportList.backToFilter"/></a></td>
+            <td align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${carlos:forUriComponent(report.id)}"><fmt:message key="report.reportList.backToFilter"/></a></td>
         </tr>
     </table>
     <hr>

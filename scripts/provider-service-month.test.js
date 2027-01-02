@@ -5,15 +5,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp'), 'utf8');
+assert.match(jsp, /<form\b[^>]*\bid="psrForm"[^>]*\bdata-start="report\.providerServiceForm"/);
+assert.match(jsp, /<carlos:script src="\/js\/report\/providerServiceReportForm\.js"/);
+const initializer = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/report/providerServiceReportForm.js'), 'utf8');
 // Execute the real initializer and capture the options actually passed to the picker.
 const fields = ['startDate', 'endDate'].map(id => ({id, addEventListener() {}}));
 const form = {elements: {startDate: fields[0], endDate: fields[1]}, addEventListener() {}};
 const pickers = [];
-const initializer = jsp.match(/<script>\s*([\s\S]*?)<\/script>/i)[1];
+let starter;
 vm.runInNewContext(initializer, {
   document: {getElementById: id => id === 'psrForm' ? form : undefined},
-  flatpickr: (field, options) => pickers.push({field, options}),
+  window: {
+    flatpickr: (field, options) => pickers.push({field, options}),
+    carlosPage: {
+      start(name, fn) {
+        if (name === 'report.providerServiceForm') starter = fn;
+      },
+    },
+  },
 });
+assert.equal(typeof starter, 'function');
+starter(form);
 assert.equal(pickers.length, 2);
 assert.deepEqual(pickers.map(picker => picker.field.id), ['startDate', 'endDate']);
 for (const picker of pickers) assert.equal(typeof picker.options.parseDate, 'function');

@@ -33,12 +33,20 @@ class RxPrescriptionSignatureFlowIntegrationTest {
 
     private static final Path VIEW_SCRIPT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp");
+    private static final Path VIEW_SCRIPT_JS =
+            Path.of("src/main/webapp/js/rx/viewScript.js");
+    private static final Path VIEW_SCRIPT_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java");
     private static final Path PREVIEW_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
+    private static final Path PREVIEW_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxPreviewViewModelAssembler.java");
 
     @Test
     void shouldKeepPrescriptionSignatureUploadAndAssociation_whenBrowserFlowWiringChanges() throws Exception {
         String viewScript = Files.readString(VIEW_SCRIPT_JSP, StandardCharsets.UTF_8);
+        String viewScriptJs = Files.readString(VIEW_SCRIPT_JS, StandardCharsets.UTF_8);
+        String viewScriptAssembler = Files.readString(VIEW_SCRIPT_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(PageRoutes.of("/signature_pad/SaveSignatureUpload").controllerType())
                 .isEqualTo(SaveSignatureUploadController.class);
@@ -47,23 +55,33 @@ class RxPrescriptionSignatureFlowIntegrationTest {
         assertThat(association.handler()).isEqualTo("sign");
 
         assertThat(viewScript)
+                .contains("<carlos:script src=\"/js/rx/viewScript.js\" defer=\"defer\"/>")
                 .contains("id=\"signatureFrame\"")
+                .contains("src=\"${carlos:forHtmlAttribute(viewScript.signatureIframeSrc)}\"");
+        assertThat(viewScriptAssembler)
+                .contains("/signature_pad/tabletSignature?inWindow=true&")
                 .contains("saveToDB=true")
-                .contains("ModuleType.PRESCRIPTION")
+                .contains("ModuleType.PRESCRIPTION");
+        assertThat(viewScriptJs)
                 .contains("/rx/saveDigitalSignature")
                 .contains("digitalSignatureId=")
                 .contains("setDigitalSignatureToRx(signId, scriptId)")
-                .contains("refreshImage();");
+                .contains("refreshImage(")
+                .contains("refreshImage();")
+                .contains("/imageRenderingServlet?source=signature_stored&digitalSignatureId=");
     }
 
     @Test
     void shouldKeepStoredPrescriptionSignatureRendering_whenPreviewWiringChanges() throws Exception {
         String preview = Files.readString(PREVIEW_JSP, StandardCharsets.UTF_8);
+        String previewAssembler = Files.readString(PREVIEW_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(preview)
                 .contains("id=\"signature\"")
+                .contains("src=\"${carlos:forHtmlAttribute(preview.signatureUrl)}\"");
+        assertThat(previewAssembler)
                 .contains("imageRenderingServlet?source=signature_stored")
                 .contains("bean.getStashItem(0).getDigitalSignatureId()")
-                .contains("digitalSignatureId=\" + bean.getStashItem(0).getDigitalSignatureId()");
+                .contains("/imageRenderingServlet?source=signature_stored&digitalSignatureId=\" + storedId");
     }
 }

@@ -457,7 +457,7 @@ for (const [index, kind] of ['resolved', 'unresolved'].entries()) {
     const h = switchHarness();
     h.context.origCaseNote = h.editor.value;
     const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
-    const inputs = markup.match(/<input type="checkbox"[^\n]+name="issueCheckList[^\n]+/g);
+    const inputs = markup.match(/<input type="checkbox"[^>]*name="issueCheckList[^>]*>/g);
     assert.equal(inputs.length, 2);
     assert.match(inputs[index], /data-track-issue-change/);
     require('./lib/chart-notes-test').install(h.context).change(inputs[index]);

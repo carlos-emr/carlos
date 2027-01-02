@@ -6,21 +6,23 @@
      Internal result of the CSRF-protected save; it carries no clinical field of the form.
 
      @since 2026-12-24 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html lang="<carlos:encode value="${pageContext.request.locale.language}" context="htmlAttribute"/>">
 <head>
     <meta charset="UTF-8">
     <title><fmt:message key="eform.followUpTickler.title"/></title>
-    <link rel="stylesheet" href="<carlos:encode value="${pageContext.request.contextPath}" context="htmlAttribute"/>/library/bootstrap/5.3.8/css/bootstrap.min.css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/eform/eformFollowUpNotice.css"/>
 </head>
 <body>
-<main class="container py-4" style="max-width: 720px">
+<main class="container py-4 eform-follow-up-main">
     <h1 class="h4"><fmt:message key="eform.followUpTickler.title"/></h1>
     <p class="alert alert-warning" role="alert"><carlos:encode value="${requestScope.warningMessage}"/></p>
     <c:choose>

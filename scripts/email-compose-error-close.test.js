@@ -12,25 +12,39 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const COMPOSE = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp');
+const COMPOSE_JS = path.join(__dirname, '../src/main/webapp/js/email/emailCompose.js');
 
 /** Runs the page's own handler; `panels` are the ids of the messages the page shows. */
 function showError(panels) {
   const source = fs.readFileSync(COMPOSE, 'utf8');
-  const start = source.indexOf('function showErrorAndClose() {');
-  assert.ok(start >= 0, 'showErrorAndClose not found in emailCompose.jsp');
+  assert.match(source, /<carlos:script\s+src="\/js\/carlosPage\.js"/);
+  assert.match(source, /<carlos:script\s+src="\/js\/email\/emailCompose\.js"/);
+  const startMatch = source.match(/<div\b[^>]*\sid="bodyrow"[^>]*\sdata-start="([^"]+)"/);
+  assert.ok(startMatch, 'emailCompose.jsp bodyrow must declare data-start');
+  const starters = {};
   const alerts = [];
   let closed = false;
   const context = {
+    carlosPage: {
+      on: () => {},
+      start: (name, starter) => { starters[name] = starter; },
+    },
     document: {
+      addEventListener: () => {},
       getElementById: (id) => {
+        if (id === 'isEmailViewOnly') return { value: 'false' };
+        if (id === 'isEmailError') return { value: 'true' };
         if (id === 'emailErrorMessage') return { value: 'FAKE eForm not retired.\\nCheck the chart.' };
         return panels.includes(id) ? {} : null;
       },
     },
     alert: (message) => alerts.push(message),
-    window: { close: () => { closed = true; } },
+    close: () => { closed = true; },
   };
-  vm.runInNewContext(`${source.slice(start, source.indexOf('\n    }\n', start) + 7)}showErrorAndClose();`, context);
+  context.window = context;
+  vm.runInNewContext(fs.readFileSync(COMPOSE_JS, 'utf8'), context, { filename: COMPOSE_JS });
+  assert.equal(typeof starters[startMatch[1]], 'function');
+  starters[startMatch[1]]({ dataset: { slideUp: 'false' } });
   return { alerts, closed };
 }
 

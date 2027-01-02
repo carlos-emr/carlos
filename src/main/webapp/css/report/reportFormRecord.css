@@ -1,0 +1,8 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+.report-record-link {
+    cursor: pointer;
+}
+
+.report-record-link:hover {
+    background-color: pink;
+}

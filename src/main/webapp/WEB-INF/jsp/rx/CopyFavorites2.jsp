@@ -28,74 +28,44 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Favorites" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
-<%
-    // CopyFavoritesController authorizes the source and prepares this model before rendering.
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    String providerNo = (String) request.getAttribute("providerNo");
-    boolean share = Boolean.TRUE.equals(request.getAttribute("shareFavorites"));
-    List<String> allProviders = (List<String>) request.getAttribute("sharedProviders");
-    if (allProviders == null) allProviders = Collections.emptyList();
-    String copyProviderNo = (String) request.getAttribute("copyProviderNo");
-    if (copyProviderNo == null) copyProviderNo = "";
-%>
-
-<html>
+<c:if test="${not page.sessionValid}">
+    <c:redirect url="error.html"/>
+</c:if>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="SearchDrug.title.CopyFavorites"/></title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-        <c:choose>
-            <c:when test="${empty RxSessionBean}">
-                <c:redirect url="error.html"/>
-            </c:when>
-            <c:otherwise>
-                <c:set var="bean" value="${RxSessionBean}" scope="page"/>
-                <c:if test="${not bean.valid}">
-                    <c:redirect url="error.html"/>
-                </c:if>
-            </c:otherwise>
-        </c:choose>
-
-        <c:set var="bean" value="${RxSessionBean}" scope="page"/>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
+        <carlos:stylesheet href="/rx/styles.css"/>
+        <carlos:stylesheet href="/css/rx/copyFavorites.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/rx/copyFavorites.js" defer="defer"/>
     </head>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
-        <form action="${pageContext.request.contextPath}/rx/copyFavorite" method="post">
-        <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
-        <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
+    <body>
+        <form action="${carlos:forHtmlAttribute(page.copyFavoriteAction)}" method="post">
+            <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
+            <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
 
-            <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" width="100%">
+            <table role="presentation" class="rx-copy-layout">
                 <jsp:include page="/rx/TopLinksFragment"/>
-                
+
                 <tr>
-                    <td width="100%" valign="top">
-                        <table width="100%" height="100%">
+                    <td class="rx-copy-full">
+                        <table role="presentation" class="rx-copy-full">
                             <tr>
                                 <td>
                                     <div class="DivCCBreadCrumbs">
-                                        <a href="<%= request.getContextPath() %>/rx/searchDrug?demographicNo=${bean.demographicNo}"> 
+                                        <a href="${carlos:forHtmlAttribute(page.searchDrugUrl)}">
                                             <fmt:message key="SearchDrug.title"/>
-                                        </a> > 
+                                        </a> &gt;
                                         <b>
                                             <fmt:message key="SearchDrug.title.CopyFavorites"/>
                                         </b>
@@ -105,7 +75,9 @@
                             <tr>
                                 <td>
                                     <div class="DivContentPadding">
-                                        <input type="button" value="Back to Search For Drug" class="ControlPushButton" onClick="javascript:window.location.href='<%= request.getContextPath() %>/rx/searchDrug?demographicNo=${bean.demographicNo}';"/>
+                                        <input type="button" value="Back to Search For Drug" class="ControlPushButton"
+                                               data-on-click="rx.copyFavorites.back"
+                                               data-url="${carlos:forHtmlAttribute(page.searchDrugUrl)}"/>
                                     </div>
                                 </td>
                             </tr>
@@ -114,12 +86,12 @@
                                 <td>
                                     <fieldset class="DivContentPadding">
                                         <legend>Share my favorites</legend>
-                                        <label><input type="radio" name="rb_share" value="1" <%= share ? "checked" : "" %>/> Allow other providers to copy my favorites</label>
-                                        <label><input type="radio" name="rb_share" value="0" <%= !share ? "checked" : "" %>/> Keep my favorites private</label>
-                                        <input type="submit" value="Save sharing preference" formaction="${pageContext.request.contextPath}/rx/saveFavoriteSharing"/>
+                                        <label><input type="radio" name="rb_share" value="1" ${page.shareFavorites ? 'checked' : ''}/> Allow other providers to copy my favorites</label>
+                                        <label><input type="radio" name="rb_share" value="0" ${not page.shareFavorites ? 'checked' : ''}/> Keep my favorites private</label>
+                                        <input type="submit" value="Save sharing preference" formaction="${carlos:forHtmlAttribute(page.saveSharingAction)}"/>
                                     </fieldset>
-                                    <c:if test="${not empty copiedFavoritesCount}">
-                                        <p role="status"><c:out value="${copiedFavoritesCount}"/> favorites copied to your favorites.</p>
+                                    <c:if test="${not empty page.copiedFavoritesCount}">
+                                        <p role="status"><carlos:encode value="${page.copiedFavoritesCount}"/> favorites copied to your favorites.</p>
                                     </c:if>
                                 </td>
                             </tr>
@@ -134,50 +106,41 @@
                             <tr>
                                 <td>
                                     <div class="DivContentPadding">
-                                        <table cellspacing="0" cellpadding="2">
+                                        <table role="presentation" class="rx-padded">
                                             <tr>
                                                 <td>
-                                                    <select name="ddl_provider" aria-label="Provider sharing favorites" onchange="this.form.submit();">
+                                                    <select name="ddl_provider" aria-label="Provider sharing favorites"
+                                                            data-on-change="rx.copyFavorites.submitProvider">
                                                         <option value=""> Select Provider</option>
-                                                        <% for (String sharedProviderNo : allProviders) {
-                                                            if (sharedProviderNo.equals(providerNo)) continue;
-                                                            Provider sharedProvider = providerDao.getProvider(sharedProviderNo);
-                                                            if (sharedProvider == null) continue;
-                                                        %>
-                                                            <option value="<carlos:encode value='<%= sharedProviderNo %>' context="htmlAttribute"/>"
-                                                                <%= sharedProviderNo.equals(copyProviderNo) ? "selected" : "" %>>
-                                                                <carlos:encode value='<%= sharedProvider.getFormattedName() %>'/>
+                                                        <c:forEach var="providerOption" items="${page.providers}">
+                                                            <option value="${carlos:forHtmlAttribute(providerOption.providerNo)}"
+                                                                    ${providerOption.selected ? 'selected' : ''}>
+                                                                <carlos:encode value="${providerOption.formattedName}"/>
                                                             </option>
-                                                        <% } %>
+                                                        </c:forEach>
                                                     </select>
-                                                    <input type="submit" value="Copy to my Favorites" name="b_copy" formaction="${pageContext.request.contextPath}/rx/copySelectedFavorites"/>
+                                                    <input type="submit" value="Copy to my Favorites" name="b_copy"
+                                                           formaction="${carlos:forHtmlAttribute(page.copySelectedAction)}"/>
                                                 </td>
                                             </tr>
 
-                                            <c:forEach var="fav" items="${copyFavorites}" varStatus="status">
-                                                <c:set var="i" value="${status.index}" />
-                                                <c:set var="isCustom" value="${empty fn:trim(fav.bn) and not empty fn:trim(fav.customName)}" />
-                                                
-                                                <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
+                                            <c:forEach var="fav" items="${page.favorites}" varStatus="status">
+                                                <tr class="tblRow rx-copy-row" name="record${status.index}Line1">
                                                     <td colspan="2">
-                                                        <input type="checkbox" name="favoriteIds" id="selected${i}" value="${fav.id}"/>
-                                                        <label for="selected${i}"><b>Copy <c:out value="${fav.favoriteName}"/></b></label>
+                                                        <input type="checkbox" name="favoriteIds" id="selected${status.index}"
+                                                               value="${carlos:forHtmlAttribute(fav.id)}"/>
+                                                        <label for="selected${status.index}"><b>Copy <carlos:encode value="${fav.favoriteName}"/></b></label>
                                                     </td>
                                                 </tr>
-                                                
-                                                <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line2">
-                                                    <td><b>Drug:</b> <c:out value="${isCustom ? fav.customName : fav.bn}"/></td>
-                                                    <td colspan="5"><b>Generic Name:</b> <c:out value="${fav.gn}"/></td>
+
+                                                <tr class="tblRow rx-copy-row" name="record${status.index}Line2">
+                                                    <td><b>Drug:</b> <carlos:encode value="${fav.drugName}"/></td>
+                                                    <td colspan="5"><b>Generic Name:</b> <carlos:encode value="${fav.genericName}"/></td>
                                                 </tr>
 
-                                                <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line3">
-                                                    <%-- EL prints a floating-point dose of 1 as "1.0": a trailing zero, which is
-                                                         read as ten times the dose (#6185). The favorites.takemin and takemax
-                                                         columns are single precision, so the entity's double is narrowed before
-                                                         it is written; a widened 0.1 would print as 0.10000000149011612. --%>
-                                                    <% Favorites copyFavorite = (Favorites) pageContext.getAttribute("fav"); %>
-                                                    <td><b>Take:</b> <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMin()) %>'/> to <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMax()) %>'/></td>
-                                                    <td><b>Instructions:</b> <c:out value="${fav.special}"/></td>
+                                                <tr class="tblRow rx-copy-row" name="record${status.index}Line3">
+                                                    <td><b>Take:</b> <carlos:encode value="${fav.takeMin}"/> to <carlos:encode value="${fav.takeMax}"/></td>
+                                                    <td><b>Instructions:</b> <carlos:encode value="${fav.instructions}"/></td>
                                                 </tr>
                                             </c:forEach>
                                         </table>

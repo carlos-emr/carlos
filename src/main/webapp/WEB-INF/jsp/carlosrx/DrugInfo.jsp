@@ -9,20 +9,20 @@
     Exact identifiers take precedence. Missing information and service errors remain on this page.
     @since 2026-10-05
 --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:url var="drugInfoAction" value="/carlosrx/drugInfo"/>
-<c:url var="bootstrapCss" value="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html lang="<carlos:encode value='${pageContext.response.locale.language}' context='htmlAttribute'/>">
+<html lang="${pageContext.response.locale.language}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="RxDrugInfo.title"/></title>
-    <link rel="stylesheet" href="<carlos:encode value='${bootstrapCss}' context='htmlAttribute'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
 <main id="drug-info" class="container py-4">

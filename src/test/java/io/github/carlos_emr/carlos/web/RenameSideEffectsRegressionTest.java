@@ -90,8 +90,8 @@ class RenameSideEffectsRegressionTest {
     @DisplayName("should link the encounter's OntarioMD disease list to its address")
     void shouldLinkOntarioMdDiseaseList_toItsAddress() throws IOException {
         String header = read(JSP.resolve("casemgmt/newEncounterHeader.jsp"));
-        assertThat(header).contains("${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex="
-                + "${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}")
+        assertThat(header).contains("${pageContext.request.contextPath}/common/omdDiseaseList?sex="
+                + "${carlos:forUriComponent(page.header.patientSex)}&amp;age=${carlos:forUriComponent(page.header.patientAge)}")
                 .doesNotContain("/commons/omdDiseaseList");
         assertThat(PageRoutes.has("/common/omdDiseaseList")).isTrue();
     }

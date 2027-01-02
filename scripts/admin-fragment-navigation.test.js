@@ -45,10 +45,17 @@ test('the calculators drop-down sits beside Filter and exposes no patient attrib
   assert.match(menu, /<button type="button" role="menuitem"/, 'Menu entries must be buttons');
   assert.doesNotMatch(menu, /<a\b|href=/, 'Menu entries must not expose a followable URL');
   assert.match(menu, /data-note-action="calculator"/);
-  assert.match(menu, /carlos:forHtmlAttribute\(calculator\.url\(/,
+  assert.match(menu, /data-url="\$\{carlos:forHtmlAttribute\(calculator\.url\)\}"/,
     'The calculator address must be HTML-attribute encoded');
-  assert.match(menu, /data-external="\$\{calculator\.external\}"/,
+  assert.match(menu, /data-external="\$\{carlos:forHtmlAttribute\(calculator\.external\)\}"/,
     'Each entry must tell the chart script whether it opens an outside site');
+  const viewModel = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesViewModel.java'), 'utf8');
+  assert.match(viewModel, /calculator\.url\(ctx,\s*patientSex,\s*patientAge\)/);
+  const calculatorEnum = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartCalculator.java'), 'utf8');
+  assert.match(calculatorEnum, /SafeEncode\.forUriComponent\(sex\)/);
+  assert.match(calculatorEnum, /SafeEncode\.forUriComponent\(age\)/);
 });
 
 test('the calculators drop-down opens and closes from the chart script', () => {

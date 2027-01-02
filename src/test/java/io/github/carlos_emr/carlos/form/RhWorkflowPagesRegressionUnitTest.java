@@ -83,7 +83,7 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
         }
 
         assertThat(read("oscarWorkflow/WorkFlowList.jsp"))
-                .contains("request.getContextPath() + flow.getLink(")
+                .contains("href=\"${carlos:forHtmlAttribute(row.workflowUrl)}\"")
                 .doesNotContain("href=\"<%=flow.getLink(");
     }
 

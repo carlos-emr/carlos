@@ -36,7 +36,13 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -118,7 +124,10 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
         when(chartSecurity.isAllowedAccessToPatientRecord(any(), eq(Integer.parseInt(PATIENT)))).thenReturn(true);
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .controller(ChartWindowController.class, () -> new ChartWindowController(
-                        new NamedPatientAccess(chartSecurity), chartSecurity, mock(NoteBrowserViewModelAssembler.class)))
+                        new NamedPatientAccess(chartSecurity), chartSecurity, mock(NoteBrowserViewModelAssembler.class),
+                        mock(SelectedRoleAccess.class), mock(DemographicManager.class), mock(ProgramManager2.class),
+                        mock(EchartCalculatorResolver.class), mock(EchartDisplayPreferenceResolver.class),
+                        mock(SystemPreferencesDao.class)))
                 .grantRole("doctor", "x", chartSecurity)
                 .start()) {
             JspRenderServer.RenderedPage page = server.open(FORWARD)

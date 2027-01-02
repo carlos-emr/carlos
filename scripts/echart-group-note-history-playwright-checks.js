@@ -189,7 +189,7 @@ async function workflow(s) {
     readerSession.context.on('page', page => h.wireStrictPage(page, 'group-history', recorder));
     const {masterPage, searchPage} = await openMasterRecord(readerSession.context, readerSession.page, recorder,
       {searchTerm: marker, preferredDemographicNo: patient, timeout: 30000});
-    h.assert(await searchPage.locator('a[title="Master Demographic File"]').count() === 1,
+    h.assert(await searchPage.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').count() === 1,
       'The recipient search must return exactly one patient');
     h.assert(new URL(masterPage.url()).searchParams.get('demographic_no') === String(patient),
       'The single search result must be the recipient');

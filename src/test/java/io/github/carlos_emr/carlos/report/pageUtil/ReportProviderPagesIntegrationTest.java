@@ -15,8 +15,12 @@ import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.gate.ReportProviderListViewModelAssembler;
+import io.github.carlos_emr.carlos.report.gate.ReportProviderRolesViewModelAssembler;
+import io.github.carlos_emr.carlos.report.gate.ReportProvidersController;
 import io.github.carlos_emr.carlos.report.service.ReportProviderListService;
 import io.github.carlos_emr.carlos.report.service.ReportProviderListService.Member;
+import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import org.jsoup.nodes.Document;
@@ -73,8 +77,13 @@ class ReportProviderPagesIntegrationTest {
         ReportProviderDao reports = mock(ReportProviderDao.class);
         when(reports.findByProviderNoTeamAndAction("999998", TEAM, "visitreport")).thenReturn(List.of(ticked));
 
+        ReportProviderListViewModelAssembler listAssembler =
+                new ReportProviderListViewModelAssembler(teams, providers, reports);
         server = JspRenderServer.builder(directory).jsp(LIST).grantRole("admin", "x", rights)
-                .bean(MyGroupDao.class, teams).bean(ProviderDao.class, providers).bean(ReportProviderDao.class, reports)
+                .controller(ReportProvidersController.class, () -> new ReportProvidersController(
+                        mock(ReportProviderRoleService.class),
+                        mock(ReportProviderRolesViewModelAssembler.class),
+                        listAssembler))
                 .controller(DbManageProviderController.class, () -> new DbManageProviderController(lists)).start();
     }
 
@@ -129,19 +138,26 @@ class ReportProviderPagesIntegrationTest {
     @Test
     @DisplayName("should show the visit report again after its list is saved")
     void shouldOpenVisitReport_afterSaving() throws Exception {
-        // The encoder writes the last letter as \\x74.
-        assertThat(answer("visitreport").replace("\\x74", "t"))
-                .contains("window.opener.location.href = \"/carlos/administration?show=visitreport\"", "window.close()").doesNotContain("location.reload");
+        assertThat(answer("visitreport"))
+                .contains("data-start=\"report.manageProviderSaved\"",
+                        "data-redirect-visit-report=\"true\"",
+                        "data-visit-report-url=\"/carlos/administration?show=visitreport\"",
+                        "manageProviderSaved.js");
     }
 
     @Test
     @DisplayName("should load the window behind again for any other report")
     void shouldReloadOpener_afterSavingAnotherReport() throws Exception {
-        assertThat(answer("FAKE\"report")).contains("window.opener.location.reload()", "window.close()").doesNotContain("FAKE");
+        assertThat(answer("FAKE\"report"))
+                .contains("data-start=\"report.manageProviderSaved\"",
+                        "data-redirect-visit-report=\"false\"",
+                        "manageProviderSaved.js")
+                .doesNotContain("data-visit-report-url")
+                .doesNotContain("FAKE");
     }
 
     private static Element openWindow() throws Exception {
-        return server.request(LIST).parameter("action", "visitreport").render(request -> {
+        return server.open("/oscarReport/ViewManageProvider").parameter("action", "visitreport").render(request -> {
             request.getSession().setAttribute("userrole", "admin");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document().expectForm("form");

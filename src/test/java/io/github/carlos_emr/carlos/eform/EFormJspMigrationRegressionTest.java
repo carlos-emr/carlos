@@ -88,6 +88,12 @@ class EFormJspMigrationRegressionTest {
             Path.of("database/mysql/updates/update-2026-03-22-rtl-2026.3.0-modernize.sql");
     private static final Path EFORM_FAX_MISSING_CONTENT_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp");
+    private static final Path EFORM_FAX_MISSING_CONTENT_JS =
+            Path.of("src/main/webapp/js/fax/eformMissingContent.js");
+    private static final Path EFORM_UPLOAD_PARTIAL_JS =
+            Path.of("src/main/webapp/js/eform/eformUploadPartial.js");
+    private static final Path EFORM_RENDERED_PAGE_ASSEMBLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java");
     private static final Path WEBAPP = Path.of("src/main/webapp");
 
     @Test
@@ -111,11 +117,13 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("incomplete eForm fax approval should show progress and prevent duplicate submission")
     void shouldPreventDuplicateSubmission_whenApprovingIncompleteEFormFax() throws IOException {
         String jsp = Files.readString(EFORM_FAX_MISSING_CONTENT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(EFORM_FAX_MISSING_CONTENT_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
                 .contains("id=\"approve-incomplete-eform-fax\"")
-                .contains("form.dataset.submitting === \"true\"")
-                .contains("submit.disabled = true")
+                .contains("data-start=\"fax.eform-missing-content\"")
+                .contains("data-submitting-label=\"${carlos:forHtmlAttribute(preparingFaxLabel)}\"")
+                .contains("/js/fax/eformMissingContent.js")
                 .contains("spinner-border-sm")
                 .contains("<output id=\"approve-incomplete-eform-fax-status\"")
                 .contains("fax.eformMissingContent.btnPreparingFax")
@@ -124,6 +132,13 @@ class EFormJspMigrationRegressionTest {
                 .contains("/fax/CancelStagedEFormFax\">")
                 .doesNotContain("name=\"method\"")
                 .doesNotContainPattern("(?s)\\b(?:window\\s*\\.\\s*)?history\\s*\\.\\s*back\\s*\\(");
+        assertThat(js)
+                .contains("carlosPage.start('fax.eform-missing-content'")
+                .contains("form.dataset.submitting === 'true'")
+                .contains("event.preventDefault();")
+                .contains("submit.disabled = true;")
+                .contains(".spinner-border")
+                .contains("status.textContent = submit.dataset.submittingLabel || '';");
     }
 
     @Test
@@ -150,10 +165,16 @@ class EFormJspMigrationRegressionTest {
     void shouldRenderInternalShowFormJsp_whenAddEFormReturnsResults() throws IOException {
         PageRoutes.Route addEForm = PageRoutes.of("/eform/addEForm");
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(addEForm.controllerType()).isEqualTo(AddEFormController.class);
         assertThat(addEForm.pages()).contains("/WEB-INF/jsp/eform/efmshowform_data.jsp");
-        assertThat(jsp).contains("request.getParameter(\"error\") != null ? request.getParameter(\"error\") : (String) request.getAttribute(\"error\")");
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler).containsPattern(
+                "(?s)eForm\\.addHiddenInputElement\\(\"error\",\\s*"
+                        + "request\\.getParameter\\(\"error\"\\) != null\\s*"
+                        + "\\? request\\.getParameter\\(\"error\"\\)\\s*"
+                        + ": \\(String\\) request\\.getAttribute\\(\"error\"\\)\\);");
     }
 
 
@@ -161,8 +182,12 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("admin eForm preview should resolve image placeholders through the active request context")
     void shouldUseRequestContextForImagePath_whenAdminEFormPreviewRenders() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("eForm.setImagePath(request.getContextPath());")
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)")
+                .doesNotContain("eForm.setImagePath();");
+        assertThat(assembler).contains("String contextPath = request.getContextPath();")
+                .contains("eForm.setImagePath(contextPath);")
                 .doesNotContain("eForm.setImagePath();");
     }
 
@@ -170,12 +195,16 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("saved eForm previews should resolve image placeholders through the active request context")
     void shouldResolveImagePath_whenSavedEFormPreviewRenders() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
-        assertThat(jsp).containsPattern(
-                "(?s)eForm = new EForm\\(fdid\\);\\s*"
-                        + "eForm\\.setContextPath\\(request\\.getContextPath\\(\\)\\);\\s*"
-                        + "eForm\\.setOscarOPEN\\(request\\.getContextPath\\(\\) \\+ \"/eform/efmshowform_data\", session, signedInProvider\\);\\s*"
-                        + "eForm\\.setImagePath\\(request\\.getContextPath\\(\\)\\);");
+        assertThat(jsp).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler)
+                .contains("private static final String STORED_FORM_ROUTE = \"/eform/efmshowform_data\";")
+                .containsPattern(
+                        "(?s)eForm = new EForm\\(fdid\\);\\s*"
+                                + "eForm\\.setContextPath\\(contextPath\\);\\s*"
+                                + "eForm\\.setOscarOPEN\\(contextPath \\+ STORED_FORM_ROUTE, session, signedInProvider\\);\\s*"
+                                + "eForm\\.setImagePath\\(contextPath\\);");
     }
 
     @Test
@@ -183,14 +212,19 @@ class EFormJspMigrationRegressionTest {
     void shouldOpenPublicRoutes_whenOscarOpenButtonsRender() throws IOException {
         String add = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"), StandardCharsets.UTF_8);
         String show = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
 
         // Both pages are forwarded to from their actions, so request.getRequestURI() is the
         // /WEB-INF/jsp/... path, which the browser cannot open.
-        assertThat(add + show).doesNotContain("setOscarOPEN(request.getRequestURI())");
-        assertThat(add).contains(
-                "thisEForm.setOscarOPEN(request.getContextPath() + \"/eform/efmformadd_data\", session, provider_no);");
-        assertThat(show.split(Pattern.quote(
-                "eForm.setOscarOPEN(request.getContextPath() + \"/eform/efmshowform_data\", session, signedInProvider);"), -1))
+        assertThat(add + show + assembler).doesNotContain("setOscarOPEN(request.getRequestURI())");
+        assertThat(add).contains("EFormRenderedPageAssembler").contains(".buildNewFormHtml(request)");
+        assertThat(show).contains("EFormRenderedPageAssembler").contains(".buildStoredFormHtml(request)");
+        assertThat(assembler)
+                .contains("private static final String NEW_FORM_ROUTE = \"/eform/efmformadd_data\";")
+                .contains("private static final String STORED_FORM_ROUTE = \"/eform/efmshowform_data\";")
+                .contains("thisEForm.setOscarOPEN(contextPath + NEW_FORM_ROUTE, session, providerNo);");
+        assertThat(assembler.split(Pattern.quote(
+                "eForm.setOscarOPEN(contextPath + STORED_FORM_ROUTE, session, signedInProvider);"), -1))
                 .as("the saved-copy view and the admin preview").hasSize(3);
     }
 
@@ -245,8 +279,9 @@ class EFormJspMigrationRegressionTest {
             assertThat(partial)
                     .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                     .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"")
-                    .contains("/administration?show=Forms${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}")
-                    .doesNotContain("/administration?show=Forms&scheduleNav=1\"");
+                    .contains("/administration?show=Forms${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}")
+                    .doesNotContain("/administration?show=Forms&scheduleNav=1\"")
+                    .doesNotContain("/administration?show=Forms&amp;scheduleNav=1\"");
         }
     }
 
@@ -269,7 +304,7 @@ class EFormJspMigrationRegressionTest {
         assertThat(uploadImage)
                 .contains("<c:if test=\"${param.scheduleNav eq '1'}\">")
                 .contains("<input type=\"hidden\" name=\"scheduleNav\" value=\"1\"")
-                .contains("/administration?show=ImageUpload${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}")
+                .contains("/administration?show=ImageUpload${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}")
                 .doesNotContain("/administration?show=ImageUpload\"");
     }
 
@@ -481,30 +516,35 @@ class EFormJspMigrationRegressionTest {
         // set and a block nested inside its guard could not report the rejection. The encoding
         // requirement is what this test is for, and it holds for both lists.
         assertThat(jsp).contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"action-errors mb-0\"/>");
-        assertThat(jsp).contains("<carlos:encode value='<%= importError %>' context=\"html\"/>");
+        assertThat(jsp).contains("<carlos:encode value=\"${importError}\"/>");
         assertThat(jsp).doesNotContain("<li><%= error %></li>");
         assertThat(jsp).doesNotContain("<%=importError%>");
     }
 
     @Test
-    @DisplayName("upload partial JS strings containing localized messages should use carlos:forJavaScript so neither apostrophes nor double quotes in any locale break JavaScript")
+    @DisplayName("upload partial should pass localized messages through encoded data attributes to external JS so neither apostrophes nor double quotes in any locale break JavaScript")
     void shouldUseJavaScriptEncoding_forLocalizedMessagesInCheckFormAndDisable() throws IOException {
         // Two locales expose two different failure modes if messages are placed raw in JS strings:
         //   Polish (msgFileMissing): kliknąć przycisk "Prześlij" — double quotes break a double-quoted string
         //   French (msgFileMissing): Veuillez d'abord... — apostrophe breaks a single-quoted string
-        // The safe solution for both is to capture the message into a JSTL var and encode it with
-        // ${carlos:forJavaScript(var)}, which escapes backslashes, quotes, and control characters.
+        // Keeping the strings out of inline JS and binding them via ${carlos:forHtmlAttribute(var)}
+        // onto data-* attributes read by eformUploadPartial.js prevents quoting breakage across locales.
         String jsp = Files.readString(UPLOAD_PARTIAL_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(EFORM_UPLOAD_PARTIAL_JS, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-            .doesNotContain("alert(\"<fmt:message")
-            .doesNotContain("alert('<fmt:message")
-            .doesNotContain(".subm.value = \"<fmt:message")
-            .doesNotContain(".subm.value = '<fmt:message")
-            .contains("<fmt:message key=\"eform.uploadhtml.msgFileMissing\" var=")
-            .contains("<fmt:message key=\"eform.uploadimages.processing\" var=")
-            .containsPattern("alert\\(\"\\$\\{carlos:forJavaScript\\([^)]+\\)\\}\"\\)")
-            .containsPattern("\\.subm\\.value = \"\\$\\{carlos:forJavaScript\\([^)]+\\)\\}\"");
+                .doesNotContain("alert(\"<fmt:message")
+                .doesNotContain("alert('<fmt:message")
+                .doesNotContain(".subm.value = \"<fmt:message")
+                .doesNotContain(".subm.value = '<fmt:message")
+                .contains("<fmt:message key=\"eform.uploadhtml.msgFileMissing\" var=\"fileMissingMsg\"/>")
+                .contains("<fmt:message key=\"eform.uploadimages.processing\" var=\"processingMsg\"/>")
+                .contains("/js/eform/eformUploadPartial.js")
+                .contains("data-file-missing-msg=\"${carlos:forHtmlAttribute(fileMissingMsg)}\"")
+                .contains("data-processing-msg=\"${carlos:forHtmlAttribute(processingMsg)}\"");
+        assertThat(js)
+                .contains("window.alert(form.dataset.fileMissingMsg || '');")
+                .contains("form.subm.value = form.dataset.processingMsg || '';");
     }
 
     @Test
@@ -522,15 +562,17 @@ class EFormJspMigrationRegressionTest {
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
             String jsp = Files.readString(hostPage, StandardCharsets.UTF_8);
-
             assertThat(jsp)
-                    .as("%s must load DOMPurify", hostPage)
-                    .contains("/library/dompurify/purify.min.js");
-            assertThat(jsp.indexOf("/library/jquery/jquery-3.7.1.min.js"))
-                    .as("%s: DOMPurify must be registered after jQuery, so it is emitted before it",
-                            hostPage)
-                    .isLessThan(jsp.indexOf("/library/dompurify/purify.min.js"));
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        String assembler = Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
+        assertThat(assembler)
+                .as("EFormRenderedPageAssembler must load DOMPurify")
+                .contains("/library/dompurify/purify.min.js");
+        assertThat(assembler.indexOf("/library/jquery/jquery-3.7.1.min.js"))
+                .as("EFormRenderedPageAssembler: DOMPurify must be registered after jQuery, so it is emitted before it")
+                .isLessThan(assembler.indexOf("/library/dompurify/purify.min.js"));
     }
 
     @Test
@@ -543,15 +585,18 @@ class EFormJspMigrationRegressionTest {
         for (Path hostPage : List.of(
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
-            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
-
-            int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
-            assertThat(jquery).as("%s must load jQuery", hostPage).isNotNegative();
-            assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
-                    .as("%s: the compatibility script must be the script right after jQuery, ahead of"
-                            + " every plugin; emitted order is %s", hostPage, emitted)
-                    .isEqualTo(jquery + 1);
+            assertThat(Files.readString(hostPage, StandardCharsets.UTF_8))
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        List<String> emitted = headScriptsInDocumentOrder(Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8));
+
+        int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
+        assertThat(jquery).as("EFormRenderedPageAssembler must load jQuery").isNotNegative();
+        assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
+                .as("EFormRenderedPageAssembler: the compatibility script must be the script right after jQuery, ahead of"
+                        + " every plugin; emitted order is %s", emitted)
+                .isEqualTo(jquery + 1);
     }
 
     @Test
@@ -564,26 +609,29 @@ class EFormJspMigrationRegressionTest {
         for (Path hostPage : List.of(
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
                 Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
-            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
-
-            int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
-            assertThat(jqueryUi).as("%s must load jQuery UI", hostPage).isNotNegative();
-            assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
-                    .as("%s: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
-                            hostPage, emitted)
-                    .isEqualTo(jqueryUi + 1);
+            assertThat(Files.readString(hostPage, StandardCharsets.UTF_8))
+                    .as("%s must delegate to EFormRenderedPageAssembler", hostPage)
+                    .contains("EFormRenderedPageAssembler");
         }
+        List<String> emitted = headScriptsInDocumentOrder(Files.readString(EFORM_RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8));
+
+        int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
+        assertThat(jqueryUi).as("EFormRenderedPageAssembler must load jQuery UI").isNotNegative();
+        assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
+                .as("EFormRenderedPageAssembler: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
+                        emitted)
+                .isEqualTo(jqueryUi + 1);
     }
 
     /**
      * The context-relative head scripts a renderer registers, in the order the browser loads them:
      * {@code EForm.addHeadJavascript} inserts each one ahead of those already added, so document
-     * order is the reverse of the JSP's call order.
+     * order is the reverse of the registration call order.
      */
-    private static List<String> headScriptsInDocumentOrder(String jsp) {
+    private static List<String> headScriptsInDocumentOrder(String source) {
         List<String> scripts = new ArrayList<>();
         java.util.regex.Matcher call = java.util.regex.Pattern.compile(
-                "\\.addHeadJavascript\\(\\s*request\\.getContextPath\\(\\)\\s*\\+\\s*\"([^\"]+)\"").matcher(jsp);
+                "\\.addHeadJavascript\\(\\s*(?:request\\.getContextPath\\(\\)|contextPath)\\s*\\+\\s*\"([^\"]+)\"").matcher(source);
         while (call.find()) {
             scripts.add(0, call.group(1));
         }

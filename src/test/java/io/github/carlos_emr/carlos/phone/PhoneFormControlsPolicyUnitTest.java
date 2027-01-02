@@ -80,10 +80,16 @@ class PhoneFormControlsPolicyUnitTest {
         String toolbar = Files.readString(WEB.resolve(JSP + "eform/eformFloatingToolbar/eform_floating_toolbar.jspf"));
         verifyControl(toolbar, "remoteFaxNumber", "fax", "eForm toolbar");
         assertThat(toolbar).contains("carlos-phone-messages.jspf");
-        for (String renderer : List.of("efmformadd_data.jsp", "efmshowform_data.jsp")) {
-            String page = Files.readString(WEB.resolve(JSP + "eform/" + renderer));
-            assertThat(page).contains("addHeadJavascript(request.getContextPath()+\"/share/javascript/carlosPhoneInput.js\")");
-        }
+        assertThat(Files.readString(WEB.resolve(JSP + "eform/efmformadd_data.jsp")))
+                .contains("EFormRenderedPageAssembler", ".buildNewFormHtml(request)");
+        assertThat(Files.readString(WEB.resolve(JSP + "eform/efmshowform_data.jsp")))
+                .contains("EFormRenderedPageAssembler", ".buildStoredFormHtml(request)");
+        String eformAssembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java"));
+        assertThat(eformAssembler)
+                .contains("attachSharedAssets(thisEForm, contextPath, false);")
+                .contains("attachSharedAssets(eForm, contextPath, true);")
+                .contains("eForm.addHeadJavascript(contextPath + \"/share/javascript/carlosPhoneInput.js\");");
         assertThat(Files.readString(WEB.resolve(JSP + "administration/index.jsp"))).contains(INCLUDE);
         assertThat(Files.readString(WEB.resolve("js/demographic/field-length-limits.js")))
                 .contains("phone: 40,", "phone2: 40,");

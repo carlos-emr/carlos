@@ -2,11 +2,19 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 const page = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
-const part = (a, b) => page.slice(page.indexOf('function ' + a + '('), page.indexOf('function ' + b + '('));
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/carlosrx/searchDrug.js'), 'utf8');
+const part = (src, a, b) => {
+    const start = src.indexOf('function ' + a + '(');
+    const end = src.indexOf('function ' + b + '(', start + 1);
+    assert.ok(start >= 0 && end > start, `missing ${a}..${b}`);
+    return src.slice(start, end);
+};
 const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
-const code = part('resetStash', 'iterateStash') + part('deletePrescribe', 'useFav2');
+const code = part(js, 'resetStash', 'iterateStash') + part(js, 'deletePrescribe', 'useFav2');
 
 function fixture(action) {
     const fields = {rxText: {}}, requests = [], timers = [];
@@ -24,7 +32,7 @@ function fixture(action) {
     const revisions = [fields.draftRevision_42];
     const context = {
         ctx: '', URLSearchParams, crypto: require('node:crypto').webcrypto,
-        Date: {now: () => now}, window: {setTimeout: f => timers.push(f)},
+        Date: {now: () => now}, setTimeout: f => timers.push(f),
         document: {getElementById: id => fields[id], querySelectorAll: () => revisions},
         CarlosAjax: {request(url, opts) { requests.push({url, ...opts}); }},
         selectedReRxIDs: new Set(), refreshDrugPrice() {}, clearDrugPrice() {},
@@ -33,6 +41,7 @@ function fixture(action) {
         afterRxChecks: {beginRemoval() { changes++; return () => changes--; }},
         changeDraft: (send, options) => send(options)
     };
+    context.window = context;
     Object.assign(context, RxSigCard.create(context, 'carlosrx'));
     vm.runInNewContext(code, context);
     fields.quantity_42.value = '10';
@@ -133,12 +142,13 @@ for (const outcome of ['updated', 'renamed', 'replaced', 'failed', 'timeout']) {
             document: {getElementById: id => fields[id], createElement: () => ({style: {}})},
             URLSearchParams, ctx: '', RxPatientContext: {withPatient: url => url},
             afterRxChecks: {beginRemoval() { waiting++; return () => waiting--; }},
-            window: {setTimeout: callback => { tick = callback; }}, Date: {now: () => clock},
+            setTimeout: callback => { tick = callback; }, Date: {now: () => clock},
             reportRefusedRequest: response => { result = response.status; }
         };
-        vm.runInNewContext(part('rxHistorySelection', 'updateProperty')
-            + '\n' + page.slice(page.indexOf('var mb = {'), page.indexOf('function displayInstructions('))
-            + '\n' + part('waitForCardCalculations', 'iterateStash'), context);
+        context.window = context;
+        vm.runInNewContext(part(page, 'rxHistorySelection', 'updateProperty')
+            + '\n' + js.slice(js.indexOf('var mb = {'), js.indexOf('function displayInstructions('))
+            + '\n' + part(js, 'waitForCardCalculations', 'iterateStash'), context);
         context.displayMedHistory('7');
         assert.equal(result, undefined);
         assert.equal(waiting, 1);

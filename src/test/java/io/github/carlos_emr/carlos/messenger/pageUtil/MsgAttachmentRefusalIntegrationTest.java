@@ -61,7 +61,8 @@ class MsgAttachmentRefusalIntegrationTest {
     static void startTomcat() throws Exception {
         Path source = Path.of("src/main/webapp");
         Path web = Files.createDirectory(directory.resolve("web"));
-        for (String file : List.of("WEB-INF/carlos-tag.tld", ERROR_PAGE.substring(1))) {
+        for (String file : List.of("WEB-INF/carlos-tag.tld", ERROR_PAGE.substring(1),
+                "library/bootstrap/5.3.8/css/bootstrap.min.css")) {
             copy(source.resolve(file), web.resolve(file));
         }
         Path jstl = Path.of(jakarta.servlet.jsp.jstl.core.Config.class.getProtectionDomain()

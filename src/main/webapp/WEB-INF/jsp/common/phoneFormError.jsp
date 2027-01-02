@@ -1,12 +1,18 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
-<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
-<html lang="${pageContext.request.locale.language}"><head><title><fmt:message key="global.error"/></title></head>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <title><fmt:message key="global.error"/></title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+</head>
 <body>
 <ul role="alert">
     <c:forEach items="${phoneFormMessages}" var="message">
@@ -42,7 +48,8 @@
         </form>
     </c:when>
     <c:otherwise>
-        <button type="button" onclick="history.back()"><fmt:message key="global.btnBack"/></button>
+        <button type="button" data-on-click="go-back"><fmt:message key="global.btnBack"/></button>
     </c:otherwise>
 </c:choose>
-</body></html>
+</body>
+</html>

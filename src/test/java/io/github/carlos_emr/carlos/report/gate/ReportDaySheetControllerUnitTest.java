@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService;
 import io.github.carlos_emr.carlos.appointment.service.DaySheetLoader;
@@ -56,7 +57,7 @@ class ReportDaySheetControllerUnitTest extends CarlosUnitTestBase {
         when(daySheets.load(any(), any())).thenReturn(rows);
         when(acknowledgements.acknowledge(any(), any())).thenAnswer(call -> call.getArgument(0));
         pages = PageServletFixture.with(security, ReportDaySheetController.class,
-                () -> new ReportDaySheetController(daySheets, acknowledgements, security));
+                () -> new ReportDaySheetController(daySheets, acknowledgements, security, mock(ProviderDao.class)));
     }
 
     @AfterEach

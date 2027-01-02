@@ -16,13 +16,32 @@ class EpisodeFormEncodingUnitTest {
     @Test
     void shouldEncodeStoredTextBeforeEmbeddingItInEpisodeEditorJavaScript() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/episode/episodeForm.jsp"));
+        assertThat(jsp)
+                .contains("data-saved-coding-system=\"${carlos:forHtmlAttribute(page.codingSystem)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.codingSystem)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.description)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.code)}\"")
+                .contains("${page.status eq 'Current' ? 'selected=\"selected\"' : ''}")
+                .doesNotContain("<script")
+                .doesNotContain("<%=");
         for (String getter : new String[]{"getCode", "getStatus", "getDescription", "getCodingSystem"}) {
-            assertThat(jsp).contains("SafeEncode.forJavaScript(episode." + getter + "())")
-                    .doesNotContain("<%=episode." + getter + "()%>");
+            assertThat(jsp).doesNotContain("<%=episode." + getter + "()%>");
         }
+        String js = Files.readString(Path.of("src/main/webapp/js/episode/episodeForm.js"));
+        assertThat(js)
+                .contains("root.dataset.savedCodingSystem")
+                .contains("new Option(savedSystem, savedSystem, false, true)");
         String list = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/episode/episodeList.jsp"));
-        assertThat(list).contains("SafeEncode.forHtml(episode.getDescription())")
-                .doesNotContain("<%=episode.getDescription() %>");
+        assertThat(list)
+                .contains("${carlos:forUriComponent(row.id)}")
+                .contains("<carlos:encode value=\"${row.description}\"/>")
+                .contains("<carlos:encode value=\"${row.startDate}\"/>")
+                .contains("<carlos:encode value=\"${row.endDate}\"/>")
+                .contains("<carlos:encode value=\"${row.code}\"/>")
+                .contains("<carlos:encode value=\"${row.codingSystem}\"/>")
+                .contains("<carlos:encode value=\"${row.status}\"/>")
+                .doesNotContain("<%=episode.getDescription() %>")
+                .doesNotContain("<%=");
     }
 
     @ParameterizedTest

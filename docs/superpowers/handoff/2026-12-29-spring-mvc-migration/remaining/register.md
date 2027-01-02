@@ -494,3 +494,13 @@ One sentence each, with the proposal. The number leads to the entry above.
 - Non-deferred `<carlos:script>` tags in 24 modified `eform/`/`demographic/` JSPs.
 - `scripts/billing-bc-adjust-bill-code-search-playwright-checks.js`: stale header comment referencing `#4995`.
 - `casemgmt/forward.jsp` remains a static placeholder after `ChartWindowController#openChart` moved the redirect directly into Java.
+
+
+## Wave W6 review follow-ups (non-blocking, preserve role-based access)
+
+- `demographic/demographicsearchresults.jsp`: hardcoded English `title` attributes (`"Master Demographic File"`, `"Encounter"`, `"Consultation"`) — i18n follow-up.
+- `resultReport.jsp`: `sendBeacon` hits CSRF-protected no-op `ViewClearSession`.
+- `casemgmt/CaseManagementEntry.jsp:71,266`: unencoded `${pageContext.request.contextPath}` (consistent with sibling form actions).
+- `ReportTemplateLibraryController#editor`: gated template metadata/XML reads on `user != null && (access.canAuthor() || access.canRun() || readsReports(user))`.
+- `RxSearchDrugViewModelAssembler.java:98-106`: verified matching production HEAD (`SecurityInfoManagerImpl` already returns `false` for `_rx$<demoNo>:o`, keeping role-based access intact).
+- `scripts/lib/csrf-bootstrap-audit.js`: `rx/SearchDrug3.jsp` emits `<form method="post">` only under `hasRxWriteAccess`; `carlosrx/SearchDrug.jsp` restored its `hasRxUpdateAccess` hidden CSRF token.

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -46,10 +47,13 @@ class BcServiceCodePriceMessagesJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"billingAddCode.jsp", "billingAddPrivateCode.jsp"})
     void shouldSayWhatAPriceIs_whenTheAddPageRefusesOne(String page) throws Exception {
-        // The encoder writes each space of a script string as its hexadecimal escape.
-        assertThat(render(BC + page).select("script").html().replace("\\x20", " ")).contains(
-                "alert('Price has to be a numeric value of zero or more, such as 12.50,"
-                        + " with at most two decimal places and 8 characters.');");
+        Document doc = render(BC + page);
+        Element form = doc.selectFirst("form[name=BillingAddCodeForm]");
+        assertThat(form).isNotNull();
+        assertThat(form.attr("data-invalid-price-message")).isEqualTo(
+                "Price has to be a numeric value of zero or more, such as 12.50,"
+                        + " with at most two decimal places and 8 characters.");
+        assertThat(doc.select("script[src*='/js/billing/CA/BC/billingAddCode.js']")).isNotEmpty();
     }
 
     private static Document render(String page) throws Exception {

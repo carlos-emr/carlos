@@ -68,25 +68,27 @@ public class DrugReasonController {
     private final SecurityInfoManager securityInfoManager;
     private final RxSavedDrugService savedDrugs;
     private final DrugReasonService reasons;
+    private final SelectReasonViewModelAssembler reasonViewModelAssembler;
 
     public DrugReasonController(SecurityInfoManager securityInfoManager, RxSavedDrugService savedDrugs,
-            DrugReasonService reasons) {
+            DrugReasonService reasons, SelectReasonViewModelAssembler reasonViewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.savedDrugs = savedDrugs;
         this.reasons = reasons;
+        this.reasonViewModelAssembler = reasonViewModelAssembler;
     }
 
     @GetMapping(value = "/rx/RxReason", params = "!method")
     @RequiresPrivilege("_rx")
     public String show(@RequestParam int drugId, LoggedInInfo user, HttpServletRequest request, Model model) {
-        showReasons(drugId, requirePatientOfDrug(drugId, "r", user, request), null, model);
+        showReasons(drugId, requirePatientOfDrug(drugId, "r", user, request), null, request, model);
         return WINDOW;
     }
 
     @GetMapping(value = "/carlosrx/RxReason", params = "!method")
     @RequiresPrivilege("_rx")
     public String showInCarlosRx(@RequestParam int drugId, LoggedInInfo user, HttpServletRequest request, Model model) {
-        showReasons(drugId, requirePatientOfDrug(drugId, "r", user, request), null, model);
+        showReasons(drugId, requirePatientOfDrug(drugId, "r", user, request), null, request, model);
         return CARLOS_RX_WINDOW;
     }
 
@@ -126,16 +128,16 @@ public class DrugReasonController {
             Model model, PageMessages messages) {
         int demographicNo = requirePatientOfDrug(drugId, "w", user, request);
         if (form.code().isEmpty()) {
-            showReasons(drugId, demographicNo, messages.text("SelectReason.error.codeEmpty"), model);
+            showReasons(drugId, demographicNo, messages.text("SelectReason.error.codeEmpty"), request, model);
             return false;
         }
         if (!reasons.knowsCode(form.code())) {
-            showReasons(drugId, demographicNo, messages.text("SelectReason.error.codeValid"), model);
+            showReasons(drugId, demographicNo, messages.text("SelectReason.error.codeValid"), request, model);
             return false;
         }
         Optional<Integer> stored = reasons.add(form.toReason(demographicNo, drugId, user.getLoggedInProviderNo()));
         if (stored.isEmpty()) {
-            showReasons(drugId, demographicNo, messages.text("SelectReason.error.duplicateCode"), model);
+            showReasons(drugId, demographicNo, messages.text("SelectReason.error.duplicateCode"), request, model);
             return false;
         }
         audit(LogConst.ADD, stored.get(), drugId, demographicNo, user, request);
@@ -152,7 +154,7 @@ public class DrugReasonController {
         if (reasons.archive(reasonId, why)) {
             audit(LogConst.ARCHIVE, reasonId, reason.getDrugId(), demographicNo, user, request);
         }
-        showReasons(reason.getDrugId(), demographicNo, messages.text("SelectReason.msg.archived"), model);
+        showReasons(reason.getDrugId(), demographicNo, messages.text("SelectReason.msg.archived"), request, model);
     }
 
     /** The patient whom the request names, after the right to this patient and the owner of the drug were checked. */
@@ -170,10 +172,13 @@ public class DrugReasonController {
     }
 
     /** @param message {@code null} for none */
-    private static void showReasons(Integer drugId, int demographicNo, String message, Model model) {
+    private void showReasons(Integer drugId, int demographicNo, String message, HttpServletRequest request,
+            Model model) {
         model.addAttribute("message", message);
         model.addAttribute("drugId", drugId);
         model.addAttribute("demoNo", demographicNo);
+        model.addAttribute("page",
+                reasonViewModelAssembler.assemble(drugId, demographicNo, message, request.getContextPath()));
     }
 
     private static void audit(String action, int reasonId, Integer drugId, int demographicNo, LoggedInInfo user,

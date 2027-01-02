@@ -80,10 +80,13 @@ public class RxRePrescribeController {
 
     private final SecurityInfoManager securityInfoManager;
     private final CaseManagementManager caseManagementManager;
+    private final RxPrescribeViewModelAssembler prescribeCards;
 
-    RxRePrescribeController(SecurityInfoManager securityInfoManager, CaseManagementManager caseManagementManager) {
+    RxRePrescribeController(SecurityInfoManager securityInfoManager, CaseManagementManager caseManagementManager,
+            RxPrescribeViewModelAssembler prescribeCards) {
         this.securityInfoManager = securityInfoManager;
         this.caseManagementManager = caseManagementManager;
+        this.prescribeCards = prescribeCards;
     }
 
     /** A voided or superseded order stays in the history. */
@@ -100,14 +103,22 @@ public class RxRePrescribeController {
     @PostMapping("/rx/rePrescribeSelected")
     public String addSelected(@RequestParam(required = false) String drugIds, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageSelected(drugIds, user, request, response) ? "rx/prescribe" : null;
+        if (!stageSelected(drugIds, user, request, response)) {
+            return null;
+        }
+        populatePrescribeView(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/rePrescribeSelected")
     public String addSelectedInCarlosRx(@RequestParam(required = false) String drugIds, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageSelected(drugIds, user, request, response) ? "carlosrx/prescribe" : null;
+        if (!stageSelected(drugIds, user, request, response)) {
+            return null;
+        }
+        populatePrescribeView(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean stageSelected(String drugIds, LoggedInInfo user, HttpServletRequest request,
@@ -162,15 +173,28 @@ public class RxRePrescribeController {
     @PostMapping("/rx/rePrescribeAllLongTerm")
     public String addAllLongTerm(@RequestParam int demoNo, @RequestParam(required = false) String showall,
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageLongTerm(demoNo, Boolean.parseBoolean(showall), user, request, response) ? "rx/prescribe" : null;
+        if (!stageLongTerm(demoNo, Boolean.parseBoolean(showall), user, request, response)) {
+            return null;
+        }
+        populatePrescribeView(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/rePrescribeAllLongTerm")
     public String addAllLongTermInCarlosRx(@RequestParam int demoNo, @RequestParam(required = false) String showall,
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageLongTerm(demoNo, Boolean.parseBoolean(showall), user, request, response)
-                ? "carlosrx/prescribe" : null;
+        if (!stageLongTerm(demoNo, Boolean.parseBoolean(showall), user, request, response)) {
+            return null;
+        }
+        populatePrescribeView(request, true);
+        return "carlosrx/prescribe";
+    }
+
+    private void populatePrescribeView(HttpServletRequest request, boolean carlosRx) {
+        if (prescribeCards != null) {
+            prescribeCards.populate(request, carlosRx);
+        }
     }
 
     private boolean stageLongTerm(int demoNo, boolean showAll, LoggedInInfo user, HttpServletRequest request,

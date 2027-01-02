@@ -22,58 +22,25 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-
-<%@ include file="/taglibs.jsp" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%--
+    Diagnosis code description editor rendered by ReportPageController#editCodeDescription,
+    which enforces _admin write access and populates the EditCodeDescViewModel.
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Dx Register Report</title>
-
-
-        <script src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%= request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-
-        <style>
-            input {
-                font-size: 100%;
-            }
-        </style>
-
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     </head>
-
-    <%
-        String editingCodeType = (String) session.getAttribute("editingCodeType");
-        String editingCodeCode = (String) session.getAttribute("editingCodeCode");
-        String editingCodeDesc = (String) session.getAttribute("editingCodeDesc");
-
-    %>
     <body>
-
-    <form action="<%= request.getContextPath() %>/report/DxresearchReportEditDescription" method="post">
-
-        <input type="hidden" name="editingCodeType" value="<carlos:encode value='<%= editingCodeType != null ? editingCodeType : "" %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="editingCodeCode" value="<carlos:encode value='<%= editingCodeCode != null ? editingCodeCode : "" %>' context="htmlAttribute"/>"/>
-
+    <form action="${pageContext.request.contextPath}/report/DxresearchReportEditDescription" method="post">
+        <input type="hidden" name="editingCodeType" value="${carlos:forHtmlAttribute(page.codeType)}"/>
+        <input type="hidden" name="editingCodeCode" value="${carlos:forHtmlAttribute(page.code)}"/>
         <table class="table">
             <tr>
                 <th>Code type</th>
@@ -82,16 +49,12 @@
                 <th>Action</th>
             </tr>
             <tr>
-                <td><carlos:encode value='<%= editingCodeType != null ? editingCodeType : "" %>' context="html"/>
-                </td>
-                <td><carlos:encode value='<%= editingCodeCode != null ? editingCodeCode : "" %>' context="html"/>
-                </td>
-                <td><input name="editingCodeDesc" value="<carlos:encode value='<%= editingCodeDesc != null ? editingCodeDesc : "" %>' context="htmlAttribute"/>" class="col-md-4"></td>
-                <td><input type="submit" name="submit" class="btn btn-primary" value="Modify"></td>
+                <td><carlos:encode value="${page.codeType}"/></td>
+                <td><carlos:encode value="${page.code}"/></td>
+                <td><input name="editingCodeDesc" value="${carlos:forHtmlAttribute(page.description)}" class="col-md-4 fs-6"></td>
+                <td><input type="submit" name="submit" class="btn btn-primary fs-6" value="Modify"></td>
             </tr>
         </table>
-
     </form>
-
     </body>
 </html>

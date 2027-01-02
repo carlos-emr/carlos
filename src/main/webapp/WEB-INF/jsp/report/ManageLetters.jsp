@@ -28,50 +28,35 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
 <%--
     Lists HTML patient letter templates with starter template download, placeholder token reference,
     PDF preview, download, and deletion controls, and accepts HTML template uploads.
-    Parameters: reportName (display name) and reportFile (multipart HTML template).
-    Attributes: letterTemplates (the stored templates) and letterTokens (the names of the placeholders).
-    Retains reportName and renders letterUploadFailed / letterUploadProblems after a refused upload.
-    Requires _admin or _admin.reporting write access; upload, preview, download, and deletion enforce
-    the same privilege at their own addresses.
-    @since 2026-07-07
+    Requires _admin or _admin.reporting write access enforced by PatientLetterTemplatesController.
+    @since 2027-01-01
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%
-    if (!PatientLetterTemplateAccess.canManage(SpringUtils.getBean(SecurityInfoManager.class),
-            LoggedInInfo.getLoggedInInfoFromSession(request))) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");
-        return;
-    }
-%>
-<%@ page import="org.apache.commons.lang3.StringUtils" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="report.ManageLetters.title"/></title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <link href="<%= request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/searchBox.css">
-
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/share/css/searchBox.css" media="all"/>
         <style type="text/css" media="print">
             .searchBox { display: none; }
         </style>
     </head>
-
     <body>
+    <fmt:message key="global.uploadWarningBody" var="uploadWarningBody"/>
+    <fmt:message key="report.ManageLetters.btnUpload" var="btnUploadLabel"/>
+    <fmt:message key="report.ManageLetters.needsReplacement.help" var="needsReplacementHelp"/>
     <div class="container">
     <div class="searchBox">
     <c:if test="${not empty actionErrors}">
@@ -105,25 +90,24 @@
         </div>
 
         <form method="post" action="${pageContext.request.contextPath}/report/ManageLetters" enctype="multipart/form-data">
-            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
             <table class="table table-sm" style="font-size:13px;">
                 <tr>
                     <td style="width:120px; font-weight:bold;"><label for="reportFile"><fmt:message key="report.ManageLetters.label.selectLetter"/></label></td>
                     <td>
                         <input type="file" id="reportFile" name="reportFile" accept=".html,.htm"/>
-                        <span title="<fmt:message key="global.uploadWarningBody"/>"
+                        <span title="${carlos:forHtmlAttribute(uploadWarningBody)}"
                               style="vertical-align:middle; cursor:pointer;">
-                            <img border="0" src="<%= request.getContextPath() %>/images/icon_alertsml.gif"/>
+                            <img border="0" src="${pageContext.request.contextPath}/images/icon_alertsml.gif" alt=""/>
                         </span>
                     </td>
                 </tr>
                 <tr>
                     <td style="font-weight:bold;"><label for="reportName"><fmt:message key="report.ManageLetters.label.reportName"/></label></td>
-                    <td><input type="text" id="reportName" name="reportName" maxlength="255" value="<carlos:encode value='<%= StringUtils.defaultString(request.getParameter("reportName")) %>' context="htmlAttribute"/>" class="form-control form-control-sm" style="width:auto; display:inline-block;"/></td>
+                    <td><input type="text" id="reportName" name="reportName" maxlength="255" value="${carlos:forHtmlAttribute(reportName)}" class="form-control form-control-sm" style="width:auto; display:inline-block;"/></td>
                 </tr>
             </table>
             <div style="padding:5px 0 15px 0;">
-                <input type="submit" value="<fmt:message key='report.ManageLetters.btnUpload'/>" class="btn btn-sm btn-primary"/>
+                <input type="submit" value="${carlos:forHtmlAttribute(btnUploadLabel)}" class="btn btn-sm btn-primary"/>
                 <a href="${pageContext.request.contextPath}/report/DownloadStarterLetter" class="btn btn-sm btn-outline-secondary ms-2"><fmt:message key="report.ManageLetters.starterTemplate"/></a>
             </div>
         </form>
@@ -165,13 +149,12 @@
                         <a href="${pageContext.request.contextPath}/report/PreviewLetter?reportID=${carlos:forUriComponent(template.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary me-1"><fmt:message key="report.ManageLetters.preview"/></a>
                         </c:when>
                         <c:otherwise>
-                        <span class="badge bg-warning text-dark me-1" title="<fmt:message key="report.ManageLetters.needsReplacement.help"/>"><fmt:message key="report.ManageLetters.needsReplacement"/></span>
+                        <span class="badge bg-warning text-dark me-1" title="${carlos:forHtmlAttribute(needsReplacementHelp)}"><fmt:message key="report.ManageLetters.needsReplacement"/></span>
                         </c:otherwise>
                         </c:choose>
-                        <form method="POST" action="${pageContext.request.contextPath}/report/DeleteLetter" style="display:inline; margin:0;">
-                            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
+                        <form method="post" action="${pageContext.request.contextPath}/report/DeleteLetter" style="display:inline; margin:0;">
                             <input type="hidden" name="reportID" value="${carlos:forHtmlAttribute(template.id)}"/>
-                        <button type="submit" class="btn btn-sm btn-danger"><fmt:message key="report.ManageLetters.btnDelete"/></button>
+                            <button type="submit" class="btn btn-sm btn-danger"><fmt:message key="report.ManageLetters.btnDelete"/></button>
                         </form>
                     </td>
                 </tr>

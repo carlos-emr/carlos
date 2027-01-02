@@ -18,10 +18,10 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <carlos:scriptPolicy/>
-<fmt:setLocale value="${requestScope.noticeLocale}"/>
+<c:if test="${not empty requestScope.noticeLocale}"><fmt:setLocale value="${requestScope.noticeLocale}"/></c:if>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(requestScope.noticeLocale.toLanguageTag())}">
+<html lang="${carlos:forHtmlAttribute(not empty requestScope.noticeLocale ? requestScope.noticeLocale.toLanguageTag() : pageContext.response.locale.toLanguageTag())}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>

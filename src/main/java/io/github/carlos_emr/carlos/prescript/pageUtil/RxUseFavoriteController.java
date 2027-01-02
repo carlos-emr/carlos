@@ -55,10 +55,13 @@ public class RxUseFavoriteController {
 
     private final SecurityInfoManager securityInfoManager;
     private final RxFavoriteService favorites;
+    private final RxPrescribeViewModelAssembler prescribeCards;
 
-    public RxUseFavoriteController(SecurityInfoManager securityInfoManager, RxFavoriteService favorites) {
+    public RxUseFavoriteController(SecurityInfoManager securityInfoManager, RxFavoriteService favorites,
+            RxPrescribeViewModelAssembler prescribeCards) {
         this.securityInfoManager = securityInfoManager;
         this.favorites = favorites;
+        this.prescribeCards = prescribeCards;
     }
 
     /** @param randomId the number that the page gave the card */
@@ -67,6 +70,7 @@ public class RxUseFavoriteController {
     public String stage(@RequestParam int favoriteId, @RequestParam(required = false) String randomId,
             LoggedInInfo user, HttpServletRequest request) {
         addCard(favoriteId, randomId, user, request);
+        prescribeCards.populate(request, false);
         return "rx/prescribe";
     }
 
@@ -76,6 +80,7 @@ public class RxUseFavoriteController {
     public String stageInCarlosRx(@RequestParam int favoriteId, @RequestParam(required = false) String randomId,
             LoggedInInfo user, HttpServletRequest request) {
         addCard(favoriteId, randomId, user, request);
+        prescribeCards.populate(request, true);
         return "carlosrx/prescribe";
     }
 

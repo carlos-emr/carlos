@@ -76,7 +76,7 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void open() {
-        pages = PageServletFixture.with(rights, EFormLibraryController.class, () -> new EFormLibraryController(library));
+        pages = PageServletFixture.with(rights, EFormLibraryController.class, () -> new EFormLibraryController(library, null));
     }
 
     @ParameterizedTest
@@ -136,7 +136,7 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
         EFormUploadForm form = new EFormUploadForm(formName, "FAKE subject", true, false, "doctor");
         MockMultipartFile file = fileName == null ? null
                 : new MockMultipartFile("formHtml", fileName, "text/html", html.getBytes(StandardCharsets.UTF_8));
-        return new EFormLibraryController(library).upload(form, PageRequests.noProblems(), file, messages, model);
+        return new EFormLibraryController(library, null).upload(form, PageRequests.noProblems(), file, messages, model);
     }
 
     private List<String> errors() {
@@ -201,7 +201,7 @@ class EFormLibraryControllerUnitTest extends CarlosUnitTestBase {
         refusedRequest.setParameter("patientIndependent", "true");
         refusedRequest.setParameter("roleType", "doctor");
         UploadRefusedException refusal = new UploadRefusedException(List.of(new UploadRefusal("upload.refused.emptyFile", List.of("form.html"))));
-        assertThat(new EFormLibraryController(library).refused(refusal, messages, refusedRequest, model)).isEqualTo(UPLOAD);
+        assertThat(new EFormLibraryController(library, null).refused(refusal, messages, refusedRequest, model)).isEqualTo(UPLOAD);
         assertThat(errors()).containsExactly("The file \"form.html\" is empty.");
         assertThat(model.getAttribute("uploadForm"))
                 .isEqualTo(new EFormUploadForm("FAKE form", "FAKE subject", true, true, "doctor"));

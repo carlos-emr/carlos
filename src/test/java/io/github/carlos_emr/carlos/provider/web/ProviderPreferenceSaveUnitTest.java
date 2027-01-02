@@ -49,10 +49,12 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -392,6 +394,10 @@ class ProviderPreferenceSaveUnitTest {
             try (var spring = mockStatic(SpringUtils.class)) {
                 spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+                spring.when(() -> SpringUtils.getBean(DemographicPharmacyDao.class))
+                        .thenReturn(mock(DemographicPharmacyDao.class));
+                spring.when(() -> SpringUtils.getBean(CaseManagementManager.class))
+                        .thenReturn(mock(CaseManagementManager.class));
                 new CarlosRxFilter().doFilter(open, response, chain);
                 if (enabled) {
                     assertThat(chain.getRequest()).isNotNull();

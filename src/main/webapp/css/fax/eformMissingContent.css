@@ -1,0 +1,9 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+body {
+    padding: 2rem;
+}
+
+.missing-content-card {
+    max-width: 640px;
+    margin: 0 auto;
+}

@@ -176,11 +176,17 @@ test('the OMD popup action does not expose patient attributes in a navigation li
   const raw = (source.match(/<button\b[\s\S]*?<\/button>/g) || [])
     .find(control => control.includes('key="encounter.Header.OntMD"'));
   assert.ok(raw, 'OMD must remain a native button');
-  const control = render(raw);
+  assert.match(raw, /data-popup-url="\$\{pageContext\.request\.contextPath\}\/common\/omdDiseaseList\?sex=\$\{carlos:forUriComponent\(page\.header\.patientSex\)\}&amp;age=\$\{carlos:forUriComponent\(page\.header\.patientAge\)\}"/,
+    'OMD popup URL must URI-component encode patient sex and age in data-popup-url');
+  const control = render(raw
+    .replaceAll('${pageContext.request.contextPath}', fixture.ctx)
+    .replaceAll('${carlos:forUriComponent(page.header.patientSex)}', fixture.popupPatientSex)
+    .replaceAll('${carlos:forUriComponent(page.header.patientAge)}', fixture.popupPatientAge));
+  assert.equal(attribute(control, 'id'), 'chartOmdButton');
   assert.equal(attribute(control, 'type'), 'button');
   assert.doesNotMatch(control, /\b(?:href|formaction)\s*=/i);
   for (const anchor of source.match(/<a\b[\s\S]*?<\/a>/g) || []) {
-    assert.doesNotMatch(anchor, /omdDiseaseList|popupPatientSex|popupPatientAge/,
+    assert.doesNotMatch(anchor, /omdDiseaseList|popupPatientSex|popupPatientAge|patientSex|patientAge/,
       'Patient attributes must not be copied into a navigation link');
   }
   const calls = [];

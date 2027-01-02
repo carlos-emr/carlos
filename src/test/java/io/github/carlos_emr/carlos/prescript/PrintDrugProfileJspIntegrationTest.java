@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,16 +18,14 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
-import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
-import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfileOutcome;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfilePrintViewModel;
+import io.github.carlos_emr.carlos.prescript.web.DrugProfilePrintViewModelAssembler;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -46,8 +45,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 class PrintDrugProfileJspIntegrationTest {
     private static final String PROFILE = "/WEB-INF/jsp/rx/PrintDrugProfile2.jsp";
     private static final String CARLOS_PROFILE = "/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp";
-    /** Opens Rx for the patient in the page's own class loader, as the search page does, and shows the profile. */
-    private static final String OPEN_RX = "/WEB-INF/jsp/rx/openRxAndPrint.jsp";
     private static final int PATIENT = 41;
     private final DrugDao drugs = mock(DrugDao.class);
     private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
@@ -206,39 +203,25 @@ class PrintDrugProfileJspIntegrationTest {
     private Document profileOf(Demographic patient, String profile, String ids, String show) throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
-        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         DemographicManager demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient);
         when(demographics.getDemographic(any(), anyString())).thenReturn(patient);
+        PartialDateDao partialDates = mock(PartialDateDao.class);
+        DrugProfilePrintViewModelAssembler assembler =
+                new DrugProfilePrintViewModelAssembler(security, drugs, partialDates);
 
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .jsp(profile)
-                .file(OPEN_RX.substring(1), """
-                        <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-                        <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
-                        <%
-                            RxSessionBean bean = new RxSessionBean();
-                            bean.setDemographicNo(41);
-                            bean.setProviderNo("990001");
-                            RxSessionBeanResolver.register(session, bean);
-                        %><jsp:include page="PROFILE_PATH"/>""".replace("PROFILE_PATH", profile))
-                .isolateClass(CarlosRxAllergyWrite.class)
-                .isolateClass(io.github.carlos_emr.carlos.prescript.data.RxMedicationReview.class)
-                .isolateClass(RxPatientData.class)
-                .isolateClass(RxSessionBean.class)
-                .isolateClass(RxSessionBeanResolver.class)
-                .isolateClass(RxReprintWorkspace.class)
-                .isolateClass(RxRequestedPatientAccess.class)
                 .grantRole("doctor", "r", security)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicMergeResolver.class, merges)
                 .bean(DrugDao.class, drugs)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
-                .bean(PartialDateDao.class, mock(PartialDateDao.class))
-                .bean(RxPharmacyService.class, mock(RxPharmacyService.class))
+                .bean(PartialDateDao.class, partialDates)
                 .start()) {
-            var page = server.request(OPEN_RX).parameter("demographicNo", String.valueOf(PATIENT));
+            var page = server.request(profile).parameter("demographicNo", String.valueOf(PATIENT));
             if (ids != null) page.parameter("ids", ids);
             if (show != null) page.parameter("show", show);
             return page.render(request -> {
@@ -249,6 +232,16 @@ class PrintDrugProfileJspIntegrationTest {
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
                 request.getSession().setAttribute("userrole", "doctor");
                 request.getSession().setAttribute("user", "990001");
+                RxSessionBean bean = new RxSessionBean();
+                bean.setDemographicNo(PATIENT);
+                bean.setProviderNo("990001");
+                RxSessionBeanResolver.register(request.getSession(), bean);
+                DrugProfileOutcome<DrugProfilePrintViewModel> outcome =
+                        assembler.assemble(user, request, CARLOS_PROFILE.equals(profile));
+                if (!(outcome instanceof DrugProfileOutcome.Ready<DrugProfilePrintViewModel> ready)) {
+                    throw new IllegalStateException("Unexpected print profile outcome: " + outcome);
+                }
+                request.setAttribute("page", ready.model());
             }).assertOk().document();
         }
     }

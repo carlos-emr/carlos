@@ -418,7 +418,8 @@ class PatientLetterTemplatesControllerUnitTest {
 
     private String upload(String name, MockMultipartFile file) throws IOException {
         response = new MockHttpServletResponse();
-        return controller.upload(name, file, user, model, response);
+        return controller.upload(name, file, user, new org.springframework.mock.web.MockHttpServletRequest(),
+                model, response);
     }
 
     private static MockMultipartFile minimal() {

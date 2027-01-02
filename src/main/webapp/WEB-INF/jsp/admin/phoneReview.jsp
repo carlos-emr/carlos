@@ -9,6 +9,7 @@
 <c:set var="q" value="${model.query()}"/>
 <c:set var="list" value="${q.list().name()}"/>
 <c:url var="review" value="/admin/phoneReview"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
@@ -16,7 +17,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
     <title><fmt:message key="phone.review.title"/></title>
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body>
 <main class="container-fluid py-3">
@@ -26,9 +27,10 @@
             <p class="alert alert-warning"><fmt:message key="phone.review.noRun"/></p>
         </c:when>
         <c:when test="${model.waiting() gt 0}">
-            <p class="alert alert-warning"><fmt:message key="phone.review.waiting">
+            <fmt:message key="phone.review.waiting" var="phoneReviewWaitingMsg">
                 <fmt:param value="${model.waiting()}"/>
-            </fmt:message> <code>carlos-ctl phone-convert</code></p>
+            </fmt:message>
+            <p class="alert alert-warning"><carlos:encode value="${phoneReviewWaitingMsg}"/> <code>carlos-ctl phone-convert</code></p>
         </c:when>
     </c:choose>
     <div class="row gy-3">
@@ -58,7 +60,7 @@
                         <select id="phoneReviewTable" name="table" class="form-select w-auto">
                             <option value=""><fmt:message key="phone.review.all"/></option>
                             <c:forEach var="table" items="${model.tables()}">
-                                <option ${q.table() eq table ? 'selected' : ''}><c:out value="${table}"/></option>
+                                <option ${q.table() eq table ? 'selected' : ''}><carlos:encode value="${table}"/></option>
                             </c:forEach>
                         </select>
                         <label><input type="checkbox" name="group" value="1" ${q.group() ? 'checked' : ''}>
@@ -94,19 +96,19 @@
                                 <c:forEach var="row" items="${model.rows()}">
                                     <tr>
                                         <td class="text-break">
-                                            <c:out value="${row.table()}"/> <c:out value="${row.field()}"/>
+                                            <carlos:encode value="${row.table()}"/> <carlos:encode value="${row.field()}"/>
                                             <c:if test="${not empty row.id()}">
                                                 <c:url var="recordUrl" value="/admin/phoneReview">
                                                     <c:param name="table" value="${row.table()}"/>
                                                     <c:param name="record" value="${row.id()}"/>
                                                 </c:url>
-                                                <a href="<carlos:encode value='${recordUrl}' context='htmlAttribute'/>">#<c:out value="${row.id()}"/></a>
+                                                <a href="<carlos:encode value='${recordUrl}' context='htmlAttribute'/>">#<carlos:encode value="${row.id()}"/></a>
                                             </c:if>
                                         </td>
                                         <td class="text-break">
                                             <c:choose>
                                                 <c:when test="${row.hidden()}"><fmt:message key="phone.review.hidden"/></c:when>
-                                                <c:otherwise><c:out value="${row.before()}"/></c:otherwise>
+                                                <c:otherwise><carlos:encode value="${row.before()}"/></c:otherwise>
                                             </c:choose>
                                         </td>
                                         <td class="text-break">
@@ -114,18 +116,18 @@
                                                 <c:when test="${q.list().notes() and not row.hidden() and empty row.after()}">
                                                     <fmt:message key="phone.review.emptied"/>
                                                 </c:when>
-                                                <c:otherwise><c:out value="${row.after()}"/></c:otherwise>
+                                                <c:otherwise><carlos:encode value="${row.after()}"/></c:otherwise>
                                             </c:choose>
                                         </td>
                                         <td class="text-break">
                                             <c:if test="${not empty row.reason()}"><fmt:message key="${row.reason()}"/></c:if>
-                                            <div><c:out value="${row.detail()}"/></div>
+                                            <div><carlos:encode value="${row.detail()}"/></div>
                                             <c:if test="${not empty row.source()}">
                                                 <a href="<carlos:encode value='${row.source()}' context='htmlAttribute'/>"
                                                    target="_blank" rel="noopener noreferrer"><fmt:message key="phone.review.source"/></a>
                                             </c:if>
                                         </td>
-                                        <td><c:out value="${row.count()}"/></td>
+                                        <td><carlos:encode value="${row.count()}"/></td>
                                     </tr>
                                 </c:forEach>
                                 </tbody>
@@ -135,12 +137,12 @@
                 </c:choose>
                 <div class="d-flex gap-2 mb-3">
                     <c:if test="${q.page() gt 1}">
-                        <button class="btn btn-outline-secondary" name="page" value="<c:out value='${q.page() - 1}'/>">
+                        <button class="btn btn-outline-secondary" name="page" value="<carlos:encode value='${q.page() - 1}' context='htmlAttribute'/>">
                             <fmt:message key="phone.review.previous"/>
                         </button>
                     </c:if>
                     <c:if test="${model.more()}">
-                        <button class="btn btn-outline-secondary" name="page" value="<c:out value='${q.page() + 1}'/>">
+                        <button class="btn btn-outline-secondary" name="page" value="<carlos:encode value='${q.page() + 1}' context='htmlAttribute'/>">
                             <fmt:message key="phone.review.next"/>
                         </button>
                     </c:if>

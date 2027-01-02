@@ -14,16 +14,18 @@ const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const root = path.join(__dirname, '..');
 const jsp = require('./lib/read-rx-card-page')(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const searchDrugJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/rx/searchDrug.js'), 'utf8');
 const prescribe = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp'), 'utf8');
+const prescribeCardsJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/rx/prescribeCards.js'), 'utf8');
 
 function slice(startMarker, endMarker) {
-    const start = jsp.indexOf(startMarker);
-    const end = jsp.indexOf(endMarker, start);
+    const start = searchDrugJs.indexOf(startMarker);
+    const end = searchDrugJs.indexOf(endMarker, start);
     assert.ok(start >= 0 && end > start, `could not find ${startMarker}`);
-    return jsp.slice(start, end);
+    return searchDrugJs.slice(start, end);
 }
 
-const helpers = slice('function removeDrugFromReRxList(', '    /**\n     * Counts the medications staged on this page.');
+const helpers = slice('    function removeDrugFromReRxList(', '    function countStagedMedications(');
 
 function card(id, drugRefId, revision = 'draft-' + id) {
     return {
@@ -56,8 +58,9 @@ function run(script, cards) {
         updateReRxStageConfirmBoxVisibility() {},
         String,
     };
-    const deleteHelper = slice('function deletePrescribe(', '    function useFav2(');
-    const removeHelper = slice('function removeReRxDrugId(', 'function updateReRxStatusForPrescribedDrug(');
+    context.window = context;
+    const deleteHelper = slice('    function deletePrescribe(', '    function useFav2(');
+    const removeHelper = slice('    function removeReRxDrugId(', '    function updateReRxStatusForPrescribedDrug(');
     vm.runInNewContext(`${deleteHelper}\n${removeHelper}\n${helpers}\n${script}`, context);
     return { requests, alerts, context };
 }
@@ -166,32 +169,35 @@ test('archive-on-close mechanism is gone (#3871)', () => {
 });
 
 test('staged cards carry an encoded data-drug-ref-id (#3872)', () => {
-    assert.match(prescribe, /<fieldset[^>]*id="<%=fieldSetId%>"[^>]*data-drug-ref-id="<carlos:encode value='<%= String\.valueOf\(DrugReferenceId\) %>' context="htmlAttribute"\/>"/);
+    assert.match(prescribe, /<fieldset[^>]*id="set_\$\{carlos:forHtmlAttribute\(rand\)\}"[\s\S]*?data-drug-ref-id="\$\{carlos:forHtmlAttribute\(card\.drugReferenceId\)\}"/);
 });
 
 
 test('card X resolves its fieldset explicitly without named-window globals', () => {
-    assert.match(prescribe, /onclick="removePrescribingDrug\(this\.closest\('fieldset'\), <%=DrugReferenceId%>\);"/);
+    assert.match(prescribe, /data-on-click="rx-card\.remove"/);
+    assert.match(prescribeCardsJs, /'rx-card\.remove':[\s\S]*?window\.removePrescribingDrug\(control\.closest\('fieldset'\),\s*Number\(control\.dataset\.drugRefId \|\| '0'\)\);/);
 });
 
 test('declining a discontinued drug keeps the card until removal succeeds and skips focus', () => {
     const staged = card('set_901', '4242');
     const checkbox = { id: 'reRxCheckBox_4242', checked: true };
     const { requests, alerts, context } = run('', [staged, checkbox]);
-    const start = prescribe.indexOf('            var isDiscontinuedLatest=');
-    const end = prescribe.indexOf('</script>', start);
-    let script = prescribe.slice(start, end)
-        .replace(/<carlos:encode value='<%= archivedReason %>' context="javaScriptBlock"\/>/g, 'adverse reaction')
-        .replace(/<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"\/>/g, '30')
-        .replace(/<carlos:encode value='<%= archivedDate %>' context="javaScriptBlock"\/>/g, '2026-01-01');
-    const values = {isDiscontinuedLatest: 'true', customDrug: 'false', fieldSetId: 'set_901', DrugReferenceId: '4242',
-        'listRxDrugs.size()': '1', rand: '901', carriedDirections: 'false'};
-    script = script.replace(/<%=\s*(.*?)\s*%>/g, (_, key) => {
-        assert.ok(Object.hasOwn(values, key), `unexpected JSP expression: ${key}`);
-        return values[key];
-    });
+    const start = prescribeCardsJs.indexOf('        var keepStagedRx = true;');
+    const end = prescribeCardsJs.indexOf('\n    }', start);
+    const script = prescribeCardsJs.slice(start, end);
+    context.info = {
+        rowId: '901',
+        discontinuedLatest: true,
+        archivedReason: 'adverse reaction',
+        archivedDate: '2026-01-01',
+        priceQuantity: '30',
+        drugReferenceId: 4242,
+        carriedDirections: false,
+        customDrug: false,
+        lastInBatch: true,
+    };
+    context.rowId = '901';
     context.confirm = () => false;
-    context.counterRx = 0;
     vm.runInNewContext(script, context);
     assert.equal(requests.length, 1);
     assert.match(requests[0].options.parameters, /^randomId=901&/);
@@ -205,10 +211,10 @@ test('declining a discontinued drug keeps the card until removal succeeds and sk
 });
 
 test('discontinued confirmation encodes stored reason and date as JavaScript data', () => {
-    for (const value of ['archivedReason', 'archivedDate']) {
-        assert.ok(prescribe.includes(`<carlos:encode value='<%= ${value} %>' context="javaScriptBlock"/>`));
-        assert.ok(!prescribe.includes(`<%=${value}%>`));
-    }
+    assert.match(prescribe, /data-card-init="\$\{carlos:forHtmlAttribute\(card\.initJson\)\}"/);
+    assert.match(prescribeCardsJs, /info\.archivedDate/);
+    assert.match(prescribeCardsJs, /info\.archivedReason/);
+    assert.doesNotMatch(prescribe, /<%=\s*(?:archivedReason|archivedDate)\s*%>/);
 });
 
 
@@ -257,7 +263,9 @@ test('complete reset keeps cards and ReRx selection until the server accepts it'
         renderRxStage() {}, updateReRxStageConfirmBoxVisibility() {},
         reportRefusedRemoval() { alerts.push('refused'); },
     };
-    vm.runInNewContext(slice('function clearStashDisplay(', 'function iterateStash('), context);
+    context.window = context;
+    context.jQuery = () => ({ prop() { checkbox.checked = false; } });
+    vm.runInNewContext(slice('    function clearStashDisplay(', '    function iterateStash('), context);
     context.resetStash();
     assert.equal(requests.length, 1);
     assert.equal(pane.textContent, 'staged prescription');
@@ -298,9 +306,9 @@ function modalElementFixture() {
 }
 
 const printJsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
-const resetStart = printJsp.indexOf('function resetStash(');
-const printReset = printJsp.slice(resetStart, printJsp.indexOf('\n\n            /*', resetStart))
-    .replace(/<%[\s\S]*?%>/g, '42');
+const printJs = fs.readFileSync(path.join(root, 'src/main/webapp/js/rx/viewScript.js'), 'utf8');
+const resetStart = printJs.indexOf('    function resetStash(');
+const printReset = printJs.slice(resetStart, printJs.indexOf('\n    function printHalfLetter(', resetStart));
 for (const result of ['success', 'refused', 'redirected', 'network failure']) {
     test(`preview reset preserves cards and modal until acknowledgement: ${result}`, async () => {
         let resolve;
@@ -310,6 +318,7 @@ for (const result of ['success', 'refused', 'redirected', 'network failure']) {
         let cancelled = 0;
         const alerts = [];
         const context = {
+            ctx: '/carlos', viewScriptDemographicNo: '42', msgs: { msgRemoveRefused: 'refused' },
             cancelPendingFax() { cancelled++; }, getCsrfToken() { return 'token'; },
             fetch() { return new Promise((ok, fail) => { resolve = ok; reject = fail; }); },
             parent: {
@@ -319,6 +328,7 @@ for (const result of ['success', 'refused', 'redirected', 'network failure']) {
             },
             alert(message) { alerts.push(message); },
         };
+        context.window = context;
         vm.runInNewContext(printReset, context);
         const pending = context.resetStash();
         assert.equal(cancelled, 1);
@@ -334,9 +344,11 @@ for (const result of ['success', 'refused', 'redirected', 'network failure']) {
 }
 
 test('save and reset flows do not send a second unordered ReRx clear request', () => {
+    assert.doesNotMatch(searchDrugJs, /resetReRxDrugList|parameterValue=clearReRxDrugList/);
     assert.doesNotMatch(jsp, /resetReRxDrugList|parameterValue=clearReRxDrugList/);
     assert.doesNotMatch(printJsp, /resetReRxDrugList|parameterValue=clearReRxDrugList/);
-    assert.match(printJsp, /onClick="resetStash\(\);"/);
+    assert.doesNotMatch(printJs, /resetReRxDrugList|parameterValue=clearReRxDrugList/);
+    assert.match(printJs, /'rx-view\.new-rx':\s*function\s*\(\)\s*\{\s*resetStash\(\);/);
 });
 
 for (const bootstrapLocation of ['iframe', 'unavailable']) {
@@ -345,6 +357,7 @@ for (const bootstrapLocation of ['iframe', 'unavailable']) {
         let hidden = 0;
         const alerts = [];
         const context = {
+            ctx: '/carlos', viewScriptDemographicNo: '42', msgs: { msgRemoveRefused: 'refused' },
             cancelPendingFax() {}, getCsrfToken() { return 'token'; },
             fetch() { return Promise.resolve({ ok: true }); },
             parent: {
@@ -356,6 +369,7 @@ for (const bootstrapLocation of ['iframe', 'unavailable']) {
         if (bootstrapLocation === 'iframe') {
             context.bootstrap = { Modal: { getInstance() { return { hide() { hidden++; } }; } } };
         }
+        context.window = context;
         vm.runInNewContext(printReset, context);
         assert.equal(await context.resetStash(), true);
         assert.equal(cleared, 1);
@@ -380,6 +394,7 @@ for (const phase of ['opening', 'shown', 'already dismissed']) {
             },
         };
         const context = {
+            ctx: '/carlos', viewScriptDemographicNo: '42', msgs: { msgRemoveRefused: 'refused' },
             cancelPendingFax() {}, getCsrfToken() { return 'token'; },
             fetch() { return Promise.resolve({ ok: true }); },
             parent: {
@@ -389,6 +404,7 @@ for (const phase of ['opening', 'shown', 'already dismissed']) {
             },
             alert() { assert.fail('successful reset must not report refusal'); },
         };
+        context.window = context;
         vm.runInNewContext(printReset, context);
         assert.equal(await context.resetStash(), true);
         if (phase === 'opening') {
@@ -412,13 +428,14 @@ for (const [move, direction] of [['moveDrugDown', 'down'], ['moveDrugUp', 'up']]
         let refreshed = 0;
         const refused = [];
         const context = {
+            ctx: '/carlos',
             CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
             refreshDrugProfile() { refreshed++; },
             reportRefusedRequest(response) { refused.push(response); },
             resetStash() { assert.fail('the staged prescriptions are not part of the saved list'); },
         };
-        vm.runInNewContext(slice('function moveDrug(', 'function showPreviousPrints(')
-            .replaceAll('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+        context.window = context;
+        vm.runInNewContext(slice('    function moveDrug(', '    function showPreviousPrints('), context);
         context[move](41, 42, 7);
         assert.equal(requests[0].url, '/carlos/rx/reorderDrug');
         assert.deepEqual({ ...requests[0].options.parameters },

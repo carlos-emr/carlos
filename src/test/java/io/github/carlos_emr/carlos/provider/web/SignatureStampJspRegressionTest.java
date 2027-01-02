@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class SignatureStampJspRegressionTest {
     private static final Path RX_PREVIEW_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "Preview2.jsp");
+    private static final Path RX_PREVIEW_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "prescript", "web", "RxPreviewViewModelAssembler.java");
     private static final Path CONSULT_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "encounter", "oscarConsultationRequest", "ConsultationFormRequest.jsp");
     private static final Path VISUAL_EDITOR_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "eform", "visualEformEditor.jsp");
 
@@ -31,15 +33,23 @@ class SignatureStampJspRegressionTest {
     void shouldUseProviderSpecificStampRoute_inRxPreview() throws Exception {
         String jsp = Files.readString(RX_PREVIEW_JSP, StandardCharsets.UTF_8);
         String normalizedJsp = normalizeWhitespace(jsp);
+        String assembler = Files.readString(RX_PREVIEW_ASSEMBLER, StandardCharsets.UTF_8);
+        String normalizedAssembler = normalizeWhitespace(assembler);
 
         assertThat(normalizedJsp)
-                .contains("boolean hasRxStampSignature = false;")
-                .contains("if (signingProvider != null && !signingProvider.trim().isEmpty())")
-                .contains("PathValidationUtils.validatePath(UserProperty.CONSULT_SIGNATURE_PREFIX + signingProvider + \".png\", imageFolder);")
+                .contains("id=\"signature\"")
+                .contains("src=\"${carlos:forHtmlAttribute(preview.signatureUrl)}\"")
+                .doesNotContain("UserProperty rxSigProp =")
+                .doesNotContain("startimageUrl = request.getContextPath() + \"/provider/providerSignatureImage\";");
+        assertThat(normalizedAssembler)
+                .contains("boolean hasRxStampSignature = hasStampSignature(signingProvider);")
+                .contains("if (signingProvider == null || signingProvider.trim().isEmpty()) { return false; }")
+                .contains("PathValidationUtils.validatePath( UserProperty.CONSULT_SIGNATURE_PREFIX + signingProvider + \".png\", imageFolder);")
+                .contains("return rxStampFile.exists();")
                 .contains("/provider/providerSignatureImage?providerNo=")
                 .contains("SafeEncode.forUriComponent(signingProvider)")
                 .doesNotContain("UserProperty rxSigProp =")
-                .doesNotContain("startimageUrl = request.getContextPath() + \"/provider/providerSignatureImage\";");
+                .doesNotContain("signatureUrl = ctx + \"/provider/providerSignatureImage\";");
     }
 
     @Test
@@ -90,10 +100,10 @@ class SignatureStampJspRegressionTest {
     @Test
     @DisplayName("Visual editor should preview signature stamps through the secured provider route")
     void shouldUseProviderSignaturePreview_inVisualEditor() throws Exception {
-        String jsp = Files.readString(VISUAL_EDITOR_JSP, StandardCharsets.UTF_8);
-        String normalizedJsp = normalizeWhitespace(jsp);
+        String js = Files.readString(Path.of("src/main/webapp/js/eform/visualEformEditor.js"), StandardCharsets.UTF_8);
+        String normalizedJs = normalizeWhitespace(js);
 
-        assertThat(normalizedJsp)
+        assertThat(normalizedJs)
                 .contains("var OSCAR_PROVIDER_SIGNATURE_IMG_SRC = \"../provider/providerSignatureImage\";")
                 .contains("var src = getSignatureStampPreviewSrc();")
                 .contains("$img.on(\"error\", function() {")

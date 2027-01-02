@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 
 /**
  * The menus at the side of the prescription pages, each under the name of its JSP. A menu lists what concerns the patient
@@ -29,44 +30,53 @@ import org.springframework.stereotype.Controller;
 public class RxSideMenuController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final RxSideMenuViewModelAssembler sideMenuAssembler;
 
-    public RxSideMenuController(SecurityInfoManager securityInfoManager) {
+    public RxSideMenuController(SecurityInfoManager securityInfoManager,
+            RxSideMenuViewModelAssembler sideMenuAssembler) {
         this.securityInfoManager = securityInfoManager;
+        this.sideMenuAssembler = sideMenuAssembler;
     }
 
     @GetOrPostMapping("/rx/ViewSideLinksEditFavorites2")
-    public String showWithEditLink(LoggedInInfo user, HttpServletRequest request) {
+    public String showWithEditLink(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, false, true));
         return "rx/SideLinksEditFavorites2";
     }
 
     @GetOrPostMapping("/carlosrx/ViewSideLinksEditFavorites2")
-    public String showWithEditLinkInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showWithEditLinkInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, true, true));
         return "carlosrx/SideLinksEditFavorites2";
     }
 
     @GetOrPostMapping("/rx/ViewSideLinksNoEditFavorites")
-    public String showFavorites(LoggedInInfo user, HttpServletRequest request) {
+    public String showFavorites(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, false, false));
         return "rx/SideLinksNoEditFavorites";
     }
 
     @GetOrPostMapping("/carlosrx/ViewSideLinksNoEditFavorites")
-    public String showFavoritesInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showFavoritesInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, true, false));
         return "carlosrx/SideLinksNoEditFavorites";
     }
 
     @GetOrPostMapping("/rx/ViewSideLinksNoEditFavorites2")
-    public String showForOneRecord(LoggedInInfo user, HttpServletRequest request) {
+    public String showForOneRecord(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, false, false));
         return "rx/SideLinksNoEditFavorites2";
     }
 
     @GetOrPostMapping("/carlosrx/ViewSideLinksNoEditFavorites2")
-    public String showForOneRecordInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showForOneRecordInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         requirePatient(user, request);
+        model.addAttribute("rxSideMenu", sideMenuAssembler.assemble(user, request, true, false));
         return "carlosrx/SideLinksNoEditFavorites2";
     }
 

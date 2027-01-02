@@ -94,15 +94,22 @@ class ConfiguredReportPagesJspIntegrationTest {
 
     @Test
     void shouldAskForTheFilters_withTheFirstOneTicked() throws Exception {
-        Document page = draw(server.open("/report/ViewReportFilter").parameter("id", "7"), "en");
+        JspRenderServer.RenderedPage response = server.open("/report/ViewReportFilter").parameter("id", "7")
+                .header("Accept-Language", "en")
+                .render(ConfiguredReportPagesJspIntegrationTest::signIn)
+                .assertOk();
+        Document page = response.document();
 
         assertThat(page.select("th").text()).isEqualTo(NAME);
         assertThat(page.select("input[type=checkbox]").eachAttr("name")).containsExactly("filter_1", "filter_2");
         assertThat(page.select("input[type=checkbox][checked]").eachAttr("name")).containsExactly("filter_1");
         assertThat(page.select("form tr td:nth-child(2)").eachText()).containsExactly("FAKE <b>first</b>", "FAKE second");
-        // The script belongs to the configuration of the report and finds the form by its name.
         assertThat(page.select("form[name=baseurl]")).hasSize(1);
-        assertThat(page.select("body script").last().data()).contains(SCRIPT).doesNotContain("null");
+        // Stored filter JavaScript is no longer emitted inline so strict CSP script-src 'self' holds.
+        assertThat(response.header("Content-Security-Policy").orElse(""))
+                .contains("script-src 'self'; script-src-attr 'none'");
+        assertThat(page.select("script:not([src])")).isEmpty();
+        assertThat(response.body()).doesNotContain(SCRIPT);
     }
 
     @ParameterizedTest

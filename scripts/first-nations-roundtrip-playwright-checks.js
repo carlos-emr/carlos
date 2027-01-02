@@ -89,7 +89,7 @@ async function workflow(s) {
     await form.locator('select[name="search_mode"]').selectOption('search_band_number');
     await keyword.fill(number);await ui.clickAndAwaitReload(page,form.locator('input[type="submit"]').first());
     await h.assertNotErrorPage(page,'native saved band-number search');
-    const ids=(await page.locator('a[title="Master Demographic File"]').allTextContents()).map(text=>text.trim()).filter(text=>/^\d+$/.test(text));
+    const ids=(await page.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents()).map(text=>text.trim()).filter(text=>/^\d+$/.test(text));
     if(page!==s.schedule&&page!==s.search)await page.close();return ids;
   }
   await s.step('native valid status entry selects its configured community and family fields, then saves and reopens exactly',async()=>{

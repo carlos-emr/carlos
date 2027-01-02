@@ -129,8 +129,8 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             assertThat(descField.hasAttr("size")).isFalse();
             assertThat(descField.hasAttr("maxlength")).isFalse();
 
-            // Exact detached-delete onclick on provider remove link
-            assertThat(html.select("#assignedProviders88 a[onclick=\"removeProvFromHrm('301', '88'); return false;\"]"))
+            // Delegated remove action on provider remove link
+            assertThat(html.select("#assignedProviders88 a[data-on-click='hrm.removeProvider'][data-mapping-id='301'][data-report-id='88']"))
                     .hasSize(1);
 
             // PDF renders via same-origin iframe with disposition=inline, zero object/embed
@@ -299,8 +299,10 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             // An assignment does not always settle the recipient, so the notice must name the button as well.
             assertThat(notice.text()).contains("addressed this report to " + named + ". ")
                     .contains("If this message is still here afterwards, select the button below.");
-            assertThat(notice.selectFirst("button").attr("onclick"))
-                    .isEqualTo("carlosHrmDismissUnknownRecipient('88'); return false;");
+            assertThat(notice.selectFirst("button").attr("data-on-click"))
+                    .isEqualTo("hrm.dismissUnknownRecipient");
+            assertThat(notice.selectFirst("button").attr("data-report-id"))
+                    .isEqualTo("88");
             assertThat(notice.selectFirst("button").hasAttr("hidden")).isEqualTo(withoutProvider);
         }
     }
@@ -473,7 +475,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             assertThat(rawBody).doesNotContain("<!DOCTYPE");
             assertThat(rawBody).doesNotContain("<html");
             assertThat(rawBody).doesNotContain("<form");
-            assertThat(rawBody).contains("carlosHrmPrintReport('88')");
+            assertThat(rawBody).contains("data-on-click=\"hrm.print\"").contains("data-report-id=\"88\"");
 
             Document html = page.document();
             assertThat(html.getElementById("msgBtn_88").hasAttr("disabled")).isTrue();
@@ -684,8 +686,10 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
                 req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
-            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("onclick"))
-                    .containsExactly("carlosHrmDetachReport('88'); return false;");
+            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("data-on-click"))
+                    .containsExactly("hrm.detachReport");
+            assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("data-report-id"))
+                    .containsExactly("88");
             assertThat(html.select("#carlos-hrm-similar-notice88 li")).hasSize(linked ? 2 : 0);
         }
     }
@@ -709,7 +713,8 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
             assertThat(notice.text()).contains(text);
             assertThat(notice.select("button")).hasSize(chart.isEmpty() ? 0 : 1).allSatisfy(button -> {
-                assertThat(button.attr("onclick")).isEqualTo("carlosHrmFileWithOtherVersion('88', this); return false;");
+                assertThat(button.attr("data-on-click")).isEqualTo("hrm.fileWithOtherVersion");
+                assertThat(button.attr("data-report-id")).isEqualTo("88");
                 assertThat(button.attr("data-demographic-no")).isEqualTo(chart);
                 assertThat(button.attr("data-demographic-name")).isEqualTo(name);
             });

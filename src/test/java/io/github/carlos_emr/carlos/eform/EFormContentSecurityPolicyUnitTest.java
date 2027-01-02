@@ -36,7 +36,8 @@ class EFormContentSecurityPolicyUnitTest {
 
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform", page + ".jsp"));
         assertThat(jsp)
-                .contains("response.setHeader(\"Content-Security-Policy\", EFormContentSecurityPolicy.RENDERED_FORM);")
+                .contains("response.setHeader(\"Content-Security-Policy\","
+                        + " io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy.RENDERED_FORM);")
                 .doesNotContain("script-src");
     }
 

@@ -67,40 +67,48 @@ public class RxPharmacyController {
     }
 
     @GetMapping(path = "/rx/managePharmacy", params = "!method")
-    public String showPharmacies(Model model) {
-        model.addAttribute("pharmacies", pharmacies.getPharmacies());
+    public String showPharmacies(LoggedInInfo user, HttpServletRequest request, Model model) {
+        var list = pharmacies.getPharmacies();
+        model.addAttribute("pharmacies", list);
+        model.addAttribute("page", RxPharmacyViewModelAssembler.selectView(securityInfoManager, user, request, list, "/rx"));
         return "rx/SelectPharmacy2";
     }
 
     @GetMapping(path = "/carlosrx/managePharmacy", params = "!method")
-    public String showPharmaciesInCarlosRx(Model model) {
-        model.addAttribute("pharmacies", pharmacies.getPharmacies());
+    public String showPharmaciesInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
+        var list = pharmacies.getPharmacies();
+        model.addAttribute("pharmacies", list);
+        model.addAttribute("page", RxPharmacyViewModelAssembler.selectView(securityInfoManager, user, request, list, "/carlosrx"));
         return "carlosrx/SelectPharmacy2";
     }
 
     @GetMapping("/rx/ViewManagePharmacy2")
-    public String showEditor(LoggedInInfo user, HttpServletRequest request) {
+    public String showEditor(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "w");
+        model.addAttribute("page", RxPharmacyViewModelAssembler.modalView(request, "/rx", false));
         return "rx/ManagePharmacy2";
     }
 
     @GetMapping("/carlosrx/ViewManagePharmacy2")
-    public String showEditorInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showEditorInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "w");
+        model.addAttribute("page", RxPharmacyViewModelAssembler.modalView(request, "/carlosrx", false));
         return "carlosrx/ManagePharmacy2";
     }
 
     @GetMapping("/rx/ViewViewPharmacy")
     @RequiresPrivilege("_rx")
-    public String showDetails(LoggedInInfo user, HttpServletRequest request) {
+    public String showDetails(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "r");
+        model.addAttribute("page", RxPharmacyViewModelAssembler.modalView(request, "/rx", true));
         return "rx/ViewPharmacy";
     }
 
     @GetMapping("/carlosrx/ViewViewPharmacy")
     @RequiresPrivilege("_rx")
-    public String showDetailsInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showDetailsInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "r");
+        model.addAttribute("page", RxPharmacyViewModelAssembler.modalView(request, "/carlosrx", true));
         return "carlosrx/ViewPharmacy";
     }
 

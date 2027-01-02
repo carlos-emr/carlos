@@ -80,10 +80,12 @@ class RxAllergyControllerUnitTest extends CarlosUnitTestBase {
     private final AllergenSearchService allergens = mock(AllergenSearchService.class);
     private final RxPatientData.Patient patient = mock(RxPatientData.Patient.class);
     private final RxAllergyController controller =
-            new RxAllergyController(rights, allergies, warnings, allergens, new AllergyComposer());
+            new RxAllergyController(rights, allergies, warnings, allergens, new AllergyComposer(),
+                    mock(io.github.carlos_emr.carlos.prescript.web.RxAllergyPageViewModelAssembler.class));
 
     @BeforeEach
     void setUp() {
+        registerMock(SecurityInfoManager.class, rights);
         when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         when(rights.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -95,6 +97,7 @@ class RxAllergyControllerUnitTest extends CarlosUnitTestBase {
         PageServletFixture.signIn(request.getSession());
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(PATIENT);
+        bean.setProviderNo("999998");
         RxSessionBeanResolver.register(request.getSession(), bean);
         request.setAttribute(RxSessionBeanResolver.PATIENT_REQUEST_ATTRIBUTE, patient);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
@@ -374,9 +377,11 @@ class RxAllergyControllerUnitTest extends CarlosUnitTestBase {
             settings.setProperty("allergies.flat_results", String.valueOf(flat));
             try {
                 Model model = new ExtendedModelMap();
+                MockHttpServletRequest request = new MockHttpServletRequest();
+                openPrescriptions(request);
 
-                controller.searchAllergens(new RxAllergySearchForm("FAKE", false, false, false, false), model,
-                        new MockHttpServletResponse());
+                controller.searchAllergens(new RxAllergySearchForm("FAKE", false, false, false, false),
+                        userOf(request), request, model, new MockHttpServletResponse());
 
                 assertThat(model.getAttribute("flatResults")).isEqualTo(flat);
             } finally {

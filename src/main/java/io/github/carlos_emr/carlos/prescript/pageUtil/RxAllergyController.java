@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.service.AllergenSearchService;
 import io.github.carlos_emr.carlos.prescript.service.RxAllergyService;
 import io.github.carlos_emr.carlos.prescript.service.RxAllergyWarningService;
+import io.github.carlos_emr.carlos.prescript.web.RxAllergyPageViewModelAssembler;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -71,34 +72,53 @@ public class RxAllergyController {
     private final RxAllergyWarningService allergyWarnings;
     private final AllergenSearchService allergens;
     private final AllergyComposer allergyComposer;
+    private final RxAllergyPageViewModelAssembler viewModelAssembler;
 
     public RxAllergyController(SecurityInfoManager securityInfoManager, RxAllergyService allergies,
             RxAllergyWarningService allergyWarnings, AllergenSearchService allergens,
-            AllergyComposer allergyComposer) {
+            AllergyComposer allergyComposer, RxAllergyPageViewModelAssembler viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.allergies = allergies;
         this.allergyWarnings = allergyWarnings;
         this.allergens = allergens;
         this.allergyComposer = allergyComposer;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @GetMapping(path = "/rx/showAllergy", params = "!method")
     @RequiresPrivilege("_allergy")
     public String showAllergies(LoggedInInfo user, HttpServletRequest request) {
-        return openPatient(user, request) ? "rx/ShowAllergies2" : "error/errorpage";
+        return showAllergiesPage(user, request, false);
     }
 
     @GetMapping(path = "/carlosrx/allergies", params = "!method")
     @RequiresPrivilege("_allergy")
     public String showAllergiesInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
-        return openPatient(user, request) ? "carlosrx/ShowAllergies2" : "error/errorpage";
+        return showAllergiesPage(user, request, true);
     }
 
-    /** @return whether the request names a patient that exists */
-    private boolean openPatient(LoggedInInfo user, HttpServletRequest request) {
+    private String showAllergiesPage(LoggedInInfo user, HttpServletRequest request, boolean carlosRx) {
+        RxPatientData.Patient patient = openPatient(user, request);
+        if (patient == null) {
+            return "error/errorpage";
+        }
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r");
+        if (bean == null || !bean.isValid()) {
+            return carlosRx ? errorStatus(HttpStatus.FORBIDDEN) : "redirect:" + LocalAddress.of("/rx/error.html");
+        }
+        request.setAttribute("page", viewModelAssembler.assembleList(user, patient, request, carlosRx));
+        return carlosRx ? "carlosrx/ShowAllergies2" : "rx/ShowAllergies2";
+    }
+
+    private static String errorStatus(HttpStatus status) {
+        throw new ResponseStatusException(status);
+    }
+
+    /** @return the opened patient, or {@code null} when none is named or found */
+    private RxPatientData.Patient openPatient(LoggedInInfo user, HttpServletRequest request) {
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         if (demographicNo == RxSessionBeanResolver.NOT_REQUESTED) {
-            return false;
+            return null;
         }
         if (demographicNo == RxSessionBeanResolver.INVALID) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -107,14 +127,15 @@ public class RxAllergyController {
         // patient whom the user may not see is not opened.
         RxRequestedPatientAccess.requirePatient(securityInfoManager, user, demographicNo, "_allergy", "r");
         RxSessionBeanResolver.activate(request, demographicNo, user.getLoggedInProviderNo());
-        return RxSessionBeanResolver.resolvePatient(request, demographicNo) != null;
+        return RxSessionBeanResolver.resolvePatient(request, demographicNo);
     }
 
     @PostMapping("/rx/inactivateAllergy")
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String inactivateAllergy(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
-        inactivate(allergyId, user, request);
+        RxPatientData.Patient patient = inactivate(allergyId, user, request);
+        request.setAttribute("page", viewModelAssembler.assembleList(user, patient, request, false));
         return "rx/ShowAllergies2";
     }
 
@@ -122,23 +143,26 @@ public class RxAllergyController {
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String inactivateAllergyInCarlosRx(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
-        inactivate(allergyId, user, request);
+        RxPatientData.Patient patient = inactivate(allergyId, user, request);
+        request.setAttribute("page", viewModelAssembler.assembleList(user, patient, request, true));
         return "carlosrx/ShowAllergies2";
     }
 
-    private void inactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
+    private RxPatientData.Patient inactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
         RxPatientData.Patient patient = openedPatient(request, SecurityInfoManager.UPDATE);
         if (!allergies.inactivateAllergy(patient.getDemographicNo(), allergyId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         log(LogConst.DELETE, allergyId, patient, user, request);
+        return patient;
     }
 
     @PostMapping("/rx/reactivateAllergy")
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String reactivateAllergy(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
-        reactivate(allergyId, user, request);
+        RxPatientData.Patient patient = reactivate(allergyId, user, request);
+        request.setAttribute("page", viewModelAssembler.assembleList(user, patient, request, false));
         return "rx/ShowAllergies2";
     }
 
@@ -146,16 +170,18 @@ public class RxAllergyController {
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String reactivateAllergyInCarlosRx(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
-        reactivate(allergyId, user, request);
+        RxPatientData.Patient patient = reactivate(allergyId, user, request);
+        request.setAttribute("page", viewModelAssembler.assembleList(user, patient, request, true));
         return "carlosrx/ShowAllergies2";
     }
 
-    private void reactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
+    private RxPatientData.Patient reactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
         RxPatientData.Patient patient = openedPatient(request, SecurityInfoManager.UPDATE);
         if (!allergies.reactivateAllergy(user, patient, findAllergy(patient, allergyId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         log("Activate", allergyId, patient, user, request);
+        return patient;
     }
 
     /** A POST although it only reads: the patient and the drug do not belong into the logs of addresses. */
@@ -171,31 +197,38 @@ public class RxAllergyController {
 
     @GetOrPostMapping("/rx/searchAllergy")
     @RequiresPrivilege("_allergy")
-    public String searchAllergens(@ModelAttribute RxAllergySearchForm form, Model model,
-            HttpServletResponse response) {
-        addAllergens(form, model, response);
-        return "rx/ChooseAllergy2";
+    public String searchAllergens(@ModelAttribute RxAllergySearchForm form, LoggedInInfo user,
+            HttpServletRequest request, Model model, HttpServletResponse response) {
+        return addAllergens(form, user, request, model, response, false);
     }
 
     @GetOrPostMapping("/carlosrx/searchAllergy")
     @RequiresPrivilege("_allergy")
-    public String searchAllergensInCarlosRx(@ModelAttribute RxAllergySearchForm form, Model model,
-            HttpServletResponse response) {
-        addAllergens(form, model, response);
-        return "carlosrx/ChooseAllergy2";
+    public String searchAllergensInCarlosRx(@ModelAttribute RxAllergySearchForm form, LoggedInInfo user,
+            HttpServletRequest request, Model model, HttpServletResponse response) {
+        return addAllergens(form, user, request, model, response, true);
     }
 
-    private void addAllergens(RxAllergySearchForm form, Model model, HttpServletResponse response) {
+    private String addAllergens(RxAllergySearchForm form, LoggedInInfo user, HttpServletRequest request,
+            Model model, HttpServletResponse response, boolean carlosRx) {
         if (form.searchString() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r");
+        if (bean == null || !bean.isValid()) {
+            return "redirect:" + LocalAddress.of(carlosRx ? "/carlosrx/error.html" : "/rx/error.html");
         }
         AllergenSearchService.Allergens found = allergens.search(form.searchString(), form.categories());
         if (found == null) {
             // The page says it in words. The list of the allergies loads only the results and reads the status.
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
+        boolean flatResults = CarlosProperties.getInstance().isPropertyActive("allergies.flat_results");
         model.addAttribute("allergens", found);
-        model.addAttribute("flatResults", CarlosProperties.getInstance().isPropertyActive("allergies.flat_results"));
+        model.addAttribute("flatResults", flatResults);
+        model.addAttribute("page", viewModelAssembler.assembleSearch(
+                user, bean.getDemographicNo(), found, flatResults, request, carlosRx));
+        return carlosRx ? "carlosrx/ChooseAllergy2" : "rx/ChooseAllergy2";
     }
 
     @PostMapping("/rx/addReaction")
@@ -203,9 +236,7 @@ public class RxAllergyController {
     public String showReactionForm(@RequestParam(name = "ID", required = false) String drugrefId,
             @RequestParam int type, @ModelAttribute RxReactionForm form, LoggedInInfo user, HttpServletRequest request,
             Model model) {
-        addAllergen(drugrefId, type, form, model);
-        model.addAttribute("original", findOriginal(form.allergyToArchive(), user, request));
-        return "rx/AddReaction2";
+        return buildReactionForm(drugrefId, type, form, user, request, model, false);
     }
 
     @PostMapping("/carlosrx/addReaction")
@@ -213,16 +244,35 @@ public class RxAllergyController {
     public String showReactionFormInCarlosRx(@RequestParam(name = "ID", required = false) String drugrefId,
             @RequestParam int type, @ModelAttribute RxReactionForm form, LoggedInInfo user, HttpServletRequest request,
             Model model) {
-        addAllergen(drugrefId, type, form, model);
-        model.addAttribute("original", findOriginal(form.allergyToArchive(), user, request));
-        return "carlosrx/AddReaction2";
+        return buildReactionForm(drugrefId, type, form, user, request, model, true);
     }
 
-    private static void addAllergen(String drugrefId, int type, RxReactionForm form, Model model) {
+    private String buildReactionForm(String drugrefId, int type, RxReactionForm form, LoggedInInfo user,
+            HttpServletRequest request, Model model, boolean carlosRx) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_allergy", "r");
+        if (bean == null || !bean.isValid()) {
+            return "redirect:" + LocalAddress.of(carlosRx ? "/carlosrx/error.html" : "/rx/error.html");
+        }
+        RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo());
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String normalizedAtc = AllergyAtcClass.classCode(form.atc());
+        Allergy original = findOriginal(form.allergyToArchive(), user, request);
+        addAllergen(drugrefId, type, form, normalizedAtc, model);
+        model.addAttribute("original", original);
+        model.addAttribute("page", viewModelAssembler.assembleReaction(
+                user, patient, drugrefId, type, form.name(), normalizedAtc,
+                form.allergyToArchive(), original, request, carlosRx));
+        return carlosRx ? "carlosrx/AddReaction2" : "rx/AddReaction2";
+    }
+
+    private static void addAllergen(String drugrefId, int type, RxReactionForm form, String normalizedAtc,
+            Model model) {
         model.addAttribute("drugrefId", drugrefId);
         model.addAttribute("type", type);
         model.addAttribute("name", form.name());
-        model.addAttribute("atc", AllergyAtcClass.classCode(form.atc()));
+        model.addAttribute("atc", normalizedAtc);
         model.addAttribute("allergyToArchive", form.allergyToArchive());
     }
 
@@ -257,7 +307,10 @@ public class RxAllergyController {
             response.setHeader("X-Allergy-Invalid-Field", refusedField);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
         String fingerprint = AllergySaveTokens.fingerprint(drugrefId, String.valueOf(type), form.toString());
         AllergySaveTokens.Claim claim = AllergySaveTokens.claim(session, form.saveToken(), fingerprint);
         if (claim == AllergySaveTokens.Claim.ALREADY_SAVED) {

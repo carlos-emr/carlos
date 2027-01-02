@@ -28,175 +28,87 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_rx");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
-
-
-
-
-<c:set var="ctx" value="${pageContext.request.contextPath}"/>
-
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <title>Medication history</title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/carlosrx/styles.css">
-<link rel="stylesheet" href="<%= request.getContextPath() %>/carlosrx/forms.css">
+    <carlos:stylesheet href="/carlosrx/styles.css"/>
+    <carlos:stylesheet href="/carlosrx/forms.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/displayMedHistory.js" defer="defer"/>
 </head>
 <body>
-<%
-    try {
-        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-        String randomId = request.getParameter("randomId");
-        randomId = randomId != null ? randomId.trim() : null;
-        boolean renderedHistory = false;
-        if (bean != null && randomId != null && randomId.matches("\\d+")) {
-            try {
-                // A custom rename in another window advances the sequence without replacing
-                // the card. Snapshot under the edit lock, then query outside that lock.
-                RxPrescriptionData.Prescription rx;
-                synchronized (bean) {
-                    RxPrescriptionData.Prescription current = bean.getStashItem2(Integer.parseInt(randomId));
-                    rx = current == null ? null : current.copyForCalculation();
-                }
-                String revision = request.getParameter("draftRevision");
-                if (rx != null && revision != null && revision.equals(rx.getDraftRevision())
-                        && Integer.toString(rx.getCalculationSequence()).equals(request.getParameter("calculationAck"))) {
-                    // Resolve the heading and examples from one card in this request. A session-wide
-                    // previous-instructions list can be overwritten by another tab for this patient.
-                    String drugName = rx.getPrescribingName();
-                    List<HashMap<String, String>> listMedHistory = RxUtil.getPreviousInstructions(rx,
-                            bean.getDemographicNo(), LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-                    renderedHistory = true;
-%>
-
-<button type="button" class="rx-link"
-   onclick="parent.mb.hide();"><img
-        src="${carlos:forHtmlAttribute(ctx)}/images/close.png" border="0" alt="Close" TITLE="Close"
-        style="position: absolute; top: 0.5em; right: 0.5em; "></button>
-<br/><br/>
-<table class="mhTable">
-    <tr>
-        <th colspan="3"
-            style="text-align: center; font-style:normal;font-weight:bold;margin:0;font-family:sans-serif;font-size:80%"><carlos:encode value='<%= drugName %>' context="html"/> Rx
-            Examples
-        </th>
-    </tr>
-    <tr>
-        <td style="text-align: center">Instruction</td>
-        <td style="text-align: center">Special Instruction</td>
-    </tr>
-    <%
-        int i = 0;
-        // Rows rendered, NOT entries iterated: an entry whose instruction and special
-        // instruction are both blank renders no row at all, so a list of those would
-        // leave a header with nothing under it -- which is "the modal shows nothing"
-        // from where the prescriber sits.
-        int renderedRows = 0;
-        for (HashMap<String, String> hm : listMedHistory) {
-            String ins = hm.get("instruction");
-            String specIns = hm.get("special_instruction");
-            Boolean instructionExist = false;
-            Boolean specialInstructionExist = false;
-            if (ins != null && !ins.equalsIgnoreCase("null") && ins.trim().length() > 0) {
-                instructionExist = true;
-            }
-            if (specIns != null && !specIns.equalsIgnoreCase("null") && specIns.trim().length() > 0) {
-                specialInstructionExist = true;
-            }
-    %>
-    <%if (instructionExist && specialInstructionExist) {%>
-    <tr>
-        <td><button type="button" class="rx-link" id="mhInst_<%=i%>"
-                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.addSpecialInstruction(document.getElementById('mhSpecInst_<%=i%>').textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></button></td>
-        <td><button type="button" class="rx-link" id="mhSpecInst_<%=i%>"
-                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></button></td>
-    </tr>
-    <%} else if (instructionExist && !specialInstructionExist) {%>
-    <tr>
-        <td><button type="button" class="rx-link"
-                                     onclick="parent.addInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= ins %>' context="html"/></button></td>
-        <td>&nbsp;</td>
-    </tr>
-    <%} else if (!instructionExist && specialInstructionExist) {%>
-    <tr>
-        <td>&nbsp;</td>
-        <td><button type="button" class="rx-link"
-                                     onclick="parent.addSpecialInstruction(this.textContent,'<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>');parent.mb.hide();"><carlos:encode value='<%= specIns %>' context="html"/></button></td>
-    </tr>
-    <%}%>
-    <%
-                    if (instructionExist || specialInstructionExist) {
-                        renderedRows++;
-                    }
-                    i++;
-                }
-                if (renderedRows == 0) {
-    %>
-    <tr>
-        <td colspan="2"
-            style="text-align: center; font-style:normal;font-family:sans-serif;font-size:80%;padding:0.75em;">
-            No previous instructions recorded for this medication.
-        </td>
-    </tr>
-    <%
-                }
-    %>
-</table>
-    <%
-                } // end if (rx != null)
-            } catch (NumberFormatException ignored) {
-                // Out-of-range digit strings render the empty state below.
-            }
-        } // end if (bean != null && randomId != null && randomId.matches("\\d+"))
-
-        if (!renderedHistory) {
-    %>
-<button type="button" class="rx-link"
-   onclick="parent.mb.hide();"><img
-        src="${carlos:forHtmlAttribute(ctx)}/images/close.png" border="0" alt="Close" TITLE="Close"
-        style="position: absolute; top: 0.5em; right: 0.5em; "></button>
-<br/><br/>
-<div class="mhTable" style="font-style:normal;font-family:sans-serif;font-size:80%;padding:1em;">
-    Medication history is unavailable.
-</div>
-    <%
-        }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Medication history unavailable ({})", e.getClass().getSimpleName());
-            response.setStatus(500);
-    %>
-    <div role="alert">Medication history is unavailable.</div>
-    <button type="button" class="rx-link" onclick="parent.mb.hide();">Close</button>
-    <%
-        }
-    %>
+<c:choose>
+    <c:when test="${page.serverError}">
+        <div role="alert">Medication history is unavailable.</div>
+        <button type="button" class="rx-link" data-on-click="med-history.close">Close</button>
+    </c:when>
+    <c:when test="${page.renderedHistory}">
+        <button type="button" class="rx-link" data-on-click="med-history.close"><img
+                src="${pageContext.request.contextPath}/images/close.png" border="0" alt="Close" title="Close"
+                style="position: absolute; top: 0.5em; right: 0.5em;"/></button>
+        <br/><br/>
+        <table class="mhTable">
+            <tr>
+                <th colspan="3"
+                    style="text-align: center; font-style:normal;font-weight:bold;margin:0;font-family:sans-serif;font-size:80%"><carlos:encode value="${page.drugName}"/> Rx Examples
+                </th>
+            </tr>
+            <tr>
+                <td style="text-align: center">Instruction</td>
+                <td style="text-align: center">Special Instruction</td>
+            </tr>
+            <c:forEach var="row" items="${page.rows}">
+                <tr>
+                    <c:choose>
+                        <c:when test="${row.hasInstruction and row.hasSpecialInstruction}">
+                            <td><button type="button" class="rx-link" id="mhInst_${carlos:forHtmlAttribute(row.rowIndex)}"
+                                        data-on-click="med-history.select-instruction"
+                                        data-random-id="${carlos:forHtmlAttribute(page.randomId)}"
+                                        data-special-id="mhSpecInst_${carlos:forHtmlAttribute(row.rowIndex)}"><carlos:encode value="${row.instruction}"/></button></td>
+                            <td><button type="button" class="rx-link" id="mhSpecInst_${carlos:forHtmlAttribute(row.rowIndex)}"
+                                        data-on-click="med-history.select-special"
+                                        data-random-id="${carlos:forHtmlAttribute(page.randomId)}"><carlos:encode value="${row.specialInstruction}"/></button></td>
+                        </c:when>
+                        <c:when test="${row.hasInstruction}">
+                            <td><button type="button" class="rx-link"
+                                        data-on-click="med-history.select-instruction"
+                                        data-random-id="${carlos:forHtmlAttribute(page.randomId)}"><carlos:encode value="${row.instruction}"/></button></td>
+                            <td>&nbsp;</td>
+                        </c:when>
+                        <c:when test="${row.hasSpecialInstruction}">
+                            <td>&nbsp;</td>
+                            <td><button type="button" class="rx-link"
+                                        data-on-click="med-history.select-special"
+                                        data-random-id="${carlos:forHtmlAttribute(page.randomId)}"><carlos:encode value="${row.specialInstruction}"/></button></td>
+                        </c:when>
+                    </c:choose>
+                </tr>
+            </c:forEach>
+            <c:if test="${not page.hasVisibleRows}">
+                <tr>
+                    <td colspan="2"
+                        style="text-align: center; font-style:normal;font-family:sans-serif;font-size:80%;padding:0.75em;">
+                        No previous instructions recorded for this medication.
+                    </td>
+                </tr>
+            </c:if>
+        </table>
+    </c:when>
+    <c:otherwise>
+        <button type="button" class="rx-link" data-on-click="med-history.close"><img
+                src="${pageContext.request.contextPath}/images/close.png" border="0" alt="Close" title="Close"
+                style="position: absolute; top: 0.5em; right: 0.5em;"/></button>
+        <br/><br/>
+        <div class="mhTable" style="font-style:normal;font-family:sans-serif;font-size:80%;padding:1em;">
+            Medication history is unavailable.
+        </div>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

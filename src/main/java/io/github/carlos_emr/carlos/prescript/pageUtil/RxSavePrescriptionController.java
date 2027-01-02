@@ -71,14 +71,16 @@ public class RxSavePrescriptionController {
     private final RxSubmissionReceiptService rxSubmissionReceiptService;
     private final RxSubmittedCardsValidator submittedCards;
     private final RxStashSaveService stashSaves;
+    private final RxSearchDrugViewModelAssembler searchDrugViewAssembler;
 
     RxSavePrescriptionController(SecurityInfoManager securityInfoManager,
             RxSubmissionReceiptService rxSubmissionReceiptService, RxSubmittedCardsValidator submittedCards,
-            RxStashSaveService stashSaves) {
+            RxStashSaveService stashSaves, RxSearchDrugViewModelAssembler searchDrugViewAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.rxSubmissionReceiptService = rxSubmissionReceiptService;
         this.submittedCards = submittedCards;
         this.stashSaves = stashSaves;
+        this.searchDrugViewAssembler = searchDrugViewAssembler;
     }
 
     /**
@@ -94,14 +96,14 @@ public class RxSavePrescriptionController {
     @PostMapping("/rx/writeScriptSaveAllDrugs")
     public String saveCards(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user)
             throws IOException {
-        return save(request, response, user) ? "rx/SearchDrug3" : null;
+        return save(request, response, user) ? searchDrugViewAssembler.prepareView(user, request, false) : null;
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/writeScriptSaveAllDrugs")
     public String saveCardsInCarlosRx(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user)
             throws IOException {
-        return save(request, response, user) ? "carlosrx/SearchDrug" : null;
+        return save(request, response, user) ? searchDrugViewAssembler.prepareView(user, request, true) : null;
     }
 
     /** @return {@code false} if the answer is written: a refusal, or the JSON that the page asked for */

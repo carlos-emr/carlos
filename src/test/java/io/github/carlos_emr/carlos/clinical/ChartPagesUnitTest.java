@@ -20,12 +20,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.List;
+
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController;
 import io.github.carlos_emr.carlos.common.OntarioMdController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationWindowController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationWindowController;
@@ -34,7 +42,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.Flowshee
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementSettingsController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.CalculatorController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterWindowController;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /** Chart pages that need no preparation: which right they ask for, and that the named patient's record has to be open. */
@@ -54,6 +64,19 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(ProgramManager2.class);
+        EchartDisplayPreferenceResolver preferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(any())).thenReturn(EchartDisplayPreferences.defaults());
+        Secuserrole doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        when(rights.getRoles(any())).thenReturn(List.of(doctor));
+        SecObjPrivilege notesGrant = new SecObjPrivilege();
+        notesGrant.setId(new SecObjPrivilegePrimaryKey("doctor", "_casemgmt.notes"));
+        notesGrant.setPrivilege("r");
+        SecObjPrivilegeDao privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(List.of("_casemgmt.notes"))).thenReturn(List.of(notesGrant));
         registerMock(NamedPatientAccess.class, new NamedPatientAccess(rights));
         pages = PageServletFixture.withRegisteredMocks(ChartWindowController.class, EncounterWindowController.class,
                 CalculatorController.class, ConsultationWindowController.class, ConsultationDirectoryController.class,
@@ -215,7 +238,7 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         assertThat(get("/common/OntarioMDRedirect").getStatus()).isEqualTo(403);
 
         grant("_admin", "r");
-        assertThat(get("/common/OntarioMDRedirect").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/OntarioMDRedirect.jsp");
+        assertThat(get("/common/OntarioMDRedirect").getRedirectedUrl()).endsWith("/viewOntarioMDId");
 
         when(rights.hasPrivilege(any(), eq("_eChart"), eq("r"), any())).thenReturn(false);
         assertThat(get("/common/OntarioMDRedirect").getStatus()).isEqualTo(403);

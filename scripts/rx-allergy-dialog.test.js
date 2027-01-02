@@ -255,35 +255,40 @@ test('a start date must exist on the calendar, as a year, a year and month, or a
     }
 });
 
-// The blur checks of the form itself, run as AddReaction2.jsp defines them.
+// The blur checks of the form itself, run as js/rx/addReaction.js defines them.
 test('the form warns about an impossible start date but not about an age it already held', () => {
-    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
-    const start = source.indexOf('function checkStartDate()');
-    const end = source.indexOf('</script>', start);
-    assert.ok(start >= 0 && end > start);
-    const script = source.slice(start, end);
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp'), 'utf8');
+    assert.match(jsp, /\/js\/rx\/addReaction\.js/);
+    assert.match(jsp, /data-on-blur="rx\.checkStartDate"/);
+    assert.match(jsp, /data-on-blur="rx\.checkAgeOfOnset"/);
+    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/addReaction.js'), 'utf8');
     const alerts = [];
+    const handlers = {};
     const field = (value, defaultValue) => ({ value, defaultValue, focus() {} });
-    const form = { startDate: field('', ''), ageOfOnset: field('', '') };
+    const win = {
+        CarlosAllergyDialog: dialogModule,
+        alert: (text) => alerts.push(text),
+    };
     const context = vm.createContext({
-        document: { forms: { RxAddAllergyForm: form } }, CarlosAllergyDialog: dialogModule,
-        alert: (text) => alerts.push(text), setTimeout: () => 0,
+        window: win,
+        document: { addEventListener() {} },
+        carlosPage: { start() {}, on(type, map) { handlers[type] = map; } },
+        setTimeout: () => 0,
     });
     vm.runInContext(script, context);
-    const warnings = (name, input, call) => {
+    const warnings = (action, input) => {
         alerts.length = 0;
-        form[name] = input;
-        vm.runInContext(call, context);
+        handlers.blur[action](input);
         return alerts.length;
     };
 
-    assert.equal(warnings('startDate', field('2024-02-30', ''), 'checkStartDate()'), 1, '30 February');
-    assert.equal(warnings('startDate', field('2024-02-29', ''), 'checkStartDate()'), 0, '29 February of a leap year');
-    assert.equal(warnings('startDate', field('2019', ''), 'checkStartDate()'), 0, 'a year');
-    assert.equal(warnings('startDate', field(' ', ''), 'checkStartDate()'), 0, 'no date');
-    assert.equal(warnings('ageOfOnset', field('abc', ''), 'checkAgeOfOnset()'), 1, 'typed text');
-    assert.equal(warnings('ageOfOnset', field('40s', '40s'), 'checkAgeOfOnset()'), 0, 'an imported age left as it was');
-    assert.equal(warnings('ageOfOnset', field('7', '40s'), 'checkAgeOfOnset()'), 0, 'a number');
+    assert.equal(warnings('rx.checkStartDate', field('2024-02-30', '')), 1, '30 February');
+    assert.equal(warnings('rx.checkStartDate', field('2024-02-29', '')), 0, '29 February of a leap year');
+    assert.equal(warnings('rx.checkStartDate', field('2019', '')), 0, 'a year');
+    assert.equal(warnings('rx.checkStartDate', field(' ', '')), 0, 'no date');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('abc', '')), 1, 'typed text');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('40s', '40s')), 0, 'an imported age left as it was');
+    assert.equal(warnings('rx.checkAgeOfOnset', field('7', '40s')), 0, 'a number');
 });
 
 test('a form rendered without a status region gets one, announced as an alert', async () => {
@@ -389,15 +394,14 @@ test('reportRequestFailure fills the page region as text and clearRequestFailure
     assert.equal(page.requestRegion.style.display, 'none');
 });
 
-// ShowAllergies2.jsp's own AJAX plumbing, run as the page defines it.
+// ShowAllergies2.jsp's AJAX plumbing, run as js/rx/showAllergies.js defines it.
 function loadAllergyPageScript() {
-    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp'), 'utf8');
-    const start = source.indexOf('function paramHasNKDA(');
-    const end = source.indexOf('//--> Check if search field is empty.', start);
-    assert.ok(start > 0 && end > start, 'ShowAllergies2.jsp AJAX helpers not found');
+    const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/showAllergies.js'), 'utf8');
+    const start = source.indexOf('var settings = {};');
+    const end = source.indexOf('carlosPage.start(', start);
+    assert.ok(start > 0 && end > start, 'showAllergies.js AJAX helpers not found');
     return source.slice(start, end)
-        .replace(/<%--[\s\S]*?--%>/g, '')
-        .replace(/\$\{ pageContext\.servletContext\.contextPath \}/g, '/carlos');
+        + '\nsettings = pageSettings;';
 }
 
 function allergyPageContext({ iNKDA = '0' } = {}) {
@@ -416,10 +420,19 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
     const context = {
         $,
         jQuery: (selector, html) => ({ length: String(html).includes(`data-target="${selector}"`) ? 1 : 0, selector }),
-        document: { forms: { searchAllergy2: { iNKDA: { value: iNKDA }, hasDrugAllergy: { value: 'false' } } } },
+        document: {
+            forms: { searchAllergy2: { iNKDA: { value: iNKDA }, hasDrugAllergy: { value: 'false' } } },
+            getElementById: () => null,
+            addEventListener() {},
+        },
         location: { reload() { calls.reloads++; } },
         alert: (message) => calls.alerts.push(message),
-        paramNKDA: 'name=No Known Drug Allergies',
+        encodeURIComponent,
+        pageSettings: {
+            addReactionUrl: '/carlos/rx/addReaction',
+            nkdaParam: 'name=No Known Drug Allergies',
+            checkNkda: true,
+        },
         CarlosAllergyDialog: {
             reportRequestFailure(url, status) { calls.reports.push({ url, status }); },
             clearRequestFailure() { calls.cleared++; },
@@ -466,15 +479,26 @@ test('a class shortcut opens the dialogue beside an active NKDA entry', () => {
 
 test('the class shortcuts take their class codes from AllergyAtcClass and post no fixed DrugRef id', () => {
     const rx = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx');
-    for (const page of ['ShowAllergies2.jsp', 'ChooseAllergy2.jsp']) {
+    const jsDir = path.join(__dirname, '../src/main/webapp/js/rx');
+    for (const [page, scriptName] of [['ShowAllergies2.jsp', 'showAllergies.js'], ['ChooseAllergy2.jsp', 'chooseAllergy.js']]) {
         const source = fs.readFileSync(path.join(rx, page), 'utf8');
+        const script = fs.readFileSync(path.join(jsDir, scriptName), 'utf8');
         // The ids the shortcuts used to post name other products in current DrugRef data (finding 215).
         assert.doesNotMatch(source, /44452|44159/, `${page} still posts a fixed DrugRef id`);
-        for (const shortcut of ['PENICILLINS', 'SULFONAMIDES']) {
-            for (const part of ['allergen', 'atcClass']) {
-                assert.ok(source.includes(`AllergyAtcClass.Shortcut.${shortcut}.${part}()`),
-                    `${page} does not render the ${shortcut} shortcut's ${part} from AllergyAtcClass`);
-            }
+        assert.doesNotMatch(script, /44452|44159/, `${scriptName} still posts a fixed DrugRef id`);
+        assert.match(source, /data-on-click="rx\.addPenicillinAllergy"/);
+        assert.match(source, /data-on-click="rx\.addSulfaAllergy"/);
+        assert.match(script, /settings\.penicillinAllergen/);
+        assert.match(script, /settings\.penicillinAtc/);
+        assert.match(script, /settings\.sulfaAllergen/);
+        assert.match(script, /settings\.sulfaAtc/);
+    }
+    const assembler = fs.readFileSync(path.join(__dirname,
+        '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxAllergyPageViewModelAssembler.java'), 'utf8');
+    for (const shortcut of ['PENICILLINS', 'SULFONAMIDES']) {
+        for (const part of ['allergen', 'atcClass']) {
+            const count = (assembler.split(`AllergyAtcClass.Shortcut.${shortcut}.${part}()`).length - 1);
+            assert.equal(count, 2, `RxAllergyPageViewModelAssembler must supply ${shortcut}.${part}() for both list and search`);
         }
     }
     // The dialogue form carries the class code, inside the form that rx-allergy-dialog.js posts whole.

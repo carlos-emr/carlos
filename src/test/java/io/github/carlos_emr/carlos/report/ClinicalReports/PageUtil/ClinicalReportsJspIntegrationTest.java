@@ -21,8 +21,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -73,6 +76,7 @@ class ClinicalReportsJspIntegrationTest {
     private static final String SECOND_KEY = "FAKE-key-2&amp;\"";
     /** The one patient the signed-in user may not open: every lookup is refused, as the manager refuses it. */
     private static final int LOCKED = 990901;
+    private static final ClinicalReportsViewModelAssembler ASSEMBLER = new ClinicalReportsViewModelAssembler();
 
     @TempDir
     static Path directory;
@@ -127,15 +131,16 @@ class ClinicalReportsJspIntegrationTest {
         for (Element form : removals) {
             assertThat(form.attr("method")).isEqualTo("post");
             assertThat(form.select("input[name=id]")).isEmpty();
-            Element submit = form.selectFirst("a");
-            assertThat(submit.attr("href")).isEqualTo("javascript:void(0);");
-            assertThat(submit.attr("onclick")).isEqualTo("this.closest('form').submit();");
+            Element submit = form.selectFirst("button[type=submit]");
+            assertThat(submit).isNotNull();
+            assertThat(submit.hasAttr("onclick")).isFalse();
+            assertThat(form.select("a[href^=javascript:]")).isEmpty();
         }
 
         Element clear = removals.get(0);
         assertThat(clear.attr("action")).isEqualTo(REMOVE_ALL_ACTION);
         assertThat(clear.select("input")).isEmpty();
-        assertThat(clear.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgClear"));
+        assertThat(clear.selectFirst("button[type=submit]").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgClear"));
 
         for (int i = 0; i < history.size(); i++) {
             Element delete = removals.get(i + 1);
@@ -146,7 +151,7 @@ class ClinicalReportsJspIntegrationTest {
             assertThat(keyInput.attr("name")).isEqualTo("key");
             // What the browser posts back is exactly the key the controller compares with getKey().
             assertThat(keyInput.val()).isEqualTo(i == 0 ? FIRST_KEY : SECOND_KEY);
-            assertThat(delete.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgDel"));
+            assertThat(delete.selectFirst("button[type=submit]").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgDel"));
             Element item = delete.parent();
             assertThat(item.tagName()).isEqualTo("li");
             assertThat(item.text()).startsWith(i == 0 ? "3 / 7" : "0 / 2");
@@ -211,8 +216,8 @@ class ClinicalReportsJspIntegrationTest {
         JspRenderServer.RenderedPage page = server.request(PAGE)
                 .header("Accept-Language", language)
                 .render(request -> {
-                    signIn(request, null);
                     request.setAttribute("clinicalReportUnknown", Boolean.TRUE);
+                    signIn(request, null);
                 })
                 .assertOk();
 
@@ -232,8 +237,8 @@ class ClinicalReportsJspIntegrationTest {
     void shouldShowNoUnknownReportWarning_unlessTheControllerFlaggedOne() throws Exception {
         Document plain = server.render(PAGE, request -> signIn(request, null)).assertOk().document();
         Document cleared = server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("clinicalReportUnknown", Boolean.FALSE);
+            signIn(request, null);
         }).assertOk().document();
 
         assertThat(plain.select("p.clinical-report-unknown")).isEmpty();
@@ -292,11 +297,11 @@ class ClinicalReportsJspIntegrationTest {
                 new Hashtable<>(Map.of("_demographic_no", "12", "_report_result", "false", "Reading", "10")),
                 new Hashtable<>(Map.of("_demographic_no", "11", "_report_result", "true", "Reading", text))));
         Document html = server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("showfields", new String[] {"lastName"});
             request.setAttribute("extraValues", List.of(Map.entry("Reading", "test")));
             request.setAttribute("list", rows);
             session.set(request.getSession());
+            signIn(request, null);
         }).assertOk().document();
 
         Element table = html.selectFirst("#results_table[data-carlos-table]");
@@ -319,10 +324,10 @@ class ClinicalReportsJspIntegrationTest {
             rows.add(new Hashtable<>(Map.of("_demographic_no", patient, "_report_result", "true")));
         }
         return server.render(PAGE, request -> {
-            signIn(request, null);
             request.setAttribute("showfields", new String[] {"lastName"});
             request.setAttribute("list", rows);
             session.set(request.getSession());
+            signIn(request, null);
         }).assertOk().document();
     }
 
@@ -359,6 +364,11 @@ class ClinicalReportsJspIntegrationTest {
         session.setAttribute("user", "999998");
         if (history != null) {
             session.setAttribute("ClinicalReports", history);
+        }
+        try {
+            request.setAttribute("page", ASSEMBLER.assemble(request, LoggedInInfo.getLoggedInInfoFromSession(request)));
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
         }
     }
 

@@ -133,6 +133,7 @@ io.github.carlos_emr.carlos.commn.web.ReferralDoctorDirectoryController	addressQ
 io.github.carlos_emr.carlos.commn.web.ReferralLabelController	doctor:int revision:long	-
 io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController	name:String providerKeyword:String query:String term:String	-
 io.github.carlos_emr.carlos.commn.web.SitesManageController	address:String bgColor:String city:String fax:String name:String phone:String postal:String providerIdFrom:Integer providerIdTo:Integer province:String shortName:String siteId:Integer status:Integer	-
+io.github.carlos_emr.carlos.common.OntarioMdController	keyword:String params:String	-
 io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController	id:String keyword:String	-
 io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController	active:String dashboardId:Integer dashboardRevision:String description:String name:String	-
 io.github.carlos_emr.carlos.dashboard.admin.DrilldownPatientsController	demographics:String dxUpdateICD9Code:String indicatorId:Integer patientIds:String	-
@@ -152,7 +153,7 @@ io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsControl
 io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController	contactRole:String contactType:String elementId:String elementName:String form:String keyword:String list:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddController	cardNo:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController	head:String records:List	-
-io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController	demo:Integer emergContact:String id:Integer linkingDemo:Integer notes:String origDemo:Integer relation:String remarks:Integer sdm:String	-
+io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController	demo:Integer demographic_no:String emergContact:String id:Integer linkingDemo:Integer name:String notes:String origDemo:Integer relation:String remarks:Integer sdm:String search_mode:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddressController	region:String term:String	-
 io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController	fnCommunity:String patient:String	-
 io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController	abnormal:String appointmentNo:String contentDateTime:String curUser:String docClass:String docCreator:String docDesc:String docFile:MultipartFile docPublic:String docSubClass:String docType:String documentNo:String extraReviewDoc:boolean extraReviewerId:String filedata:MultipartFile function:String functionId:String functionid:String html:String observationDate:String parentAjaxId:String receivedDate:String responsibleId:String restrictToProgram:boolean reviewDateTime:String reviewDoc:boolean reviewerId:String source:String sourceFacility:String	-
@@ -331,7 +332,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteI
 io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController	elementId:String propertyValue:String randomId:String specialInstruction:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController	body:String expectedDemographicNo:String sign:String	-
 io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController	copied:Integer ddl_provider:String favoriteIds:List share:String source:String	-
-io.github.carlos_emr.carlos.prescript.web.DrugInformationController	bN:String dIN:String gN:String	-
+io.github.carlos_emr.carlos.prescript.web.DrugInformationController	atcCode:String bN:String dIN:String demographicNo:String din:String divId:String gN:String qty:String randomId:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugReasonController	archiveReason:String codingSystem:String comments:String drugId:int jsonDxSearch:String primaryReasonFlag:boolean reasonId:int	-
 io.github.carlos_emr.carlos.prescript.web.DrugRecordController	drugForm:String id:String originalVersion:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController	fresh:boolean	-
@@ -364,14 +365,15 @@ io.github.carlos_emr.carlos.provider.web.ScheduleVisitController	appointmentNo:I
 io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController	demographic_no:String xml_Alert:List xml_Family_Social_History:List xml_Medication:List xml_Problem_List:List	-
 io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportController	key:String	-
 io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportExportController	exportToken:String id:String key:String	-
+io.github.carlos_emr.carlos.report.gate.AgeSexReportController	providerview:String reportAction:String xml_appointment_date:String xml_vdate:String	-
 io.github.carlos_emr.carlos.report.gate.ChartHistoryController	demographicNo:String limit1:String limit2:String	-
 io.github.carlos_emr.carlos.report.gate.ConfiguredReportController	id:int	-
-io.github.carlos_emr.carlos.report.gate.OntarioReportController	requestId:String	-
+io.github.carlos_emr.carlos.report.gate.OntarioReportController	limit1:String limit2:String numMonth:String proNo:String providerview:String reportAction:String requestId:String xml_appointment_date:String xml_vdate:String	-
 io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController	date_from:String date_to:String provider_no:String	-
 io.github.carlos_emr.carlos.report.gate.ReportDaySheetController	displayedAppointment:List displayedAppointmentCount:String dsmode:String eTime:String edate:String orderby:String provider_no:String rosteredStatus:boolean sTime:String sdate:String	-
 io.github.carlos_emr.carlos.report.gate.ReportFormController	id:int name:String undelete:boolean	-
 io.github.carlos_emr.carlos.report.gate.ReportFormFieldsController	caption:String id:int name:String nameSelected:int save:String selConfig:Integer selField:List selTable:String tableName:String target:int	-
-io.github.carlos_emr.carlos.report.gate.ReportProvidersController	providerId:String role:String	-
+io.github.carlos_emr.carlos.report.gate.ReportProvidersController	action:String providerId:String role:String	-
 io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportController	abnormalCheckbox:List endDateA:String endDateB:List endDateC:List endDateD:List exactly:List frequencyCheckbox:List guidelineB:List guidelineCheckbox:List lessThan:List lowerBound:List moreThan:List patientSeenCheckbox:String startDateA:String startDateB:List startDateC:List startDateD:List upperBound:List value(CDMgroup):String	-
 io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController	action:String provider:List	-
 io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController	age:String ageStyle:String asofDate:String demoIds:String endYear:String firstName:String lastName:String orderBy:String patientStatus:String[] providerNo:String[] queryFavourite:List queryName:String resultNum:String rosterStatus:String[] savedQuery:Integer select:String[] setName:String sex:String startYear:String	-
@@ -385,7 +387,7 @@ io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleController	endDate:Str
 io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleFavouriteController	favoriteName:String id:Integer newQuery:String query:String	-
 io.github.carlos_emr.carlos.report.pageUtil.UsageReportController	endDate:String providerNo:String startDate:String	-
 io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController	groupName:String tid:List	-
-io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController	done:String opentext:String templateFile:MultipartFile templateid:String uuid:String xmltext:String	-
+io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController	done:String opentext:String templateFile:MultipartFile templateid:String templateviewid:String uuid:String xmltext:String	-
 io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController	resultIndex:String resultToken:String templateId:String templateid:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController	alternate:String avail_hour:String avail_hourB:String available:String day_of_week:String day_of_weekB:String delta:int eday:Integer emonth:Integer eyear:Integer month:Integer providerNo:String provider_name:String provider_no:String sday:Integer smonth:Integer syear:Integer year:Integer	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleDateFinalController	provider_no:String	-

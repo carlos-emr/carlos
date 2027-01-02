@@ -26,7 +26,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
     <title>CARLOS Prescription Module - Error</title>
+    <script src="../js/carlosPage.js" integrity="sha384-i5MgkxbqgyxNDRfLN+rmQqPP80ChhPUQKwAs8SnD0yWd90aXAEhZN/BnpMoZ6nIW" defer="defer"></script>
+    <script src="../js/rx/closeWindow.js" integrity="sha384-+ZbzIbEpdIlCmBr6j2C3iFRwwm1E99oUNb7/EhJTj2aHKKY7ymVX0PsCleV1XbQD" defer="defer"></script>
 </head>
 <body style="width: 600px">
 <h1>Session Expired</h1>
@@ -35,6 +38,6 @@
 <p>If this message appears to have been shown for no reason an error
     may have occurred. If this problem persists, please contact CARLOS
     Technical Support.</p>
-<a href="javascript:window.close();">Close this window</a>
+<a href="#" data-on-click="rx.close-window">Close this window</a>
 </body>
 </html>

@@ -64,7 +64,8 @@ class DemographicRelationshipDeletionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         pages = PageServletFixture.with(rights, DemographicRelationshipController.class, () -> new DemographicRelationshipController(rights,
-                new DemographicRelationshipService(rights, demographicDao, relationships, relationshipTypes)));
+                new DemographicRelationshipService(rights, demographicDao, relationships, relationshipTypes),
+                mock(AddAlternateContactViewModelAssembler.class)));
         request = pages.signedIn("POST", "/demographic/DeleteRelation");
     }
 

@@ -155,7 +155,7 @@ class AppointmentJspRoutingTest {
         assertThat(ticklerAdd).contains("action=\"${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient\"");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");
 
-        assertThat(addAlternateContact).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient\"");
+        assertThat(addAlternateContact).contains("action=\"${pageContext.request.contextPath}/demographic/DemographicSearchChoosePatient\"");
         assertThat(addAlternateContact).doesNotContain("/appointment/appointmentcontrol");
 
         Matcher forceWindowPathsMatcher = FORCE_WINDOW_PATHS_PATTERN.matcher(oscarJs);

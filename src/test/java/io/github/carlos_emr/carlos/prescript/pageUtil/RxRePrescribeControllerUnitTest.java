@@ -130,7 +130,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setServletPath(address);
         request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
         try (var pages = PageServletFixture.with(mockSecurityInfoManager, RxRePrescribeController.class,
-                () -> new RxRePrescribeController(mockSecurityInfoManager, cases))) {
+                () -> new RxRePrescribeController(mockSecurityInfoManager, cases, null))) {
             response = pages.send(request);
         }
         return response.getForwardedUrl();

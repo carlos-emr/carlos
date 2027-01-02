@@ -28,6 +28,8 @@ import static org.mockito.Mockito.mock;
 class EFormSubjectInputUnitTest extends CarlosUnitTestBase {
     private static final Path ADD_JSP = Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp");
     private static final Path SHOW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp");
+    private static final Path RENDERED_PAGE_ASSEMBLER =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java");
 
     @BeforeEach
     void registerDependencies() {
@@ -118,15 +120,22 @@ class EFormSubjectInputUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStartNewFormsEmpty_insteadOfCatalogDescription() throws IOException {
         String jsp = Files.readString(ADD_JSP, StandardCharsets.UTF_8);
-        assertThat(jsp).contains("thisEForm.ensureSubjectInput(\"\");")
+        String assembler = Files.readString(RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
+        assertThat(jsp).contains("EFormRenderedPageAssembler")
+                .contains(".buildNewFormHtml(request)")
+                .doesNotContain("ensureSubjectInput(thisEForm.getFormSubject())");
+        assertThat(assembler).contains("thisEForm.ensureSubjectInput(\"\");")
                 .doesNotContain("ensureSubjectInput(thisEForm.getFormSubject())");
     }
 
     @Test
     void shouldSupplyPersistedSubject_onlyForSavedInstances() throws IOException {
         String jsp = Files.readString(SHOW_JSP, StandardCharsets.UTF_8);
+        String assembler = Files.readString(RENDERED_PAGE_ASSEMBLER, StandardCharsets.UTF_8);
+        assertThat(jsp).contains("EFormRenderedPageAssembler")
+                .contains(".buildStoredFormHtml(request)");
         // fid == null is the saved-instance (fdid) branch; the fid branch is the catalog preview.
-        assertThat(jsp).contains("eForm.ensureSubjectInput(fid == null ? eForm.getFormSubject() : \"\");");
+        assertThat(assembler).contains("eForm.ensureSubjectInput(fid == null ? eForm.getFormSubject() : \"\");");
     }
 
     @Test

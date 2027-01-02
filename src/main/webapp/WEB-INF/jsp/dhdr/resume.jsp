@@ -40,13 +40,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${model.locale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(model.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="dhdr.resume.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dhdr/dhdr-reconnect.js"></script>
+    <carlos:script src="/share/javascript/dhdr/dhdr-reconnect.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="dhdrResume" class="container py-4"

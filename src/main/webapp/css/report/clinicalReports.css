@@ -1,0 +1,83 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+table.outline {
+    margin-top: 50px;
+    border: 1pt solid #888888;
+}
+
+table.grid {
+    border: 1pt solid #888888;
+}
+
+td.gridTitles {
+    border-bottom: 2pt solid #888888;
+    font-weight: bold;
+    text-align: center;
+}
+
+td.gridTitlesWOBottom {
+    font-weight: bold;
+    text-align: center;
+}
+
+td.middleGrid {
+    border-left: 1pt solid #888888;
+    border-right: 1pt solid #888888;
+    text-align: center;
+}
+
+table.results {
+    margin-top: 3px;
+    margin-left: 3px;
+    border: 1pt solid #888888;
+    border-collapse: collapse;
+}
+
+table.results th {
+    border: 1px solid grey;
+    padding: 2px;
+    text-decoration: none;
+}
+
+table.results td {
+    border: 1px solid lightgrey;
+    padding-left: 2px;
+    padding-right: 2px;
+}
+
+tr.red td {
+    background-color: red;
+    padding-left: 2px;
+    padding-right: 2px;
+}
+
+.clinical-report-action-link {
+    background: none;
+    border: none;
+    color: #0000EE;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: none;
+}
+
+.clinical-report-action-link:hover,
+.clinical-report-action-link:focus {
+    text-decoration: underline;
+}
+
+.clinical-report-inline-form {
+    display: inline;
+    margin: 0;
+}
+
+.clinical-report-history-list {
+    list-style-type: square;
+    margin-left: 1px;
+    margin-top: 2px;
+    padding-left: 4px;
+    padding-top: 2px;
+}
+
+.clinical-report-extra-numerator {
+    display: none;
+}

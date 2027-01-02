@@ -38,9 +38,11 @@ for (const [name, page] of Object.entries(PAGES)) {
 
 test('Visit Report hides its Print button, provider link and filter form in print', () => {
   const src = read(PAGES.visit);
-  assert.match(src, /<button name="print"[^>]*report-print-hide/);
+  assert.match(src, /<button\b[^>]*\bname="print"[^>]*\breport-print-hide\b/);
   assert.match(src, /class="[^"]*report-print-hide[^"]*" id="visitForm"/);
-  assert.match(src, /<div class="d-print-none report-print-hide" style="float:right;">/);
+  assert.match(src, /<div class="d-print-none report-print-hide visit-manage-link-wrap">/);
+  assert.match(src, /\/css\/report\/visitControl\.css/);
+  assert.match(read('css/report/visitControl.css'), /\.visit-manage-link-wrap\s*\{\s*float:\s*right;\s*\}/);
   assert.match(src, /id="visitReportPrintCriteria"/);
 });
 
@@ -58,7 +60,7 @@ test('Visit Report result table keeps rows in tbody, outside the repeating thead
 
 test('PCN hides Print and pagination in print', () => {
   const src = read(PAGES.pcn);
-  assert.match(src, /name='print'[^>]*report-print-hide/);
+  assert.match(src, /<button\b[^>]*\bname=["']print["'][^>]*\breport-print-hide\b/);
   assert.match(src, /<nav class="[^"]*report-print-hide[^"]*" id="pcnPagination">/);
   assert.match(src, /<table class="[^"]*report-print-table[^"]*"/);
 });
@@ -66,7 +68,7 @@ test('PCN hides Print and pagination in print', () => {
 test('PHCP hides the filter form and Print/Exit buttons and repeats its header rows', () => {
   const src = read(PAGES.phcp);
   assert.match(src, /<form name="myform" class="report-print-hide"/);
-  assert.match(src, /<th[^>]*class="report-print-hide"><input type="button" name="Button"/);
+  assert.match(src, /<th[^>]*class="report-print-hide">\s*<input type="button" name="Button"/);
   assert.match(src, /<table class="report-print-table report-print-wide"/);
   const start = src.indexOf('<table class="report-print-table report-print-wide"');
   const end = src.indexOf('</table>', start);

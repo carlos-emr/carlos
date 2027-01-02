@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
@@ -41,9 +42,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
 import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
@@ -81,6 +86,12 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         when(savedDrugs.patientOf(6)).thenReturn(Optional.of(2002));
         when(reasons.knowsCode("250")).thenReturn(true);
         when(reasons.add(any())).thenReturn(Optional.of(3));
+        DxresearchDAO dxResearchDao = createAndRegisterMock(DxresearchDAO.class);
+        createAndRegisterMock(Icd9Dao.class);
+        DrugReasonDao drugReasonDao = createAndRegisterMock(DrugReasonDao.class);
+        createAndRegisterMock(CodingSystemManager.class);
+        when(dxResearchDao.getByDemographicNo(PATIENT)).thenReturn(List.of());
+        when(drugReasonDao.getReasonsForDrugID(5, true)).thenReturn(List.of());
         pages = PageServletFixture.withRegisteredMocks(DrugReasonController.class);
     }
 

@@ -197,7 +197,7 @@ class ReportFormPagesJspIntegrationTest {
     @CsvSource({"en,Delete,Restore,Add", "fr,Supprimer,Restaurer,Ajouter"})
     void shouldChangeTheList_inEveryLanguage(String language, String delete, String restore, String add) throws Exception {
         Document list = get("/report/ViewReportFormRecord", language);
-        assertThat(list.select("td[onclick]").eachText()).containsExactly(NAME);
+        assertThat(list.select("td[data-on-click=report.formRecord.open]").eachText()).containsExactly(NAME);
         assertThat(list.select("input[type=submit]").eachAttr("value")).containsExactly(delete, add);
         press(list.selectFirst("input[type=submit]"), language);
         verify(REPORTS).updateStatus(7, 0);

@@ -195,7 +195,7 @@ class CdmReportPagesIntegrationTest {
             show(server.open("/oscarReport/oscarMeasurements/SetupSelectCDMReport"));
             assertThat(form.select("[name=\"value(CDMgroup)\"] option").eachAttr("value")).containsExactly(GROUP);
             Element button = form.selectFirst("input[type=submit][formaction$=/" + report + "]");
-            assertThat(button.attr("onclick")).isEqualTo("return checkGroup();");
+            assertThat(button.attr("data-on-click")).isEqualTo("cdm.check-group");
             send(button.attr("formaction"));
         }
 

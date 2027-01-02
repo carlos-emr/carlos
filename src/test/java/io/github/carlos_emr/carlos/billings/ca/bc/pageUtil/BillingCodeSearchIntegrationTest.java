@@ -201,7 +201,7 @@ class BillingCodeSearchIntegrationTest {
         JspRenderServer.RenderedPage only = search(list, target);
 
         assertThat(List.of(ticked, only)).allSatisfy(page -> {
-            assertThat(page.body()).contains("forms[\"reprocessBilling\"]");
+            assertThat(codesTaken(page).attr("data-form")).isEqualTo("reprocessBilling");
             assertThat(filledIn(page)).isEqualTo(Map.of("dx2", "00010"));
         });
     }
@@ -214,7 +214,7 @@ class BillingCodeSearchIntegrationTest {
 
         JspRenderServer.RenderedPage page = search(SERVICE_CODES, "name=00010");
 
-        assertThat(page.body()).contains("forms[\"BillingCreateBillingForm\"]");
+        assertThat(codesTaken(page).attr("data-form")).isEqualTo("BillingCreateBillingForm");
         assertThat(filledIn(page)).isEqualTo(Map.of("xml_other1", "00010", "xml_other2", "", "xml_other3", "",
                 "xml_diagnostic_detail1", "780", "xml_diagnostic_detail2", "250", "xml_diagnostic_detail3", ""));
     }
@@ -226,7 +226,7 @@ class BillingCodeSearchIntegrationTest {
 
         JspRenderServer.RenderedPage page = search(DIAGNOSES_OF_CORRECTION, "name=0021%7CPARATYPHOID");
 
-        assertThat(page.body()).contains("forms[\"serviceform\"]");
+        assertThat(codesTaken(page).attr("data-form")).isEqualTo("serviceform");
         assertThat(filledIn(page)).isEqualTo(Map.of("xml_diagnostic_detail", "0021|PARATYPHOID FEVER 'A'"));
     }
 
@@ -253,7 +253,9 @@ class BillingCodeSearchIntegrationTest {
     @ValueSource(strings = {DIAGNOSES, SERVICE_CODES, REFERRAL_DOCTORS})
     @DisplayName("should lead back to the list when Confirm is pressed without a ticked code")
     void shouldLeadBack_whenNothingIsTicked(String list) throws Exception {
-        assertThat(confirm(list, "").document().select("button").attr("onclick")).isEqualTo("history.back();");
+        Document page = confirm(list, "").document();
+        assertThat(page.select("button").attr("data-on-click")).isEqualTo("go-back");
+        assertThat(page.select("script[src*=\"/js/carlosPage.js\"]")).hasSize(1);
     }
 
     @ParameterizedTest
@@ -314,16 +316,21 @@ class BillingCodeSearchIntegrationTest {
         return request.render(BillingCodeSearchIntegrationTest::asDoctor);
     }
 
-    /** The fields that the script of a page fills in, with their values. */
-    private static Map<String, String> filledIn(JspRenderServer.RenderedPage page) {
-        return Pattern.compile("elements\\[\"(\\w+)\"]\\.value = \"(.*)\";").matcher(page.body()).results()
-                .collect(Collectors.toMap(field -> field.group(1), field -> withoutEscapes(field.group(2))));
+    /** The container that hands the chosen codes to {@code billingCodesTaken.js}. */
+    private static Element codesTaken(JspRenderServer.RenderedPage page) {
+        Document document = page.document();
+        assertThat(document.select("script[src*=\"/js/billing/CA/BC/billingCodesTaken.js\"]")).hasSize(1);
+        Element container = document.selectFirst("div[data-start=\"billing.bc.codesTaken\"]");
+        assertThat(container).isNotNull();
+        return container;
     }
 
-    /** The text that a script string such as {@code FEVER\x20\'A\'} stands for. */
-    private static String withoutEscapes(String script) {
-        return Pattern.compile("\\\\(?:x(\\p{XDigit}{2})|(.))").matcher(script).replaceAll(escape -> Matcher.quoteReplacement(
-                escape.group(1) == null ? escape.group(2) : Character.toString(Integer.parseInt(escape.group(1), 16))));
+    /** The fields that the page hands to its script, with their values. */
+    private static Map<String, String> filledIn(JspRenderServer.RenderedPage page) {
+        return codesTaken(page).select("span[data-bc-code-field]").stream()
+                .collect(Collectors.toMap(
+                        entry -> entry.attr("data-bc-code-field"),
+                        entry -> entry.attr("data-bc-code-value")));
     }
 
     private static void asDoctor(HttpServletRequest request) {

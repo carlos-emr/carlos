@@ -30,12 +30,14 @@
 
 package io.github.carlos_emr.carlos.prescript.web;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
@@ -50,6 +52,11 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
+import io.github.carlos_emr.carlos.prescript.util.DrugPriceLookup;
+import io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -68,9 +75,12 @@ public class DrugInformationController {
     private static final Pattern STRENGTH = Pattern.compile("\\s\\d");
 
     private final SecurityInfoManager securityInfoManager;
+    private final RenalDosingViewModelAssembler renalDosingAssembler;
 
-    DrugInformationController(SecurityInfoManager securityInfoManager) {
+    DrugInformationController(SecurityInfoManager securityInfoManager,
+            RenalDosingViewModelAssembler renalDosingAssembler) {
         this.securityInfoManager = securityInfoManager;
+        this.renalDosingAssembler = renalDosingAssembler;
     }
 
     /** The search of the page sends {@code GN}; links send any of the three, {@code BN} is the key of a product in DrugRef. */
@@ -91,53 +101,113 @@ public class DrugInformationController {
     }
 
     @GetMapping("/rx/ViewDrugPrice")
-    public String showPrice() {
+    public String showPrice(@RequestParam(name = "din", required = false) String din,
+            @RequestParam(name = "qty", required = false) String qty, Model model) {
+        addPrice(din, qty, model);
         return "rx/DrugPrice";
     }
 
     @GetMapping("/carlosrx/ViewDrugPrice")
-    public String showPriceInCarlosRx() {
+    public String showPriceInCarlosRx(@RequestParam(name = "din", required = false) String din,
+            @RequestParam(name = "qty", required = false) String qty, Model model) {
+        addPrice(din, qty, model);
         return "carlosrx/DrugPrice";
     }
 
     @GetMapping("/rx/ViewLimitedUseCode")
-    public String showLimitedUseCodes() {
+    public String showLimitedUseCodes(@RequestParam(name = "din", required = false) String din,
+            @RequestParam(name = "randomId", required = false) String randomId, Model model) {
+        addLimitedUseCodes(din, randomId, model);
         return "rx/LimitedUseCode";
     }
 
     @GetMapping("/carlosrx/ViewLimitedUseCode")
-    public String showLimitedUseCodesInCarlosRx() {
+    public String showLimitedUseCodesInCarlosRx(@RequestParam(name = "din", required = false) String din,
+            @RequestParam(name = "randomId", required = false) String randomId, Model model) {
+        addLimitedUseCodes(din, randomId, model);
         return "carlosrx/LimitedUseCode";
     }
 
     /** Shows weight, creatinine and laboratory values of the patient whom the request names. */
     @GetMapping("/rx/ViewRenalDosing")
-    public String showRenalDosing(LoggedInInfo user, HttpServletRequest request) {
+    public String showRenalDosing(@RequestParam(name = "atcCode", required = false) String atcCode,
+            @RequestParam(name = "demographicNo", required = false) String demographicNo,
+            @RequestParam(name = "divId", required = false) String divId,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
         requireRightToPatient(user, request);
-        return "rx/RenalDosing";
+        return renderRenalDosing(user, atcCode, demographicNo, divId, request, response, model, "rx/RenalDosing");
     }
 
     @GetMapping("/carlosrx/ViewRenalDosing")
-    public String showRenalDosingInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showRenalDosingInCarlosRx(@RequestParam(name = "atcCode", required = false) String atcCode,
+            @RequestParam(name = "demographicNo", required = false) String demographicNo,
+            @RequestParam(name = "divId", required = false) String divId,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
         requireRightToPatient(user, request);
-        return "carlosrx/RenalDosing";
+        return renderRenalDosing(user, atcCode, demographicNo, divId, request, response, model,
+                "carlosrx/RenalDosing");
     }
 
     /** No page of CARLOS opens it; the address stays for pages that clinics have written (#5340). */
     @GetOrPostMapping("/rx/ViewInteractionDisplay")
-    public String showInteractions(LoggedInInfo user, HttpServletRequest request) {
+    public String showInteractions(LoggedInInfo user, HttpServletRequest request, Model model) {
         requireRightToPatient(user, request);
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
+        model.addAttribute("page", bean == null
+                ? InteractionDisplayViewModel.empty()
+                : InteractionDisplayViewModel.fromCheck(bean.checkInteractions()));
         return "rx/InteractionDisplay";
     }
 
     @GetOrPostMapping("/carlosrx/ViewInteractionDisplay")
-    public String showInteractionsInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showInteractionsInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         requireRightToPatient(user, request);
+        RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
+        model.addAttribute("page", bean == null
+                ? InteractionDisplayViewModel.empty()
+                : InteractionDisplayViewModel.fromArray(bean.getInteractions(), bean.getStashSize()));
         return "carlosrx/InteractionDisplay";
     }
 
     private void requireRightToPatient(LoggedInInfo user, HttpServletRequest request) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "r");
+    }
+
+    private static void addPrice(String din, String qty, Model model) {
+        DrugPriceEstimate estimate = DrugPriceEstimate.from(DrugPriceLookup.getPriceInfoForDin(din), qty);
+        model.addAttribute("page", DrugPriceViewModel.from(estimate));
+    }
+
+    private static void addLimitedUseCodes(String din, String randomId, Model model) {
+        model.addAttribute("page", LimitedUseCodeViewModel.from(randomId,
+                LimitedUseLookup.getLUInfoForDin(io.github.carlos_emr.carlos.util.StringUtils.noNull(din))));
+    }
+
+    private String renderRenalDosing(LoggedInInfo user, String atcCode, String demographicNo, String divId,
+            HttpServletRequest request, HttpServletResponse response, Model model, String viewName)
+            throws IOException {
+        int requestedDemo = RxSessionBeanResolver.requestedDemographicNo(request);
+        String resolvedDemoNo = requestedDemo > 0 ? String.valueOf(requestedDemo) : demographicNo;
+        RenalDosingViewModelAssembler.AssemblyResult result = renalDosingAssembler.assemble(
+                user, atcCode, resolvedDemoNo, divId);
+        if (result.state() == RenalDosingViewModelAssembler.ResultState.SERVICE_UNAVAILABLE) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            return null;
+        }
+        if (result.state() == RenalDosingViewModelAssembler.ResultState.NO_GUIDANCE) {
+            response.setContentType("application/json");
+            response.getWriter().write("{\"renalState\":\"no-guidance\"}");
+            return null;
+        }
+        if (result.unusableObservations()) {
+            // Keep the N/A panel and Refresh link in the refusal response so a correction
+            // can be reread without retaining a previously highlighted recommendation.
+            response.setHeader("X-Carlos-Renal-State", "unusable-observations");
+        }
+        model.addAttribute("page", result.viewModel());
+        return viewName;
     }
 
     private static void addDescription(String genericName, String din, String productId, Model model) {

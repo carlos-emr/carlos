@@ -89,20 +89,20 @@ public class CdmReportController {
 
     @GetOrPostMapping("/oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport")
     public String openMetGuideline(@RequestParam(name = GROUP, required = false) String group,
-                                   HttpServletRequest request) {
-        return open(group, request, MET_GUIDELINE);
+                                   HttpServletRequest request, Model model) {
+        return open(group, request, model, MET_GUIDELINE);
     }
 
     @GetOrPostMapping("/oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport")
     public String openAbnormalRange(@RequestParam(name = GROUP, required = false) String group,
-                                    HttpServletRequest request) {
-        return open(group, request, ABNORMAL_RANGE);
+                                    HttpServletRequest request, Model model) {
+        return open(group, request, model, ABNORMAL_RANGE);
     }
 
     @GetOrPostMapping("/oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport")
     public String openFrequency(@RequestParam(name = GROUP, required = false) String group,
-                                HttpServletRequest request) {
-        return open(group, request, FREQUENCY);
+                                HttpServletRequest request, Model model) {
+        return open(group, request, model, FREQUENCY);
     }
 
     @GetOrPostMapping("/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport")
@@ -114,6 +114,7 @@ public class CdmReportController {
         }
         var rows = forms.rows(form, request, messages);
         if (messages.hasErrors()) {
+            populateFormModel(request, model, true);
             return MET_GUIDELINE;
         }
         List<String> lines = patientsSeen(form.patientSeenCheckbox(), form.startDateA(), form.endDateA(), messages);
@@ -130,6 +131,7 @@ public class CdmReportController {
         }
         var rows = forms.rows(form, request, messages);
         if (messages.hasErrors()) {
+            populateFormModel(request, model, true);
             return ABNORMAL_RANGE;
         }
         List<String> lines = patientsSeen(form.patientSeenCheckbox(), form.startDateA(), form.endDateA(), messages);
@@ -146,10 +148,12 @@ public class CdmReportController {
         }
         if (problems.hasErrors()) {
             messages.addErrors(problems);
+            populateFormModel(request, model, true);
             return FREQUENCY;
         }
         var rows = forms.rows(form, request, messages);
         if (messages.hasErrors()) {
+            populateFormModel(request, model, true);
             return FREQUENCY;
         }
         List<String> lines = patientsSeen(form.patientSeenCheckbox(), form.startDateA(), form.endDateA(), messages);
@@ -157,7 +161,7 @@ public class CdmReportController {
         return show(messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed"), lines, model);
     }
 
-    private String open(String group, HttpServletRequest request, String page) {
+    private String open(String group, HttpServletRequest request, Model model, String page) {
         // The name is kept in the session.
         if (group != null && (group.length() > LONGEST_GROUP || !group.matches("[^\\p{Cntrl}]+"))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -166,7 +170,18 @@ public class CdmReportController {
         CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, definitions.load(group),
                 CdmReportContexts.GROUP, group == null ? "" : group, CdmReportContexts.TODAY, DAY.format(today),
                 CdmReportContexts.LAST_YEAR, aYearBefore(today)));
+        populateFormModel(request, model, today, false);
         return page;
+    }
+
+    private static void populateFormModel(HttpServletRequest request, Model model, boolean submitted) {
+        populateFormModel(request, model, LocalDate.now(), submitted);
+    }
+
+    private static void populateFormModel(HttpServletRequest request, Model model, LocalDate today, boolean submitted) {
+        model.addAttribute("calendarYear", today.getYear());
+        model.addAttribute("calendarMonth", today.getMonthValue());
+        model.addAttribute("cdmForm", new CdmReportFormState(request, submitted));
     }
 
     static String aYearBefore(LocalDate today) {

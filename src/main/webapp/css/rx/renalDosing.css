@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+table.sofT {
+    float: left;
+    text-align: center;
+    font-family: Verdana;
+    font-weight: normal;
+    font-size: 11px;
+    color: #404040;
+    width: 400px;
+    background-color: #fafafa;
+    border: 1px #cfcfcf solid;
+    border-collapse: collapse;
+    border-spacing: 0px;
+}
+
+tr.selected {
+    background-color: yellow;
+    font-weight: bold;
+    font-size: 11px;
+    color: #404040;
+}
+
+tr.heading {
+    border-bottom: 1px #cfcfcf solid;
+}
+
+table.equation {
+    font-family: Verdana;
+    font-weight: normal;
+    font-size: 11px;
+}
+
+.rx-renal-panel {
+    float: left;
+    margin-left: 10px;
+    margin-right: 10px;
+}
+
+.rx-renal-equation-wrap {
+    width: 410px;
+    float: left;
+}
+
+.rx-renal-eq-middle {
+    vertical-align: middle;
+}
+
+.rx-renal-eq-center {
+    text-align: center;
+}
+
+.rx-renal-eq-denom {
+    text-align: center;
+    border-top: 2px black solid;
+}
+
+.rx-renal-female-factor {
+    white-space: nowrap;
+}
+
+.rx-renal-moreinfo {
+    clear: left;
+}
+
+.rx-renal-na {
+    color: orange;
+}
+
+button.rx-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0000EE;
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}

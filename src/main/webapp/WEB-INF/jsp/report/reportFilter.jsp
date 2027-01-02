@@ -21,41 +21,47 @@
 --%>
 <%--
   Page role: asks which filters of a configured report apply, and runs the report as a page or as a file.
-  Attributes: report; filters, its active filters in their order.
-  The script of a filter is part of the report's configuration. It is written as it is stored, and finds the fields of the
-  form by the name of the form, "baseurl", or by their own ids.
+  Attributes: report; filters, its active filters in their order; calendarLang, allowlisted calendar script filename.
+  Legacy raw inline filter JavaScript execution has been removed so the page enforces strict scriptPolicy (CSP).
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
         <title><fmt:message key="report.reportList.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
-        <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <script src="${pageContext.request.contextPath}/share/calendar/calendar.js"></script>
-        <script src="${pageContext.request.contextPath}/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-        <script src="${pageContext.request.contextPath}/share/calendar/calendar-setup.js"></script>
+        <carlos:stylesheet href="/web.css"/>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <c:choose>
+            <c:when test="${calendarLang eq 'calendar-fr.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang eq 'calendar-es.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang eq 'calendar-pl.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+            </c:when>
+            <c:when test="${calendarLang eq 'calendar-pt.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
     <br>
     <center>
         <table border="1" cellpadding="0" cellspacing="0" width="80%">
@@ -68,15 +74,15 @@
         <tr bgcolor="#CCCCFF">
             <td><fmt:message key="report.reportList.limitTo"/></td>
             <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFormRecord"><fmt:message key="report.reportList.backToReportList"/></a>
-                | <a href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${report.id}"><fmt:message key="report.reportList.configuration"/></a></td>
+                | <a href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${carlos:forUriComponent(report.id)}"><fmt:message key="report.reportList.configuration"/></a></td>
         </tr>
     </table>
     <form method="post" name="baseurl" action="${pageContext.request.contextPath}/report/ViewReportResult">
-        <input type="hidden" name="id" value="${report.id}">
+        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(report.id)}">
         <table width="100%" border="0" cellspacing="2" cellpadding="2">
             <c:forEach var="filter" items="${filters}" varStatus="row">
                 <tr bgcolor="${row.index % 2 == 0 ? '#EEEEFF' : ''}">
-                    <td align="right" width="20%"><input type="checkbox" name="filter_${filter.orderNo}"${filter.orderNo == 1 ? ' checked' : ''}></td>
+                    <td align="right" width="20%"><input type="checkbox" name="filter_${carlos:forHtmlAttribute(filter.orderNo)}"${filter.orderNo == 1 ? ' checked' : ''}></td>
                     <td>${carlos:forHtmlContent(filter.description)}</td>
                 </tr>
             </c:forEach>
@@ -86,9 +92,5 @@
             </tr>
         </table>
     </form>
-    <script>
-        <c:forEach var="filter" items="${filters}">${filter.javascript}
-        </c:forEach>
-    </script>
     </body>
 </html>

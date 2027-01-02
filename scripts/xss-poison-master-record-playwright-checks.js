@@ -71,14 +71,14 @@ async function workflow(s) {
     await search.locator('#search_mode').selectOption('search_chart_no');
     await search.locator('#keyword, input[name="keyword"]').first().fill(chartNo);
     await ui.clickAndAwaitReload(search, search.locator("input[type='submit']").first(), { timeout: 20000, label: 'the patient search' });
-    const row = search.locator('a[title="Master Demographic File"]');
+    const row = search.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]');
     h.assert(await row.count() === 1, 'The chart-number search did not return exactly the owned patient');
     const since = f.mark();
     await inspect(f, 'patient search results', search, fields, since, { expect: patient });
   });
   let master;
   await step('open the Master Record and inspect the view', async () => {
-    master = await ui.clickOpensPopup(search, search.locator('a[title="Master Demographic File"]').first(),
+    master = await ui.clickOpensPopup(search, search.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').first(),
       { context: s.context, label: 'master-record', recorder: s.recorder, timeout: 20000 });
     await master.locator('#editBtn').waitFor({ state: 'visible', timeout: 20000 });
     const since = f.mark();

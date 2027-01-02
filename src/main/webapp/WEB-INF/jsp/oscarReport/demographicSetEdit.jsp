@@ -19,53 +19,44 @@
 
     CARLOS EMR Project
     https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%--
   Page role: shows the patients of a patient set, to mark them as not eligible or to take them out of the set.
-  Attributes: setNames, the names of all sets; when a set is chosen also setName and its members. Use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Attributes: setNames, the names of all sets; when a set is chosen also setName, members, and providerNames.
+  Use CARLOS encoding helpers for dynamic output rendered by the page.
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="global.i18n.datatablescode" var="dtLangCode"/>
+<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDisplaySet" var="displaySetLabel"/>
+<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgIneligible" var="ineligibleTitle"/>
+<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnSetIneligible" var="setIneligibleLabel"/>
+<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDelete" var="deleteTitle"/>
+<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDelete" var="deleteLabel"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
-
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemographic"/> - <fmt:message key="oscarReport.oscarReportDemoSetEdit.msgSetEdit"/></title>
 
-        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css"/>
 
-        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
-        <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
-
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
-                    new bootstrap.Tooltip(el);
-                });
-            });
-        </script>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
+        <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/patientSetEdit.js" defer="defer"/>
     </head>
 
     <body class="preview" id="top">
@@ -76,7 +67,8 @@
             <h3><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemographic"/> - <fmt:message key="oscarReport.oscarReportDemoSetEdit.msgSetEdit"/></h3>
         </div>
 
-        <section id="mainContent">
+        <section id="mainContent" data-start="report.patientSetEdit"
+                 data-dt-language-url="${pageContext.request.contextPath}/library/DataTables/i18n/${carlos:forUriComponent(dtLangCode)}.json">
             <form class="card card-body bg-body-tertiary form-search" method="post" action="${pageContext.request.contextPath}/report/DemographicSetEdit">
                 <div><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgPatientSet"/>: <select name="patientSet">
                     <option value="-1"><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgOptionSet"/></option>
@@ -84,24 +76,24 @@
                         <option value="${carlos:forHtmlAttribute(name)}">${carlos:forHtmlContent(name)}</option>
                     </c:forEach>
                 </select> <input type="submit" class="btn btn-secondary"
-                                 value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDisplaySet"/>"/>
+                                 value="${carlos:forHtmlAttribute(displaySetLabel)}"/>
                 </div>
             </form>
             <c:if test="${members != null}">
                 <form method="post" action="${pageContext.request.contextPath}/report/SetEligibility">
                     <input type="submit" class="btn btn-secondary" data-bs-toggle="tooltip"
-                           title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgIneligible"/>"
-                           value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnSetIneligible"/>">
+                           title="${carlos:forHtmlAttribute(ineligibleTitle)}"
+                           value="${carlos:forHtmlAttribute(setIneligibleLabel)}">
                     <input type="submit" class="btn btn-secondary"
                            formaction="${pageContext.request.contextPath}/report/DemographicSetRemovePatients"
-                           title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDelete"/>"
-                           value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDelete"/>">
+                           title="${carlos:forHtmlAttribute(deleteTitle)}"
+                           value="${carlos:forHtmlAttribute(deleteLabel)}">
                     <input type="hidden" name="setName" value="${carlos:forHtmlAttribute(setName)}">
 
                     <table id="demoTable" class="ele table table-striped table-sm">
                         <thead>
                         <tr>
-                            <th>&nbsp;<input type="checkbox" id="select_all"></th>
+                            <th>&nbsp;<input type="checkbox" id="select_all" data-on-change="report.patientSetEdit.selectAll"></th>
                             <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemo"/></th>
                             <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgName"/></th>
                             <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDOB"/></th>
@@ -123,32 +115,22 @@
                                     >${carlos:forHtmlContent(patient.yearOfBirth)}-${carlos:forHtmlContent(patient.monthOfBirth)}-${carlos:forHtmlContent(patient.dateOfBirth)}</c:if></td>
                                 <td>${carlos:forHtmlContent(patient.age)}</td>
                                 <td>${carlos:forHtmlContent(patient.rosterStatus)}</td>
-                                <td>${carlos:forHtmlContent(sessionScope.providerBean[patient.providerNo])}</td>
-                                <td><fmt:message key="oscarReport.oscarReportDemoSetEdit.${member.eligible ? 'msgStatusEligibile' : 'msgStatusIneligibile'}"/></td>
+                                <td>${carlos:forHtmlContent(providerNames[patient.providerNo])}</td>
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${member.eligible}">
+                                            <fmt:message key="oscarReport.oscarReportDemoSetEdit.msgStatusEligibile"/>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <fmt:message key="oscarReport.oscarReportDemoSetEdit.msgStatusIneligibile"/>
+                                        </c:otherwise>
+                                    </c:choose>
+                                </td>
                             </tr>
                         </c:forEach>
                         </tbody>
                     </table>
                 </form>
-                <script>
-                    document.getElementById('select_all').addEventListener('click', function () {
-                        document.querySelectorAll('#demoTable input[name="demoNo"]').forEach(box => { box.checked = this.checked; });
-                    });
-
-                    jQuery('#demoTable').DataTable({
-                        columnDefs: [
-                            {
-                                searchable: false,
-                                orderable: false,
-                                targets: 0,
-                            },],
-                        "order": [[1, 'asc']],
-                        "paging": false,
-                        "language": {
-                            "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                        }
-                    });
-                </script>
             </c:if>
         </section>
     </div>

@@ -42,7 +42,9 @@ import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -53,8 +55,12 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -122,6 +128,12 @@ public class CaseManagementViewController {
     private final ClientHistoryPersister clientHistories;
     private final CdsTemporalReadService cdsTemporalReadService;
     private final ClassicChartViewModelAssembler classicChartAssembler;
+    private final UserPropertyDAO userPropertyDao;
+    private final SystemPreferencesDao systemPreferencesDao;
+    private final ProgramManager2 programManager2;
+    private final EchartDisplayPreferenceResolver displayPreferences;
+    private final EchartHeaderViewModelAssembler headerAssembler;
+    private final EchartCalculatorResolver calculatorResolver;
 
     @SuppressWarnings("java:S107") // Each part of the chart comes from a service of its own.
     public CaseManagementViewController(DemographicDao demographicDao, DemographicManager demographicManager,
@@ -129,7 +141,10 @@ public class CaseManagementViewController {
             ProgramManager programMgr, RolesManager roleMgr, SecurityInfoManager securityInfoManager,
             SelectedRoleAccess selectedRoles, CaseManagementIssueListLoader issueList, ProgressNoteListLoader progressNotes,
             ClientHistoryPersister clientHistories, CdsTemporalReadService cdsTemporalReadService,
-            ClassicChartViewModelAssembler classicChartAssembler) {
+            ClassicChartViewModelAssembler classicChartAssembler, UserPropertyDAO userPropertyDao,
+            SystemPreferencesDao systemPreferencesDao, ProgramManager2 programManager2,
+            EchartDisplayPreferenceResolver displayPreferences, EchartHeaderViewModelAssembler headerAssembler,
+            EchartCalculatorResolver calculatorResolver) {
         this.demographicDao = demographicDao;
         this.demographicManager = demographicManager;
         this.ticklerManager = ticklerManager;
@@ -144,6 +159,12 @@ public class CaseManagementViewController {
         this.clientHistories = clientHistories;
         this.cdsTemporalReadService = cdsTemporalReadService;
         this.classicChartAssembler = classicChartAssembler;
+        this.userPropertyDao = userPropertyDao;
+        this.systemPreferencesDao = systemPreferencesDao;
+        this.programManager2 = programManager2;
+        this.displayPreferences = displayPreferences;
+        this.headerAssembler = headerAssembler;
+        this.calculatorResolver = calculatorResolver;
     }
 
     /** Shows the chart, or only its notes for the page that shows it already. A saved note is answered with it as well. */
@@ -246,6 +267,7 @@ public class CaseManagementViewController {
         boolean newLayout = opensNewLayout(session, chosen);
         String page = page(newLayout, chosen.ajaxview());
         Demographic demographic;
+        ChartNotesPatient loadedNotes = null;
         if (NEW_CHART.equals(page)) {
             demographic = ChartHeaderPatient.prepare(request, response, demographicManager, user, patientNo);
             if (demographic == null) {
@@ -261,9 +283,9 @@ public class CaseManagementViewController {
                     "_casemgmt.notes", SecurityInfoManager.READ)) {
                 return "redirect:/securityError?type=_casemgmt.notes";
             }
-            ChartNotesPatient notes = ChartNotesPatient.load(demographicManager, user, patientNo);
-            model.addAttribute("chartNotesPatient", notes);
-            demographic = notes.demographic();
+            loadedNotes = ChartNotesPatient.load(demographicManager, user, patientNo);
+            model.addAttribute("chartNotesPatient", loadedNotes);
+            demographic = loadedNotes.demographic();
         } else {
             demographic = demographicDao.getClientByDemographicNo(patientNo);
         }
@@ -307,7 +329,22 @@ public class CaseManagementViewController {
                 // The other tabs show what every tab gets.
             }
         }
-        if (!newLayout) {
+        if (NEW_CHART.equals(page)) {
+            model.addAttribute("page", EncounterLayoutViewModel.assemble(
+                    request, user, demographic, patient, demographicManager,
+                    userPropertyDao, displayPreferences, headerAssembler, selectedRoles));
+        } else if (NOTES_PART.equals(page)) {
+            // Copy model attributes used by ChartNotesViewModel onto request before assembling.
+            for (String key : List.of("providers", "roles", "cme_issues")) {
+                Object val = model.getAttribute(key);
+                if (val != null) {
+                    request.setAttribute(key, val);
+                }
+            }
+            model.addAttribute("page", ChartNotesViewModel.assemble(
+                    request, user, patient, loadedNotes, demographicManager,
+                    programManager2, calculatorResolver, displayPreferences, systemPreferencesDao));
+        } else if (!newLayout) {
             boolean imageExists = model.containsAttribute("image_exists");
             boolean canRestore = Boolean.TRUE.equals(model.getAttribute("can_restore"));
             boolean readOnly = Boolean.TRUE.equals(model.getAttribute("readonly"));

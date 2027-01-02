@@ -46,11 +46,19 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class LabRequestReportLink {
-    private static LabRequestReportLinkDao dao = SpringUtils.getBean(LabRequestReportLinkDao.class);
-    private static MeasurementsExtDao measurementsExtDao = SpringUtils.getBean(MeasurementsExtDao.class);
+    private static LabRequestReportLinkDao dao;
+    private static MeasurementsExtDao measurementsExtDao;
+
+    private static LabRequestReportLinkDao dao() {
+        return dao != null ? dao : SpringUtils.getBean(LabRequestReportLinkDao.class);
+    }
+
+    private static MeasurementsExtDao measurementsExtDao() {
+        return measurementsExtDao != null ? measurementsExtDao : SpringUtils.getBean(MeasurementsExtDao.class);
+    }
 
     private static io.github.carlos_emr.carlos.commn.model.LabRequestReportLink findReportRow(String reportTable, Long reportId) {
-        var rows = dao.findByReportTableAndReportId(reportTable, reportId.intValue());
+        var rows = dao().findByReportTableAndReportId(reportTable, reportId.intValue());
         // Preserve the last matching request. A row without a request can still be updated when linking.
         for (var row : rows.reversed()) {
             if (row.getRequestId() != null) {
@@ -80,7 +88,7 @@ public class LabRequestReportLink {
     public static HashMap<String, Object> getLinkByRequestId(String requestTable, Long reqId) {
         HashMap<String, Object> link = new HashMap<String, Object>();
 
-        List<io.github.carlos_emr.carlos.commn.model.LabRequestReportLink> results = dao.findByRequestTableAndRequestId(requestTable, reqId.intValue());
+        List<io.github.carlos_emr.carlos.commn.model.LabRequestReportLink> results = dao().findByRequestTableAndRequestId(requestTable, reqId.intValue());
         for (io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l : results) {
             link.put("id", l.getId().longValue());
             link.put("request_table", l.getRequestTable());
@@ -95,7 +103,7 @@ public class LabRequestReportLink {
 
     public static String getRequestDate(String id) {
         Date requestDate = null;
-        io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l = dao.find(Integer.parseInt(id));
+        io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l = dao().find(Integer.parseInt(id));
         if (l != null) {
             requestDate = l.getRequestDate();
         }
@@ -130,7 +138,7 @@ public class LabRequestReportLink {
         l.setReportTable(reportTable);
         l.setReportId(reportId.intValue());
 
-        dao.persist(l);
+        dao().persist(l);
 
         Integer measurementId = getMeasurementIdFromExt(reportTable, reportId.toString());
         MeasurementsExt mExt = getRequestDate_MeasurementsExt(measurementId);
@@ -140,20 +148,20 @@ public class LabRequestReportLink {
     }
 
     public static void delete(String reportTable, Long reportId) {
-        for (io.github.carlos_emr.carlos.commn.model.LabRequestReportLink link : dao.findByReportTableAndReportId(reportTable, reportId.intValue())) {
-            dao.remove(link.getId());
+        for (io.github.carlos_emr.carlos.commn.model.LabRequestReportLink link : dao().findByReportTableAndReportId(reportTable, reportId.intValue())) {
+            dao().remove(link.getId());
         }
     }
 
     public static void update(Long id, String requestTable, Long requestId, String requestDate) {
         if (id == null) return;
 
-        io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l = dao.find(id.intValue());
+        io.github.carlos_emr.carlos.commn.model.LabRequestReportLink l = dao().find(id.intValue());
         if (l != null) {
             l.setRequestTable(requestTable);
             l.setRequestId(requestId.intValue());
             l.setRequestDate(ConversionUtils.fromDateString(requestDate));
-            dao.merge(l);
+            dao().merge(l);
         }
 
 
@@ -181,15 +189,15 @@ public class LabRequestReportLink {
             mExt = new MeasurementsExt(measurementId);
             mExt.setKeyVal("request_datetime");
             mExt.setVal(requestDate);
-            measurementsExtDao.persist(mExt);
+            measurementsExtDao().persist(mExt);
         } else {
             mExt.setVal(requestDate);
-            measurementsExtDao.merge(mExt);
+            measurementsExtDao().merge(mExt);
         }
     }
 
     private static MeasurementsExt getRequestDate_MeasurementsExt(Integer measurementId) {
-        List<MeasurementsExt> l_mExt = measurementsExtDao.getMeasurementsExtByMeasurementId(measurementId);
+        List<MeasurementsExt> l_mExt = measurementsExtDao().getMeasurementsExtByMeasurementId(measurementId);
         for (MeasurementsExt mExt : l_mExt) {
             if (mExt.getKeyVal().equals("request_datetime")) {
                 return mExt;
@@ -204,6 +212,6 @@ public class LabRequestReportLink {
         String key = "lab_no";
         if ("labPatientPhysicianInfo".equalsIgnoreCase(reportTable)) key = "lab_ppid";
 
-        return measurementsExtDao.getMeasurementIdByKeyValue(key, reportId);
+        return measurementsExtDao().getMeasurementIdByKeyValue(key, reportId);
     }
 }

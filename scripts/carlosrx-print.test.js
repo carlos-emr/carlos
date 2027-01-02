@@ -12,15 +12,22 @@ const read = file => file.endsWith('/SearchDrug.jsp')
     ? require('./lib/read-rx-card-page')(path.join(web, file))
     : fs.readFileSync(path.join(web, file), 'utf8');
 const view = read('WEB-INF/jsp/carlosrx/ViewScript2.jsp');
+const viewJs = read('js/carlosrx/viewScript.js');
+const rxViewJs = read('js/rx/viewScript.js');
+const searchJs = read('js/carlosrx/searchDrug.js');
+const viewAssembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxViewScriptViewModelAssembler.java'), 'utf8');
+const previewAssembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxPreviewViewModelAssembler.java'), 'utf8');
+const printAssembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/DrugProfilePrintViewModelAssembler.java'), 'utf8');
+const medListAssembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/MedicationListViewModelAssembler.java'), 'utf8');
 const actions = read('carlosrx/print/actions.js');
 
 function fromView(name) {
-    const start = view.indexOf('function ' + name + '(');
+    const start = viewJs.indexOf('function ' + name + '(');
     assert.notEqual(start, -1, name);
-    const indent = view.slice(view.lastIndexOf('\n', start) + 1, start);
-    const end = view.indexOf('\n' + indent + '}\n', start);
+    const indent = viewJs.slice(viewJs.lastIndexOf('\n', start) + 1, start);
+    const end = viewJs.indexOf('\n' + indent + '}\n', start);
     assert.notEqual(end, -1, name);
-    return view.slice(start, end + indent.length + 2).replace('<%= bean.getDemographicNo() %>', '11');
+    return viewJs.slice(start, end + indent.length + 2);
 }
 
 // Use the actual page handlers and gates with inert DOM controls. No signature or fax leaves the test.
@@ -49,8 +56,23 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
     }
     controls.preview.contentDocument = { getElementById: id => preview[id], getElementsByName: () => [] };
     const state = {
+        ctx: '/clinic', viewScriptDemographicNo: '11', viewScriptChartContext: '',
+        satelliteAddresses: [], msgs: {},
+        config: {
+            scriptId: script,
+            comment: '',
+            pdfActionBase: '/clinic/carlosrx/createcustomedpdf',
+            signatureRequestId: 'fixture-req',
+            prefPharmacy: 'Main Street',
+            pharmacyFax: '5550101',
+            pharmacyPhoneSegment: '',
+            loggedInProviderName: 'Dr Example',
+            providerNo: '1',
+            providerName: 'Dr Example',
+            pasteAsterisk: false,
+        },
         document: { getElementById: id => controls[id], querySelectorAll: () => [] },
-        AbortSignal, window: { confirm: () => false, fetch: async () => ({status: 204}) },
+        AbortSignal, confirm: () => false, fetch: async () => ({status: 204}),
         frames: { preview: { document: controls.preview.contentDocument } },
         signaturePreviewReady: false, notesSaving: false, notesConflict: false, printPending: false,
         confirmedNotesText: undefined, savedAdditionalNotesHash: '', getCsrfToken: () => '',
@@ -66,9 +88,10 @@ function workspace(patient = '11', script = '24', delayed = false, withPad = fal
         printIframe: () => calls.push(['print']), printPaste2Parent: (...args) => calls.push(['note', ...args]),
         sendFax: note => calls.push(['fax', note])
     };
+    state.window = state;
     vm.runInNewContext(['refreshImage', 'updateSignatureAssociationControls', 'setComment', 'addNotes', 'printHalfLetter', 'notesAreConfirmed',
         'updateHalfLetterPrintControls', 'matchesFaxPreview', 'setFaxControlsDisabled', 'shouldDisableFaxControls', 'signatureUnconfirmed']
-        .map(name => fromView(name).replace(/<%=SafeEncode.forJavaScript\(request.getContextPath\(\)\)%>/g, '/clinic')).join('\n') + '\n' + actions, state);
+        .map(name => fromView(name)).join('\n') + '\n' + actions, state);
     return { controls, calls, state, preview, form };
 }
 
@@ -86,9 +109,8 @@ test('a fax freezes the signature until submission is definitively refused', () 
 });
 
 test('missing and blank page sizes default to Letter while explicit choices stay selected', () => {
-    assert.match(view, /if \(!vecPageSizeValues\.contains\(rxPageSize\)\) rxPageSize = "PageSize.Letter"/);
-    const supported = Array.from(view.matchAll(/vecPageSizeValues\.add\("([^"]+)"\)/g), match => match[1]);
-    assert.deepEqual(supported, ['PageSize.A4', 'PageSize.A6', 'PageSize.Letter', 'PageSize.HALFLETTER']);
+    assert.match(viewAssembler, /String effective = carlosRx && !values\.contains\(stored\) \? "PageSize\.Letter" : stored;/);
+    assert.match(viewAssembler, /List\.of\("PageSize\.A4", "PageSize\.A6", "PageSize\.Letter", "PageSize\.HALFLETTER"\)/);
 });
 
 test('the same print and fax controls respect the encounter note choice', async () => {
@@ -158,44 +180,44 @@ test('removing and restoring the pharmacy cannot override the fax gate', () => {
 });
 
 test('a copy keeps its signed record and patient-specific routes', () => {
-    assert.match(view, /canWriteScript && reprintEntry == null && \(!faxTargetSigned \|\| stampApplied\)/);
-    assert.match(view, /\/carlosrx\/createcustomedpdf\?/);
-    assert.match(view, /\/carlosrx\/ViewPreview2\?scriptId=.*demographicNo=<%= viewScriptDemographicNo %>/);
-    assert.match(view, /\/carlosrx\/saveDigitalSignature[\s\S]*?&demographicNo=<%= viewScriptDemographicNo %>/);
+    assert.match(viewAssembler, /previewAvailable && rxSignatureEnabled && canWriteScript && !isReprint\s*&& \(!faxTargetSigned \|\| stampApplied\)/);
+    assert.match(viewAssembler, /"\/carlosrx\/createcustomedpdf"/);
+    assert.match(viewAssembler, /"\/ViewPreview2\?scriptId="[\s\S]*?"&demographicNo=" \+ demographicNo/);
+    assert.match(viewJs, /'\/carlosrx\/saveDigitalSignature'[\s\S]*?'&demographicNo=' \+ viewScriptDemographicNo/);
     assert.doesNotMatch(view, /\/rx\/|setTimeout\(function \(\) \{ window\.top\.close/);
-    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /findByDemographicIdOrderByDate\(bean.getDemographicNo\(\), showAll \? null : Boolean.FALSE\)/);
-    assert.match(profile, /resolveAuthorised\(request, "_allergy", "r"\)/);
+    assert.doesNotMatch(viewJs, /\/rx\/|setTimeout\(function \(\) \{ window\.top\.close/);
+    assert.match(printAssembler, /findByDemographicIdOrderByDate\(chart, showAll \? null : Boolean\.FALSE\)/);
+    assert.match(printAssembler, /mayAccessPatient\(\s*securityInfoManager, user, bean\.getDemographicNo\(\), "_allergy", SecurityInfoManager\.READ\)/);
 });
 
 test('a selected profile includes archived doses by default and preserves the selection across filters', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /String show = request\.getParameter\("show"\);/);
-    assert.match(profile, /boolean showAll = "all"\.equals\(show\) \|\| \(show == null && !idFilter\.isEmpty\(\)\);/);
-    assert.match(profile, /if \(!idFilter\.isEmpty\(\) && !idFilter\.contains\(drug\.getId\(\)\)\) continue;/);
+    assert.match(printAssembler, /String show = request\.getParameter\("show"\);/);
+    assert.match(printAssembler, /\("all"\.equals\(show\) \|\| \(show == null && !idFilter\.isEmpty\(\)\)\)/);
+    assert.match(printAssembler, /if \(!idFilter\.isEmpty\(\) && !idFilter\.contains\(drug\.getId\(\)\)\) \{\s*continue;\s*\}/);
     for (const filter of ['current', 'all']) {
-        const link = profile.split('\n').find(line => line.includes('ViewPrintDrugProfile2?show=' + filter + '&amp;'));
-        assert.ok(link?.includes('demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>'));
+        assert.match(profile, new RegExp('<c:url var="' + filter + 'ProfileUrl" value="/carlosrx/ViewPrintDrugProfile2">[\\s\\S]*?<c:param name="show" value="' + filter + '"/>[\\s\\S]*?<c:param name="demographicNo" value="\\$\\{page\\.demographicNo\\}"/>[\\s\\S]*?<c:param name="ids" value="\\$\\{page\\.rawIds\\}"/>'));
     }
 });
 
 test('printed drug profiles retain unknown and partial start dates from the chart', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null/);
-    assert.match(profile, /if \(unknownStart\).*?WriteScript\.msgUnknown/);
-    assert.match(profile, /getDatePartial\(drug\.getRxDate\(\), precision\)/);
-    assert.doesNotMatch(profile, /fmt:formatDate[^>]*drug\.getRxDate/);
-    assert.match(profile, /if \(statusDate != null\).*?fmt:formatDate value="<%= statusDate %>"/);
+    assert.match(printAssembler, /boolean unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null;/);
+    assert.match(profile, /<c:when test="\$\{drug\.startDateUnknown\}"><fmt:message key="WriteScript\.msgUnknown"\/><\/c:when>/);
+    assert.match(printAssembler, /partialDateDao\.getDatePartial\(drug\.getRxDate\(\), precision\)/);
+    assert.doesNotMatch(profile, /fmt:formatDate[^>]*rxDate/);
+    assert.match(profile, /<c:if test="\$\{not empty drug\.statusDateText\}">\s*<carlos:encode value="\$\{drug\.statusDateText\}"\/>/);
 });
 
 test('printed status and both countdowns use the same recorded dates as Timeline', () => {
     // The Java tests exercise the archive, authored end and partial start rules directly.
-    const print = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(print, /statusDate = UniqueMedicationList\.profileStatusDate\(drug, partial\)/);
+    assert.match(printAssembler, /Date statusDate = UniqueMedicationList\.profileStatusDate\(drug, partial\);/);
+    assert.match(medListAssembler, /boolean showExpiry = UniqueMedicationList\.recordedEnd\(prescriptDrug, partial\) != null/);
+    assert.match(medListAssembler, /showExpiry \? prescriptDrug\.daysToExpire\(\) : 0L/);
     for (const module of ['carlosrx', 'rx']) {
         const profile = read(`WEB-INF/jsp/${module}/ListDrugs.jsp`);
-        assert.match(profile, /showExpiry = UniqueMedicationList\.recordedEnd\(prescriptDrug, partial\) != null/);
-        assert.match(profile, /if \(!?showExpiry\)[^]*?prescriptDrug\.daysToExpire\(\)/);
+        assert.match(profile, /row\.showExpiry/);
+        assert.match(profile, /row\.daysToExpire/);
         const details = read(`WEB-INF/jsp/${module}/DisplayRxRecord.jsp`);
         assert.ok(details.includes('include file="/WEB-INF/jsp/common/rxRecordDetails.jspf"'));
         assert.match(read('WEB-INF/jsp/common/rxRecordDetails.jspf'), /<carlos:encode value="\$\{rxRecordDetails\.rxEndDate\}" context="html"\/>/);
@@ -208,10 +230,11 @@ test('a drawing blocks print and fax through upload until the user saves or clea
     controls.signatureFrame = { parentElement: {} };
     controls.paperSignature = {};
     preview.halfLetterPrint = { style: {} };
+    state.rxFaxEnabled = true;
     state.cancelPendingFax = () => {};
     state.unloadMess = () => {};
     state.associateSavedSignature = () => { state.signatureAssociationPending = true; };
-    vm.runInContext(fromView('signatureHandler').replace(/<%[\s\S]*?%>/g, ''), state);
+    vm.runInContext(fromView('signatureHandler'), state);
     const signal = (isSave, isDirty) => state.signatureHandler({ target: {}, isSave, isDirty });
     // TabletSignature fires dirty on the first stroke and save only after the upload succeeds.
     for (const stamped of [false, true]) {
@@ -335,7 +358,8 @@ function savingNotes() {
     preview.halfLetterPrint = { style: {} };
     let confirm;
     const response = new Promise(resolve => { confirm = resolve; });
-    state.fetch = () => response;
+    state.fetch = (url, options) => options && options.headers && options.headers['X-Carlos-Rx-Print-Review']
+        ? Promise.resolve({status: 204}) : response;
     state.addNotes();
     page.confirmSave = () => confirm({
         ok: true, status: 200,
@@ -358,7 +382,7 @@ function faxWaitingForNotes(append = false) {
     state.setTimeout = state.clearTimeout = () => {};
     state.savedAdditionalNotesHash = 'b'.repeat(64);
     state.faxSubmissionPending = true;
-    vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
+    vm.runInContext(fromView('onPrint2'), state);
     vm.runInContext(['cancelPendingFax', 'resetFailedFaxSubmission', 'unlockFaxNotes'].map(fromView).join('\n'), state);
     state.faxNotesState = null;
     state.onPrint2('oscarRxFax', '24', 'test-id', append, 'note');
@@ -533,14 +557,13 @@ test('the preview can cancel a deferred fax but stays open through submission an
 });
 
 test('imported profiles distinguish suspended treatment and partial dates from unknown starts', () => {
-    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /boolean partial = UniqueMedicationList\.partialDate\(precision\)/);
-    assert.match(profile, /boolean unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null/);
-    assert.match(profile, /"SUSPENDED"\.equals\(importedStatus\).*WriteScript\.msgRxStatus\.Suspended/);
+    assert.match(printAssembler, /boolean partial = UniqueMedicationList\.partialDate\(precision\);/);
+    assert.match(printAssembler, /boolean unknownStart = UniqueMedicationList\.recordedStart\(drug, partial\) == null;/);
+    assert.match(printAssembler, /if \("SUSPENDED"\.equals\(importedStatus\)\)/);
+    assert.match(read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp'), /<c:when test="\$\{drug\.statusKind eq 'SUSPENDED'\}"><fmt:message key="WriteScript\.msgRxStatus\.Suspended"\/><\/c:when>/);
 });
 
 test('reopening Reprint fetches fresh history and ignores an older response', async () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     const pending = [];
     const list = {hidden: true, replaceChildren(...rows) { this.rows = rows; }, setAttribute() {}, removeAttribute() {}};
     const state = {
@@ -553,7 +576,8 @@ test('reopening Reprint fetches fresh history and ignores an older response', as
         },
         DOMParser: class { parseFromString(rows) { return {getElementById: () => ({childNodes: rows})}; } }
     };
-    vm.runInNewContext(page.slice(page.indexOf('let historyRequest'), page.indexOf('function reprint2(')), state);
+    state.window = state;
+    vm.runInNewContext(searchJs.slice(searchJs.indexOf('var historyRequest'), searchJs.indexOf('function reprint2(')), state);
     const button = {setAttribute() {}};
     const earlier = state.toggleReprints(button);
     await state.toggleReprints(button);
@@ -566,7 +590,7 @@ test('reopening Reprint fetches fresh history and ignores an older response', as
     state.document.querySelector = () => button;
     let profileRefreshes = 0;
     state.rxProfileLoader = {refresh() { profileRefreshes++; }};
-    vm.runInNewContext(page.slice(page.indexOf('function refreshDrugProfile('), page.indexOf('const initialView =')), state);
+    vm.runInNewContext(searchJs.slice(searchJs.indexOf('function refreshDrugProfile('), searchJs.indexOf('var rxInteractionCheck =')), state);
     state.refreshDrugProfile();
     assert.equal(profileRefreshes, 1);
     assert.equal(list.hidden, false);
@@ -582,11 +606,12 @@ test('the repeating print heading follows the visit site and manual address chan
     const site = {value: '0', selectedOptions: [{textContent: 'North & West'}]};
     const state = {
         hasPreview: true, setDefaultAddr() {}, setComment() {},
+        satelliteAddresses: ['addr'], config: {comment: ''},
         document: {getElementById: () => site},
         frames: {preview: {document: {getElementById: id => id === 'printClinicName' ? heading : {}}}}
     };
-    const handler = fromView('addressSelect').replace('<%=i%>', '0').replace(/<%[\s\S]*?%>/g, '');
-    vm.runInNewContext(handler, state);
+    state.window = state;
+    vm.runInNewContext(fromView('addressSelect'), state);
     state.addressSelect(false);
     assert.equal(heading.textContent, 'North & West');
     site.selectedOptions[0].textContent = 'South';
@@ -626,6 +651,7 @@ test('starting over from the saved preview reopens the patient without clearing 
         parent: {reopenRxPage() { state.reopened = true; }},
         canLeavePreview: () => false
     };
+    state.window = state;
     vm.runInNewContext(fromView('startNewPrescription'), state);
     state.startNewPrescription();
     assert.equal(state.reopened, undefined);
@@ -647,17 +673,14 @@ test('preview requests read the workspace token independently of the embedded pr
 });
 
 test('saved preview and reprint use the latest prescription date regardless of profile order', () => {
-    const preview = read('WEB-INF/jsp/carlosrx/Preview2.jsp');
-    const header = preview.slice(preview.indexOf('Date rxDate ='), preview.indexOf('DemographicManager demographicManager'));
-    assert.match(header, /Date rxDate = null;/);
-    assert.doesNotMatch(header, /getStashItem\(0\)\.getRxDate/);
-    assert.match(header, /rxDate = RxUtil.Today\(\);[^}]*}[^{}]*for .*bean.getStashSize/);
-    assert.match(header, /candidate != null && \(rxDate == null \|\| candidate.after\(rxDate\)\)/);
+    const header = previewAssembler.slice(previewAssembler.indexOf('Date rxDate ='), previewAssembler.indexOf('RxPatientData.Patient patient'));
+    assert.match(header, /Date rxDate = carlosRx \? null : RxUtil\.Today\(\);/);
+    assert.match(header, /if \(!carlosRx\) \{\s*rxDate = bean\.getStashItem\(0\)\.getRxDate\(\);/);
+    assert.match(header, /candidate != null && \(rxDate == null \|\| candidate\.after\(rxDate\)\)/);
     assert.match(header, /rxDate = candidate;/);
 });
 
 test('Reprint sends one audited request and keeps an active preview until the modal closes', () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     const requests = [], previews = [], events = {};
     const elements = {
         reprint: {}, carlosModalLabel: {textContent: 'Preview'}, carlosModalCloseBtn: {},
@@ -667,7 +690,7 @@ test('Reprint sends one audited request and keeps an active preview until the mo
     const refreshes = [];
     const state = {
         toggleReprints(button, refresh) { refreshes.push(refresh); },
-        ctx: '', RxPatientContext: {withPatient: url => url}, jQuery: () => ({val: () => null}),
+        ctx: '', ds: {}, RxPatientContext: {withPatient: url => url}, jQuery: () => ({val: () => null}),
         oscarLog(error) { throw error; }, reportRefusedRequest() {},
         bootstrap: {Modal: class { static getInstance() {} show() {} }},
         changeDraft: (send, options) => send(options),
@@ -678,9 +701,9 @@ test('Reprint sends one audited request and keeps an active preview until the mo
             createElement: () => ({appendChild() {}, remove() {}, submit() { previews.push(this.action); }})
         }
     };
-    const start = page.indexOf('function reprint2(');
-    vm.runInNewContext(page.slice(start, page.indexOf('/**', start)) +
-        page.slice(page.indexOf('function popForm2('), page.indexOf('var drugProfile = document')), state);
+    state.window = state;
+    vm.runInNewContext(searchJs.slice(searchJs.indexOf('function reprint2('), searchJs.indexOf('function deletePrescribe(')) +
+        searchJs.slice(searchJs.indexOf('function popForm2('), searchJs.indexOf('var drugProfile = document')), state);
     state.reprint2(5);
     state.reprint2(5);
     state.reprint2(6);
@@ -699,30 +722,36 @@ test('Reprint sends one audited request and keeps an active preview until the mo
 });
 
 test('printed long-term medications stay current with a separate end date after imported status checks', () => {
+    assert.match(printAssembler, /boolean active = UniqueMedicationList\.isActive\(drug\);/);
+    assert.match(printAssembler, /if \(importedStatus != null\) \{\s*return "UNKNOWN";\s*\}[\s\S]*?if \(!active\) \{\s*return statusDate != null \? "INACTIVE_END_DATE" : "INACTIVE";\s*\}\s*if \(drug\.isLongTerm\(\)\) \{\s*return statusDate != null \? "CURRENT_END_DATE" : "CURRENT";\s*\}/);
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    const status = profile.slice(profile.indexOf('carlosrx.print.archived'), profile.indexOf('carlosrx.print.until'));
-    assert.match(profile, /boolean active = UniqueMedicationList.isActive\(drug\)/);
-    assert.match(status, /importedStatus != null[^]*else if \(!active\).*SearchDrug.msgInactive[^]*else if \(drug.isLongTerm\(\)\).*SearchDrug.msgShowCurrent\S*\s*<% if \(statusDate != null\).*WriteScript.endDate/);
+    assert.match(profile, /CURRENT_END_DATE[\s\S]*?SearchDrug\.msgShowCurrent[\s\S]*?WriteScript\.endDate/);
 });
 
 test('moving a pharmacy in either direction promotes the lower row in a single request', () => {
-    const source = read('WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp');
-    const start = source.indexOf('function promotePharmacy(');
-    const code = source.slice(start, source.indexOf('preferredListReady = true;', start)).trim().slice(0, -1);
+    const source = read('js/rx/selectPharmacy.js');
+    const promoteCode = source.slice(source.indexOf('function promotePharmacy('), source.indexOf('function renderPreferredList('));
+    const moveHandlers = source.slice(source.indexOf("'rx.selectPharmacy.moveUp':"), source.indexOf("'rx.selectPharmacy.choose':")).trim().replace(/,\s*$/, '');
     for (const up of [false, true]) {
-        const handlers = {}, requests = [];
+        const requests = [];
         const first = {length: 1, attr: key => key === 'pharmId' ? 'A' : '1', next: () => second};
         const second = {length: 1, attr: key => key === 'pharmId' ? 'B' : '2', prev: () => first};
-        const $ = selector => ({click(fn) { handlers[selector] = fn; }, closest: () => selector});
+        const $ = selector => ({closest: () => selector});
         $.post = (url, data, success) => {
             requests.push({...data});
             success({id: 'B'});
             return {always(done) { done(); }};
         };
         let reloads = 0;
-        vm.runInNewContext(code, {$, preferredListReady: true, demo: '33', ShowSpin() {},
-            window: {location: {reload() { reloads++; }}}});
-        const move = () => up ? handlers['.prefUp'].call(second) : handlers['.prefDown'].call(first);
+        const state = {
+            settings: {setPreferredPharmacyUrl: '/carlosrx/setPreferredPharmacy'},
+            jQuery: $, preferredListReady: true, demo: '33', ShowSpin() {},
+            alert(msg) { throw new Error(msg); },
+            location: {reload() { reloads++; }}
+        };
+        state.window = state;
+        vm.runInNewContext(promoteCode + '\nthis.actions = {' + moveHandlers + '};', state);
+        const move = () => up ? state.actions['rx.selectPharmacy.moveUp'](second) : state.actions['rx.selectPharmacy.moveDown'](first);
         move();
         move();
         assert.deepEqual(requests, [{pharmId: 'B', demographicNo: '33', preferredOrder: '1'}]);
@@ -744,15 +773,17 @@ test('unconfirmed preview notes require explicit discard after a failed save', a
     assert.equal(controls.additionalNotes.value, 'Unsaved');
     state.window.confirm = () => true;
     assert.equal(state.canLeavePreview(), true);
-    assert.match(view, /onclick="if \(canLeavePreview\(\)\) window.close\(\)"/);
-    assert.match(view, /onclick="if \(canLeavePreview\(\)\) location.reload\(\)"/);
+    assert.match(view, /data-on-click="rx-view\.close-window"/);
+    assert.match(viewJs, /'rx-view\.close-window': function \(\) \{\s*if \(canLeavePreview\(\)\) \{\s*window\.close\(\);/);
+    assert.match(view, /data-on-click="rx-view\.reload-form"/);
+    assert.match(viewJs, /'rx-view\.reload-form': function \(\) \{\s*if \(canLeavePreview\(\)\) \{\s*window\.location\.reload\(\);/);
 });
 
 test('printable medication profiles show note text without a drug history link', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    const link = profile.split('\n').find(line => line.includes('/carlosrx/ViewStaticScript2?'));
-    assert.match(link, /<a<% if \(Integer.valueOf\(bean.getDemographicNo\(\)\).equals\(drug.getDemographicId\(\)\) && !Boolean.TRUE.equals\(drug.isCustomNote\(\)\)\) \{ %> href=.*"<% \} %>>/);
-    assert.match(profile, /<% \} %>>\s*<carlos:encode value='<%= Drug.getFullOutLine\(UniqueMedicationList.displayText\(drug\)\)/);
+    assert.match(printAssembler, /boolean linkable = Integer\.valueOf\(bean\.getDemographicNo\(\)\)\.equals\(drug\.getDemographicId\(\)\)\s*&& !Boolean\.TRUE\.equals\(drug\.isCustomNote\(\)\);/);
+    assert.match(profile, /<c:when test="\$\{drug\.linkable\}">\s*<a href="[^"]*\/carlosrx\/ViewStaticScript2\?/);
+    assert.match(profile, /<c:otherwise>\s*<a><carlos:encode value="\$\{drug\.outline\}"\/><\/a>/);
 });
 
 test('pharmacy details open below the sticky selector and stay within the viewport', () => {
@@ -761,7 +792,8 @@ test('pharmacy details open below the sticky selector and stay within the viewpo
     const viewport = {clientHeight: 650, clientWidth: 900};
     const selector = {getBoundingClientRect: () => ({left: 480, bottom: 38})};
     const state = {document: {documentElement: viewport, getElementById: id => id === 'Calcs' ? selector : panel}};
-    assert.match(read('WEB-INF/jsp/carlosrx/SearchDrug.jsp'), /#Layer1\s*\{\s*position: fixed/);
+    assert.match(read('WEB-INF/jsp/carlosrx/SearchDrug.jsp'), /<carlos:stylesheet href="\/carlosrx\/workspace\.css"\/>/);
+    assert.match(read('carlosrx/workspace.css'), /#Layer1\s*\{\s*position:\s*fixed/);
     vm.runInNewContext(script.slice(script.indexOf('function showpic('), script.indexOf('function hidepic(')), state);
     state.showpic('Layer1');
     assert.deepEqual(panel.style, {left: '480px', top: '42px', visibility: 'visible'});
@@ -773,19 +805,20 @@ test('pharmacy details open below the sticky selector and stay within the viewpo
 });
 
 test('closing a reprint or reopening prescribing respects unsaved parent drafts', () => {
-    const page = read('WEB-INF/jsp/carlosrx/SearchDrug.jsp');
     let consent = false, closed = 0;
     const parent = {
-        window: {close() { closed++; }, location: {href: 'original'}, confirm: () => consent},
-        selectedReRxIDs: new Set(), document: {querySelector: () => ({})},
+        close() { closed++; }, location: {href: 'original'}, confirm: () => consent,
+        selectedReRxIDs: new Set(), document: {querySelector: () => ({}), addEventListener() {}},
         RxPatientContext: {withPatient: url => url}, ctx: '', jsMsg: {}
     };
-    const reopen = page.indexOf('function reopenRxPage(');
-    vm.runInNewContext(page.slice(page.indexOf('function confirmLeavingDraft('), page.indexOf("document.addEventListener('click', confirmDraftNavigation)"))
-        + page.slice(reopen, page.indexOf('<%if (CarlosProperties', reopen)), parent);
+    parent.window = parent;
+    vm.runInNewContext(searchJs.slice(searchJs.indexOf('function confirmLeavingDraft('), searchJs.indexOf("document.addEventListener('click', confirmDraftNavigation)"))
+        + searchJs.slice(searchJs.indexOf('function reopenRxPage('), searchJs.indexOf('function isMedTermChecked(')), parent);
     const state = {parent, canLeavePreview: () => true};
+    state.window = state;
     vm.runInNewContext(fromView('closePrescriptionWindow') + '\n' + fromView('startNewPrescription'), state);
-    assert.match(view, /onclick="closePrescriptionWindow\(\)"/);
+    assert.match(view, /data-on-click="rx-view\.back-to-oscar"/);
+    assert.match(viewJs, /'rx-view\.back-to-oscar': function \(\) \{\s*closePrescriptionWindow\(\);/);
     state.closePrescriptionWindow();
     state.startNewPrescription();
     assert.equal(closed, 0);
@@ -825,7 +858,7 @@ test('Half Letter PDF submits the displayed signature including an unsigned prev
     controls.preview.contentWindow = state.frames.preview;
     form.elements.previewSignatureId = { value: 'old' };
     form.submit = () => calls.push(form.elements.previewSignatureId.value);
-    vm.runInContext(fromView('onPrint2').replace(/<% if\(vecAddressName[\s\S]*?let action =/, 'let action ='), state);
+    vm.runInContext(fromView('onPrint2'), state);
     state.printHalfLetter('print', '24');
     preview.signature.dataset.signatureId = '';
     state.printHalfLetter('rePrint', '24');
@@ -834,11 +867,11 @@ test('Half Letter PDF submits the displayed signature including an unsigned prev
 
 test('removing pharmacy information also omits the name from encounter notes', () => {
     const { controls, state } = workspace();
-    vm.runInContext(fromView('encounterPharmacyName').replace(/<%=prefPharmacy.*?%>/, 'Main Street'), state);
+    vm.runInContext(fromView('encounterPharmacyName'), state);
     assert.equal(state.encounterPharmacyName(), 'Main Street');
     controls.removePharmacy.checked = true;
     assert.equal(state.encounterPharmacyName(), '');
-    assert.match(fromView('printPaste2Parent'), /const pharmacyName = encounterPharmacyName\(\)/);
+    assert.match(fromView('printPaste2Parent'), /var pharmacyName = encounterPharmacyName\(\)/);
     assert.match(fromView('writeToEncounter'), /var prefPharmacy = encounterPharmacyName\(\)/);
 });
 
@@ -859,20 +892,30 @@ test('an unfinished signature needs explicit discard even when the notes are con
 });
 
 test('pharmacy editor waits for the requested record and serializes submissions through reload', () => {
-    const page = read('WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp');
-    const start = page.indexOf('let pharmacySaving');
-    const source = page.slice(start, page.indexOf('</script>', start))
-        .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/clinic');
+    const source = read('js/rx/managePharmacy.js');
+    const code = source.slice(source.indexOf('let pharmacySaving'), source.indexOf('carlosPage.start('));
     for (const editingPharmacy of [true, false]) {
         const requests = [];
         const submit = {disabled: false};
         const form = {elements: {pharmacyId: {value: ''}, pharmacyFax: {value: '5551234'}}};
         const $ = () => ({val: () => 'Example', serialize: () => 'form'});
         $.post = (url, data, done) => ({fail(fail) { requests.push({url, done, fail}); }});
-        const state = {editingPharmacy, requestedPharmacy: '7', $, alert() {}, prompt: () => 'yes',
-            window: {top: {location: {reload() {}}}}, sanitizeAllElements() {},
-            document: {getElementById: id => id === 'pharmacyForm' ? form : submit}};
-        vm.runInNewContext(source, state);
+        const state = {
+            settings: {
+                editing: editingPharmacy,
+                requestedId: '7',
+                saveUrl: '/clinic/carlosrx/savePharmacy',
+                addUrl: '/clinic/carlosrx/addPharmacy',
+                incompleteMessage: 'msg_pharmacyIncomplete',
+                refusedMessage: 'msg_pharmacyRefused',
+                faxRequiredMessage: 'msg_faxRequired',
+            },
+            jQuery: $, alert() {}, prompt: () => 'yes',
+            top: {location: {reload() {}}}, sanitizeAllElements() {},
+            document: {getElementById: id => id === 'pharmacyForm' ? form : submit}
+        };
+        state.window = state;
+        vm.runInNewContext(code, state);
         if (editingPharmacy) {
             state.savePharmacy();
             assert.equal(requests.length, 0);
@@ -900,17 +943,27 @@ test('pharmacy editor waits for the requested record and serializes submissions 
 });
 
 test('a malformed pharmacy addition response leaves the form locked for reconciliation', () => {
-    const page = read('WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp');
-    const begin = page.indexOf('let pharmacySaving');
+    const source = read('js/rx/managePharmacy.js');
+    const code = source.slice(source.indexOf('let pharmacySaving'), source.indexOf('carlosPage.start('));
     const requests = [];
     const submit = {disabled: false};
     const form = {elements: {pharmacyFax: {value: '5551234'}}};
     const $ = () => ({val: () => 'Example', serialize: () => 'form'});
     $.post = (url, data, done) => ({fail() { requests.push(done); }});
     const alerts = [];
-    const state = {editingPharmacy: false, $, alert: msg => alerts.push(msg), window: {}, sanitizeAllElements() {},
-        document: {getElementById: id => id === 'pharmacyForm' ? form : submit}};
-    vm.runInNewContext(page.slice(begin, page.indexOf('</script>', begin)), state);
+    const state = {
+        settings: {
+            editing: false,
+            addUrl: '/clinic/carlosrx/addPharmacy',
+            incompleteMessage: 'msg_pharmacyIncomplete',
+            refusedMessage: 'msg_pharmacyRefused',
+            faxRequiredMessage: 'msg_faxRequired',
+        },
+        jQuery: $, alert: msg => alerts.push(msg), sanitizeAllElements() {},
+        document: {getElementById: id => id === 'pharmacyForm' ? form : submit}
+    };
+    state.window = state;
+    vm.runInNewContext(code, state);
     state.savePharmacy();
     requests[0]({success: 'true'});
     state.savePharmacy();
@@ -920,22 +973,25 @@ test('a malformed pharmacy addition response leaves the form locked for reconcil
 
 test('the printed profile labels historical medications and each Info link stays in its drug cell', () => {
     const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
-    assert.match(profile, /"HISTORICAL"\.equals\(importedStatus\).*SearchDrug\.msgInactive/);
+    assert.match(printAssembler, /if \("HISTORICAL"\.equals\(importedStatus\)\)/);
+    assert.match(profile, /<c:when test="\$\{drug\.statusKind eq 'HISTORICAL'\}"><fmt:message key="SearchDrug\.msgInactive"\/><\/c:when>/);
     const script = read('WEB-INF/jsp/carlosrx/StaticScript2.jsp');
-    const link = script.indexOf('/carlosrx/drugInfo?GN=', script.indexOf('if (drug.customName == null)'));
+    const link = script.indexOf('/carlosrx/drugInfo', script.indexOf('<c:if test="${drug.showInfoLink}">'));
     assert.ok(link > 0);
     assert.ok(script.lastIndexOf('<td', link) > script.lastIndexOf('</td>', link));
 });
 
 test('both fax previews tell clinicians to save after insertion into the live encounter draft', () => {
-    for (const source of [view, read('WEB-INF/jsp/rx/ViewScript2.jsp')]) {
+    for (const source of [viewJs, rxViewJs]) {
         const start = source.indexOf('var inserted = chartSpace');
         const end = source.indexOf('} else if (matchesRxChart', start);
         assert.ok(start >= 0 && end > start);
         for (const accepted of [true, false]) {
             const alerts = [];
             const state = {chartSpace: {pasteRxToEncounter: () => accepted}, matchesRxChart() {},
+                msgs: {msgNoteDraft: 'msg_noteDraft', msgNoteRefused: 'msg_noteRefused'},
                 text: 'example', print: false, fax: true, pasteRx: true, alert: msg => alerts.push(msg)};
+            state.window = state;
             vm.runInNewContext('(function () {' + source.slice(start, end) + '})()', state);
             assert.equal(alerts.length, accepted ? 1 : 0);
             if (accepted) assert.match(alerts[0], /msg_noteDraft/);
@@ -966,7 +1022,7 @@ test('browser print waits for the QR containing the last confirmed notes before 
     state.URL = {createObjectURL: () => 'blob:new', revokeObjectURL() {}};
     const save = state.fetch;
     state.fetch = (url, options) => {
-        if (url !== '/qr') return save();
+        if (url !== '/qr') return save(url, options);
         requests.push(options);
         return Promise.resolve({ok: true, blob: async () => ({})});
     };
@@ -991,7 +1047,8 @@ test('failed QR loading preserves the encounter choice and retries before printi
     controls.qrUnavailable = {hidden: true};
     state.URL = {createObjectURL: () => 'blob:retry', revokeObjectURL() {}};
     preview.prescriptionQr = {dataset: {url: '/qr'}, decode: async () => { throw new Error('bad image'); }};
-    state.fetch = async () => ({ok: true, blob: async () => ({})});
+    state.fetch = async (url, options) => options && options.headers && options.headers['X-Carlos-Rx-Print-Review']
+        ? {status: 204} : {ok: true, blob: async () => ({})};
     await controls.printButton.click();
     assert.equal(controls.qrUnavailable.hidden, false);
     assert.equal(controls.addToNote.checked, true);

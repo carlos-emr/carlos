@@ -27,44 +27,25 @@
 --%>
 <%--
   Purpose: Render the patient-by-appointment report form in administration.
-  Features: Provider selection, a date range and fragment-local date-picker/form
-  initialization that permits repeated navigation to this page.
-  Parameters: The page reads no direct query parameters. Its POST form submits
-  provider_no, date_from and date_to to patientlistbyappt; session roles gate access.
-  @since 2026-09-17
+  Features: Provider selection, a date range and external date-picker/validation initialization.
+  @since 2027-01-01
 --%>
-<%@ page import="io.github.carlos_emr.carlos.report.data.DoctorList" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.bean.ProviderNameBean" %>
-<%@ page import="java.util.ArrayList" %>
-
-<%@ include file="/taglibs.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:set var="ctx" value="${pageContext.request.contextPath}"
-       scope="request"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Patient List Report</title>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <link href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <script src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/patientListReport.js" defer="defer"/>
 </head>
 <body>
 
@@ -72,8 +53,8 @@
     <h4>Patient List</h4>
 </div>
 
-<form id="plForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/patientlistbyappt" class="card card-body bg-body-tertiary">
-
+<form id="plForm" method="post" action="${pageContext.request.contextPath}/patientlistbyappt"
+      class="card card-body bg-body-tertiary" data-start="report.patientList">
     <fieldset>
         <h4>
             <fmt:message key="admin.admin.exportPatientbyAppt"/> <br> <small>Please select
@@ -85,16 +66,9 @@
                 <div>
                     <select id="provider_no" name="provider_no" class="form-select">
                         <option value="all">All Doctors</option>
-                        <%
-                            ArrayList<ProviderNameBean> dnl = new DoctorList().getDoctorNameList();
-                            for (int i = 0; i < dnl.size(); i++) {
-                                ProviderNameBean pb = (ProviderNameBean) dnl.get(i);
-                        %>
-                        <option value="<carlos:encode value='<%= pb.getProviderID() %>' context="htmlAttribute"/>"><carlos:encode value='<%= pb.getProviderName() %>' context="html"/>
-                        </option>
-                        <%
-                            }
-                        %>
+                        <c:forEach var="doc" items="${page.doctors}">
+                            <option value="${carlos:forHtmlAttribute(doc.providerNo)}"><carlos:encode value="${doc.name}"/></option>
+                        </c:forEach>
                     </select>
                 </div>
             </div>
@@ -125,48 +99,5 @@
     </fieldset>
 </form>
 
-<script>
-(function () {
-    flatpickr("#date_from", {dateFormat: "Y-m-d", allowInput: true});
-    flatpickr("#date_to", {dateFormat: "Y-m-d", allowInput: true});
-
-    const reportForm = document.getElementById("plForm");
-    const dateFrom = document.getElementById("date_from");
-    const dateTo = document.getElementById("date_to");
-    const datePattern = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-
-    function isValidDate(value) {
-        if (!datePattern.test(value)) {
-            return false;
-        }
-        const parsed = new Date(value + "T00:00:00Z");
-        return !Number.isNaN(parsed.getTime()) && parsed.toISOString().substring(0, 10) === value;
-    }
-
-    function validateDateRange() {
-        dateFrom.setCustomValidity("");
-        dateTo.setCustomValidity("");
-        if (dateFrom.value && !isValidDate(dateFrom.value)) {
-            dateFrom.setCustomValidity("Date From must be a valid date in YYYY-MM-DD format.");
-        }
-        if (dateTo.value && !isValidDate(dateTo.value)) {
-            dateTo.setCustomValidity("Date To must be a valid date in YYYY-MM-DD format.");
-        }
-        if (isValidDate(dateFrom.value) && isValidDate(dateTo.value) && dateFrom.value > dateTo.value) {
-            dateTo.setCustomValidity("Date To must be on or after Date From.");
-        }
-    }
-
-    dateFrom.addEventListener("input", validateDateRange);
-    dateTo.addEventListener("input", validateDateRange);
-    reportForm.addEventListener("submit", function (event) {
-        validateDateRange();
-        if (!reportForm.checkValidity()) {
-            event.preventDefault();
-            reportForm.reportValidity();
-        }
-    });
-})();
-</script>
 </body>
 </html>

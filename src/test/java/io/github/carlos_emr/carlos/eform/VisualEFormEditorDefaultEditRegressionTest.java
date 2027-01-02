@@ -56,16 +56,16 @@ class VisualEFormEditorDefaultEditRegressionTest {
     @Test
     @DisplayName("should stamp the same marker the library routes on, over the finished markup")
     void shouldShareMarker_betweenEditorAndResolver() throws Exception {
-        String jsp = read(VISUAL_EDITOR_JSP);
+        String js = read(Path.of("src", "main", "webapp", "js", "eform", "visualEformEditor.js"));
 
-        assertThat(jsp)
+        assertThat(js)
                 .contains("var VISUAL_EDITOR_MARKER_NAME = \"" + EFormEditorResolver.VISUAL_EDITOR_MARKER_NAME + "\";")
                 .contains("var VISUAL_EDITOR_MARKER_CONTENT = \""
                         + EFormEditorResolver.VISUAL_EDITOR_MARKER_CONTENT + "\";")
                 .contains("+ \"' data-fingerprint='\" + fingerprint + \"'>\";");
         // The fingerprint must cover the markup exactly as stored, so it is stamped after the last rewrite.
-        int normalize = jsp.indexOf("source = source.replace(/>\\s*</g, \">\\n<\");");
-        int stamp = jsp.indexOf("source = stampVisualEditorMarker(source);");
+        int normalize = js.indexOf("source = source.replace(/>\\s*</g, \">\\n<\");");
+        int stamp = js.indexOf("source = stampVisualEditorMarker(source);");
         assertThat(normalize).isPositive();
         assertThat(stamp).isGreaterThan(normalize);
     }
@@ -73,16 +73,16 @@ class VisualEFormEditorDefaultEditRegressionTest {
     @Test
     @DisplayName("should attach the editor to a stored form only after it loaded onto the canvas")
     void shouldAttachFormId_onlyAfterSuccessfulLoad() throws Exception {
-        String jsp = read(VISUAL_EDITOR_JSP);
-        String loader = jsp.substring(jsp.indexOf("function loadEformById(id)"),
-                jsp.indexOf("function showEditingBanner("));
+        String js = read(Path.of("src", "main", "webapp", "js", "eform", "visualEformEditor.js"));
+        String loader = js.substring(js.indexOf("function loadEformById(id)"),
+                js.indexOf("function showEditingBanner("));
 
         assertThat(loader).contains("loaded = (loadEformData(formHtml) === true);");
         assertThat(loader.indexOf("if (!loaded) { return; }"))
                 .as("the id must only be attached after the load succeeded")
                 .isPositive()
                 .isLessThan(loader.indexOf("setEformId(data.body.id);"));
-        assertThat(jsp)
+        assertThat(js)
                 .as("a refused conversion must report false, not undefined")
                 .contains("as it lacks any recognisable background images.\"); return false;")
                 .contains("as it lacks a recognisable page structure.\"); return false;")
@@ -100,19 +100,22 @@ class VisualEFormEditorDefaultEditRegressionTest {
     void shouldReadWidgetInputByElement_forReopenedForms() throws Exception {
         // A form re-opened from its saved source has a whitespace text node first in every widget,
         // so childNodes[0].className threw on every double-click (#3166).
-        assertThat(read(VISUAL_EDITOR_JSP)).doesNotContain("vthis.childNodes[0]").contains("vthis.firstElementChild");
+        String js = read(Path.of("src", "main", "webapp", "js", "eform", "visualEformEditor.js"));
+        assertThat(js).doesNotContain("vthis.childNodes[0]").contains("vthis.firstElementChild");
     }
 
     @Test
     @DisplayName("should pre-load only the id the gate validated")
     void shouldPreloadValidatedFid_fromGateAttribute() throws Exception {
         String jsp = read(VISUAL_EDITOR_JSP);
+        String js = read(Path.of("src", "main", "webapp", "js", "eform", "visualEformEditor.js"));
 
         assertThat(jsp)
-                .contains("request.getAttribute(\"visualEditorInitialFid\")")
-                .contains("var INITIAL_EFORM_FID = <%= visualEditorInitialFid %>;")
-                .contains("if (INITIAL_EFORM_FID > 0) { loadEformById(INITIAL_EFORM_FID); }")
+                .contains("data-settings=\"${carlos:forJsonAttribute(page.settings)}\"")
                 .doesNotContain("request.getParameter(\"fid\")");
+        assertThat(js)
+                .contains("INITIAL_EFORM_FID = Number(EDITOR_SETTINGS.initialFid || 0);")
+                .contains("if (INITIAL_EFORM_FID > 0) { loadEformById(INITIAL_EFORM_FID); }");
         assertThat(PageRoutes.of("/eform/visualEformEditor").controllerType()).isEqualTo(VisualEFormEditorController.class);
     }
 

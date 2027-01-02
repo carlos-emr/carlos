@@ -202,7 +202,7 @@ class WebXmlServletMappingUnitTest {
         assertThat(notServed).containsExactlyElementsOf(listed);
         assertThat(WEBAPP.resolve("js/newCaseManagementView.js")).isRegularFile();
         assertThat(WEBAPP.resolve("js/newCaseManagementView.js.jsp")).doesNotExist();
-        assertThat(pages).as("new pages belong below WEB-INF/jsp").containsExactly("/js/checkPassword.js.jsp jsp",
-                "/taglibs.jsp jsp");
+        assertThat(WEBAPP.resolve("js/checkPassword.js.jsp")).doesNotExist();
+        assertThat(pages).as("new pages belong below WEB-INF/jsp").containsExactly("/taglibs.jsp jsp");
     }
 }

@@ -124,13 +124,37 @@ test('the scoped stylesheet keeps Bootstrap\'s licence notice and leads with its
 /** The asset paths a renderer adds, in call order, for one EForm method. */
 function injected(source, method) {
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- method is one of this file's EForm method-name literals
-  const pattern = new RegExp(`\\.${method}\\(\\s*request\\.getContextPath\\(\\)\\s*\\+\\s*"([^"]+)"`, 'g');
+  const pattern = new RegExp(`\\.${method}\\(\\s*(?:request\\.getContextPath\\(\\)|contextPath)\\s*\\+\\s*"([^"]+)"`, 'g');
   return [...source.matchAll(pattern)].map((match) => match[1]);
+}
+
+const RENDERER_ASSEMBLER = 'src/main/java/io/github/carlos_emr/carlos/eform/web/EFormRenderedPageAssembler.java';
+const RENDERER_METHODS = {
+  'efmshowform_data.jsp': 'buildStoredFormHtml',
+  'efmformadd_data.jsp': 'buildNewFormHtml',
+};
+
+/** Returns both the host JSP and the assembler's shared-asset helper that it delegates to. */
+function rendererSources(jsp) {
+  const jspSource = read(`src/main/webapp/WEB-INF/jsp/eform/${jsp}`);
+  const method = RENDERER_METHODS[jsp];
+  assert.match(jspSource, new RegExp(`EFormRenderedPageAssembler\\([\\s\\S]*?\\)\\s*\\.${method}\\(request\\)`),
+    `${jsp} no longer delegates to EFormRenderedPageAssembler.${method}(request)`);
+  const assembler = read(RENDERER_ASSEMBLER);
+  const methodStart = assembler.indexOf(`public String ${method}(HttpServletRequest request)`);
+  assert.ok(methodStart >= 0, `${method} not found in ${RENDERER_ASSEMBLER}`);
+  const methodEnd = assembler.indexOf('\n    }\n', methodStart);
+  assert.match(assembler.slice(methodStart, methodEnd), /attachSharedAssets\(/,
+    `${method} no longer calls attachSharedAssets`);
+  const sharedStart = assembler.indexOf('private void attachSharedAssets(');
+  assert.ok(sharedStart >= 0, `attachSharedAssets not found in ${RENDERER_ASSEMBLER}`);
+  const sharedEnd = assembler.indexOf('\n    }\n', sharedStart);
+  return `${jspSource}\n${assembler.slice(sharedStart, sharedEnd)}`;
 }
 
 for (const jsp of ['efmshowform_data.jsp', 'efmformadd_data.jsp']) {
   test(`${jsp} gives the eForm the scoped Bootstrap, never the global stylesheet`, () => {
-    const source = read(`src/main/webapp/WEB-INF/jsp/eform/${jsp}`);
+    const source = rendererSources(jsp);
     const css = injected(source, 'addCSS');
     assert.ok(!css.some((href) => href.includes('/library/bootstrap/')),
       `${jsp} still injects a global Bootstrap stylesheet: ${css.join(', ')}`);
@@ -140,7 +164,7 @@ for (const jsp of ['efmshowform_data.jsp', 'efmformadd_data.jsp']) {
   test(`${jsp} loads the Bootstrap script bundle exactly once`, () => {
     // Two copies register Bootstrap's data-api click handlers twice, so a collapse or dropdown a
     // form wires with data-bs-toggle opens and immediately closes again.
-    const scripts = injected(read(`src/main/webapp/WEB-INF/jsp/eform/${jsp}`), 'addHeadJavascript')
+    const scripts = injected(rendererSources(jsp), 'addHeadJavascript')
       .filter((src) => src.endsWith('/bootstrap.bundle.min.js'));
     assert.equal(scripts.length, 1, scripts.join(', '));
   });

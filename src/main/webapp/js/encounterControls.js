@@ -29,6 +29,20 @@
         }
     });
     document.addEventListener('click', function (event) {
+        const cppControl = event.target.closest('[data-cpp-action]');
+        if (cppControl) {
+            const cppData = cppControl.dataset;
+            event.preventDefault();
+            if (cppData.cppAction === 'edit') {
+                showEdit(event, cppData.title || '', cppData.noteId || '', cppData.editors || '',
+                    cppData.date || '', cppData.revision || '', cppData.note || '', cppData.url || '',
+                    cppData.cmd || '', cppData.identUrl || '', cppData.noteIssues || '',
+                    cppData.noteExts || '', cppData.demoNo || '');
+            } else if (cppData.cppAction === 'history') {
+                showIssueHistory(cppData.demoNo || '', cppData.issueIds || '');
+            }
+            return;
+        }
         const control = event.target.closest('[data-encounter-action], [data-print-info], [data-upload-url]');
         if (!control) return;
         const data = control.dataset;

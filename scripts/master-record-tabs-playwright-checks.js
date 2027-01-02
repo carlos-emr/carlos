@@ -100,7 +100,7 @@ async function openMasterRecord(context, schedulePage, recorder, options) {
   // popup(800,1200,'DemographicEdit?demographic_no=N'). Matching on the title is
   // what distinguishes it from the E / Rx / T / C badges in the same row, which
   // go to the chart, prescriptions, tickler and consultations instead.
-  const results = searchPage.locator('a[title="Master Demographic File"]');
+  const results = searchPage.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]');
   const resultCount = await results.count();
   // The TERM IS NOT IN THE MESSAGE. MASTER_RECORD_SEARCH is a patient surname,
   // and runCheck() writes a thrown message to stdout and into RESULT_JSON,
@@ -118,7 +118,8 @@ async function openMasterRecord(context, schedulePage, recorder, options) {
     // A literal pattern, compared numerically: building the regex from the
     // environment value would be a dynamic RegExp, which the repo's Semgrep
     // rules flag (and rightly -- nothing here needs one).
-    const found = (await candidate.getAttribute('onclick') || '').match(/demographic_no=(\d+)/);
+    const targetAttr = (await candidate.getAttribute('onclick')) || (await candidate.getAttribute('data-url')) || '';
+    const found = targetAttr.match(/demographic_no=(\d+)/);
     if (index === 0 && found) {
       chosenNo = found[1];
     }

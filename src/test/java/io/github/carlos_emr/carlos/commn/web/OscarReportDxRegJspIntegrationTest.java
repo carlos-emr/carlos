@@ -56,6 +56,7 @@ class OscarReportDxRegJspIntegrationTest {
             request.getSession().setAttribute("user", "999998");
             request.getSession().setAttribute("userrole", "admin");
             request.setAttribute("listview", List.of());
+            request.setAttribute("page", new DxRegistryReportViewModel(List.of("icd9"), true, List.of()));
             if (unknownGroup) {
                 request.setAttribute("dxReportUnknownGroup", Boolean.TRUE);
             }
@@ -80,6 +81,7 @@ class OscarReportDxRegJspIntegrationTest {
             request.getSession().setAttribute("userrole", "admin");
             request.setAttribute("radiostatus", DiseaseRegistryReportService.Status.DELETED);
             request.setAttribute("dxExportToken", "FAKE-token");
+            request.setAttribute("page", new DxRegistryReportViewModel(List.of("icd9"), true, List.of()));
             request.setAttribute("listview", List.of(new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01",
                     "555-0100", "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A")));
         }).assertOk().document();

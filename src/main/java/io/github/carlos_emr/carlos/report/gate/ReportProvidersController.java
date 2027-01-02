@@ -28,11 +28,14 @@ public class ReportProvidersController {
 
     private final ReportProviderRoleService roles;
     private final ReportProviderRolesViewModelAssembler viewModelAssembler;
+    private final ReportProviderListViewModelAssembler listViewModelAssembler;
 
     public ReportProvidersController(ReportProviderRoleService roles,
-            ReportProviderRolesViewModelAssembler viewModelAssembler) {
+            ReportProviderRolesViewModelAssembler viewModelAssembler,
+            ReportProviderListViewModelAssembler listViewModelAssembler) {
         this.roles = roles;
         this.viewModelAssembler = viewModelAssembler;
+        this.listViewModelAssembler = listViewModelAssembler;
     }
 
     @GetMapping(path = "/report/ViewReportonbilledvisitprovider", params = {"!buttonUpdate", "!submit"})
@@ -70,10 +73,11 @@ public class ReportProvidersController {
         return showRoles(user, locale, model);
     }
 
-    /** The page reads the name of the report from the address. */
+    /** Shows the report provider checklist prepared for the requested report action. */
     @GetMapping("/oscarReport/ViewManageProvider")
     @RequiresPrivilege("_report")
-    public String showList() {
+    public String showList(@RequestParam(required = false) String action, Model model) {
+        model.addAttribute("page", listViewModelAssembler.assemble(action));
         return "oscarReport/manageProvider";
     }
 }

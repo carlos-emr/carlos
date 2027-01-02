@@ -86,29 +86,57 @@ test('consultation specialist selection and Add Recipient keep the raw fax and n
 });
 
 test('cover Add Recipient assigns the exact copy to both native form fields without the phone script', () => {
-    const nodes = new Map();
-    function $(selector) {
-        if (!nodes.has(selector)) {
+    const coverJsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
+    assert.match(coverJsp, /<carlos:script\s+src="\/js\/fax\/coverPage\.js"/);
+    const elements = new Map();
+    const getOrCreate = id => {
+        if (!elements.has(id)) {
             const node = field('');
-            node[0] = node;
-            node.click = callback => {node.run = callback;};
-            node.append = node.attr = () => node;
-            nodes.set(selector, node);
+            node.className = '';
+            node.classList = {add() {}, remove() {}, toggle() {}};
+            node.children = [];
+            node.attributes = {};
+            node.setAttribute = (k, v) => { node.attributes[k] = v; };
+            node.append = (...items) => { node.children.push(...items); };
+            node.focus = () => {};
+            elements.set(id, node);
         }
-        return nodes.get(selector);
-    }
+        return elements.get(id);
+    };
+    const makeElement = tag => {
+        const el = field('');
+        el.tagName = tag.toUpperCase();
+        el.className = '';
+        el.children = [];
+        el.attributes = {};
+        el.setAttribute = (k, v) => { el.attributes[k] = v; };
+        el.append = (...items) => { el.children.push(...items); };
+        return el;
+    };
     const fax = raw + '"\\<memo>\t&';
-    $('#additionalRecipient_name').val(name);
-    $('#additionalRecipient_fax').val(fax);
-    vm.runInNewContext(block('WEB-INF/jsp/fax/CoverPage.jsp', '$("#additionalRecipient_fax_btn").click(',
-        '/*\n         * Validate the form'), {$, window: {}});
-    $('#additionalRecipient_fax_btn').run();
+    getOrCreate('additionalRecipient_name').value = name;
+    getOrCreate('additionalRecipient_fax').value = fax;
+    const context = {
+        document: {getElementById: getOrCreate, createElement: makeElement},
+        window: {},
+    };
+    vm.runInNewContext(block('js/fax/coverPage.js',
+        "const addBtn = document.getElementById('additionalRecipient_fax_btn');",
+        '\n        if ($ && $.validator)'), context);
+    getOrCreate('additionalRecipient_fax_btn').dispatchEvent({type: 'click'});
+    const hidden = [];
+    const collect = node => {
+        if (node.tagName === 'INPUT' && node.type === 'hidden') hidden.push(node);
+        for (const child of node.children || []) collect(child);
+    };
+    collect(getOrCreate('fax-additional-recipients'));
     for (const key of ['faxRecipients', 'copyToRecipients']) {
-        const fragment = $('<input type="hidden" name="' + key + '"/>').val();
-        assert.deepEqual(JSON.parse('{' + fragment + '}'), {name, fax});
+        const input = hidden.find(el => el.name === key);
+        assert.ok(input, `Missing hidden field ${key}`);
+        assert.deepEqual(JSON.parse('{' + input.value + '}'), {name, fax});
     }
-    assert.equal($('#additionalRecipient_fax').val(), '');
-    assert.equal($('#additionalRecipient_name').val(), '');
+    assert.equal(getOrCreate('additionalRecipient_fax').value, '');
+    assert.equal(getOrCreate('additionalRecipient_name').value, '');
 });
 
 test('directory selection fills both fields and signals both changes without the phone script', () => {

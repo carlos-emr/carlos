@@ -213,7 +213,7 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
       {context, recorder, label: 'merge-patient-search', timeout: 20000});
     await results.locator('#keyword, input[name="keyword"]').first().fill(marker);
     await clickAndAwaitReload(results, results.locator("input[type='submit']").first(), {timeout: 20000, label: 'the patient search'});
-    const shown = (await results.locator('a[title="Master Demographic File"]').allTextContents())
+    const shown = (await results.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents())
       .map(text => text.trim()).filter(text => ids.includes(text));
     h.assert(shown.length === 1 && shown[0] === head, 'The patient search did not collapse the merged pair to its head record');
     await results.waitForLoadState('networkidle');

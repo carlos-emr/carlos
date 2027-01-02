@@ -11,17 +11,25 @@ const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = file => fs.readFileSync(path.join(webInf, file), 'utf8');
 const reaction = read('jsp/carlosrx/AddReaction2.jsp');
 
+const javaRoot = path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos');
+const jsRoot = path.join(__dirname, '../src/main/webapp/js/rx');
+const allergyAssembler = fs.readFileSync(path.join(javaRoot, 'prescript/web/RxAllergyPageViewModelAssembler.java'), 'utf8');
+
 test('Modify offers the stored non-drug value for an imported allergy with no DrugRef ID', () => {
-    assert.match(reaction, /nonDrug = a\.isNonDrug\(\)/);
-    assert.match(reaction, /atc == null && \(drugrefId == null \|\| drugrefId\.isBlank\(\)[^%]*%>\s*<tr>\s*<td><label for="nonDrug"/);
-    assert.match(reaction, /<option value="on"[^>]*nonDrug\.booleanValue\(\) == true \? " selected/);
-    assert.match(reaction, /<option value="off"[^>]*nonDrug\.booleanValue\(\) == false \? " selected/);
+    assert.match(allergyAssembler, /nonDrug = original\.isNonDrug\(\)/);
+    assert.match(allergyAssembler, /showNonDrugSelect = atc == null\s*&& \(drugrefId == null \|\| drugrefId\.isBlank\(\) \|\| "0"\.equals\(drugrefId\) \|\| "null"\.equals\(drugrefId\)\)/);
+    assert.match(allergyAssembler, /nonDrugSelection = nonDrug == null \? "" : \(nonDrug \? "on" : "off"\)/);
+    assert.match(reaction, /<c:when test="\$\{page\.showNonDrugSelect\}">[\s\S]*?<label for="nonDrug"/);
+    assert.match(reaction, /<c:when test="\$\{page\.nonDrugSelection eq 'on'\}">\s*<option value="on" selected="selected">/);
+    assert.match(reaction, /<c:when test="\$\{page\.nonDrugSelection eq 'off'\}">\s*<option value="off" selected="selected">/);
 });
 
 test('the injected reaction form and its return links carry the window of the same patient', () => {
-    const pages = [reaction, read('jsp/carlosrx/ChooseAllergy2.jsp')];
-    assert.match(reaction, /<a [^>]*id="cancelAddReactionButton"\s+href=/);
-    for (const page of pages) assert.match(page, /<a [^>]*href="[^"]+\/carlosrx\/allergies\?[^"]+">Back to View Allergies/);
+    assert.match(reaction, /<a [^>]*id="cancelAddReactionButton"\s+href="\$\{carlos:forHtmlAttribute\(page\.breadcrumbListUrl\)\}"/);
+    assert.match(reaction, /<a [^>]*href="\$\{carlos:forHtmlAttribute\(page\.breadcrumbListUrl\)\}">Back to View Allergies/);
+    assert.match(read('jsp/carlosrx/ChooseAllergy2.jsp'), /<a [^>]*href="\$\{carlos:forHtmlAttribute\(page\.backUrl\)\}">Back to View Allergies/);
+    assert.match(allergyAssembler, /String listRoute = carlosRx \? "\/carlosrx\/allergies" : "\/rx\/showAllergy";/);
+    assert.match(allergyAssembler, /contextPath \+ listRoute \+ "\?demographicNo="/);
 
     for (const token of ['window-A', 'window-B', null]) {
         const listeners = {};
@@ -57,25 +65,41 @@ test('the injected reaction form and its return links carry the window of the sa
 });
 
 function allergyRequests() {
-    const page = read('jsp/carlosrx/ShowAllergies2.jsp');
+    const script = fs.readFileSync(path.join(jsRoot, 'showAllergies.js'), 'utf8');
+    const start = script.indexOf('var settings = {};');
+    const end = script.indexOf('carlosPage.start(', start);
+    assert.ok(start >= 0 && end > start, 'showAllergies.js helpers not found');
     const requests = [], rendered = [];
     const contents = new Map();
-    const state = {
-        document: {body: {}, getElementById(id) { return this[id]; },
-            addEventListener(name, listener) { this[name] = listener; }},
-        $: Object.assign(target => ({removeClass() {}, empty() { contents.delete(target); }}),
-            {ajax: options => requests.push(options)}),
-        renderSearchResults(data, target) {
-            if (!data) return false;
-            contents.set(target, data);
-            rendered.push(data);
-            return true;
+    const $ = Object.assign(target => ({
+        removeClass() {},
+        empty() { contents.delete(target); },
+        replaceWith(found) {
+            contents.set(target, found.value);
+            rendered.push(found.value);
         },
-        reportAllergyRequestFailure() { rendered.push('failure'); },
-        location: {reload() { rendered.push('reload'); }}
+    }), {
+        ajax: options => requests.push(options),
+        each: (items, fn) => items.forEach((item, i) => fn(i, item)),
+    });
+    const state = {
+        document: {
+            body: {},
+            getElementById(id) { return this[id]; },
+            addEventListener(name, listener) { this[name] = listener; },
+        },
+        $,
+        jQuery: (_selector, data) => ({length: data ? 1 : 0, value: data}),
+        CarlosAllergyDialog: {
+            reportRequestFailure() { rendered.push('failure'); },
+            clearRequestFailure() {},
+        },
+        carlosPage: {begin() {}},
+        pageSettings: {checkNkda: false},
+        location: {reload() { rendered.push('reload'); }},
     };
-    require('node:vm').runInNewContext(page.slice(page.indexOf('const latestAllergyRead'), page.indexOf('function reportAllergyRequestFailure('))
-        .replace(/<%--[\s\S]*?--%>/g, ''), state);
+    state.window = state;
+    require('node:vm').runInNewContext(script.slice(start, end) + '\nsettings = pageSettings;', state);
     return {state, requests, rendered, contents};
 }
 
@@ -135,25 +159,51 @@ test('later allergy choices supersede delayed forms and searches without suppres
 
 test('standalone generic and compound result groups expand and collapse from their inline state', () => {
     const chooser = read('jsp/carlosrx/ChooseAllergy2.jsp');
-    const start = chooser.indexOf('function toggleSection(');
-    const toggle = chooser.slice(start, chooser.indexOf('</script>', start));
+    assert.match(chooser, /\/js\/rx\/chooseAllergy\.js/);
+    assert.match(chooser, /data-on-click="rx\.toggleAllergySection"/);
+    const script = fs.readFileSync(path.join(jsRoot, 'chooseAllergy.js'), 'utf8');
+    let starter;
+    const handlers = {};
+    const context = {
+        carlosPage: {
+            start(_name, fn) { starter = fn; },
+            on(type, map) { handlers[type] = map; },
+        },
+        document: {getElementById: () => null},
+    };
     for (const type of ['11', '12']) {
         const image = {src: '/images/expander.png'};
-        const group = {style: {display: 'none'}};
-        const state = {document: {getElementById: id => id === type + '_img' ? image : group}};
-        require('node:vm').runInNewContext(toggle, state);
-        state.toggleSection(type);
-        assert.equal(group.style.display, 'block');
-        state.toggleSection(type);
-        assert.equal(group.style.display, 'none');
+        const classes = new Set(['rx-allergy-section-collapsed']);
+        const group = {
+            classList: {
+                add: (...names) => names.forEach(name => classes.add(name)),
+                remove: (...names) => names.forEach(name => classes.delete(name)),
+                has: name => classes.has(name),
+            },
+        };
+        context.document.getElementById = id => id === type + '_img' ? image : id === type + '_content' ? group : null;
+        require('node:vm').runInNewContext(script, context);
+        starter({dataset: {settings: JSON.stringify({
+            collapserImgUrl: '/images/collapser.png',
+            expanderImgUrl: '/images/expander.png',
+        })}});
+        handlers.click['rx.toggleAllergySection']({dataset: {type}}, {preventDefault() {}});
+        assert.equal(group.classList.has('rx-allergy-section-expanded'), true);
+        assert.equal(group.classList.has('rx-allergy-section-collapsed'), false);
+        assert.equal(image.src, '/images/collapser.png');
+        handlers.click['rx.toggleAllergySection']({dataset: {type}}, {preventDefault() {}});
+        assert.equal(group.classList.has('rx-allergy-section-collapsed'), true);
+        assert.equal(group.classList.has('rx-allergy-section-expanded'), false);
+        assert.equal(image.src, '/images/expander.png');
     }
 });
 
 test('a later allergy lookup cannot erase or replace an unconfirmed status change', () => {
     const dialog = require('../src/main/webapp/carlosrx/js/rx-allergy-dialog.js');
     const markup = read('jsp/carlosrx/allergyRecords.jspf');
+    assert.match(markup, /data-url="\$\{carlos:forHtmlAttribute\(allergy\.statusUrl\)\}"/);
     for (const address of ['inactivateAllergy', 'reactivateAllergy']) {
-        assert.ok(markup.includes('"' + address + '"'));
+        assert.ok(allergyAssembler.includes('"' + address + '"'));
         const regions = {allergyChangeStatus: {style: {}}, allergyRequestStatus: {style: {}}};
         for (const id of Object.keys(regions)) assert.ok(markup.includes('id="' + id + '"'));
         const page = dialog.create({document: {getElementById: id => regions[id]}});
@@ -197,10 +247,11 @@ test('an allergy save freezes edits and dialog changes until a failure restores 
 });
 
 test('the calendar accepts partial allergy dates and draft cards restore the entered date precision', () => {
-    assert.match(reaction, /Calendar\.setup\(\{\s*inputField: "startDate",\s*partialDates: true/);
-    const card = read('jsp/carlosrx/prescribe.jsp');
+    const addReactionJs = fs.readFileSync(path.join(jsRoot, 'addReaction.js'), 'utf8');
+    assert.match(addReactionJs, /Calendar\.setup\(\{\s*inputField: 'startDate',\s*partialDates: true/);
+    const prescribeAssembler = fs.readFileSync(path.join(javaRoot, 'prescript/pageUtil/RxPrescribeViewModelAssembler.java'), 'utf8');
     for (const field of ['RxDate', 'WrittenDate']) {
-        assert.ok(card.includes('partialDates.getDatePartial(rx.get' + field + '(), rx.get' + field + 'Format())'));
+        assert.ok(prescribeAssembler.includes('partialDateDao.getDatePartial(rx.get' + field + '(), rx.get' + field + 'Format())'));
     }
 });
 

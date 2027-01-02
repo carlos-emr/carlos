@@ -160,7 +160,9 @@ class QueryByExamplePagesJspIntegrationTest {
         assertThat(list.selectFirst("#favoritesForm").attr("action")).isEqualTo("/carlos/oscarReport/RptByExamplesFavoriteEdit");
         assertThat(row.selectFirst("button:contains(Delete)").attr("formaction"))
                 .isEqualTo("/carlos/oscarReport/RptByExamplesFavoriteDelete");
-        assertThat(row.selectFirst("button:contains(Delete)").attr("onclick")).isEqualTo("return confirm(msgConfirmDelete);");
+        assertThat(row.selectFirst("button:contains(Delete)").attr("data-on-click"))
+                .isEqualTo("report.qbe.confirmDelete");
+        assertThat(row.selectFirst("button:contains(Delete)").attr("data-confirm-message")).isNotEmpty();
 
         Document editor = server.open("/oscarReport/RptByExamplesFavoriteEdit").post()
                 .parameter("id", row.selectFirst("button:contains(Edit)").attr("value"))

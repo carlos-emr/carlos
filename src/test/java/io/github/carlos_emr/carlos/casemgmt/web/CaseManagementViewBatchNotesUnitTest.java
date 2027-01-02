@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -123,6 +124,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         doctorRole.setRoleName("doctor");
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
 
+        createAndRegisterMock(UserPropertyDAO.class);
         io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao secObjPrivilegeDao =
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         when(secObjPrivilegeDao.findByObjectNames(any())).thenReturn(List.of());

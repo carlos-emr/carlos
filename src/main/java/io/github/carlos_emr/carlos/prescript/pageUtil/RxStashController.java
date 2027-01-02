@@ -70,10 +70,15 @@ public class RxStashController {
 
     private final SecurityInfoManager securityInfoManager;
     private final RxCardComposer cards;
+    private final RxPrescribeViewModelAssembler prescribeCards;
+    private final RxSearchDrugViewModelAssembler searchDrugViewAssembler;
 
-    RxStashController(SecurityInfoManager securityInfoManager, RxCardComposer cards) {
+    RxStashController(SecurityInfoManager securityInfoManager, RxCardComposer cards,
+            RxPrescribeViewModelAssembler prescribeCards, RxSearchDrugViewModelAssembler searchDrugViewAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.cards = cards;
+        this.prescribeCards = prescribeCards;
+        this.searchDrugViewAssembler = searchDrugViewAssembler;
     }
 
     /** Fills a card; nothing if the chosen row of the drug database is no product. */
@@ -88,7 +93,11 @@ public class RxStashController {
     public String addDrug(@RequestParam(required = false) String randomId, @RequestParam(required = false) String drugId,
             @RequestParam(required = false) String text, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        return stageDrug(randomId, drugId, text, user, request, response) ? "rx/prescribe" : null;
+        if (!stageDrug(randomId, drugId, text, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
@@ -97,7 +106,11 @@ public class RxStashController {
     public String addDrugInCarlosRx(@RequestParam(required = false) String randomId,
             @RequestParam(required = false) String drugId, @RequestParam(required = false) String text,
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageDrug(randomId, drugId, text, user, request, response) ? "carlosrx/prescribe" : null;
+        if (!stageDrug(randomId, drugId, text, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean stageDrug(String randomId, String drugId, String text, LoggedInInfo user,
@@ -111,7 +124,8 @@ public class RxStashController {
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String addChosenDrug(@RequestParam(required = false) String drugId, LoggedInInfo user,
             HttpServletRequest request) {
-        return stageChosenDrug(drugId, user, request) ? "rx/SearchDrug3" : "redirect:/rx/error.html";
+        return stageChosenDrug(drugId, user, request)
+                ? searchDrugViewAssembler.prepareView(user, request, false) : "redirect:/rx/error.html";
     }
 
     /** The same for the pages of CARLOS Rx. */
@@ -119,7 +133,8 @@ public class RxStashController {
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String addChosenDrugInCarlosRx(@RequestParam(required = false) String drugId, LoggedInInfo user,
             HttpServletRequest request) {
-        return stageChosenDrug(drugId, user, request) ? "carlosrx/SearchDrug" : "redirect:/carlosrx/error.html";
+        return stageChosenDrug(drugId, user, request)
+                ? searchDrugViewAssembler.prepareView(user, request, true) : "redirect:/carlosrx/error.html";
     }
 
     private boolean stageChosenDrug(String drugId, LoggedInInfo user, HttpServletRequest request) {
@@ -137,7 +152,11 @@ public class RxStashController {
     public String addCustomDrug(@RequestParam(required = false) String randomId,
             @RequestParam(required = false) String name, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        return stageCustomDrug(randomId, name, user, request, response) ? "rx/prescribe" : null;
+        if (!stageCustomDrug(randomId, name, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
@@ -146,7 +165,11 @@ public class RxStashController {
     public String addCustomDrugInCarlosRx(@RequestParam(required = false) String randomId,
             @RequestParam(required = false) String name, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        return stageCustomDrug(randomId, name, user, request, response) ? "carlosrx/prescribe" : null;
+        if (!stageCustomDrug(randomId, name, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean stageCustomDrug(String randomId, String name, LoggedInInfo user, HttpServletRequest request,
@@ -160,7 +183,11 @@ public class RxStashController {
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String addNote(@RequestParam(required = false) String randomId, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageNote(randomId, user, request, response) ? "rx/prescribe" : null;
+        if (!stageNote(randomId, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
@@ -168,7 +195,11 @@ public class RxStashController {
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String addNoteInCarlosRx(@RequestParam(required = false) String randomId, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return stageNote(randomId, user, request, response) ? "carlosrx/prescribe" : null;
+        if (!stageNote(randomId, user, request, response)) {
+            return null;
+        }
+        prescribeCards.populate(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean stageNote(String randomId, LoggedInInfo user, HttpServletRequest request,
@@ -216,14 +247,22 @@ public class RxStashController {
     @GetOrPostMapping("/rx/writeScriptShowStash")
     @RequiresPrivilege("_rx")
     public String showCards(HttpServletRequest request, HttpServletResponse response) {
-        return hasCards(request) ? "rx/prescribe" : null;
+        if (!hasCards(request)) {
+            return null;
+        }
+        prescribeCards.populate(request, false);
+        return "rx/prescribe";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @GetOrPostMapping("/carlosrx/writeScriptShowStash")
     @RequiresPrivilege("_rx")
     public String showCardsInCarlosRx(HttpServletRequest request, HttpServletResponse response) {
-        return hasCards(request) ? "carlosrx/prescribe" : null;
+        if (!hasCards(request)) {
+            return null;
+        }
+        prescribeCards.populate(request, true);
+        return "carlosrx/prescribe";
     }
 
     private boolean hasCards(HttpServletRequest request) {
@@ -244,15 +283,17 @@ public class RxStashController {
     /** Takes one card off the page. */
     @PostMapping("/rx/deleteStashCard")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public String deleteCard(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return removeCard(request, response) ? "rx/SearchDrug3" : null;
+    public String deleteCard(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        return removeCard(request, response) ? searchDrugViewAssembler.prepareView(user, request, false) : null;
     }
 
     /** The same for the pages of CARLOS Rx. */
     @PostMapping("/carlosrx/deleteStashCard")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public String deleteCardInCarlosRx(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return removeCard(request, response) ? "carlosrx/SearchDrug" : null;
+    public String deleteCardInCarlosRx(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        return removeCard(request, response) ? searchDrugViewAssembler.prepareView(user, request, true) : null;
     }
 
     /**

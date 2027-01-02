@@ -42,13 +42,17 @@ const PAGE_CONFIG = {
   },
 };
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** The functions of the page itself, with the list of reports of patient 42 on the screen. */
 function bill(name, reports = 1) {
   const cfg = PAGE_CONFIG[name];
   const jsp = fs.readFileSync(path.join(PAGES, name), 'utf8');
-  assert.match(jsp, new RegExp(`<carlos:script\\s+src="/js/billing/CA/BC/${cfg.script.replace('.', '\\.')}"`),
+  assert.match(jsp, new RegExp(`<carlos:script\\s+src="/js/billing/CA/BC/${escapeRegExp(cfg.script)}"`),
     `${name} loads ${cfg.script}`);
-  assert.match(jsp, new RegExp(`data-start="${cfg.startAction.replace(/\./g, '\\.')}"`),
+  assert.ok(jsp.includes(`data-start="${cfg.startAction}"`),
     `${name} starts ${cfg.startAction}`);
   const script = fs.readFileSync(path.join(SCRIPTS, cfg.script), 'utf8');
   const calls = [], window = new EventTarget(), startHandlers = {};

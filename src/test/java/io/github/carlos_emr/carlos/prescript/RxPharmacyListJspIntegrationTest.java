@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyViewModelAssembler;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -48,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -83,12 +85,14 @@ class RxPharmacyListJspIntegrationTest {
         assertThat(page.select("#pharmacyList .pharmacyItem").text()).contains("FAKE Pharmacy " + SCRIPT,
                 "3 FAKE St " + SCRIPT, "FAKE City " + SCRIPT, "A1A1A1 " + SCRIPT);
         assertThat(page.select("#pharmacyList .fax").text()).as("no number on file").isEmpty();
-        assertThat(page.select("#pharmacyList [onclick='editPharmacy(3);']")).hasSize(1);
+        assertThat(page.select("#pharmacyList button[data-on-click='rx.selectPharmacy.edit'][data-pharm-id='3']"))
+                .hasSize(1);
     }
 
     private Document render(String list, List<PharmacyInfo> pharmacies) throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         Demographic patient = new Demographic();
         patient.setDemographicNo(PATIENT);
@@ -117,7 +121,10 @@ class RxPharmacyListJspIntegrationTest {
                 bean.setDemographicNo(PATIENT);
                 bean.setProviderNo(PROVIDER);
                 RxSessionBeanResolver.register(request.getSession(), bean);
+                String basePath = list.startsWith("/WEB-INF/jsp/carlosrx/") ? "/carlosrx" : "/rx";
                 request.setAttribute("pharmacies", pharmacies);
+                request.setAttribute("page",
+                        RxPharmacyViewModelAssembler.selectView(security, user, request, pharmacies, basePath));
             }).assertOk().document();
         }
     }

@@ -13,6 +13,7 @@ const webapp = path.join(__dirname, '../src/main/webapp');
 const read = name => fs.readFileSync(path.join(webapp, name), 'utf8');
 const source = read('js/newCaseManagementView.js');
 const classic = read('WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp');
+const classicScript = read('js/casemgmt/caseManagementEntry.js');
 const QUESTION = 'Other charts: {0}. Replace their version?';
 
 function slice(text, from, to) {
@@ -131,7 +132,10 @@ for (const [charts, answer, expected, asked] of [['3', true, 'true', 1], ['3', f
       { 'caseNote.encounter_type': { value: 'face to face encounter with client' } }), sign: { checked: true }, replaceGroupNote: field };
     const context = { document: { caseManagementEntryForm: form }, alert: message => assert.fail(message),
       confirm: question => { questions.push(question); return answer; } };
-    vm.runInNewContext(slice(classic, '        function validateIssuecheck(', '        function toggleGroupNote('), context);
+    assert.match(classic, /<carlos:script\s+src="\/js\/casemgmt\/caseManagementEntry\.js"/);
+    assert.match(classic, /<input type="hidden" name="replaceGroupNote" value="false" data-group-note-charts="\$\{carlos:forHtmlAttribute\(page\.groupNoteCharts\)\}"\s+data-question="\$\{carlos:forHtmlAttribute\(groupNoteReplaceText\)\}"\/>/);
+    context.form = null;
+    vm.runInNewContext(slice(classicScript, '    function validateIssuecheck(', '    function startLegacyEditing('), context);
     assert.equal(context.validateSave(), true, 'either answer saves the note');
     assert.equal(field.value, expected);
     assert.equal(questions.length, asked);

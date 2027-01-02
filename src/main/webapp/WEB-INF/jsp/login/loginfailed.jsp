@@ -52,6 +52,7 @@
             : LoginMessages.resolveLoginFailedErrorCode(request, request.getParameter("errorCode"));
     request.setAttribute("errormsg", errormsg);
 %>
+<carlos:scriptPolicy/>
 
 <!DOCTYPE html>
 <%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale

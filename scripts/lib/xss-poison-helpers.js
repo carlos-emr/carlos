@@ -636,7 +636,7 @@ async function openMasterByChartNo(s, chartNo, onResults = null) {
   await search.locator('#search_mode').selectOption('search_chart_no');
   await search.locator('#keyword, input[name="keyword"]').first().fill(chartNo);
   await ui.clickAndAwaitReload(search, search.locator("input[type='submit']").first(), { timeout: 20000, label: 'the patient search' });
-  const row = search.locator('a[title="Master Demographic File"]');
+  const row = search.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]');
   h.assert(await row.count() === 1, 'The chart-number search did not return exactly the owned patient');
   if (onResults) await onResults(search);
   const master = await ui.clickOpensPopup(search, row.first(),

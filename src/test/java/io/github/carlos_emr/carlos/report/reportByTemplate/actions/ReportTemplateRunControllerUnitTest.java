@@ -183,7 +183,7 @@ class ReportTemplateRunControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ReportTemplatesDao templates = mock(ReportTemplatesDao.class);
     private final ReportFactory reportFactory = mock(ReportFactory.class);
-    private final ReportTemplateRunController controller = new ReportTemplateRunController(templates, reportFactory);
+    private final ReportTemplateRunController controller = new ReportTemplateRunController(templates, reportFactory, null, null);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
 

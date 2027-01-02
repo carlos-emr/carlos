@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.www;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.stereotype.Controller;
@@ -53,10 +54,13 @@ public class ClinicMessageController {
 
     private final ClinicMessageManager clinicMessages;
     private final ClinicMessageSiteLoader sites;
+    private final SecurityInfoManager rights;
 
-    public ClinicMessageController(ClinicMessageManager clinicMessages, ClinicMessageSiteLoader sites) {
+    public ClinicMessageController(ClinicMessageManager clinicMessages, ClinicMessageSiteLoader sites,
+            SecurityInfoManager rights) {
         this.clinicMessages = clinicMessages;
         this.sites = sites;
+        this.rights = rights;
     }
 
     /** @param done what the request before this one did: {@code saved}, {@code expired} or {@code deleted} */
@@ -69,7 +73,7 @@ public class ClinicMessageController {
             case "deleted" -> messages.addNote("admin.clinicMessages.msgDeleted");
             default -> { }
         }
-        return listPage(user, model);
+        return listPage(user, model, canWrite(user));
     }
 
     /** The form, empty for a new message. */
@@ -83,7 +87,7 @@ public class ClinicMessageController {
         SystemMessage stored = clinicMessages.getMessageForEdit(user, id);
         if (stored == null) {
             messages.addError("admin.clinicMessages.msgNotFound");
-            return listPage(user, model);
+            return listPage(user, model, true);
         }
         return formPage(ClinicMessageForm.of(stored), true, user, model, request);
     }
@@ -98,7 +102,12 @@ public class ClinicMessageController {
             @RequestParam(name = FormSubmissionGuard.PARAMETER, required = false) String token, LoggedInInfo user,
             PageMessages messages, Model model, HttpServletRequest request, HttpServletResponse response) {
         String sent = DigestUtils.sha256Hex(form.toString());
-        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD,
+        HttpSession session = request.getSession(false);
+        if (session == null && token != null && !token.isBlank()) {
+            FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
+            return "common/formSubmissionRefused";
+        }
+        var attempt = FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD,
                 null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case ABSENT, PROCEED -> {
@@ -131,7 +140,7 @@ public class ClinicMessageController {
             return "redirect:/ClinicMessage?done=expired";
         }
         messages.addError("admin.clinicMessages.msgNotFound");
-        return listPage(user, model);
+        return listPage(user, model, true);
     }
 
     @PostMapping("/ClinicMessageDelete")
@@ -141,22 +150,29 @@ public class ClinicMessageController {
             return "redirect:/ClinicMessage?done=deleted";
         }
         messages.addError("admin.clinicMessages.msgNotFound");
-        return listPage(user, model);
+        return listPage(user, model, true);
     }
 
-    private String listPage(LoggedInInfo user, Model model) {
+    private String listPage(LoggedInInfo user, Model model, boolean canWrite) {
         model.addAttribute("clinicMessages", clinicMessages.getMessagesForAdmin(user));
         model.addAttribute("siteNames", sites.names());
+        model.addAttribute("canWriteClinicMessages", canWrite);
         return "admin/messages/clinicMessageList";
+    }
+
+    private boolean canWrite(LoggedInInfo user) {
+        return rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                || rights.hasPrivilege(user, "_admin.systemMessage", SecurityInfoManager.WRITE, null);
     }
 
     /** @param stored whether the site of the form comes from the stored message, not from the request */
     private String formPage(ClinicMessageForm form, boolean stored, LoggedInInfo user, Model model,
             HttpServletRequest request) {
         model.addAttribute("clinicMessage", form);
-        if (form.id() == null) {
+        HttpSession session = request.getSession(false);
+        if (form.id() == null && session != null) {
             model.addAttribute("submissionToken",
-                    FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD, null));
+                    FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CLINIC_MESSAGE_ADD, null));
         }
         model.addAttribute("siteChoice", sites.choiceFor(user, form.siteId(), stored));
         return "admin/messages/clinicMessageForm";

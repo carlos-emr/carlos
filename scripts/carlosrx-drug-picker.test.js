@@ -11,6 +11,9 @@ const modules = ['carlosrx', 'rx'];
 const read = (moduleName, jsp) => fs.readFileSync(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', moduleName, jsp + '.jsp'), 'utf8');
 
+const chooseDrugScript = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/js/rx/chooseDrug.js'), 'utf8');
+
 function editorForm(moduleName) {
     const form = read(moduleName, moduleName === 'carlosrx' ? 'SearchDrug' : 'SearchDrug3').match(/<form\b[^>]*id="drugForm"[^>]*>/)[0];
     const action = form.match(/action="([^"]+)"/)[1].replace(/^\$\{[^}]+\}/, '/clinic');
@@ -19,8 +22,10 @@ function editorForm(moduleName) {
 
 function openPicker(moduleName, chartContext) {
     const picker = read(moduleName, 'ChooseDrug');
-    const source = picker.slice(picker.indexOf('function matchesDrugEditor('),
-        picker.indexOf('\n            }', picker.indexOf('function setDrugRx2(')) + '\n            }'.length);
+    const searchActionUrl = picker.match(/data-search-action-url="([^"]+)"/)[1]
+        .replace(/^\$\{carlos:forHtmlAttribute\(chooseDrugView\.searchDrugUrl\)\}$/, '/clinic/' + moduleName + '/searchDrug')
+        .replace(/^\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}/, '/clinic');
+    const carlosRx = picker.match(/data-carlos-rx="(true|false)"/)[1];
     const events = [];
     const context = {demographicNo: '11', chartContext};
     const editor = {
@@ -28,11 +33,31 @@ function openPicker(moduleName, chartContext) {
         document: {getElementById(id) { return id === 'drugForm' ? editorForm(moduleName) : null; }},
         setSearchedDrug(id, name) { events.push([id, name]); }
     };
-    const window = {RxPatientContext: context, opener: editor, close() { events.push('closed'); }};
-    const sandbox = {window, alert(message) { events.push(message); }};
-    vm.runInNewContext(source.replace('${carlos:forJavaScript(ctx)}', '/clinic')
-        .replace('${carlos:forJavaScript(stalePickerWarning)}', 'stale'), sandbox);
-    return {window, editor, pick() { sandbox.setDrugRx2('17', 'Test drug'); return events; }};
+    const handlers = {};
+    let startFn;
+    const window = {
+        RxPatientContext: context,
+        opener: editor,
+        close() { events.push('closed'); },
+        alert(message) { events.push(message); },
+        carlosPage: {
+            start(_name, fn) { startFn = fn; },
+            on(type, map) { handlers[type] = map; },
+        },
+    };
+    vm.runInNewContext(chooseDrugScript, {window, document: {getElementById: () => null}});
+    startFn({dataset: {searchActionUrl, stalePickerWarning: 'stale', carlosRx}});
+    return {
+        window,
+        editor,
+        pick() {
+            handlers.click['rx-choose.pick-popup'](
+                {dataset: {drugId: '17', drugName: 'Test drug'}},
+                {preventDefault() {}}
+            );
+            return events;
+        },
+    };
 }
 
 test('a drug picker stages only in its matching writable editor and then closes', () => {

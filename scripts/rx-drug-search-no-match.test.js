@@ -7,19 +7,23 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const readRxCardPage = require('./lib/read-rx-card-page');
+const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = readRxCardPage(
-    path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const jsp = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+const runtime = fs.readFileSync(
+    path.join(__dirname, '../src/main/webapp/share/javascript/rx-card-runtime.js'), 'utf8');
 
-function slice(startMarker, endMarker) {
-    const start = jsp.indexOf(startMarker);
-    const end = jsp.indexOf(endMarker, start + startMarker.length);
+function sliceFrom(source, startMarker, endMarker) {
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker, start + startMarker.length);
     assert.ok(start >= 0 && end > start, `could not find ${startMarker}`);
-    return jsp.slice(start, end);
+    return source.slice(start, end);
 }
+
+const slice = (startMarker, endMarker) => sliceFrom(jsp, startMarker, endMarker);
 
 const jsMsg = { drugSearchNoMatch: 'Aucun médicament ne correspond à cette recherche.' };
 // Each case slices the page's own code when it runs, so one missing piece fails only the cases that use it.
@@ -31,16 +35,16 @@ const toDrugSearchItem = (row, keyword) => vm.runInNewContext(
 function select(event, ui) {
     const calls = [];
     const handler = vm.runInNewContext(
-        `(${slice('select: function (event, ui) {', 'open: function').slice('select: '.length).trimEnd().replace(/,$/, '')})`,
+        `(${sliceFrom(runtime, 'select: function (event, ui) {', 'open: function').slice('select: '.length).trimEnd().replace(/,$/, '')})`,
         { searchResultsHandler: (...args) => calls.push(['stage', ...args]), jQuery: () => ({ val: v => calls.push(['val', v]) }) });
     handler(event, ui);
     return calls;
 }
 
-/** A minimal jQuery for the renderer: each element records its markup, text, data and children. */
+/** A minimal jQuery for the renderer: each element records its markup, attrs, data and children. */
 function fakeJQuery() {
-    const make = markup => {
-        const el = { markup, children: [] };
+    const make = (markup, attrs) => {
+        const el = { markup, attrs: attrs || null, children: [] };
         return Object.assign(el, {
             data(key, value) { el.stored = { key, value }; return el; },
             append(child) { el.children.push(child); return el; },
@@ -48,14 +52,17 @@ function fakeJQuery() {
             text(value) { el.textValue = value; return el; },
         });
     };
-    const jQuery = markup => make(markup);
+    const jQuery = (markup, attrs) => make(markup, attrs);
     jQuery.ui = { autocomplete: { escapeRegex: s => s } };
     return jQuery;
 }
 function render(item) {
     const ul = [];
-    const renderItem = slice('._renderItem = function (ul, item) {', '\n\t\t\t\t};').slice('._renderItem = '.length) + '\n\t\t\t\t}';
-    vm.runInNewContext(`(${renderItem})(ul, item);`, { ul, item, jQuery: fakeJQuery(), replaceAll: label => label });
+    const renderItem = slice('._renderItem = function (ul, item) {', '\n        };').slice('._renderItem = '.length) + '\n        }';
+    const jQuery = fakeJQuery();
+    vm.runInNewContext(`(${renderItem})(ul, item);`, {
+        ul, item, window: { jQuery }, document: { createTextNode: text => ({ textNode: text }) },
+    });
     assert.equal(ul.length, 1, 'the renderer appends one row');
     return ul[0];
 }
@@ -88,7 +95,7 @@ test('selecting a product stages it and clears the search box', () => {
 
 test('the no-match note renders as a disabled row with no link', () => {
     const row = render({ noMatch: true, label: jsMsg.drugSearchNoMatch, id: null });
-    assert.match(row.markup, /^<li class='ui-state-disabled'><\/li>$/);
+    assert.match(row.markup, /^<li class="ui-state-disabled"><\/li>$/);
     assert.equal(row.children.length, 1);
     assert.equal(row.children[0].markup, '<div></div>');
     assert.equal(row.children[0].textValue, jsMsg.drugSearchNoMatch, 'the note is set as text, not markup');
@@ -96,6 +103,10 @@ test('the no-match note renders as a disabled row with no link', () => {
 
 test('a product renders as a link carrying its drug id', () => {
     const row = render({ label: 'LIPITOR 10MG', id: '1866', active: false, keyword: 'LIP' });
-    assert.equal(row.markup, '<li></li>');
-    assert.match(row.children[0], /^<a href='#' id='1866' class='drugitem' >LIPITOR 10MG<\/a>$/);
+    assert.equal(row.markup, '<li>');
+    const link = row.children[0];
+    assert.equal(link.markup, '<a>');
+    assert.deepEqual({ ...link.attrs }, { href: '#', id: '1866', class: 'drugitem' });
+    assert.deepEqual(link.children.map(part => part.textNode ?? part.textValue), ['', 'LIP', 'ITOR 10MG']);
+    assert.equal(link.children[1].markup, '<strong>');
 });

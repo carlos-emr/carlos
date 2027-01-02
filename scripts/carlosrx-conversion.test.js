@@ -7,8 +7,8 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
-const rename = page.slice(page.indexOf('function changeDrugName('), page.indexOf('function clearStashDisplay('));
+const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/carlosrx/searchDrug.js'), 'utf8');
+const rename = page.slice(page.indexOf('    function changeDrugName('), page.indexOf('    function clearStashDisplay('));
 
 function fieldset(converted, unknown) {
     const fields = {};
@@ -56,9 +56,10 @@ test('custom conversion restores only applicable save-only fields after the veri
             jsMsg: {}, ctx: '/clinic', URLSearchParams, confirm: () => true,
             document: {getElementById: forCard(original)},
             DOMParser: class { parseFromString() { return {getElementById: forCard(replacement)}; } },
-            showRxCalculationState() {}, renderRxStage() {}, updateMoreLess(button) { expanded = button; },
+            showRxCalculationState() {}, renderRxStage() {}, beginInsertedCards() {}, updateMoreLess(button) { expanded = button; },
             stageCards(url, options) { callbacks = options; }
         };
+        context.window = context;
         vm.runInNewContext(rename, context);
         context.changeDrugName('1', 'Original');
         callbacks.onSuccess({responseText: 'verified'});
@@ -86,13 +87,15 @@ test('custom conversion restores only applicable save-only fields after the veri
 
 test('instruction examples use the requested prescription', () => {
     const history = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp'), 'utf8');
+    const assembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/MedHistoryViewModelAssembler.java'), 'utf8');
     assert.doesNotMatch(history, /getListMedHistory/);
-    assert.match(history, /revision.equals\(rx.getDraftRevision\(\)\)[^]*RxUtil.getPreviousInstructions\(rx,\s*bean.getDemographicNo\(\), LoggedInInfo/);
+    assert.match(assembler, /revision\.equals\(rx\.getDraftRevision\(\)\)[^]*RxUtil\.getPreviousInstructions\(\s*rx,\s*bean\.getDemographicNo\(\),\s*user\.getLoggedInProviderNo\(\)\)/);
 });
 
 for (const editor of ['carlosrx/SearchDrug.jsp', 'rx/SearchDrug3.jsp']) {
 test(editor + ' binds instruction examples to the accepted product and draft revision', () => {
-    const source = require('./lib/read-rx-card-page')(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', editor));
+    const runtime = require('./lib/read-rx-card-page')(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', editor));
+    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js', editor.startsWith('carlosrx') ? 'carlosrx/searchDrug.js' : 'rx/searchDrug.js'), 'utf8');
     const revision = {value: 'original', isConnected: true};
     const name = {id: 'drugName_7', value: 'A', defaultValue: 'A', isConnected: true,
         dataset: {customNote: 'false'}, getAttribute() { return null; }};
@@ -117,9 +120,10 @@ test(editor + ' binds instruction examples to the accepted product and draft rev
             }
         }
     };
-    const modalStart = editor.startsWith('carlosrx') ? source.indexOf('var mb = {') : source.indexOf('var modalBox=');
-    vm.runInNewContext(source.slice(source.indexOf('function rxHistorySelection('), source.indexOf('function updateProperty('))
-        + '\n' + source.slice(modalStart, source.indexOf('function displayInstructions(')), state);
+    state.window = state;
+    const modalStart = editor.startsWith('carlosrx') ? script.indexOf('    var mb = {') : script.indexOf('    function ModalBox() {');
+    vm.runInNewContext(runtime.slice(runtime.indexOf('function rxHistorySelection('), runtime.indexOf('function updateProperty('))
+        + '\n' + script.slice(modalStart, script.indexOf('    function displayInstructions(')), state);
     state.displayMedHistory('7');
     assert.equal(frame.src, editor.startsWith('carlosrx')
         ? '/carlosrx/ViewDisplayMedHistory?randomId=7&draftRevision=original&demographicNo=2'
@@ -174,20 +178,28 @@ test('custom conversion cannot replace a card with a refused edit or failed calc
 });
 
 test('editing an indication clears only that card’s submitted ICD-9 code', () => {
-    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/prescribe.jsp'), 'utf8');
-    const start = jsp.indexOf('const idindex =');
-    const script = jsp.slice(start, jsp.indexOf('\n       });', start));
+    const cardsScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/prescribeCards.js'), 'utf8');
     const fields = {};
     function jQuery(id) {
         return fields[id] ??= {
+            hide() {},
             on(type, callback) { this[type] = callback; },
             autocomplete(options) { this.options = options; },
             val(value) { if (arguments.length) this.value = value; return this.value; }
         };
     }
+    const starts = {};
+    const window = {
+        jQuery,
+        carlosPage: {
+            start(name, fn) { starts[name] = fn; },
+            on() {},
+        },
+    };
+    vm.runInNewContext(cardsScript, {window, document: {getElementById: () => null}});
     const event = {preventDefault() {}};
     for (const id of ['12', '34']) {
-        vm.runInNewContext(script.replaceAll('${rxRowId}', id), {jQuery});
+        starts['rx.prescribe-card']({dataset: {cardInit: JSON.stringify({rowId: id, carlosRx: true, dxSearchUrl: '/clinic/dx'})}});
         fields['#jsonDxSearch_' + id].options.select(event, {item: {label: 'Diagnosis ' + id, value: id}});
     }
     const input = fields['#jsonDxSearch_12'];
@@ -218,6 +230,7 @@ test('a modified catalogue form stays on the original card when a custom product
         stageCards() { assert.fail('must not replace the original draft'); },
         confirm() { assert.fail('must resolve the conflict before conversion'); }
     };
+    context.window = context;
     vm.runInNewContext(rename, context);
     context.changeDrugName('1', 'Original');
     assert.equal(notice, context.jsMsg.customFormConflict);

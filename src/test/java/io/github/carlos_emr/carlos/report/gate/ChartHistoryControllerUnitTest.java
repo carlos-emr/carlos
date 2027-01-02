@@ -26,6 +26,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -93,7 +94,8 @@ class ChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String show() throws Exception {
-        return PageRequests.call(new ChartHistoryController(security, charts), "show", request, response);
+        return PageRequests.call(new ChartHistoryController(security, charts, mock(ProviderDataDao.class)),
+                "show", request, response);
     }
 
     @AfterEach
@@ -126,7 +128,9 @@ class ChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_withoutReportRead() {
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(new ChartHistoryController(security, charts), "show", security, request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(
+                new ChartHistoryController(security, charts, mock(ProviderDataDao.class)),
+                "show", security, request)).isInstanceOf(SecurityException.class);
     }
 
     @Test

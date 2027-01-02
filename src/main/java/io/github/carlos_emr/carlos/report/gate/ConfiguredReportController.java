@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import java.io.IOException;
+import java.util.Locale;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -71,9 +72,10 @@ public class ConfiguredReportController {
 
     @GetMapping("/report/ViewReportFilter")
     @RequiresPrivilege("_report")
-    public String showFilters(@RequestParam int id, Model model) {
+    public String showFilters(@RequestParam int id, Locale locale, Model model) {
         model.addAttribute("report", report(id));
         model.addAttribute("filters", configuredReports.filters(id));
+        model.addAttribute("calendarLang", ReportCalendarLocale.calendarScript(locale));
         return "report/reportFilter";
     }
 

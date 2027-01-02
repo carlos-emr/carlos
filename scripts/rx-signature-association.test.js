@@ -4,7 +4,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/viewScript.js'), 'utf8');
 const flush = () => new Promise(setImmediate);
 const confirmed = () => ({ ok: true, redirected: false, headers: { get: () => 'written' } });
 function setup() {
@@ -12,8 +12,11 @@ function setup() {
   const warning = { hidden: true };
   let disabled;
   let refreshes = 0;
-  const context = vm.createContext({notesConflict: false, URL, Promise,
-    window: { location: { href: 'https://127.0.0.1/carlos/rx/ViewScript2' } },
+  const context = vm.createContext({
+    notesConflict: false, URL, Promise,
+    ctx: '/carlos', viewScriptDemographicNo: '1',
+    config: { signatureRequestId: 'fixture' },
+    location: { href: 'https://127.0.0.1/carlos/rx/ViewScript2' },
     document: { getElementById: () => warning },
     signatureAssociationSequence: 0, signatureAssociationQueue: Promise.resolve(),
     signatureAssociationPending: false, signatureAssociationFailed: false,
@@ -24,17 +27,19 @@ function setup() {
     cancelPendingFax() {}, getCsrfToken: () => 'fixture',
     setFaxControlsDisabled(value) { disabled = value; },
     refreshImage() { refreshes++; },
+    applyPharmacyPreview() {},
     fetch(url, options) { return new Promise((resolve, reject) => requests.push({ url, options, resolve, reject })); },
   });
+  context.window = context;
   for (const [name, next] of [['printHalfLetter', 'onPrint2'],
     ['shouldDisableFaxControls', 'resetFailedFaxSubmission'],
     ['updateSignatureAssociationControls', 'associateSavedSignature'],
     ['associateSavedSignature', 'setDigitalSignatureToRx'],
     ['setDigitalSignatureToRx', 'toggleFaxButtons']]) {
-    const start = jsp.indexOf(`function ${name}(`);
-    const end = jsp.indexOf(`function ${next}(`, start + 1);
+    const start = js.indexOf(`function ${name}(`);
+    const end = js.indexOf(`function ${next}(`, start + 1);
     assert(start >= 0 && end > start);
-    vm.runInContext(jsp.slice(start, end).replace(/<%[\s\S]*?%>/g, '/carlos'), context);
+    vm.runInContext(js.slice(start, end), context);
   }
   const save = (id) => context.associateSavedSignature({ storedImageUrl: `/image?digitalSignatureId=${id}` }, '45');
   return { context, requests, warning, save, disabled: () => disabled, refreshes: () => refreshes };
@@ -88,7 +93,7 @@ test('preview reload reflects the pending signature save and unlocks after confi
   const button = { disabled: false, style: {} };
   s.context.frames.preview = { document: { getElementById: () => button } };
   s.context.setComment = () => {};
-  const onload = jsp.match(/getElementById\('preview'\)\.addEventListener\('load', function \(\) \{([\s\S]*?)\n\s*\}\);/)[1];
+  const onload = js.match(/previewFrame\.addEventListener\('load', function \(\) \{([\s\S]*?)\n\s*\}\);/)[1];
   vm.runInContext(onload, s.context);
   assert.equal(button.disabled, true);
   assert.equal(button.style.cursor, 'wait');
@@ -112,10 +117,10 @@ for (const scenario of ['no-preview', 'missing-frame', 'loading-frame', 'missing
     if (scenario === 'ready') s.context.frames.preview = { document: {
       getElementById: id => id === 'signature' ? signature : id === 'imgFile' ? imageField : null,
     } };
-    const start = jsp.indexOf('function refreshImage(');
-    const end = jsp.indexOf('function sendFax(', start);
+    const start = js.indexOf('function refreshImage(');
+    const end = js.indexOf('function sendFax(', start);
     assert(start >= 0 && end > start);
-    vm.runInContext(jsp.slice(start, end).replace(/<%[\s\S]*?%>/g, '/carlos'), s.context);
+    vm.runInContext(js.slice(start, end), s.context);
     const pending = s.save('12');
     await flush();
     s.requests[0].resolve(confirmed());
@@ -226,10 +231,10 @@ test('direct fax submission returns before touching the preview while signature 
     const s = setup();
     s.context[flag] = true;
     s.context.document.getElementById = () => { throw new Error('must not touch fax preview'); };
-    const start = jsp.indexOf('function sendFax(');
-    const end = jsp.indexOf('function unloadMess(', start);
+    const start = js.indexOf('function sendFax(');
+    const end = js.indexOf('function unloadMess(', start);
     assert(start >= 0 && end > start);
-    vm.runInContext(jsp.slice(start, end).replace(/<%[\s\S]*?%>/g, 'fixture'), s.context);
+    vm.runInContext(js.slice(start, end), s.context);
     assert.equal(s.context.sendFax(false), false);
   }
 });

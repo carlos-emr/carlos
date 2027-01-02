@@ -9,9 +9,14 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
-const start = source.indexOf('        function validateIssuecheck(');
-const end = source.indexOf('        function toggleGroupNote(', start);
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/casemgmt/caseManagementEntry.js'), 'utf8');
+const start = script.indexOf('    function validateIssuecheck(');
+const end = script.indexOf('    function startLegacyEditing(', start);
 assert.ok(start >= 0 && end > start, 'legacy issue and Save validation functions exist');
+const handlerStart = script.indexOf("'casemgmt.entry.validateSave':");
+const handlerEnd = script.indexOf("'casemgmt.entry.openBilling':", handlerStart);
+assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'legacy Save click handler exists');
 
 test('osteoporosis calculator retains the result until the encounter editor inserts it', () => {
   const calculator = fs.readFileSync(path.join(__dirname,
@@ -53,12 +58,13 @@ function legacy(fields) {
   const form = { elements, sign: { checked: false } };
   const alerts = []; const confirmations = [];
   const context = {
+    form: null,
     document: { caseManagementEntryForm: form },
     alert: message => alerts.push(message),
     confirm: message => { confirmations.push(message); return true; },
   };
   vm.createContext(context);
-  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext(script.slice(start, end), context);
   return { context, form, alerts, confirmations };
 }
 
@@ -77,11 +83,13 @@ for (const [label, fields, expected] of [
   });
 }
 
-const CONTEXT_PATH = /<%=\s*request\.getContextPath\(\)\s*%>|\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}/g;
+const CONTEXT_PATH = /<%=\s*request\.getContextPath\(\)\s*%>|\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}|\$\{pageContext\.request\.contextPath\}/g;
 for (const [buttonLabel, address] of [['Save', '/carlos/CaseManagementEntrySave'],
   ['Save and Exit', '/carlos/CaseManagementEntrySaveAndExit']]) {
-  const button = new RegExp(`value="${buttonLabel}"[\\s\\S]*?onclick="([^"]+)"`).exec(source);
+  const button = new RegExp(`value="${buttonLabel}"[^>]*data-on-click="([^"]+)"`).exec(source);
   assert.ok(button, `native ${buttonLabel} handler exists`);
+  assert.equal(button[1], 'casemgmt.entry.validateSave');
+  assert.match(source, /<carlos:script\s+src="\/js\/casemgmt\/caseManagementEntry\.js"/);
   test(`native legacy ${buttonLabel} submits the form to its own address`, () => {
     const start = source.lastIndexOf('<input', button.index);
     // The tag holds a JSP expression, so its end is the first ">" outside of one.
@@ -92,14 +100,14 @@ for (const [buttonLabel, address] of [['Save', '/carlos/CaseManagementEntrySave'
     assert.match(form, /method="post"/i);
     assert.equal(/ formaction="([^"]*)"/.exec(tag)?.[1] ?? / action="([^"]*)"/.exec(form)[1], address);
   });
-  // Render the old broken Java counter as its actual zero value if reintroduced:
-  // the native handlers must still validate the live checked controls.
-  const handler = button[1].replace(/<%=count_issues_display%>/g, '0');
+  const handler = script.slice(handlerStart, handlerEnd).replace(/,\s*$/, '');
   for (const checked of [true, false]) {
     test(`native legacy ${buttonLabel} ${checked ? 'accepts' : 'refuses'} its actual issue selection`, () => {
       const h = legacy([{ type: 'checkbox', name: 'issueCheckList[17].checked', checked }]);
-      const click = vm.runInContext(`(function () { ${handler} })`, h.context);
-      assert.equal(click.call({ form: h.form }), checked);
+      const handlers = vm.runInContext(`({ ${handler} })`, h.context);
+      let prevented = false;
+      handlers['casemgmt.entry.validateSave']({ form: h.form }, { preventDefault() { prevented = true; } });
+      assert.equal(!prevented, checked);
       if (checked) {
         assert.deepEqual(h.alerts, []);
         assert.deepEqual(h.confirmations, ['Are you sure that you want to save without signing?']);

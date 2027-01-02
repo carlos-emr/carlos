@@ -36,11 +36,11 @@
     @since 2026-12-20
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="model" value="${requestScope.hrmAdminConfig}"/>
 <c:set var="vault" value="${model.vaultStatus()}"/>

@@ -18,11 +18,13 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%--
     dbManageProvider.jsp (WEB-INF view)
 
-    View fragment for DbManageProviderController.
+    View for DbManageProviderController.
     Refreshes the opener window and closes the popup after provider list update.
 
     Request Attributes (set by DbManageProviderController):
@@ -30,41 +32,33 @@
 
     @since 2026-04-05
 --%>
-<%@ page contentType="text/html;charset=UTF-8" language="java" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-    <script language="JavaScript">
-        function start() { this.focus(); }
-    </script>
+    <carlos:script src="/js/global.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/manageProviderSaved.js" defer="defer"/>
 </head>
-<body onload="start()">
+<body>
+<div data-start="report.manageProviderSaved"
+     data-redirect-visit-report="${action eq 'visitreport'}"
+     <c:if test="${action eq 'visitreport'}">data-visit-report-url="${pageContext.request.contextPath}/administration?show=visitreport"</c:if>>
 <center>
     <table border="0" cellspacing="0" cellpadding="0" width="90%">
         <tr bgcolor="#486ebd">
             <th align="CENTER"><font face="Helvetica" color="#FFFFFF">ADD A Provider List</font></th>
         </tr>
     </table>
-    <%
-        String action = (String) request.getAttribute("action");
-        if (action == null) action = "";
-    %>
-    <script type="text/javascript">
-        if (window.opener && !window.opener.closed) {
-            <% if ("visitreport".equals(action)) { %>
-            window.opener.location.href = "<%=request.getContextPath()%>/administration?show=<carlos:encode value='<%= action %>' context="javaScript"/>";
-            <% } else { %>
-            window.opener.location.reload();
-            <% } %>
-        }
-        window.close();
-    </script>
     <p></p>
     <hr width="90%"/>
-    <form><input type="button" value="Close this window" onClick="window.close()"></form>
+    <form><input type="button" value="Close this window" data-on-click="close-window"></form>
 </center>
+</div>
 </body>
 </html>

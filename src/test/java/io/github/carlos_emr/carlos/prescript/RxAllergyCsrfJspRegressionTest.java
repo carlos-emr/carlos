@@ -45,12 +45,20 @@ class RxAllergyCsrfJspRegressionTest {
             .resolve(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "AddReaction2.jsp"));
     private static final Path SHOW_ALLERGIES_JSP = projectRoot()
             .resolve(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "rx", "ShowAllergies2.jsp"));
+    private static final Path SHOW_ALLERGIES_JS = projectRoot()
+            .resolve(Path.of("src", "main", "webapp", "js", "rx", "showAllergies.js"));
+    private static final Path ALLERGY_CONTROLLER = projectRoot().resolve(Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "prescript", "pageUtil",
+            "RxAllergyController.java"));
+    private static final Path ALLERGY_ASSEMBLER = projectRoot().resolve(Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "prescript", "web",
+            "RxAllergyPageViewModelAssembler.java"));
     // Per-patient Rx state (#3875): the patient comes from the request's Rx bean, not a shared
     // session attribute.
     private static final String PATIENT_LOOKUP = "RxPatientData.Patient patient = "
-            + "RxSessionBeanResolver.resolvePatient(request);";
+            + "RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo());";
     private static final String MISSING_PATIENT_GUARD = "if (patient == null) { "
-            + "response.sendError(HttpServletResponse.SC_FORBIDDEN); return; }";
+            + "throw new ResponseStatusException(HttpStatus.FORBIDDEN); }";
 
     @Test
     @DisplayName("AJAX allergy form source should declare CSRFGuard tags and rendered patient context")
@@ -71,15 +79,17 @@ class RxAllergyCsrfJspRegressionTest {
     @Test
     @DisplayName("AJAX-rendered allergy form should fail closed when the session patient is missing")
     void shouldFailClosed_whenSessionPatientIsMissing() throws IOException {
-        String jsp = normalizeWhitespace(readAddReactionJsp());
-        int patientLookup = indexOfRequired(jsp, PATIENT_LOOKUP);
-        int missingPatientGuard = indexOfRequired(jsp, MISSING_PATIENT_GUARD);
-        int allergyForm = indexOfRequired(jsp, "id=\"RxAddAllergyForm\"");
+        String controller = normalizeWhitespace(Files.readString(ALLERGY_CONTROLLER, StandardCharsets.UTF_8));
+        int buildForm = indexOfRequired(controller, "private String buildReactionForm(");
+        String buildFormSection = controller.substring(buildForm);
+        int patientLookup = indexOfRequired(buildFormSection, PATIENT_LOOKUP);
+        int missingPatientGuard = indexOfRequired(buildFormSection, MISSING_PATIENT_GUARD);
+        int renderView = indexOfRequired(buildFormSection, "viewModelAssembler.assembleReaction(");
 
         assertThat(missingPatientGuard)
                 .as("missing-patient guard must run immediately after loading the session patient")
                 .isGreaterThan(patientLookup)
-                .isLessThan(allergyForm);
+                .isLessThan(renderView);
     }
 
     @Test
@@ -96,36 +106,45 @@ class RxAllergyCsrfJspRegressionTest {
     @DisplayName("custom allergy confirmation should gate the add-reaction request")
     void shouldNotRequestCustomAllergyForm_whenConfirmationIsCancelled() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
+        String js = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JS, StandardCharsets.UTF_8));
+        String assembler = normalizeWhitespace(Files.readString(ALLERGY_ASSEMBLER, StandardCharsets.UTF_8));
 
-        assertThat(jsp).contains("if (confirm(\"Adding custom allergy: \" + name)) { "
-                + "sendSearchRequest(\"${ pageContext.servletContext.contextPath }/rx/addReaction\",");
+        assertThat(jsp).contains("/js/rx/showAllergies.js", "data-on-click=\"rx.addCustomAllergy\"");
+        assertThat(assembler).contains("contextPath + basePath + \"/addReaction\"");
+        assertThat(js).contains("if (window.confirm('Adding custom allergy: ' + name)) { "
+                + "sendSearchRequest(settings.addReactionUrl,");
     }
 
     @Test
     @DisplayName("an inactive allergy's Reactivate should reactivate it, not send an amendment the stale guard refuses")
     void shouldOfferActivateLinkNotAmendment_forInactiveAllergyRows() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
+        String js = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JS, StandardCharsets.UTF_8));
+        String assembler = normalizeWhitespace(Files.readString(ALLERGY_ASSEMBLER, StandardCharsets.UTF_8));
 
-        indexOfRequired(jsp, "labelStatus = \"Inactive\"; labelAction = \"Reactivate\"; statusAddress = \"reactivateAllergy\";");
-        indexOfRequired(jsp, "data-url=\"${pageContext.request.contextPath}/rx/<%=statusAddress %>\"");
+        indexOfRequired(assembler, "String statusAction = archived ? \"reactivateAllergy\" : \"inactivateAllergy\";");
+        indexOfRequired(assembler, "archived ? \"Inactive\" : \"Active\", archived ? \"Reactivate\" : \"Inactivate\", contextPath + basePath + \"/\" + statusAction,");
+        indexOfRequired(jsp, "data-url=\"${carlos:forHtmlAttribute(allergy.statusUrl)}\"");
         // The link is offered on the rule rx/reactivateAllergy enforces (_allergy update on this
         // patient), still withheld by a _allergies row that applies to this login without delete.
-        indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergy\", SecurityInfoManager.UPDATE, patient.getDemographicNo())");
-        indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergies\", SecurityInfoManager.DELETE, null)");
-        int deleteAccess = indexOfRequired(jsp, "if (canChangeAllergyStatus) {");
+        indexOfRequired(assembler, "securityInfoManager.hasPrivilege(user, \"_allergy\", SecurityInfoManager.UPDATE, demographicNo)");
+        indexOfRequired(assembler, "securityInfoManager.hasPrivilege(user, \"_allergies\", SecurityInfoManager.DELETE, null)");
+        int deleteAccess = indexOfRequired(jsp, "<c:when test=\"${page.canChangeAllergyStatus}\">");
         int actionLink = indexOfRequired(jsp, "class=\"deleteAllergyLink\"");
         int modifyLink = indexOfRequired(jsp, "class=\"modifyAllergyLink\"");
 
         assertThat(jsp.substring(deleteAccess, actionLink))
                 .as("the Inactivate/Reactivate link must be rendered for inactive rows too")
-                .doesNotContain("intArchived == 0");
+                .doesNotContain("allergy.archived");
         assertThat(jsp.substring(actionLink, modifyLink))
                 .as("the amendment dialogue (Modify) must be offered for active rows only")
-                .containsSubsequence("if (intArchived == 0) {", "if (allergy.getTypeCode() == null)",
-                        "carlosrx.allergyTypeMissing", "else {");
+                .containsSubsequence("<c:if test=\"${not allergy.archived}\">",
+                        "<c:when test=\"${allergy.typeMissing}\">",
+                        "carlosrx.allergyTypeMissing", "<c:otherwise>");
         assertThat(jsp.substring(modifyLink, jsp.indexOf("</a>", modifyLink)))
-                .contains("data-params=", "SafeEncode.forUriComponent(allergy.getDescription())");
-        assertThat(jsp).contains("this.dataset.params");
+                .contains("data-params=\"${carlos:forHtmlAttribute(allergy.modifyParams)}\"");
+        assertThat(assembler).contains("SafeEncode.forUriComponent(allergy.getDescription())");
+        assertThat(js).contains("control.dataset.params");
         assertThat(jsp)
                 .as("an inactive row must not label the amendment dialogue Reactivate")
                 .doesNotContain("intArchived == 0 ? \"Modify\" : labelAction");
@@ -134,18 +153,22 @@ class RxAllergyCsrfJspRegressionTest {
     @Test
     @DisplayName("Modify should keep the classification editable when an imported allergy has a blank DrugRef ID")
     void shouldOfferExistingClassification_whenModifySendsAnEmptyDrugrefId() throws IOException {
-        String list = Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8);
-        assertThat(list).contains("data-params=\"ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>");
+        String assembler = normalizeWhitespace(Files.readString(ALLERGY_ASSEMBLER, StandardCharsets.UTF_8));
+        assertThat(assembler).contains("String modifyParams = \"ID=\" + SafeEncode.forUriComponent(allergy.getDrugrefId())");
+        assertThat(assembler).containsSubsequence(
+                "nonDrug = original.isNonDrug();",
+                "boolean showNonDrugSelect = atc == null && (drugrefId == null || drugrefId.isBlank()",
+                "boolean keepUnknownOption = editing && nonDrug == null && (type == 0 || type == 8);",
+                "String nonDrugSelection = nonDrug == null ? \"\" : (nonDrug ? \"on\" : \"off\");");
 
         String form = normalizeWhitespace(readAddReactionJsp());
         assertThat(form).containsSubsequence(
-                "nonDrug = a.isNonDrug();",
-                "if (atc == null && (drugrefId == null || drugrefId.isBlank()",
-                "<select name=\"nonDrug\"",
-                "if (editing && nonDrug == null && (type == 0 || type == 8))",
-                "<option value=\"unchanged\">", "else {", "<option value=\"\">",
-                "<option value=\"on\"", "nonDrug.booleanValue() == true",
-                "<option value=\"off\"", "nonDrug.booleanValue() == false", "</select>");
+                "<c:when test=\"${page.showNonDrugSelect}\">",
+                "<select name=\"nonDrug\" id=\"nonDrug\">",
+                "<c:when test=\"${page.keepUnknownNonDrugOption}\">",
+                "<option value=\"unchanged\">", "<c:otherwise>", "<option value=\"\">",
+                "<c:when test=\"${page.nonDrugSelection eq 'on'}\">", "<option value=\"on\"",
+                "<c:when test=\"${page.nonDrugSelection eq 'off'}\">", "<option value=\"off\"", "</select>");
     }
 
     @Test
@@ -176,43 +199,58 @@ class RxAllergyCsrfJspRegressionTest {
     @DisplayName("both allergy pages should load the dialogue failure handler and its localized messages")
     void shouldLoadDialogueFailureHandler_whenAllergyPagesAreRendered() throws IOException {
         String dialogScript = "/share/javascript/rx-allergy-dialog.js";
-        Document showAllergies = Jsoup.parse(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
-        Document addReaction = Jsoup.parse(readAddReactionJsp());
+        String showAllergiesSource = Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8);
+        String addReactionSource = readAddReactionJsp();
+        Document showAllergies = Jsoup.parse(showAllergiesSource);
+        Document addReaction = Jsoup.parse(addReactionSource);
 
         // The injected dialogue keeps nothing from AddReaction2.jsp's head, so the host page has to
         // load the handler itself; the standalone AddReaction2.jsp page loads its own copy.
-        assertThat(showAllergies.select("script[src$=\"" + dialogScript + "\"]")).hasSize(1);
-        assertThat(addReaction.select("script[src$=\"" + dialogScript + "\"]")).hasSize(1);
+        assertThat(showAllergies.select("[src$=\"" + dialogScript + "\"]"))
+                .filteredOn(element -> "carlos:script".equals(element.tagName()) || "script".equals(element.tagName()))
+                .hasSize(1);
+        assertThat(addReaction.select("[src$=\"" + dialogScript + "\"]"))
+                .filteredOn(element -> "carlos:script".equals(element.tagName()) || "script".equals(element.tagName()))
+                .hasSize(1);
         assertThat(showAllergies.select("#allergyRequestStatus"))
                 .singleElement()
                 .satisfies(region -> assertThat(region.attr("role")).isEqualTo("alert"));
         // ...and both publish the handler's messages in the page's locale.
         String messagesInclude = "<%@ include file=\"allergyDialog.jspf\" %>";
-        assertThat(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8)).contains(messagesInclude);
-        assertThat(readAddReactionJsp()).contains(messagesInclude);
+        assertThat(showAllergiesSource).contains(messagesInclude);
+        assertThat(addReactionSource).contains(messagesInclude);
     }
 
     @Test
     @DisplayName("allergy page AJAX requests should report failures instead of spinning silently")
     void shouldReportFailedDialogueRequests_whenAllergyPageAjaxFails() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
-        int ajax = indexOfRequired(jsp, "$.ajax({ url: path,");
-        String request = jsp.substring(ajax, indexOfRequired(jsp, "function reportAllergyRequestFailure("));
+        String js = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JS, StandardCharsets.UTF_8));
+
+        assertThat(jsp).contains("/js/rx/showAllergies.js");
+        int sendRequest = indexOfRequired(js, "function sendSearchRequest(path, param, target) {");
+        String request = js.substring(sendRequest);
+        int ajax = indexOfRequired(request, "$.ajax({ url: path,");
         int errorHandler = indexOfRequired(request, "error: function (xhr) {");
+        assertThat(errorHandler).isGreaterThan(ajax);
         String onError = request.substring(errorHandler);
+        assertThat(request.substring(0, ajax))
+                .contains("return !isSearch || searchId === latestAllergySearch;");
         assertThat(onError).as("only the current search should clear results and report its failure").containsSubsequence(
-                "if (isSearch && searchId !== latestAllergySearch) return;",
-                "if (isSearch) { $(target).empty(); }",
+                "if (!isCurrent()) { return; }",
+                "if (isSearch && settings.checkNkda) { $(target).empty(); }",
                 "reportAllergyRequestFailure(path, xhr ? xhr.status : 0);");
-        assertThat(jsp).contains("if (found.length === 0) { reportAllergyRequestFailure(path, 200); return false; }");
+        assertThat(js).contains("if (found.length === 0) { reportAllergyRequestFailure(path, 200); return false; }");
     }
 
     private static Element addAllergyForm() throws IOException {
         Document document = Jsoup.parse(readAddReactionJsp());
         Element form = document.selectFirst("form#RxAddAllergyForm");
+        String assembler = Files.readString(ALLERGY_ASSEMBLER, StandardCharsets.UTF_8);
 
         assertThat(form).as("AJAX add-allergy form").isNotNull();
-        assertThat(form.attr("action")).endsWith("/rx/addAllergy");
+        assertThat(form.attr("action")).isEqualTo("${carlos:forHtmlAttribute(page.formActionUrl)}");
+        assertThat(assembler).contains("contextPath + basePath + \"/addAllergy\"");
         assertThat(form.attr("method")).isEqualTo("post");
         return form;
     }

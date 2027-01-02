@@ -71,7 +71,8 @@ class EmailComposeDraftExpiredPageRegressionTest {
                     "${pageContext.request.locale.language}");
         }
         // No scriptlet, expression or other tag library could print a request value either: the only
-        // JSP elements are directives and comments, and the only tag library is fmt.
+        // JSP elements are directives and comments, and the tag libraries are fmt and carlos (used only
+        // for scriptPolicy and static assets, never to emit request values).
         Matcher element = Pattern.compile("<%[^@-]").matcher(page);
         assertThat(element.find()).as("scriptlet or expression in the page").isFalse();
         Matcher taglib = Pattern.compile("<%@\\s*taglib\\b[^%]*%>").matcher(page);
@@ -79,8 +80,10 @@ class EmailComposeDraftExpiredPageRegressionTest {
         while (taglib.find()) {
             taglibs.add(taglib.group().replaceAll("\\s+", " "));
         }
-        assertThat(taglibs).containsExactly("<%@ taglib uri=\"jakarta.tags.fmt\" prefix=\"fmt\" %>");
-        assertThat(page).doesNotContain("errorMessage");
+        assertThat(taglibs).containsExactly(
+                "<%@ taglib uri=\"jakarta.tags.fmt\" prefix=\"fmt\" %>",
+                "<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
+        assertThat(page).doesNotContain("errorMessage", "<carlos:encode", "carlos:for");
     }
 
     @Test

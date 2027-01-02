@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -54,24 +55,29 @@ public class RxEditFavoritesController {
 
     private final SecurityInfoManager securityInfoManager;
     private final RxFavoriteService favorites;
+    private final RxEditFavoritesViewModelAssembler viewModelAssembler;
 
-    public RxEditFavoritesController(SecurityInfoManager securityInfoManager, RxFavoriteService favorites) {
+    public RxEditFavoritesController(SecurityInfoManager securityInfoManager, RxFavoriteService favorites,
+            RxEditFavoritesViewModelAssembler viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.favorites = favorites;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @GetOrPostMapping("/rx/ViewEditFavorites2")
     @RequiresPrivilege("_rx")
-    public String show(LoggedInInfo user, HttpServletRequest request) {
+    public String show(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", SecurityInfoManager.READ);
+        model.addAttribute("page", viewModelAssembler.assemble(request, "/rx", false));
         return "rx/EditFavorites2";
     }
 
     /** The same for the pages of CARLOS Rx. */
     @GetOrPostMapping("/carlosrx/ViewEditFavorites2")
     @RequiresPrivilege("_rx")
-    public String showInCarlosRx(LoggedInInfo user, HttpServletRequest request) {
+    public String showInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", SecurityInfoManager.READ);
+        model.addAttribute("page", viewModelAssembler.assemble(request, "/carlosrx", true));
         return "carlosrx/EditFavorites2";
     }
 

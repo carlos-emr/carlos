@@ -58,9 +58,12 @@ public class PhoneReviewController {
             return refuse(response, HttpServletResponse.SC_NOT_FOUND);
         }
         if (write && query.list().notes() && !query.history() && page.through() > 0) {
-            String token = UUID.randomUUID().toString();
-            request.getSession().setAttribute(query.list().marker(), new Seen(token, page.through()));
-            model.addAttribute("seenToken", token);
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                String token = UUID.randomUUID().toString();
+                session.setAttribute(query.list().marker(), new Seen(token, page.through()));
+                model.addAttribute("seenToken", token);
+            }
         }
         model.addAttribute("phoneReview", page);
         return "admin/phoneReview";
@@ -76,9 +79,10 @@ public class PhoneReviewController {
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public String markSeen(@RequestParam ListName list, @RequestParam String seenToken, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
         response.setHeader("Cache-Control", "no-store");
-        if (!list.notes() || !(session.getAttribute(list.marker()) instanceof Seen seen) || !seen.token().equals(seenToken)) {
+        if (session == null || !list.notes() || !(session.getAttribute(list.marker()) instanceof Seen seen)
+                || !seen.token().equals(seenToken)) {
             return refuse(response, HttpServletResponse.SC_BAD_REQUEST);
         }
         reviews.markSeen(list, seen.through());

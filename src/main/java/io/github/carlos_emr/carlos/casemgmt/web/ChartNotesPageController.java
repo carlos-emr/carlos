@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -38,6 +39,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -74,14 +76,22 @@ public class ChartNotesPageController {
     private final GroupNoteLoader groupNotes;
     private final SecurityInfoManager security;
     private final EchartDisplayPreferenceResolver displayPreferences;
+    private final SystemPreferencesDao systemPreferencesDao;
+    private final ProgramDao programDao;
+    private final ChartNoteLinkLoader linkLoader;
 
+    @SuppressWarnings("java:S107")
     public ChartNotesPageController(CaseManagementManager caseManagement, NoteService notes, GroupNoteLoader groupNotes,
-            SecurityInfoManager security, EchartDisplayPreferenceResolver displayPreferences) {
+            SecurityInfoManager security, EchartDisplayPreferenceResolver displayPreferences,
+            SystemPreferencesDao systemPreferencesDao, ProgramDao programDao, ChartNoteLinkLoader linkLoader) {
         this.caseManagement = caseManagement;
         this.notes = notes;
         this.groupNotes = groupNotes;
         this.security = security;
         this.displayPreferences = displayPreferences;
+        this.systemPreferencesDao = systemPreferencesDao;
+        this.programDao = programDao;
+        this.linkLoader = linkLoader;
     }
 
     /** The next notes of the chart, newest first unless the user has chosen another order. */
@@ -110,8 +120,13 @@ public class ChartNotesPageController {
         }
         model.addAttribute("notesToDisplay", found.getNotes());
         // The notes older than this date are shortened, and shown on one line if the provider has chosen that.
-        model.addAttribute(UserProperty.STALE_NOTEDATE, caseManagement.getUserProperty(provider, UserProperty.STALE_NOTEDATE));
-        model.addAttribute(UserProperty.STALE_FORMAT, caseManagement.getUserProperty(provider, UserProperty.STALE_FORMAT));
+        UserProperty staleDateProp = caseManagement.getUserProperty(provider, UserProperty.STALE_NOTEDATE);
+        UserProperty staleFormatProp = caseManagement.getUserProperty(provider, UserProperty.STALE_FORMAT);
+        model.addAttribute(UserProperty.STALE_NOTEDATE, staleDateProp);
+        model.addAttribute(UserProperty.STALE_FORMAT, staleFormatProp);
+        model.addAttribute("page", ChartNotesAjaxViewModel.assemble(
+                request, user, patient, found.getNotes(), found.isMoreNotes(),
+                staleDateProp, staleFormatProp, systemPreferencesDao, programDao, linkLoader, displayPreferences));
         return "casemgmt/ChartNotesAjax";
     }
 
@@ -196,9 +211,11 @@ public class ChartNotesPageController {
                     new EditorNote(note.getId().toString(), patient, Objects.toString(note.getNote(), "")));
             return null;
         }
+        boolean formattedNote = !raw && showsFormatting(user, note);
         model.addAttribute("noteStr", note.getNote());
         model.addAttribute("raw", raw);
-        model.addAttribute("formattedNote", !raw && showsFormatting(user, note));
+        model.addAttribute("formattedNote", formattedNote);
+        model.addAttribute("page", DisplayNoteViewModel.of(note.getNote(), raw, formattedNote));
         return "casemgmt/displayNote";
     }
 

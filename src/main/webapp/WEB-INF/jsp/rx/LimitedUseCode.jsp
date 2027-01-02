@@ -1,5 +1,5 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -22,55 +22,38 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
+<%--
+    Lists limited-use codes for din. The selected code is applied to the staged card named
+    by randomId, leaving other prescriptions unchanged.
 
-<%-- 
-    Document   : LimitedUseCode
-    Created on : Apr 15, 2010, 1:02:38 PM
-    Author     : jackson
+    @since 2026-12-26
 --%>
-
-<%@page %>
-
-<%@page import="java.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseCode" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%
-    String din = StringUtils.noNull(request.getParameter("din"));
-    String randomId = StringUtils.noNull(request.getParameter("randomId"));
-    ArrayList<LimitedUseCode> luList = LimitedUseLookup.getLUInfoForDin(din);
-
-    if (luList != null) {
-%>
-<div style="float:left; margin-left:2px; margin-right: 2px;">
-    <table width="570" style="border-width: 1px; border-spacing: 2px; border-style: outset; border-color: black;">
-        <tr>
-            <th colspan="2" align="left">Limited Use Codes</th>
-        </tr>
-
-        <%for (LimitedUseCode limitedUseCode : luList) {%>
-        <tr>
-            <td valign="top">
-                <a onclick="event.preventDefault();addLuCode('instructions_<carlos:encode value='<%= randomId %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= limitedUseCode.getUseId() %>' context="javaScriptAttribute"/>')"
-                   href="#"><carlos:encode value='<%= limitedUseCode.getUseId() %>' context="html"/>
-                </a>&nbsp;
-            </td>
-            <td><carlos:encode value='<%= limitedUseCode.getTxt() %>' context="html"/>
-            </td>
-        </tr>
-        <%}%>
-    </table>
-</div>
-<%}%>
+<c:if test="${page.available}">
+    <carlos:stylesheet href="/css/rx/limitedUseCode.css"/>
+    <carlos:script src="/js/rx/limitedUseCode.js" defer="defer"/>
+    <div class="rx-lu-container">
+        <table class="rx-lu-table">
+            <tr>
+                <th colspan="2" class="rx-lu-heading">Limited Use Codes</th>
+            </tr>
+            <c:forEach items="${page.codes}" var="limitedUseCode">
+                <tr>
+                    <td class="rx-lu-code-cell">
+                        <button type="button" class="rx-link"
+                                data-on-click="rx.addLuCode"
+                                data-target-id="${carlos:forHtmlAttribute(page.targetId)}"
+                                data-lu-code="${carlos:forHtmlAttribute(limitedUseCode.useId)}"><carlos:encode value="${limitedUseCode.useId}" context="html"/></button>&nbsp;
+                    </td>
+                    <td><carlos:encode value="${limitedUseCode.description}" context="html"/></td>
+                </tr>
+            </c:forEach>
+        </table>
+    </div>
+</c:if>

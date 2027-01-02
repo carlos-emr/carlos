@@ -82,21 +82,32 @@ public class DxresearchReportController {
 
     private final DiseaseRegistryReportService report;
     private final SecurityInfoManager rights;
+    private final DxRegistryReportViewModelAssembler viewModelAssembler;
 
-    public DxresearchReportController(DiseaseRegistryReportService report, SecurityInfoManager rights) {
+    /**
+     * Creates the Disease Registry report controller.
+     *
+     * @param report             DiseaseRegistryReportService registry query and code service
+     * @param rights             SecurityInfoManager privilege check service
+     * @param viewModelAssembler DxRegistryReportViewModelAssembler selector view-model assembler
+     */
+    public DxresearchReportController(DiseaseRegistryReportService report,
+                                      SecurityInfoManager rights,
+                                      DxRegistryReportViewModelAssembler viewModelAssembler) {
         this.report = report;
         this.rights = rights;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @GetMapping(value = "/report/DxresearchReport", params = "!method")
-    public String show(HttpServletRequest request, Model model) {
-        return page(request.getSession(), List.of(), model);
+    public String show(LoggedInInfo user, HttpServletRequest request, Model model) {
+        return page(request.getSession(false), List.of(), user, request, model);
     }
 
     @GetMapping("/report/DxresearchReportSearch")
     public String search(@RequestParam("SearchBy") Status status, @RequestParam("provider_no") String provider,
                          LoggedInInfo user, HttpServletRequest request, Model model) {
-        HttpSession session = request.getSession();
+        HttpSession session = requireSession(request);
         List<String> providers;
         try {
             providers = report.providers(provider);
@@ -110,27 +121,41 @@ public class DxresearchReportController {
             ScopedExportDrafts.putDxRegistry(session, user.getLoggedInProviderNo(), patients)
                     .ifPresent(token -> model.addAttribute("dxExportToken", token));
         }
-        return page(session, patients, model);
+        return page(session, patients, user, request, model);
     }
 
-    private static String page(HttpSession session, List<DxRegistedPTInfo> patients, Model model) {
+    private String page(HttpSession session, List<DxRegistedPTInfo> patients, LoggedInInfo user,
+                        HttpServletRequest request, Model model) {
         model.addAttribute("listview", patients);
         model.addAttribute(CODES, codes(session));
-        model.addAttribute("radiostatus", Objects.requireNonNullElse(session.getAttribute(STATUS), Status.ALL));
+        Object status = session == null ? null : session.getAttribute(STATUS);
+        model.addAttribute("radiostatus", Objects.requireNonNullElse(status, Status.ALL));
         model.addAttribute("codingSystem", new dxResearchCodingSystem());
         model.addAttribute(REPORT_QUICK_LISTS, new dxQuickListBeanHandler());
+        model.addAttribute("page", viewModelAssembler.assemble(user, request));
         return "oscarReport/oscarReportDxReg";
     }
 
     @SuppressWarnings("unchecked")
     private static List<dxCodeSearchBean> codes(HttpSession session) {
+        if (session == null) {
+            return List.of();
+        }
         return Objects.requireNonNullElse((List<dxCodeSearchBean>) session.getAttribute(CODES), List.of());
+    }
+
+    private static HttpSession requireSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        return session;
     }
 
     @PostMapping("/report/DxresearchReportAddCode")
     public String addCode(@RequestParam(required = false) String quickListName, @RequestParam(required = false) String codesystem,
                           @RequestParam(required = false) String codesearch, HttpServletRequest request) {
-        HttpSession session = request.getSession();
+        HttpSession session = requireSession(request);
         try {
             session.setAttribute(CODES, report.add(codes(session), quickListName, codesystem, codesearch)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the service returns only codes that a coding system or a stored quick list has
         } catch (IllegalArgumentException _) {
@@ -141,7 +166,10 @@ public class DxresearchReportController {
 
     @PostMapping("/report/DxresearchReportClearCodes")
     public String clearCodes(HttpServletRequest request) {
-        request.getSession().removeAttribute(CODES);
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.removeAttribute(CODES);
+        }
         return OPEN;
     }
 
@@ -152,7 +180,8 @@ public class DxresearchReportController {
         if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        List<DxRegistedPTInfo> patients = ScopedExportDrafts.getDxRegistry(request.getSession(), user.getLoggedInProviderNo(), exportToken)
+        HttpSession session = requireSession(request);
+        List<DxRegistedPTInfo> patients = ScopedExportDrafts.getDxRegistry(session, user.getLoggedInProviderNo(), exportToken)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.GONE));
         Path file = PathValidationUtils.createSecureTempFile("carlos-dx-export-", ".xlsx").toPath();
         try {
@@ -181,7 +210,7 @@ public class DxresearchReportController {
         if (!report.describe(editingCodeType, editingCodeCode, editingCodeDesc)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        request.getSession().setAttribute("editingCodeDesc", StringUtils.left(editingCodeDesc, 1000)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the page of the editor encodes it
+        requireSession(request).setAttribute("editingCodeDesc", StringUtils.left(editingCodeDesc, 1000)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the page of the editor encodes it
         return OPEN;
     }
 }

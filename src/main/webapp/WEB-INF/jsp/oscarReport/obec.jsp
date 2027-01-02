@@ -27,173 +27,104 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
+<%--
+    obec.jsp
+    Purpose: Overnight Batch Eligibility Checking report form and generated file download link.
+    Data (from ObecController):
+    - xmlVdate, numDays (String): form field values with server-side defaults
+    - obectxt (String, optional): generated file name when a batch file was created
+    - actionErrors (Collection, optional): validation error messages
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting,_billing" rights="r"
-                   reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting&type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Overnight Batch Eligibility Checking Report</title>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <link href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <script src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/report/obec.js" defer="defer"/>
 </head>
 <body>
-
-<%@ page
-        import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.util.DateUtils" %>
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    String user_no;
-    user_no = (String) session.getAttribute("user");
-%>
-
-<%@ include file="/taglibs.jsp" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="ctx" value="${pageContext.request.contextPath}"
-       scope="request"/>
-
-<%
-    GregorianCalendar now = new GregorianCalendar();
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-    DateUtils dateUtils = new DateUtils();
-    String tomorrowDate = dateUtils.NextDay(curDay, curMonth, curYear);
-    String clinic = "";
-%>
-<%
-    int flag = 0, rowCount = 0;
-    String obectxt = (String) request.getAttribute("obectxt") == null
-            ? ""
-            : (String) request.getAttribute("obectxt");
-    String xml_vdate = request.getParameter("xml_vdate") == null
-            ? tomorrowDate
-            : request.getParameter("xml_vdate");
-    String numDays = request.getParameter("numDays") == null
-            ? "4"
-            : request.getParameter("numDays");
-%>
-
-
-<div class="pb-2 mt-4 mb-3 border-bottom">
-    <h4>
-        Overnight Batch Eligibility Checking Report
-        <div class="float-end">
-            <button name="print" onclick="window.print()" class="btn btn-secondary">
-                <i class="fa-solid fa-print"></i>
-                <fmt:message key="global.btnPrint"/>
-            </button>
-        </div>
-    </h4>
-</div>
-
-
-<c:if test="${not empty actionErrors}">
-<div class="alert alert-danger">
-    <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-</div>
-</c:if>
-
-<form action="${ctx}/oscarReport/obec" method="post" class="card card-body bg-body-tertiary"
-      id="obecForm">
-    <fieldset>
+<div data-start="report.obec">
+    <div class="pb-2 mt-4 mb-3 border-bottom">
         <h4>
-            OBEC Report <br> <small>Please select the service begin
-            date and number of days.</small>
+            Overnight Batch Eligibility Checking Report
+            <div class="float-end">
+                <button type="button" name="print" data-on-click="print-page" class="btn btn-secondary">
+                    <i class="fa-solid fa-print"></i>
+                    <fmt:message key="global.btnPrint"/>
+                </button>
+            </div>
         </h4>
-        <div class="row">
-            <div class="mb-3">
-                <label class="form-label">Begin Date</label>
-                <div>
+    </div>
 
-                    <input id="xml_vdate" type="text" name="xml_vdate"
-                           value="<carlos:encode value='<%= xml_vdate %>' context="htmlAttribute"/>" placeholder="Service Begin Date">
-                </div>
-            </div>
-            <div class="mb-3" id="providerDiv">
-                <label class="form-label">Days</label>
-
-                <div>
-
-                    <input type="text" id="numDays" name="numDays" value="<carlos:encode value='<%= numDays %>' context="htmlAttribute"/>"
-                           class="form-control form-control-sm d-inline-block w-auto">
-                </div>
-            </div>
-            <div class="mb-3">
-                <div>
-                    <input type="submit" name="Submit" value="Create Report"
-                           class="btn btn-primary">
-                </div>
-            </div>
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
+    </c:if>
 
-    </fieldset>
-</form>
+    <form action="${pageContext.request.contextPath}/oscarReport/obec" method="post"
+          class="card card-body bg-body-tertiary" id="obecForm">
+        <fieldset>
+            <h4>
+                OBEC Report <br> <small>Please select the service begin date and number of days.</small>
+            </h4>
+            <div class="row">
+                <div class="mb-3">
+                    <label class="form-label" for="xml_vdate">Begin Date</label>
+                    <div>
+                        <input id="xml_vdate" type="text" name="xml_vdate"
+                               value="${carlos:forHtmlAttribute(xmlVdate)}" placeholder="Service Begin Date">
+                    </div>
+                </div>
+                <div class="mb-3" id="providerDiv">
+                    <label class="form-label" for="numDays">Days</label>
+                    <div>
+                        <input type="text" id="numDays" name="numDays" value="${carlos:forHtmlAttribute(numDays)}"
+                               class="form-control form-control-sm d-inline-block w-auto">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div>
+                        <input type="submit" name="Submit" value="Create Report" class="btn btn-primary">
+                    </div>
+                </div>
+            </div>
+        </fieldset>
+    </form>
 
-<%
-    if (request.getAttribute("obectxt") != null)
-        if (obectxt.compareTo("0") != 0 && obectxt.compareTo("") != 0) {
-%>
-<div class="alert alert-success">
-    <h4>Success!</h4>
-    <a
-            href="${ctx}/oscarReport/ObecDownload?filename=<carlos:encode value='<%= obectxt %>' context="uriComponent"/>">File
-        Created <carlos:encode value='<%= obectxt %>' context="html"/>
-    </a>
+    <c:if test="${obectxt != null}">
+        <c:choose>
+            <c:when test="${obectxt ne '0' and obectxt ne ''}">
+                <div class="alert alert-success">
+                    <h4>Success!</h4>
+                    <a href="${pageContext.request.contextPath}/oscarReport/ObecDownload?filename=${carlos:forUriComponent(obectxt)}">File
+                        Created ${carlos:forHtmlContent(obectxt)}
+                    </a>
+                </div>
+            </c:when>
+            <c:otherwise>
+                <div class="alert">
+                    <h4>Warning!</h4>
+                    File not created!
+                </div>
+            </c:otherwise>
+        </c:choose>
+    </c:if>
 </div>
-<%
-} else {
-%>
-<div class="alert">
-    <h4>Warning!</h4>
-    File not created!
-</div>
-<%
-        }
-%>
-
-
-<script>
-    flatpickr("#xml_vdate", {dateFormat: "Y-m-d", allowInput: true});
-
-    $(document).ready(function () {
-        $('#obecForm').validate({
-            rules: {
-                xml_vdate: {
-                    required: true,
-                    oscarDate: true
-                },
-                numDays: {
-                    required: true,
-                    number: true
-                }
-            }
-        });
-    });
-
-    registerFormSubmit('obecForm', 'dynamic-content');
-</script>
 </body>
 </html>

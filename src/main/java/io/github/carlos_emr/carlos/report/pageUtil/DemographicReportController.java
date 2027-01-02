@@ -30,8 +30,11 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.http.HttpStatus;
@@ -78,19 +81,21 @@ public class DemographicReportController {
     }
 
     @GetOrPostMapping("/oscarReport/ViewReportDemographicReport")
-    public String open(Model model) {
-        return show(new RptDemographicReport2Form(), model);
+    public String open(HttpServletRequest request, Locale locale, Model model) {
+        return show(new RptDemographicReport2Form(), request, locale, model);
     }
 
     @GetOrPostMapping("/report/DemographicReportRun")
-    public String run(@ModelAttribute RptDemographicReport2Form form, LoggedInInfo user, Model model) {
+    public String run(@ModelAttribute RptDemographicReport2Form form, LoggedInInfo user,
+            HttpServletRequest request, Locale locale, Model model) {
         requireReadable(form);
         load("Run Query", form, user, model);
-        return show(form, model);
+        return show(form, request, locale, model);
     }
 
     @PostMapping("/report/DemographicReportSavePatientSet")
-    public String savePatientSet(@ModelAttribute RptDemographicReport2Form form, LoggedInInfo user, Model model) {
+    public String savePatientSet(@ModelAttribute RptDemographicReport2Form form, LoggedInInfo user,
+            HttpServletRequest request, Locale locale, Model model) {
         requireReadable(form);
         int number = ArrayUtils.indexOf(form.getSelect(), PATIENT_NUMBER);
         if (number < 0 || !PatientSetService.isName(form.getSetName())) {
@@ -98,21 +103,24 @@ public class DemographicReportController {
         }
         List<List<String>> rows = load("Run Query And Save to Patient Set", form, user, model);
         patientSets.add(form.getSetName(), rows.stream().map(row -> Integer.valueOf(row.get(number))).toList());
-        return show(form, model);
+        return show(form, request, locale, model);
     }
 
     @PostMapping("/report/DemographicReportSaveQuery")
-    public String saveQuery(@ModelAttribute RptDemographicReport2Form form, Model model) {
+    public String saveQuery(@ModelAttribute RptDemographicReport2Form form,
+            HttpServletRequest request, Locale locale, Model model) {
         requireReadable(form);
         savedQueries.save(form);
-        return show(form, model);
+        return show(form, request, locale, model);
     }
 
     /** Without a number, which is so if no query is saved, the form is empty. */
     @GetMapping("/report/DemographicReportLoadQuery")
-    public String loadQuery(@RequestParam(required = false) Integer savedQuery, Model model) {
+    public String loadQuery(@RequestParam(required = false) Integer savedQuery,
+            HttpServletRequest request, Locale locale, Model model) {
         RptDemographicReport2Form empty = new RptDemographicReport2Form();
-        return show(savedQuery == null ? empty : savedQueries.load(savedQuery).orElse(empty), model);
+        return show(savedQuery == null ? empty : savedQueries.load(savedQuery).orElse(empty),
+                request, locale, model);
     }
 
     @GetOrPostMapping("/oscarReport/ViewManageDemographicQueryFavourites")
@@ -138,10 +146,14 @@ public class DemographicReportController {
         }
     }
 
-    private String show(RptDemographicReport2Form form, Model model) {
+    private String show(RptDemographicReport2Form form, HttpServletRequest request, Locale locale, Model model) {
+        DemographicReportLoader.Choices choices = reports.choices();
+        boolean showScheduleNav = "1".equals(request.getParameter("scheduleNav"));
         model.addAttribute("formBean", form);
-        model.addAttribute("choices", reports.choices());
+        model.addAttribute("choices", choices);
         model.addAttribute("savedQueries", savedQueries.all());
+        model.addAttribute("viewModel", DemographicReportViewModel.build(
+                form, choices, showScheduleNav, request.getSession(false), locale));
         return "oscarReport/ReportDemographicReport";
     }
 

@@ -32,6 +32,7 @@ const { noteAddress } = require('./lib/chart-note-addresses');
 const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const SAVE_DRAFT = noteAddress('saveDraft');
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
+const legacyScriptSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/casemgmt/caseManagementEntry.js'), 'utf8');
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
 const labels = { draftSavingLabel: 'Saving draft...', draftSaveFailedLabel: 'Draft failed; retrying.',
@@ -475,7 +476,9 @@ for (const noteId of ['0', '501']) {
     const h = modern();
     const events = [];
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
-    assert.match(jsp, /data-restored-draft-pending="[^\n]+cform\.isRestoredDraftPending\(\)/);
+    const viewModel = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/ChartNotesAjaxViewModel.java'), 'utf8');
+    assert.match(jsp, /data-restored-draft-pending="\$\{page\.restoredDraftPending \? 'true' : 'false'\}"/);
+    assert.match(viewModel, /cform\.isRestoredDraftPending\(\)/);
     const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/chartNotes.js'), 'utf8');
     const start = script.indexOf('    caseNote = "caseNote_note" + data.savedId;');
     const end = script.indexOf("    if (data.locked === 'true')", start);
@@ -712,49 +715,170 @@ test('modern acknowledgments accept empty response bytes when the transport has 
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
-function legacy() {
+function legacy({ lockPending = 'false' } = {}) {
   const status = statusElement();
   const editor = { value: 'Legacy H&P + clinical text' };
   const requests = [];
   const timers = [];
   const activeTimers = new Map();
+  let nextTimerId = 1;
   const listeners = {};
-  class FakeXhr {
-    constructor() { this.readyState = 0; this.status = 0; this.responseText = '';
-      this.responseURL = 'https://clinic.example/carlos/CaseManagementEntrySaveDraft'; requests.push(this); }
-    open() {}
-    setRequestHeader() {}
-    send(body) { this.body = body; }
-    finish(code, headers = {}) { this.status = code; this.headers = headers; this.readyState = 4; this.onreadystatechange(); }
-    getResponseHeader(name) { return this.headers && name in this.headers ? this.headers[name] : null; }
-    abort() { this.aborted = true; this.onabort(); }
-  }
-  const context = {
-    document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor,
-      forms: { caseManagementEntryForm: { elements: { encounterDraftId: {value: ''}, encounterDraftEditor: {value: 'editor'} } } } },
-    XMLHttpRequest: FakeXhr, clearTimeout: id => activeTimers.delete(id),
-    setTimeout: fn => { timers.push(fn); activeTimers.set(timers.length, fn); return timers.length; },
-    URL, window: { XMLHttpRequest: FakeXhr, location: { href: 'https://clinic.example/carlos/CaseManagementEntry' },
-      addEventListener: (name, callback) => { listeners[name] = callback; } },
+  const formListeners = {};
+  let startHandler = null;
+  const form = {
+    dataset: {
+      lockPending,
+      textStored: 'true',
+      settings: JSON.stringify({
+        autosaveUrl: '/carlos/CaseManagementEntrySaveDraft',
+        entryUrl: '/carlos/CaseManagementEntry',
+        chartContext: 'valid',
+        demographicNo: '101',
+        programId: '11',
+        noteId: '0',
+        changeFlag: 'false',
+        draftSavingLabel: labels.draftSavingLabel,
+        draftSavedLabel: labels.draftSavedLabel,
+        draftSaveFailedLabel: labels.draftSaveFailedLabel,
+        draftSaveConflictLabel: labels.draftSaveConflictLabel,
+      }),
+    },
+    elements: {
+      noteId: { value: '0' },
+      encounterDraftId: { value: '' },
+      encounterDraftEditor: { value: 'editor' },
+    },
+    listeners: formListeners,
+    addEventListener(name, callback) { (formListeners[name] ||= []).push(callback); },
   };
-  const from = legacySource.indexOf('        var XMLHttpRequestObject = false;');
-  const to = legacySource.indexOf('        function init()', from);
-  let source = legacySource.slice(from, to)
-    .replace('<%=request.getContextPath() %>', '/carlos')
-    .replace(/var demographicNo = [\s\S]+?XMLHttpRequestObject.send\(/,
-      "var demographicNo = '101'; var noteId = '0'; var programId = '11'; var chartContext = 'valid'; XMLHttpRequestObject.send(");
-  vm.createContext(context); vm.runInContext(renderLabels(source), context);
-  return { context, status, editor, requests, timers, activeTimers, listeners };
+  let lastRequestTimeout = null;
+  const makeRequest = (url, options) => {
+    let settleResolve;
+    let settleReject;
+    let settled = false;
+    const promise = new Promise((resolve, reject) => {
+      settleResolve = resolve;
+      settleReject = reject;
+    });
+    const req = {
+      url,
+      options,
+      body: options.body.toString(),
+      aborted: false,
+      timeout: lastRequestTimeout ? lastRequestTimeout.delay : 0,
+      responseText: '',
+      responseURL: 'https://clinic.example/carlos/CaseManagementEntrySaveDraft',
+      finish(code, headers = {}) {
+        if (settled) return;
+        settled = true;
+        if (code === 0) {
+          settleReject(new Error('network error'));
+          return;
+        }
+        const lowered = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+        settleResolve({
+          ok: code >= 200 && code < 300,
+          status: code,
+          url: req.responseURL,
+          headers: { get: name => lowered[String(name).toLowerCase()] ?? null },
+          text: async () => req.responseText,
+        });
+      },
+      onerror() {
+        if (settled) return;
+        settled = true;
+        settleReject(new Error('network error'));
+      },
+      ontimeout: lastRequestTimeout ? lastRequestTimeout.fn : () => {},
+    };
+    options.signal.addEventListener('abort', () => {
+      req.aborted = true;
+      if (!settled) {
+        settled = true;
+        settleReject(new Error('aborted'));
+      }
+    });
+    lastRequestTimeout = null;
+    requests.push(req);
+    return promise;
+  };
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+  const window = {
+    location: { href: 'https://clinic.example/carlos/CaseManagementEntry' },
+    addEventListener: (name, callback) => { listeners[name] = callback; },
+    CarlosCsrf: { token: async () => 'owned-csrf' },
+  };
+  const context = {
+    document: {
+      getElementById: id => id === 'legacyAutosaveStatus' ? status : editor,
+      forms: { caseManagementEntryForm: form },
+    },
+    carlosPage: {
+      start: (_name, fn) => { startHandler = fn; },
+      on() {},
+      opener: () => null,
+    },
+    AbortController,
+    URL,
+    URLSearchParams,
+    fetch: makeRequest,
+    clearTimeout: id => activeTimers.delete(id),
+    setTimeout: (fn, delay) => {
+      if (delay === 45000) {
+        lastRequestTimeout = { fn, delay };
+        return -1;
+      }
+      const id = nextTimerId++;
+      timers.push(fn);
+      activeTimers.set(id, fn);
+      return id;
+    },
+    window,
+  };
+  assert.match(legacySource, /<carlos:script\s+src="\/js\/casemgmt\/caseManagementEntry\.js"/);
+  const instrumented = legacyScriptSource.replace(/\}\(\)\);\s*$/,
+    `    window.__legacyTest = { autoSave, setTimer, init: () => startEntry && startEntry(),
+        get stopped() { return autosaveStopped; }, get pending() { return autosavePending; } };
+}());`)
+    .replace("carlosPage.start('casemgmt.entry', (entryForm) => {",
+      "let startEntry = null; carlosPage.start('casemgmt.entry', (entryForm) => { startEntry = () => {};");
+  vm.createContext(context);
+  vm.runInContext(instrumented, context);
+  assert.equal(typeof startHandler, 'function');
+  const start = () => startHandler(form);
+  Object.defineProperty(context, 'legacyAutosaveStopped', { get: () => window.__legacyTest.stopped });
+  Object.defineProperty(context, 'legacyAutosavePending', { get: () => window.__legacyTest.pending });
+  context.autoSave = () => window.__legacyTest.autoSave();
+  context.setTimer = () => window.__legacyTest.setTimer();
+  context.init = () => {
+    timers.length = 0;
+    activeTimers.clear();
+    start();
+  };
+  // Default tests expect the entry form to be initialized already (without the initial timer yet).
+  start();
+  timers.length = 0;
+  activeTimers.clear();
+  return { context, form, status, editor, requests, timers, activeTimers, listeners, flush };
 }
 
 for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]) {
   for (const opened of ['', '41']) {
-    test(`${name} autosave posts the ${opened ? 'opened' : 'empty'} draft identity and follows the replacement`, () => {
+    test(`${name} autosave posts the ${opened ? 'opened' : 'empty'} draft identity and follows the replacement`, async () => {
       const h = harness();
       const form = h.context.document.forms.caseManagementEntryForm;
-      form.elements = {encounterDraftId: {value: opened}, encounterDraftEditor: {value: 'editor.1'}};
+      form.elements = {
+        noteId: { value: '0' },
+        encounterDraftId: { value: opened },
+        encounterDraftEditor: { value: 'editor.1' },
+      };
       const requests = h.nativeRequests ?? h.requests;
       h.context.autoSave();
+      if (h.flush) await h.flush();
       assert.equal(new URLSearchParams(requests[0].body).get('encounterDraftEditor'), 'editor.1');
       assert.deepEqual(new URLSearchParams(requests[0].body).getAll('encounterDraftId'), [opened]);
       if (h.nativeRequests) {
@@ -762,9 +886,11 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
         requests[0].finish();
       } else {
         requests[0].finish(200, {'X-Carlos-Encounter-Draft-Id': '42'});
+        await h.flush();
       }
       h.editor.value += ' extra text &encounterDraftId=99';
       h.context.autoSave();
+      if (h.flush) await h.flush();
       assert.equal(new URLSearchParams(requests[1].body).get('encounterDraftEditor'), 'editor.1');
       assert.deepEqual(new URLSearchParams(requests[1].body).getAll('encounterDraftId'), ['42']);
     });
@@ -772,42 +898,45 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
 }
 
 for (const lockPending of ['true', 'false']) {
-  test(`legacy editor ${lockPending === 'true' ? 'opened by a plain link sends no draft before its first change' : 'that holds its lock keeps saving drafts'}`, () => {
-    const h = legacy();
-    const form = { dataset: { lockPending }, listeners: {},
-      addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); } };
-    h.context.document.caseManagementEntryForm = form;
-    h.context.window.opener = { location: { reload() {} } };
-    const init = legacySource.indexOf('        function init()');
-    vm.runInContext(legacySource.slice(init, legacySource.indexOf('</script>', init)), h.context);
+  test(`legacy editor ${lockPending === 'true' ? 'opened by a plain link sends no draft before its first change' : 'that holds its lock keeps saving drafts'}`, async () => {
+    const h = legacy({ lockPending });
     h.context.init();
 
     h.timers.at(-1)();
+    await h.flush();
     assert.equal(h.requests.length, lockPending === 'true' ? 0 : 1);
     if (lockPending === 'false') return;
     h.editor.value = 'Changed text';
-    form.listeners.input[0]();
-    form.listeners.change[0]();
+    h.form.listeners.input.at(-1)();
+    h.form.listeners.change.at(-1)();
+    await h.flush();
     assert.equal(h.requests.length, 1, 'the first change alone saves a draft, which locks the note');
     assert.equal(new URLSearchParams(h.requests[0].body).get('note'), 'Changed text');
     h.requests[0].finish(200, {});
+    await h.flush();
     assert.equal(h.status.attributes['data-autosave-state'], 'saved');
     h.timers.at(-1)();
+    await h.flush();
     assert.equal(h.requests.length, 2, 'later drafts follow the timer');
   });
 }
 
 for (const code of [0, 403, 500]) {
-  test(`legacy HTTP ${code} failure is visible and retries once without losing text or scheduling duplicate timers`, () => {
+  test(`legacy HTTP ${code} failure is visible and retries once without losing text or scheduling duplicate timers`, async () => {
     const h = legacy(); h.context.autoSave(); h.context.autoSave();
+    await h.flush();
     assert.equal(h.requests.length, 1);
     assert.equal(h.status.attributes['data-autosave-state'], 'pending');
     h.requests[0].finish(code); h.requests[0].onerror();
+    await h.flush();
     assert.equal(h.timers.length, 1);
     assert.equal(h.status.attributes['data-autosave-state'], 'failed');
     assert.equal(h.status.textContent, labels.draftSaveFailedLabel);
     assert.equal(h.editor.value, 'Legacy H&P + clinical text');
-    h.context.autoSave(); h.requests[1].finish(200);
+    h.context.autoSave();
+    await h.flush();
+    h.requests[1].finish(200);
+    await h.flush();
     assert.notEqual(h.requests[0], h.requests[1]);
     assert.equal(h.status.attributes['data-autosave-state'], 'saved');
     assert.equal(h.status.textContent, labels.draftSavedLabel);
@@ -817,37 +946,40 @@ for (const code of [0, 403, 500]) {
 
 const LOCK_LOST = { 'X-Carlos-Note-Lock-Lost': 'true' };
 
-test('legacy lock conflict stops further autosaves and page teardown cancellation stays silent', () => {
-  const conflict = legacy(); conflict.context.autoSave(); conflict.requests[0].finish(409, LOCK_LOST);
-  conflict.context.autoSave();
+test('legacy lock conflict stops further autosaves and page teardown cancellation stays silent', async () => {
+  const conflict = legacy(); conflict.context.autoSave(); await conflict.flush();
+  conflict.requests[0].finish(409, LOCK_LOST); await conflict.flush();
+  conflict.context.autoSave(); await conflict.flush();
   assert.equal(conflict.requests.length, 1); assert.equal(conflict.timers.length, 0);
   assert.equal(conflict.status.attributes['data-autosave-state'], 'conflict');
-  const teardown = legacy(); teardown.context.autoSave(); teardown.listeners.pagehide();
+  const teardown = legacy(); teardown.context.autoSave(); await teardown.flush();
+  teardown.listeners.pagehide(); await teardown.flush();
   assert.equal(teardown.timers.length, 0);
   assert.notEqual(teardown.status.attributes['data-autosave-state'], 'failed');
 });
 
 for (const [description, headers] of [['no lock header', {}], ['a lock header that is not true', { 'X-Carlos-Note-Lock-Lost': 'false' }]]) {
-  test(`legacy 409 with ${description} keeps autosaving: the lock is not known to be lost`, () => {
+  test(`legacy 409 with ${description} keeps autosaving: the lock is not known to be lost`, async () => {
     // A pending session handoff or a failed lock read answers 409 without the header. The lock is
     // still this editor's, and its autosaves are what keep the lease from going idle.
-    const h = legacy(); h.context.autoSave(); h.requests[0].finish(409, headers);
+    const h = legacy(); h.context.autoSave(); await h.flush();
+    h.requests[0].finish(409, headers); await h.flush();
     assert.equal(h.context.legacyAutosaveStopped, false);
     assert.equal(h.status.attributes['data-autosave-state'], 'failed');
     assert.equal(h.status.textContent, labels.draftSaveFailedLabel);
     assert.equal(h.activeTimers.size, 1, 'one retry is scheduled');
     h.editor.value = 'Later H&P text';
-    h.timers.at(-1)();
+    h.timers.at(-1)(); await h.flush();
     assert.equal(h.requests.length, 2);
     assert.equal(new URLSearchParams(h.requests[1].body).get('note'), 'Later H&P text');
-    h.requests[1].finish(200);
+    h.requests[1].finish(200); await h.flush();
     assert.equal(h.status.attributes['data-autosave-state'], 'saved');
     assert.equal(h.activeTimers.size, 1);
   });
 }
 
-test('legacy persisted page restoration resumes one timer and saves the latest text after aborting the old transport', () => {
-  const h = legacy(); h.context.autoSave();
+test('legacy persisted page restoration resumes one timer and saves the latest text after aborting the old transport', async () => {
+  const h = legacy(); h.context.autoSave(); await h.flush();
   const abandoned = h.requests[0];
   h.listeners.pagehide();
   assert.equal(abandoned.aborted, true);
@@ -859,14 +991,14 @@ test('legacy persisted page restoration resumes one timer and saves the latest t
   assert.equal(h.activeTimers.size, 1);
   h.listeners.pageshow({ persisted: true });
   assert.equal(h.timers.length, 1, 'the same restore cannot schedule a duplicate timer');
-  h.timers.at(-1)();
+  h.timers.at(-1)(); await h.flush();
   assert.equal(h.requests.length, 2);
   assert.equal(new URLSearchParams(h.requests[1].body).get('note'), h.editor.value);
   assert.deepEqual(new URLSearchParams(h.requests[1].body).getAll('note_id'), ['0']);
-  abandoned.finish(409); abandoned.onerror(); abandoned.ontimeout();
+  abandoned.finish(409); abandoned.onerror(); abandoned.ontimeout(); await h.flush();
   assert.equal(h.context.legacyAutosavePending, true);
   assert.equal(h.context.legacyAutosaveStopped, false);
-  h.requests[1].finish(200);
+  h.requests[1].finish(200); await h.flush();
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
   assert.equal(h.activeTimers.size, 1);
 });
@@ -884,11 +1016,12 @@ test('legacy ordinary pageshow never restarts a hidden editor or replaces an exi
 });
 
 for (const hide of [false, true]) {
-  test(`legacy conflict remains stopped on persisted pageshow ${hide ? 'after pagehide' : 'without pagehide'}`, () => {
-    const h = legacy(); h.context.autoSave(); h.requests[0].finish(409, LOCK_LOST);
+  test(`legacy conflict remains stopped on persisted pageshow ${hide ? 'after pagehide' : 'without pagehide'}`, async () => {
+    const h = legacy(); h.context.autoSave(); await h.flush();
+    h.requests[0].finish(409, LOCK_LOST); await h.flush();
     if (hide) h.listeners.pagehide();
     h.listeners.pageshow({ persisted: true });
-    h.context.autoSave();
+    h.context.autoSave(); await h.flush();
     assert.equal(h.context.legacyAutosaveStopped, true);
     assert.equal(h.activeTimers.size, 0);
     assert.equal(h.requests.length, 1);
@@ -898,40 +1031,41 @@ for (const hide of [false, true]) {
   });
 }
 
-test('legacy timeout retries its latest complete text once and ignores late callbacks from the failed request', () => {
-  const h = legacy(); h.context.autoSave();
+test('legacy timeout retries its latest complete text once and ignores late callbacks from the failed request', async () => {
+  const h = legacy(); h.context.autoSave(); await h.flush();
   const timedOut = h.requests[0];
   assert.equal(timedOut.timeout, 45000);
-  timedOut.ontimeout();
+  timedOut.ontimeout(); await h.flush();
   assert.equal(h.status.attributes['data-autosave-state'], 'failed');
   assert.equal(h.timers.length, 1);
   h.editor.value = 'Latest H&P + 50% = 1\n\u00e9\u4e2d\u6587 & note_id=999';
-  h.timers[0]();
+  h.timers[0](); await h.flush();
   assert.equal(h.requests.length, 2);
   const retry = h.requests[1];
   const body = new URLSearchParams(retry.body);
   assert.equal(body.get('note'), h.editor.value, 'clinical punctuation and Unicode remain one exact field');
   assert.deepEqual(body.getAll('note_id'), ['0'], 'note text must never inject another draft identity');
-  timedOut.finish(409); timedOut.onerror(); timedOut.ontimeout();
+  timedOut.finish(409); timedOut.onerror(); timedOut.ontimeout(); await h.flush();
   assert.equal(h.status.attributes['data-autosave-state'], 'pending');
   assert.equal(h.context.legacyAutosavePending, true);
   assert.equal(h.context.legacyAutosaveStopped, false);
   assert.equal(h.timers.length, 1, 'old transport callbacks cannot schedule another retry');
-  retry.finish(200);
+  retry.finish(200); await h.flush();
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
   assert.equal(h.context.legacyAutosavePending, false);
   assert.equal(h.timers.length, 2, 'the acknowledged retry schedules one next backup');
 });
 
 for (const [description, response] of unexpectedAcks('https://clinic.example/carlos/CaseManagementEntrySaveDraft')) {
-  test(`legacy HTTP200 ${description} leaves the editor intact and reports failure until a genuine retry succeeds`, () => {
-    const h = legacy(); h.context.autoSave();
-    Object.assign(h.requests[0], response); h.requests[0].finish(200);
+  test(`legacy HTTP200 ${description} leaves the editor intact and reports failure until a genuine retry succeeds`, async () => {
+    const h = legacy(); h.context.autoSave(); await h.flush();
+    Object.assign(h.requests[0], response); h.requests[0].finish(200); await h.flush();
     assert.equal(h.status.attributes['data-autosave-state'], 'failed');
     assert.equal(h.status.textContent, labels.draftSaveFailedLabel);
     assert.equal(h.editor.value, 'Legacy H&P + clinical text');
     assert.equal(h.timers.length, 1);
-    h.context.autoSave(); h.requests[1].finish(200);
+    h.context.autoSave(); await h.flush();
+    h.requests[1].finish(200); await h.flush();
     assert.equal(h.status.attributes['data-autosave-state'], 'saved');
     assert.equal(h.status.textContent, labels.draftSavedLabel);
   });

@@ -26,10 +26,15 @@ function nativeNoAgeValue() {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp'), 'utf8');
   const field = jsp.match(/<select\s+name="age"[\s\S]*?<\/select>/);
   assert(field, 'The native report age criterion must be present');
-  const option = field[0].split('\n').find(line => line.includes('---NO AGE SPECIFIED---'));
-  assert(option && option.includes('formBean.getAge() == null ? "selected"'), 'A new native report must select the no-age criterion');
-  const value = option.match(/<option value="([0-9]+)"/);
+  assert.match(field[0], /<c:forEach\s+var="option"\s+items="\$\{viewModel\.ageOptions\}">/, 'The age criterion must render viewModel.ageOptions');
+  assert.match(field[0], /<option\s+value="\$\{carlos:forHtmlAttribute\(option\.value\)\}"[\s\S]*?<c:if\s+test="\$\{option\.selected\}">selected<\/c:if>>\$\{carlos:forHtmlContent\(option\.label\)\}<\/option>/, 'Each age option must submit its explicit value and selected state');
+  const viewModel = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DemographicReportViewModel.java'), 'utf8');
+  const ageOptions = viewModel.match(/List<SelectOption>\s+ageOptions\s*=\s*List\.of\([\s\S]*?\);/);
+  assert(ageOptions, 'DemographicReportViewModel must define ageOptions');
+  const option = ageOptions[0].split('\n').find(line => line.includes('---NO AGE SPECIFIED---'));
+  const value = option && option.match(/new SelectOption\("([0-9]+)",\s*"---NO AGE SPECIFIED---"/);
   assert(value, 'The native no-age option must have an explicit submitted value');
+  assert(option.includes(`age == null || "${value[1]}".equals(age)`), 'A new native report must select the no-age criterion');
   return value[1];
 }
 

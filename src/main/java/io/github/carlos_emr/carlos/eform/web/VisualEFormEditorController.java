@@ -14,6 +14,8 @@ package io.github.carlos_emr.carlos.eform.web;
 
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -25,7 +27,10 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
+import io.github.carlos_emr.carlos.eform.viewmodel.VisualEFormEditorViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -55,10 +60,22 @@ public class VisualEFormEditorController {
 
     @GetMapping("/eform/visualEformEditor")
     @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
-    public String show(@RequestParam(required = false) String fid, LoggedInInfo user, Model model) {
+    public String show(@RequestParam(required = false) String fid, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
+        int initialFid = 0;
         if (StringUtils.isNotEmpty(fid)) {
-            model.addAttribute(INITIAL_FID_ATTRIBUTE, existing(fid, user));
+            Integer validated = existing(fid, user);
+            model.addAttribute(INITIAL_FID_ATTRIBUTE, validated);
+            initialFid = validated;
         }
+        boolean pdfImportEnabled = EFormPdfPages.enabled();
+        String pdfPageDate = pdfImportEnabled ? EFormPdfPages.currentPageDate() : "";
+        model.addAttribute("page", VisualEFormEditorViewModel.of(
+                initialFid,
+                pdfImportEnabled,
+                pdfPageDate,
+                request.getContextPath(),
+                LocaleUtils.resolveBundleLocale(request)));
         return "eform/visualEformEditor";
     }
 

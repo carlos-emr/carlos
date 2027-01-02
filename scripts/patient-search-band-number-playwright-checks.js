@@ -62,7 +62,7 @@ async function workflow(s) {
     await clickAndAwaitReload(page, form().locator('input[type="submit"]').first(), { timeout: TIMEOUT, label: 'the band number search' });
     await h.assertNotErrorPage(page, 'band number search results');
     // The row's link text is the record's own number (see patient-search-modes).
-    const texts = await page.locator('a[title="Master Demographic File"]').allTextContents();
+    const texts = await page.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents();
     return texts.map(text => text.trim()).filter(text => /^\d+$/.test(text)).sort();
   };
 

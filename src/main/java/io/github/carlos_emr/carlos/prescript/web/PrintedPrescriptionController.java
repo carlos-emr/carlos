@@ -78,26 +78,32 @@ public class PrintedPrescriptionController {
     private final SecurityInfoManager securityInfoManager;
     private final PrintedPrescriptionLoader prescriptions;
     private final PrescriptionSignatureStampService stamps;
+    private final RxPreviewViewModelAssembler previewAssembler;
+    private final RxViewScriptViewModelAssembler viewScriptAssembler;
 
     public PrintedPrescriptionController(SecurityInfoManager securityInfoManager,
-            PrintedPrescriptionLoader prescriptions, PrescriptionSignatureStampService stamps) {
+            PrintedPrescriptionLoader prescriptions, PrescriptionSignatureStampService stamps,
+            RxPreviewViewModelAssembler previewAssembler, RxViewScriptViewModelAssembler viewScriptAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.prescriptions = prescriptions;
         this.stamps = stamps;
+        this.previewAssembler = previewAssembler;
+        this.viewScriptAssembler = viewScriptAssembler;
     }
 
     /** Without the number of a prescription, the window shows what was reprinted last for the patient, or saved last. */
     @GetOrPostMapping(value = "/rx/viewScript", params = "!saveAndPrint")
     @RequiresPrivilege("_rx")
-    public String show(@RequestParam(required = false) Integer scriptId, HttpServletRequest request, Model model) {
-        return showWindow(scriptId, request, model) ? WINDOW : NOT_OPEN;
+    public String show(@RequestParam(required = false) Integer scriptId, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
+        return showWindow(scriptId, user, request, model, false) ? WINDOW : NOT_OPEN;
     }
 
     @GetOrPostMapping(value = "/carlosrx/viewScript", params = "!saveAndPrint")
     @RequiresPrivilege("_rx")
-    public String showInCarlosRx(@RequestParam(required = false) Integer scriptId, HttpServletRequest request,
-            Model model) {
-        return showWindow(scriptId, request, model) ? CARLOS_RX_WINDOW : CARLOS_RX_NOT_OPEN;
+    public String showInCarlosRx(@RequestParam(required = false) Integer scriptId, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
+        return showWindow(scriptId, user, request, model, true) ? CARLOS_RX_WINDOW : CARLOS_RX_NOT_OPEN;
     }
 
     /**
@@ -108,94 +114,114 @@ public class PrintedPrescriptionController {
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String showWithStamp(@RequestParam int scriptId, LoggedInInfo user, HttpServletRequest request,
             Model model) {
-        return showStampedWindow(scriptId, user, request, model) ? WINDOW : NOT_OPEN;
+        return showStampedWindow(scriptId, user, request, model, false) ? WINDOW : NOT_OPEN;
     }
 
     @PostMapping("/carlosrx/viewScriptWithStamp")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String showWithStampInCarlosRx(@RequestParam int scriptId, LoggedInInfo user, HttpServletRequest request,
             Model model) {
-        return showStampedWindow(scriptId, user, request, model) ? CARLOS_RX_WINDOW : CARLOS_RX_NOT_OPEN;
+        return showStampedWindow(scriptId, user, request, model, true) ? CARLOS_RX_WINDOW : CARLOS_RX_NOT_OPEN;
     }
 
     /** The prescription as it is printed, for the frame of the window. */
     @GetMapping("/rx/ViewPreview2")
     @RequiresPrivilege("_rx")
     public String showPreview(@RequestParam(required = false) Integer scriptId, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response, Model model) {
-        return showPrescription(scriptId, user, request, response, model) ? "rx/Preview2" : null;
+            HttpServletRequest request, HttpServletResponse response, Model model) throws java.io.IOException {
+        return showPrescription(scriptId, user, request, response, model, false);
     }
 
     @GetMapping("/carlosrx/ViewPreview2")
     @RequiresPrivilege("_rx")
     public String showPreviewInCarlosRx(@RequestParam(required = false) Integer scriptId, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response, Model model) {
-        return showPrescription(scriptId, user, request, response, model) ? "carlosrx/Preview2" : null;
+            HttpServletRequest request, HttpServletResponse response, Model model) throws java.io.IOException {
+        return showPrescription(scriptId, user, request, response, model, true);
     }
 
     /** @return whether the prescriptions of the patient are open in this session, so that the window can be shown */
-    private boolean showWindow(Integer scriptId, HttpServletRequest request, Model model) {
+    private boolean showWindow(Integer scriptId, LoggedInInfo user, HttpServletRequest request, Model model,
+            boolean carlosRx) {
         RxSessionBean open = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
-        if (open == null) {
-            requireNamedPatient(request);
+        if (open == null || !open.isValid()) {
+            if (open == null) {
+                requireNamedPatient(request);
+            }
             return false;
         }
         int patient = open.getDemographicNo();
+        RxPreviewSnapshot prescription = null;
         if (scriptId != null) {
-            RxPreviewSnapshot prescription = requirePrescription(patient, scriptId);
+            prescription = requirePrescription(patient, scriptId);
             model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, prescription);
             RxReprintWorkspace.pinForRequest(request,
                     new RxReprintWorkspace.Entry(prescription.bean(), prescription.comment()));
-            return true;
+        } else {
+            jakarta.servlet.http.HttpSession session = request.getSession(false);
+            RxReprintWorkspace.Entry reprint = session == null ? null : RxReprintWorkspace.find(session, patient);
+            RxReprintWorkspace.pinForRequest(request, reprint);
+            RxPrescriptionData.Prescription[] cards = (reprint == null ? open : reprint.bean()).getStash();
+            if (cards.length > 0) {
+                // A card that is not saved yet has no prescription to show, only the number of the one it was copied from.
+                int saved = prescriptionOf(cards).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+                prescription = requirePrescription(patient, saved);
+                model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, prescription);
+            }
         }
-        RxReprintWorkspace.Entry reprint = RxReprintWorkspace.find(request.getSession(), patient);
-        RxReprintWorkspace.pinForRequest(request, reprint);
-        RxPrescriptionData.Prescription[] cards = (reprint == null ? open : reprint.bean()).getStash();
-        if (cards.length > 0) {
-            // A card that is not saved yet has no prescription to show, only the number of the one it was copied from.
-            int saved = prescriptionOf(cards).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
-            model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, requirePrescription(patient, saved));
-        }
+        model.addAttribute("viewScript", viewScriptAssembler.assemble(
+                request, user, open, prescription, false, carlosRx));
         return true;
     }
 
     /** @return as {@link #showWindow} */
-    private boolean showStampedWindow(int scriptId, LoggedInInfo user, HttpServletRequest request, Model model) {
+    private boolean showStampedWindow(int scriptId, LoggedInInfo user, HttpServletRequest request, Model model,
+            boolean carlosRx) {
         RxSessionBean open = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
-        if (open == null) {
-            requireNamedPatient(request);
+        if (open == null || !open.isValid()) {
+            if (open == null) {
+                requireNamedPatient(request);
+            }
             return false;
         }
         // The prescription that this window has just saved, never the open cards or what another window reprints.
         RxPreviewSnapshot prescription = requirePrescription(open.getDemographicNo(), scriptId);
-        if (stamps.applyStampToScript(user, prescription.bean(), prescription.scriptId()) != null) {
+        boolean stampApplied = stamps.applyStampToScript(user, prescription.bean(), prescription.scriptId()) != null;
+        if (stampApplied) {
             model.addAttribute(PrescriptionSignatureStampService.RX_STAMP_SIGNATURE_APPLIED, Boolean.TRUE);
         }
         model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, prescription);
         RxReprintWorkspace.pinForRequest(request, null);
+        model.addAttribute("viewScript", viewScriptAssembler.assemble(
+                request, user, open, prescription, stampApplied, carlosRx));
         return true;
     }
 
-    /** @return whether the page is to be shown; otherwise the question of an open page has been answered */
-    private boolean showPrescription(Integer scriptId, LoggedInInfo user, HttpServletRequest request,
-            HttpServletResponse response, Model model) {
+    /** @return view name to render, redirect when workspace invalid, or {@code null} when answered directly */
+    private String showPrescription(Integer scriptId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model, boolean carlosRx) throws java.io.IOException {
         RxRequestedPatientAccess.require(securityInfoManager, user, request, "_rx", "r");
+        RxSessionBean open = RxSessionBeanResolver.resolve(request);
         if (scriptId == null) {
             if (request.getParameter("scriptId") != null) {
                 // The page that asks has no number, and must not get what is open in the session instead.
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
-            return true;
+            if (open == null || !open.isValid()) {
+                return carlosRx ? CARLOS_RX_NOT_OPEN : NOT_OPEN;
+            }
+            return assemblePreview(request, response, user, open, null, model, carlosRx);
         }
-        RxSessionBean open = RxSessionBeanResolver.resolve(request);
         if (open == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (!open.isValid()) {
+            return carlosRx ? CARLOS_RX_NOT_OPEN : NOT_OPEN;
         }
         RxPreviewSnapshot prescription = requirePrescription(open.getDemographicNo(), scriptId);
         String shown = request.getHeader("X-Carlos-Rx-Print-Review");
         if (shown == null) {
             model.addAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE, prescription);
-            return true;
+            return assemblePreview(request, response, user, open, prescription, model, carlosRx);
         }
         // The browser prints the open frame. Its script asks just before that whether the frame is still up to date:
         // the prescription can have been voided, signed or annotated in another window.
@@ -203,7 +229,20 @@ public class PrintedPrescriptionController {
                 request.getHeader("X-Carlos-Rx-Comment-Hash"));
         response.setHeader("Cache-Control", "no-store");
         response.setStatus(current ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_CONFLICT);
-        return false;
+        return null;
+    }
+
+    private String assemblePreview(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            RxSessionBean open, RxPreviewSnapshot prescription, Model model, boolean carlosRx)
+            throws java.io.IOException {
+        RxPreviewViewModelAssembler.AssemblyResult result = previewAssembler.assemble(
+                request, user, open, prescription, carlosRx);
+        if (result.errorStatus() != null) {
+            response.sendError(result.errorStatus(), result.errorMessage());
+            return null;
+        }
+        model.addAttribute("preview", result.viewModel());
+        return carlosRx ? "carlosrx/Preview2" : "rx/Preview2";
     }
 
     private static void requireNamedPatient(HttpServletRequest request) {

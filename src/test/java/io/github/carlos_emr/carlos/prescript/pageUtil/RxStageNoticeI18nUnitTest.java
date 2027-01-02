@@ -35,6 +35,8 @@ class RxStageNoticeI18nUnitTest {
             "SearchDrug.js.drugSearchNoMatch");
     private static final Path STAGED_CARDS = Path.of(
             "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStagedCards.java");
+    private static final Path PRESCRIBE_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescribeViewModelAssembler.java");
     private static final Path PRESCRIBE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp");
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
 
@@ -72,10 +74,12 @@ class RxStageNoticeI18nUnitTest {
     @Test
     @DisplayName("should look the staging notice up in the user's bundle and encode it")
     void shouldLookUpNotice_inPrescribeJsp() throws IOException {
+        String assembler = Files.readString(PRESCRIBE_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("<fmt:message key=\"${requestScope.rxStageErrorKey}\" var=\"rxStageMessage\"/>")
-                .contains("<carlos:encode value=\"${rxStageMessage}\"/>")
+        assertThat(assembler).contains("RxStagedCards.STAGE_ERROR_KEY_ATTRIBUTE");
+        assertThat(jsp).contains("<fmt:message key=\"${prescribeView.stageErrorKey}\" var=\"rxStageMessage\"/>")
+                .contains("<carlos:encode value=\"${rxStageMessage}\" context=\"html\"/>")
                 .doesNotContain("getAttribute(\"rxStageError\")");
     }
 
@@ -85,7 +89,7 @@ class RxStageNoticeI18nUnitTest {
         String jsp = Files.readString(SEARCH_DRUG_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("<fmt:message key=\"SearchDrug.js.drugSearchNoMatch\" var=\"msg_drugSearchNoMatch\"/>")
-                .contains("drugSearchNoMatch: '${carlos:forJavaScript(msg_drugSearchNoMatch)}',");
+                .contains("data-msg-drug-search-no-match=\"${carlos:forHtmlAttribute(msg_drugSearchNoMatch)}\"");
     }
 
     private static Properties bundle(String locale) throws IOException {

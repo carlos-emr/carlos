@@ -40,7 +40,9 @@ final class FavoritePages {
         request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
         RxFavoriteService favorites = new RxFavoriteService(registered(FavoriteDao.class));
         try (var pages = PageServletFixture.with(registered(SecurityInfoManager.class), type,
-                () -> newController(type, favorites))) {
+                () -> type == RxEditFavoritesController.class
+                        ? newController(type, favorites, org.mockito.Mockito.mock(RxEditFavoritesViewModelAssembler.class))
+                        : newController(type, favorites))) {
             return pages.send(request);
         }
     }

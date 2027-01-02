@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -98,6 +99,9 @@ class GroupNoteVersionsJspIntegrationTest {
     private static final DocumentDao DOCUMENTS = mock(DocumentDao.class);
     private static final SystemPreferencesDao PREFERENCES = mock(SystemPreferencesDao.class);
     private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
+    private static final ProgramDao PROGRAMS = mock(ProgramDao.class);
+    private static final ChartNoteLinkLoader LINK_LOADER = new ChartNoteLinkLoader(NOTE_LINKS, EMAILS, DOCUMENTS);
+    private static final EchartDisplayPreferenceResolver DISPLAY_PREFERENCES = mock(EchartDisplayPreferenceResolver.class);
 
     @TempDir
     static Path directory;
@@ -121,9 +125,9 @@ class GroupNoteVersionsJspIntegrationTest {
                 .bean(SystemPreferencesDao.class, PREFERENCES)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
-                .bean(ProgramDao.class, mock(ProgramDao.class))
-                .bean(ChartNoteLinkLoader.class, new ChartNoteLinkLoader(NOTE_LINKS, EMAILS, DOCUMENTS))
-                .bean(EchartDisplayPreferenceResolver.class, mock(EchartDisplayPreferenceResolver.class))
+                .bean(ProgramDao.class, PROGRAMS)
+                .bean(ChartNoteLinkLoader.class, LINK_LOADER)
+                .bean(EchartDisplayPreferenceResolver.class, DISPLAY_PREFERENCES)
                 .start();
     }
 
@@ -237,8 +241,10 @@ class GroupNoteVersionsJspIntegrationTest {
                 .parameter("providerNo", PROVIDER)
                 .parameter("offset", "0")
                 .render(request -> {
-                    openChart(request, List.of(local(731, "FAKE old text", new Date(0)), local(732, "FAKE new text", lastMonth)));
                     request.setAttribute(UserProperty.STALE_NOTEDATE, stored);
+                    openChart(request, NOTES,
+                            List.of(local(731, "FAKE old text", new Date(0)), local(732, "FAKE new text", lastMonth)),
+                            false, stored);
                 })
                 .assertOk()
                 .document();
@@ -310,8 +316,8 @@ class GroupNoteVersionsJspIntegrationTest {
                 .parameter("offset", String.valueOf(offset))
                 .parameter("numToReturn", "1")
                 .render(request -> {
-                    openChart(request, selected);
                     request.setAttribute("moreNotes", true);
+                    openChart(request, NOTES, selected, true, null);
                 }).assertOk();
 
         assertThat(response.body().stripTrailing()).endsWith("<!--carlos-note-batch-end-->");
@@ -383,13 +389,14 @@ class GroupNoteVersionsJspIntegrationTest {
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("offset", "0")
-                .render(request -> openChart(request, shown))
+                .render(request -> openChart(request, page, shown, false, null))
                 .assertOk()
                 .document();
     }
 
     /** The session and request state the chart's controllers leave for both pages, with a stored note open. */
-    private static void openChart(HttpServletRequest request, List<NoteDisplay> shown) {
+    private static void openChart(HttpServletRequest request, String page, List<NoteDisplay> shown,
+            boolean moreNotes, UserProperty staleDate) {
         signIn(request);
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(new Provider(PROVIDER));
@@ -412,6 +419,16 @@ class GroupNoteVersionsJspIntegrationTest {
         WebApplicationContext web = mock(WebApplicationContext.class);
         when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+        if (CLASSIC_EDITOR.equals(page)) {
+            SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
+            when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"),
+                    eq(SecurityInfoManager.UPDATE))).thenReturn(true);
+            request.setAttribute("page", CaseManagementEntryViewModel.assemble(request, login, selectedRoles));
+        } else {
+            request.setAttribute("page", ChartNotesAjaxViewModel.assemble(
+                    request, login, PATIENT, shown, moreNotes,
+                    staleDate, null, PREFERENCES, PROGRAMS, LINK_LOADER, DISPLAY_PREFERENCES));
+        }
     }
 
     private static void signIn(HttpServletRequest request) {

@@ -61,9 +61,8 @@ class EFormAdminOutputEncodingRegressionTest {
 
         assertThat(upload)
                 .doesNotContain("<%=roleList.get(i) %>")
-                .contains("<option value=\"<%= io.github.carlos_emr.carlos.utility.SafeEncode"
-                        + ".forHtmlAttribute(roleList.get(i)) %>\">")
-                .contains("SafeEncode.forHtmlContent(roleList.get(i))");
+                .contains("<option value=\"${carlos:forHtmlAttribute(role)}\"")
+                .contains("<carlos:encode value=\"${role}\"/>");
     }
 
     @ParameterizedTest(name = "{0}")

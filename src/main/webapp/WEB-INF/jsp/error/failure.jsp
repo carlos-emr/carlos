@@ -28,22 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page session="false" %>
-
+<%@ page session="false" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<html>
-
-    <html>
-
-    <head>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title><fmt:message key="error.description"/></title>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <c:if test="${not empty actionErrors}">
-            <div class="action-errors">
-                <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-            </div>
-        </c:if>
-    </head>
-    <html>
+    <carlos:script src="/js/global.js" defer="defer"/>
+</head>
+<body>
+    <c:if test="${not empty actionErrors}">
+        <div class="action-errors">
+            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+        </div>
+    </c:if>
+</body>
 </html>

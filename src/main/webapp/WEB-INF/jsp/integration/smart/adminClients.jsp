@@ -36,13 +36,14 @@
 <%@ taglib prefix="carlos" uri="carlos" %>
 <fmt:setLocale value="${smartAdminLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(smartAdminLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.admin.clients.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script src="<c:url value='/csrfguard'/>"></script>
 </head>
 <body class="bg-light">
@@ -58,7 +59,8 @@
         <div class="alert alert-danger" role="alert"><fmt:message key="smart.admin.error.notSaved"/></div>
     </c:if>
     <c:if test="${not empty smartOutcome}">
-        <div class="alert alert-success" id="smartOutcome" role="status"><fmt:message key="${smartOutcome}"><c:if test="${not empty smartOutcomeCount}"><fmt:param value="${smartOutcomeCount}"/></c:if></fmt:message></div>
+        <fmt:message key="${smartOutcome}" var="smartOutcomeText"><c:if test="${not empty smartOutcomeCount}"><fmt:param value="${smartOutcomeCount}"/></c:if></fmt:message>
+        <div class="alert alert-success" id="smartOutcome" role="status"><carlos:encode value="${smartOutcomeText}"/></div>
     </c:if>
 
     <table class="table table-sm table-striped mb-4">
@@ -129,7 +131,10 @@
                         <td>
                             <c:choose>
                                 <c:when test="${empty signingKey.until}"><fmt:message key="smart.admin.key.inUse"/></c:when>
-                                <c:otherwise><fmt:message key="smart.admin.key.replaced"><fmt:param value="${signingKey.until}"/></fmt:message></c:otherwise>
+                                <c:otherwise>
+                                    <fmt:message key="smart.admin.key.replaced" var="keyReplacedText"><fmt:param value="${signingKey.until}"/></fmt:message>
+                                    <carlos:encode value="${keyReplacedText}"/>
+                                </c:otherwise>
                             </c:choose>
                         </td>
                         <c:if test="${canWriteSmart}">
@@ -260,6 +265,6 @@
         </div>
     </c:if>
 </main>
-<script src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
+<carlos:script src="/js/integration/ereferral-ui.js" defer="defer"/>
 </body>
 </html>

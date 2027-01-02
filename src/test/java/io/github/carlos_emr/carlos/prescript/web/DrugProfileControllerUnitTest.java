@@ -23,6 +23,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,9 +34,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.service.MedicationReconciliationService;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /** The right to the patient is tested for all pages together, in {@code RxRequestedPatientAccessUnitTest}. */
@@ -49,9 +58,20 @@ class DrugProfileControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         reconciliations = createAndRegisterMock(MedicationReconciliationService.class);
+        DrugDao drugs = createAndRegisterMock(DrugDao.class);
+        PartialDateDao partialDates = createAndRegisterMock(PartialDateDao.class);
+        createAndRegisterMock(DrugReasonDao.class);
+        createAndRegisterMock(CodingSystemManager.class);
+        createAndRegisterMock(ProviderDao.class);
+        createAndRegisterMock(RxPharmacyService.class);
+        DemographicMergeResolver merges = createAndRegisterMock(DemographicMergeResolver.class);
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("w"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("w"), eq(42))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(merges.findHead(42)).thenReturn(42);
+        when(merges.getTail(42)).thenReturn(new java.util.ArrayList<>());
+        when(drugs.findByDemographicId(42)).thenReturn(List.of());
+        when(partialDates.findMedicationDates(any())).thenReturn(List.of());
     }
 
     /** The form of the time line sends the chosen drugs in a POST. */
@@ -101,6 +121,39 @@ class DrugProfileControllerUnitTest extends CarlosUnitTestBase {
             assertThat(model.isCanViewMrp()).isEqualTo(doctorName);
         }
         verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, true"})
+    void shouldAllowSignedInUsers_forCarlosRxTopLinksFragment(boolean prescriptions, boolean doctorName) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(prescriptions);
+        when(rights.hasPrivilege(any(), eq("_newCasemgmt.doctorName"), eq("r"), isNull())).thenReturn(doctorName);
+
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(DrugProfileController.class)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/carlosrx/TopLinksFragment");
+            request.addParameter("demographicNo", "42");
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/carlosrx/TopLinks.jsp");
+            RxTopLinksViewModel model = (RxTopLinksViewModel) request.getAttribute("rxTopLinks");
+            assertThat(model).isNotNull();
+            assertThat(model.getDemographicNo()).isEqualTo("42");
+            assertThat(model.isCanViewMrp()).isEqualTo(doctorName);
+        }
+        verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/rx/TopLinks2Fragment, /rx/error.html", "/carlosrx/TopLinks2Fragment, /carlosrx/error.html"})
+    void shouldRedirectToError_forTopLinks2FragmentWithoutOpenRxBean(String address, String expectedRedirect) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), eq(42))).thenReturn(true);
+
+        MockHttpServletResponse response = send("GET", address, "42");
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).endsWith(expectedRedirect);
     }
 
     @ParameterizedTest

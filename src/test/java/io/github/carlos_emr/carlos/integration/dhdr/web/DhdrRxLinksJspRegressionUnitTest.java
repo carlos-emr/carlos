@@ -49,7 +49,7 @@ class DhdrRxLinksJspRegressionUnitTest {
 
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
     private static final String PLACEHOLDER = "<oscar:oscarPropertiesCheck property=\"billregion\" value=\"ON\">"
-            + "<span id=\"dhdrRxLinks\" hidden></span></oscar:oscarPropertiesCheck>";
+            + "<span id=\"dhdrRxLinks\" hidden=\"hidden\"></span></oscar:oscarPropertiesCheck>";
     private static final Pattern EL = Pattern.compile("\\$\\{([^}]*)}");
 
     private static String read(String relative) throws IOException {
@@ -73,7 +73,7 @@ class DhdrRxLinksJspRegressionUnitTest {
     @DisplayName("should load the links script deferred and after the Rx patient context")
     void shouldLoadScript_afterRxPatientContext() throws IOException {
         String page = read("rx/SearchDrug3.jsp");
-        String include = "<script src=\"${ctx}/share/javascript/dhdr/dhdr-rx-links.js\" defer></script>";
+        String include = "<carlos:script src=\"/share/javascript/dhdr/dhdr-rx-links.js\" defer=\"defer\"/>";
 
         assertThat(page.indexOf(include)).isGreaterThan(page.indexOf("/share/javascript/rx-patient-context.js"));
         assertThat(page.indexOf("/share/javascript/rx-patient-context.js")).isPositive();

@@ -69,11 +69,14 @@ public class RxRetiredEditorController {
 
     private final SecurityInfoManager securityInfoManager;
     private final RxSubmissionReceiptService rxSubmissionReceiptService;
+    private final RxSearchDrugViewModelAssembler searchDrugViewAssembler;
 
     RxRetiredEditorController(SecurityInfoManager securityInfoManager,
-            RxSubmissionReceiptService rxSubmissionReceiptService) {
+            RxSubmissionReceiptService rxSubmissionReceiptService,
+            RxSearchDrugViewModelAssembler searchDrugViewAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.rxSubmissionReceiptService = rxSubmissionReceiptService;
+        this.searchDrugViewAssembler = searchDrugViewAssembler;
     }
 
     /**
@@ -125,7 +128,7 @@ public class RxRetiredEditorController {
      * by its place among the cards, which another window may have changed.
      */
     @PostMapping("/rx/editStashCard")
-    public String editCard(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String editCard(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
         RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
         if (bean == null) {
             return "redirect:/rx/error.html";
@@ -143,7 +146,7 @@ public class RxRetiredEditorController {
             request.setAttribute("BoxNoFillFirstLoad", "true");
             bean.setStashIndex(bean.getIndexFromRx((int) card.getRandomId()));
         }
-        return "rx/SearchDrug3";
+        return searchDrugViewAssembler.prepareView(user, request, false);
     }
 
     /**

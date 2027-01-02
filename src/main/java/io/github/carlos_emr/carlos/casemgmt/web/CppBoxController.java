@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
@@ -85,14 +86,17 @@ public class CppBoxController {
     private static final String BOX_FILE = "/WEB-INF/jsp/casemgmt/viewNotes.jsp";
     /** What the page of a box reads, and the one that it sets itself. */
     private static final List<String> BOX_ATTRIBUTES =
-            List.of("identUrl", "addUrl", "cppIssue", "issueIds", "NoteExts", "Notes", "ctx");
+            List.of("identUrl", "addUrl", "cppIssue", "issueIds", "NoteExts", "Notes", "ctx", CppBoxViewModel.ATTRIBUTE);
 
     private final CaseManagementManager caseManagement;
     private final SecurityInfoManager security;
+    private final UserPropertyDAO userPropertyDao;
 
-    public CppBoxController(CaseManagementManager caseManagement, SecurityInfoManager security) {
+    public CppBoxController(CaseManagementManager caseManagement, SecurityInfoManager security,
+            UserPropertyDAO userPropertyDao) {
         this.caseManagement = caseManagement;
         this.security = security;
+        this.userPropertyDao = userPropertyDao;
     }
 
     /** One box, or one list of the notes of several issues. */
@@ -116,6 +120,7 @@ public class CppBoxController {
         if (!fillBox(request, user, provider, patient, program(request), codes, readable)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
+        publishBoxModel(request, user);
         // Tomcat closes the stream of a page that is forwarded to after its first eight kilobytes, and the box would
         // arrive cut off. isAjax, not a comparison of the header: CSRFGuard adds its own name to X-Requested-With.
         if (RequestNegotiation.isAjax(request)) {
@@ -196,7 +201,7 @@ public class CppBoxController {
                     || !fillBox(request, user, provider, patient, program, codes, readable)) {
                 return new DrawnBox(box.id(), HttpServletResponse.SC_FORBIDDEN, null);
             }
-            return include(box, provider, patient, request, response);
+            return include(box, user, provider, patient, request, response);
         } catch (RuntimeException | ServletException | IOException failure) {
             logger.error("The box {} of the chart could not be drawn: {}", LogSafe.sanitize(box.id()),
                     LogSafe.exceptionTrace(failure));
@@ -204,8 +209,8 @@ public class CppBoxController {
         }
     }
 
-    private static DrawnBox include(WantedBox box, String provider, String patient, HttpServletRequest request,
-            HttpServletResponse response) throws ServletException, IOException {
+    private DrawnBox include(WantedBox box, LoggedInInfo user, String provider, String patient,
+            HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         String appointment = request.getParameter("appointment_no");
         String identUrl = CppBatchPanelSupport.buildIdentUrl(box.colour(), ChartProgramContext.token(request), provider,
                 patient, box.issueCode(), box.title(), box.id(), appointment);
@@ -225,13 +230,29 @@ public class CppBoxController {
         RequestDispatcher page = request.getRequestDispatcher(BOX_FILE);
         CppBatchPanelSupport.BufferingPanelResponseWrapper answer =
                 new CppBatchPanelSupport.BufferingPanelResponseWrapper(response);
-        page.include(new CppBatchPanelSupport.ScopedPanelRequestWrapper(request, parameters, identUrl), answer);
+        HttpServletRequest scoped = new CppBatchPanelSupport.ScopedPanelRequestWrapper(request, parameters, identUrl);
+        publishBoxModel(scoped, user);
+        page.include(scoped, answer);
         if (answer.isRedirected()) {
             return new DrawnBox(box.id(), HttpServletResponse.SC_FORBIDDEN, null);
         }
         return answer.getCapturedStatus() >= HttpServletResponse.SC_BAD_REQUEST
                 ? new DrawnBox(box.id(), answer.getCapturedStatus(), null)
                 : new DrawnBox(box.id(), HttpServletResponse.SC_OK, answer.getCapturedContent());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void publishBoxModel(HttpServletRequest request, LoggedInInfo user) {
+        request.setAttribute(CppBoxViewModel.ATTRIBUTE, CppBoxViewModel.assemble(
+                request,
+                user,
+                (Collection<CaseManagementNote>) request.getAttribute("Notes"),
+                (List<CaseManagementNoteExt>) request.getAttribute("NoteExts"),
+                (String) request.getAttribute("issueIds"),
+                (String) request.getAttribute("addUrl"),
+                (String) request.getAttribute("identUrl"),
+                (String) request.getAttribute("cppIssue"),
+                userPropertyDao));
     }
 
     /**

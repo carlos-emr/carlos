@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.service.PregnancyEpisodeService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,10 +38,12 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -74,7 +77,11 @@ public class PregnancyController {
     @GetMapping(value = LIST_ADDRESS, params = "!method")
     public String list(HttpServletRequest request, LoggedInInfo user, Model model) {
         int patient = authorizedPatient(request, user, SecurityInfoManager.READ, model);
-        model.addAttribute("episodes", pregnancies.history(patient));
+        boolean canWrite = Boolean.TRUE.equals(model.getAttribute("canWrite"));
+        List<Episode> episodes = pregnancies.history(patient);
+        model.addAttribute("episodes", episodes);
+        model.addAttribute("page", PregnancyListViewModel.of(
+                request.getContextPath(), patient, "true".equals(request.getParameter("saved")), canWrite, episodes));
         return "pregnancy/list";
     }
 
@@ -82,11 +89,17 @@ public class PregnancyController {
     @GetMapping("/PregnancyNew")
     public String newPregnancy(@RequestParam String code, HttpServletRequest request, LoggedInInfo user, Model model) {
         int patient = authorizedPatient(request, user, SecurityInfoManager.READ, model);
+        boolean canWrite = Boolean.TRUE.equals(model.getAttribute("canWrite"));
+        String description = descriptionOf(code);
+        String startDate = LocalDate.now(ZoneId.systemDefault()).toString();
+        String token = FormSubmissionGuard.issue(requireSession(request),
+                FormSubmissionGuard.Scope.PREGNANCY_CREATE, Integer.toString(patient));
         model.addAttribute("code", code);
-        model.addAttribute("description", descriptionOf(code));
-        model.addAttribute("startDate", LocalDate.now(ZoneId.systemDefault()).toString());
-        model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
-                FormSubmissionGuard.Scope.PREGNANCY_CREATE, Integer.toString(patient)));
+        model.addAttribute("description", description);
+        model.addAttribute("startDate", startDate);
+        model.addAttribute("formSubmissionToken", token);
+        model.addAttribute("page", PregnancyFormViewModel.forNew(
+                request.getContextPath(), patient, canWrite, code, description, startDate, token));
         return "pregnancy/form";
     }
 
@@ -94,7 +107,11 @@ public class PregnancyController {
     @GetMapping("/PregnancyEdit")
     public String edit(@RequestParam Integer episodeId, HttpServletRequest request, LoggedInInfo user, Model model) {
         int patient = authorizedPatient(request, user, SecurityInfoManager.READ, model);
-        model.addAttribute("episode", pregnancies.find(patient, episodeId));
+        boolean canWrite = Boolean.TRUE.equals(model.getAttribute("canWrite"));
+        Episode episode = pregnancies.find(patient, episodeId);
+        model.addAttribute("episode", episode);
+        model.addAttribute("page", PregnancyFormViewModel.forEpisode(
+                request.getContextPath(), patient, canWrite, episode));
         return "pregnancy/form";
     }
 
@@ -102,7 +119,7 @@ public class PregnancyController {
     public String create(@ModelAttribute PregnancyForm form, HttpServletRequest request, HttpServletResponse response,
                          LoggedInInfo user, Model model) {
         int patient = authorizedPatient(request, user, SecurityInfoManager.WRITE, model);
-        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(requireSession(request),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.PREGNANCY_CREATE,
                 Integer.toString(patient), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
@@ -191,6 +208,14 @@ public class PregnancyController {
 
     private static ResponseStatusException refused(String reason) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
+    }
+
+    private static HttpSession requireSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("missing session");
+        }
+        return session;
     }
 
     private static String saved(int patient) {

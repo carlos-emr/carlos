@@ -27,91 +27,55 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-<%@page import="java.util.Objects" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils,io.github.carlos_emr.carlos.utility.OntarioMD,java.util.Hashtable" %>
-<%@page import="org.springframework.web.context.WebApplicationContext,io.github.carlos_emr.carlos.commn.dao.*,io.github.carlos_emr.carlos.commn.model.*" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-
+<%--
+    Posts authenticated OntarioMD session credentials to ontariomd.ca or displays an error status.
+    Model attribute: page (OntarioMdRedirectViewModel).
+    @since 2027-01-01
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-
-    WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(getServletContext());
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
-
-    UserProperty username = userPropertyDAO.getProp((String) session.getAttribute("user"), UserProperty.ONTARIO_MD_USERNAME);
-    UserProperty password = userPropertyDAO.getProp((String) session.getAttribute("user"), UserProperty.ONTARIO_MD_PASSWORD);
-
-    String uname = "";
-    if (username == null || password == null) {
-        response.sendRedirect(request.getContextPath() + "/viewOntarioMDId");
-        return;
-    }
-
-    String pword = "";
-    if (password != null) {
-        pword = password.getValue();
-    }
-
-    if (username != null) {
-        uname = username.getValue();
-    }
-
-    String keyword = request.getParameter("keyword");
-    String params = request.getParameter("params");
-
-    String requestor = OntarioMD.getIncomingRequestor();
-    OntarioMD omd = new OntarioMD();
-
-    Hashtable<String, String> loginCreds = omd.loginToOntarioMD(uname, pword, requestor);
-    if (loginCreds == null) {
-        response.setStatus(503);
-%>
-OntarioMD sign-in is unavailable. Please check your settings or try again later.
-<%
-        return;
-    }
-    String retCode = loginCreds.get("returnCode");
-    if ("-1".equals(retCode)) {  //Invalid Username/Password
-%>
-Username or Password incorrect. <a href="<%= request.getContextPath() %>/viewOntarioMDId">Click here to enter you
-    username and password</a>
-<%
-    return;
-} else if ("-2".equals(retCode)) { //Invalid requestor
-%>
-Invalid Requestor Value. - Please contact your support vendor for configuration
-<%
-        return;
-    }
-
-
-    if (keyword != null && keyword.equals("eCPS")) {
-        params = "&ecpsSearchValue=" + params;
-    }
-
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <title>OntarioMD</title>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/common/ontarioMdRedirect.js" defer="defer"/>
+</head>
 <body>
-<form id="loginFormID" name="loginForm" action="https://www.ontariomd.ca/AutoAuthentication/redirect.jsp" method="post">
-    <input type="hidden" id="jsessionID" name="jsessionID" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("jsessionID"), "") %>' context="htmlAttribute"/>"/>
-    <input type="hidden" id="ptLoginToken" name="ptLoginToken" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("ptLoginToken"), "") %>' context="htmlAttribute"/>"/>
-    <p>Keyword:</p>
-    <input type="text" size="100" id="keyword" name="keyword" value="<carlos:encode value='<%= Objects.toString(keyword, "") %>' context="htmlAttribute"/>"/>
-    <p>Params:</p>
-    <input type="text" size="200" id="params" name="params" value="<carlos:encode value='<%= Objects.toString(params, "") %>' context="htmlAttribute"/>"/>
-    <p>Requestor:</p>
-    <input type="text" size="50" id="requestor" name="requestor" value="<carlos:encode value='<%= Objects.toString(requestor, "") %>' context="htmlAttribute"/>"/>
-    <p>Username:</p>
-    <input type="text" size="50" id="username" name="username" value="<carlos:encode value='<%= uname %>' context="htmlAttribute"/>"/>
-    <p></p>
-    <input type="submit" value="Submit"/>
-</form>
-<SCRIPT language="JavaScript">
-    //function submitform(){
-    document.loginForm.submit();
-    //}
-</SCRIPT>
+<c:choose>
+    <c:when test="${page.outcome eq 'UNAVAILABLE'}">
+        OntarioMD sign-in is unavailable. Please check your settings or try again later.
+    </c:when>
+    <c:when test="${page.outcome eq 'INVALID_CREDENTIALS'}">
+        Username or Password incorrect.
+        <a href="${pageContext.request.contextPath}/viewOntarioMDId">Click here to enter you username and password</a>
+    </c:when>
+    <c:when test="${page.outcome eq 'INVALID_REQUESTOR'}">
+        Invalid Requestor Value. - Please contact your support vendor for configuration
+    </c:when>
+    <c:otherwise>
+        <form id="loginFormID" name="loginForm" action="https://www.ontariomd.ca/AutoAuthentication/redirect.jsp"
+              method="post" data-start="common.ontario-md-redirect">
+            <input type="hidden" id="jsessionID" name="jsessionID" value="${carlos:forHtmlAttribute(page.jsessionId)}"/>
+            <input type="hidden" id="ptLoginToken" name="ptLoginToken" value="${carlos:forHtmlAttribute(page.ptLoginToken)}"/>
+            <p>Keyword:</p>
+            <input type="text" size="100" id="keyword" name="keyword" value="${carlos:forHtmlAttribute(page.keyword)}"/>
+            <p>Params:</p>
+            <input type="text" size="200" id="params" name="params" value="${carlos:forHtmlAttribute(page.params)}"/>
+            <p>Requestor:</p>
+            <input type="text" size="50" id="requestor" name="requestor" value="${carlos:forHtmlAttribute(page.requestor)}"/>
+            <p>Username:</p>
+            <input type="text" size="50" id="username" name="username" value="${carlos:forHtmlAttribute(page.username)}"/>
+            <p></p>
+            <input type="submit" value="Submit"/>
+        </form>
+    </c:otherwise>
+</c:choose>
 </body>
 </html>

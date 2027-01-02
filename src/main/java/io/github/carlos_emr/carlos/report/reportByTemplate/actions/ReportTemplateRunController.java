@@ -44,10 +44,12 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.CsvSpreadsheet;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
@@ -81,10 +83,18 @@ public class ReportTemplateRunController {
 
     private final ReportTemplatesDao templates;
     private final ReportFactory reportFactory;
+    private final SecurityInfoManager securityInfoManager;
+    private final ReportManager reportManager;
 
-    public ReportTemplateRunController(ReportTemplatesDao templates, ReportFactory reportFactory) {
+    public ReportTemplateRunController(
+            ReportTemplatesDao templates,
+            ReportFactory reportFactory,
+            SecurityInfoManager securityInfoManager,
+            ReportManager reportManager) {
         this.templates = templates;
         this.reportFactory = reportFactory;
+        this.securityInfoManager = securityInfoManager;
+        this.reportManager = reportManager;
     }
 
     /**
@@ -95,9 +105,11 @@ public class ReportTemplateRunController {
     public String run(@RequestParam(required = false) String templateId, HttpServletRequest request, Model model) {
         // The session that asked, also if it ends or another one begins while the report runs.
         HttpSession session = request.getSession(false);
+        LoggedInInfo user;
         String providerNo;
         try {
-            providerNo = LoggedInInfo.getLoggedInInfoFromSession(session).getLoggedInProviderNo();
+            user = LoggedInInfo.getLoggedInInfoFromSession(session);
+            providerNo = user.getLoggedInProviderNo();
         } catch (IllegalStateException ended) {
             throw new SecurityException("The report session has ended", ended);
         }
@@ -107,17 +119,29 @@ public class ReportTemplateRunController {
             model.addAttribute("errormsg", "Report template not found or inactive.");
             return UNAVAILABLE;
         }
-        model.addAttribute("templateid", String.valueOf(template.getId()));
+        String resolvedId = String.valueOf(template.getId());
+        model.addAttribute("templateid", resolvedId);
         Reporter reporter = reportFactory.createReporter(template.getType());
         if (reporter == null) {
             model.addAttribute("errormsg", "Unsupported report template type.");
+            populateConfiguration(resolvedId, user, model);
             return CONFIGURATION;
         }
         if (!reporter.generateReport(request)) {
+            populateConfiguration(resolvedId, user, model);
             return CONFIGURATION;
         }
         ReportCsvDownloads.offer(request, providerNo, session);
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
+        model.addAttribute("reportResult", ReportTemplateResultViewModel.from(request));
         return RESULT;
+    }
+
+    private void populateConfiguration(String templateId, LoggedInInfo user, Model model) {
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
+        if (reportManager != null) {
+            model.addAttribute("reportConfig", ReportTemplateConfigViewModel.from(reportManager.getReportTemplate(templateId)));
+        }
     }
 
     @PostMapping("/oscarReport/reportByTemplate/ReportResultExportCsv")

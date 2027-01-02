@@ -23,52 +23,43 @@
   Page role: chooses the fields of the patient that a configured report shows.
   Attributes: report; tableName, the table of the patients; availableFields, its fields, and configuredFields, those of the
   report.
+  @since 2027-01-01
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script src="${pageContext.request.contextPath}/js/global.js"></script>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/reportPopup.js" defer="defer"/>
         <title><fmt:message key="report.reportFormDemoConfig.title"/></title>
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
+        <carlos:stylesheet href="/web.css"/>
     </head>
-    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <body bgcolor="ivory" topmargin="0" leftmargin="0" rightmargin="0" data-start="report.popup">
     <table border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr bgcolor="#CCCCFF">
             <td>${carlos:forHtmlContent(report.reportName)} <fmt:message key="report.reportFormDemoConfig.heading"/></td>
-            <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${report.id}"><fmt:message key="report.reportFormDemoConfig.backToReport"/></a></td>
+            <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${carlos:forUriComponent(report.id)}"><fmt:message key="report.reportFormDemoConfig.backToReport"/></a></td>
         </tr>
     </table>
     <form method="post" action="${pageContext.request.contextPath}/report/ReportFormDemoConfigAddField">
-        <input type="hidden" name="id" value="${report.id}">
+        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(report.id)}">
         <table width="100%" border="1" cellspacing="0" cellpadding="2">
             <tr bgcolor="#EEEEFF">
                 <td align="center" width="45%"><a
-                        href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${report.id}"><fmt:message key="report.reportFormDemoConfig.label.form"/></a> | <fmt:message key="report.reportFormDemoConfig.label.patientProfile"/> <br/>
+                        href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${carlos:forUriComponent(report.id)}"><fmt:message key="report.reportFormDemoConfig.label.form"/></a> | <fmt:message key="report.reportFormDemoConfig.label.patientProfile"/> <br/>
                     <select size="28" name="selField">
                         <c:forEach var="field" items="${availableFields}">
                             <option value="${carlos:forHtmlAttribute(field.name)}">${carlos:forHtmlContent(field.caption)} |${carlos:forHtmlContent(field.name)}</option>
                         </c:forEach>
                     </select> <br>
-                    <a href="${pageContext.request.contextPath}/report/ViewReportFormCaption?id=${report.id}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormDemoConfig.linkAddCaption"/></a></td>
+                    <a href="${pageContext.request.contextPath}/report/ViewReportFormCaption?id=${carlos:forUriComponent(report.id)}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormDemoConfig.linkAddCaption"/></a></td>
                 <td align="center" width="20%" nowrap valign="top">
                     <fmt:message key="report.reportFormDemoConfig.label.fields"/> | <fmt:message key="report.reportFormDemoConfig.label.selected"/> <br>
                     <br>
@@ -79,7 +70,7 @@
                 <td width="45%" align="center">
                     <select size="28" name="selConfig">
                         <c:forEach var="field" items="${configuredFields}">
-                            <option value="${field.id}">${carlos:forHtmlContent(field.caption)} |${carlos:forHtmlContent(field.name)}</option>
+                            <option value="${carlos:forHtmlAttribute(field.id)}">${carlos:forHtmlContent(field.caption)} |${carlos:forHtmlContent(field.name)}</option>
                         </c:forEach>
                     </select> <br>
                     <fmt:message key="report.reportFormDemoConfig.linkChangeOrder"/></td>

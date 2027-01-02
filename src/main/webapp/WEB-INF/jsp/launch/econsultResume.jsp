@@ -38,15 +38,16 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${econsultResumeLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!doctype html>
 <html lang="${carlos:forHtmlAttribute(econsultResumeLocale.language)}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.launch.resume.title"/></title>
-    <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <script src="<c:url value='/csrfguard'/>"></script>
-    <script defer src="<c:url value='/share/javascript/econsult-resume.js'/>"></script>
+    <carlos:script src="/share/javascript/econsult-resume.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="econsultLaunch" class="container py-5"

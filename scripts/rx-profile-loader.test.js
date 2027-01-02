@@ -169,18 +169,24 @@ test('unknown views cannot change the active selection', () => {
 
 test('all legend links and refresh callbacks use the controller, including a hidden Current link', () => {
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
-    assert.equal((jsp.match(/onclick="selectDrugProfile\(/g) || []).length, 6);
+    const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/searchDrug.js'), 'utf8');
+    assert.equal((jsp.match(/data-on-click="rx-search\.select-view"/g) || []).length, 6);
+    assert.match(js, /function selectDrugProfile\(view, link\)\s*\{\s*cngClass\(link\);\s*rxProfileLoader\.select\(view\);\s*\}/);
     // Check the refresh behaviour directly. Both move arrows share one callback now.
     const calls = [];
     let pending;
     const state = {
-        ctx: '/clinic', confirm: () => true, alert() {}, jsMsg: {},
+        ctx: '/clinic', ds: {}, confirm: () => true, alert() {}, jsMsg: {},
         CarlosAjax: {request(url, options) { pending = options; }},
         rxProfileLoader: {refresh() { calls.push('refresh'); }},
         checkboxRevertStatus() { calls.push('revert'); }
     };
-    const refresh = jsp.match(/function refreshDrugProfile\(\)\s*\{[^}]+\}/)[0];
-    const change = jsp.slice(jsp.indexOf('function changeLt('), jsp.indexOf('function checkboxRevertStatus('));
+    state.window = state;
+    const refresh = js.match(/function refreshDrugProfile\(\)\s*\{[^}]+\}/)[0];
+    const changeStart = js.indexOf('function changeLt(');
+    const changeEnd = js.indexOf('function checkboxRevertStatus(', changeStart);
+    assert.ok(changeStart >= 0 && changeEnd > changeStart);
+    const change = js.slice(changeStart, changeEnd);
     vm.runInNewContext(refresh + '\n' + change, state);
     const toggle = () => state.changeLt({checked: true, dataset: {version: 1}}, 42);
     toggle();
@@ -193,10 +199,12 @@ test('all legend links and refresh callbacks use the controller, including a hid
     pending.onFailure({status: 500});
     assert.deepEqual(calls, ['revert']);
     assert.doesNotMatch(jsp, /call(?:Replacement|Addition)WebService/);
-    const start = jsp.indexOf('function CngClass(');
-    const end = jsp.indexOf('function toggleStartDateUnknown(', start);
+    assert.doesNotMatch(js, /call(?:Replacement|Addition)WebService/);
+    const start = js.indexOf('var lst;\n    function cngClass(');
+    const end = js.indexOf('function toggleStartDateUnknown(', start);
+    assert.ok(start >= 0 && end > start);
     const link = {};
-    const context = vm.createContext({document:{getElementById() { return null; }}, Lst:null, link});
-    vm.runInContext(jsp.slice(start, end) + '\nCngClass(link);', context);
+    const context = vm.createContext({document:{getElementById() { return null; }}, link});
+    vm.runInContext(js.slice(start, end) + '\ncngClass(link);', context);
     assert.equal(link.className, 'selected');
 });

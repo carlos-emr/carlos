@@ -13,13 +13,14 @@ const scriptSource = fs.readFileSync(scriptPath, 'utf8');
 const searchDrug = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 const prescribe = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp'), 'utf8');
 
-test('SearchDrug3.jsp links rx-sig-card.js with a matching SHA-384 integrity digest', () => {
-    const expected = 'sha384-' + crypto.createHash('sha384').update(scriptSource, 'utf8').digest('base64');
-    const match = searchDrug.match(
-        /<script\b[^>]*src="[^"]*\/share\/javascript\/rx-sig-card\.js"[^>]*integrity="(sha384-[A-Za-z0-9+/=]+)"[^>]*>/
-    );
-    assert.ok(match, 'SearchDrug3.jsp must include share/javascript/rx-sig-card.js with an integrity attribute');
-    assert.equal(match[1], expected, 'rx-sig-card.js SHA-384 integrity hash in SearchDrug3.jsp is out of date');
+test('SearchDrug3.jsp links rx-sig-card.js via carlos:script with SHA-384 integrity generation', () => {
+    const linkedTag = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/utility/tld/LinkedFileTag.java'), 'utf8');
+    const staticFiles = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/utility/tld/StaticFiles.java'), 'utf8');
+    assert.match(linkedTag, /"\\" integrity=\\""\)\.append\(StaticFiles\.integrity\(page, file\)\)/);
+    assert.match(staticFiles, /"sha384-" \+ Base64\.getEncoder\(\)\.encodeToString\(DigestUtils\.sha384\(content\)\)/);
+    assert.match(searchDrug,
+        /<carlos:script\b[^>]*src="\/share\/javascript\/rx-sig-card\.js"[^>]*data-rx-action-path="rx"[^>]*\/>/,
+        'SearchDrug3.jsp must include /share/javascript/rx-sig-card.js via carlos:script with data-rx-action-path="rx"');
     assert.doesNotMatch(prescribe, /rx-sig-card\.js/,
         'prescribe.jsp must not load external rx-sig-card.js because CarlosAjax only evaluates inline card scripts');
 });
@@ -171,14 +172,11 @@ test('RxSigCard handles a server calculation JSON reply and clears stale notices
 test('both editors load the shared calculation handlers and submit only to their own workspace', () => {
     const vm = require('node:vm');
     const modern = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
-    const expected = 'sha384-' + crypto.createHash('sha384').update(scriptSource, 'utf8').digest('base64');
     for (const [workspace, source] of [['rx', searchDrug], ['carlosrx', modern]]) {
-        const route = source.match(/<c:set var="rxActionPath" value="(rx|carlosrx)"\/>/)[1];
-        assert.equal(route, workspace);
-        const tags = source.match(/<script\b[^>]*src="[^"]*\/share\/javascript\/rx-sig-card\.js"[^>]*>/g);
+        const tags = source.match(/<carlos:script\b[^>]*src="\/share\/javascript\/rx-sig-card\.js"[^>]*>/g);
         assert.equal(tags.length, 1);
-        assert.ok(tags[0].includes('integrity="' + expected + '"'));
-        assert.ok(tags[0].includes('data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}"'));
+        const route = tags[0].match(/data-rx-action-path="(rx|carlosrx)"/)[1];
+        assert.equal(route, workspace);
         const card = {setAttribute() {}, removeAttribute() {}};
         const document = {
             currentScript: {dataset: {rxActionPath: route}},

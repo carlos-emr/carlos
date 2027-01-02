@@ -35,15 +35,21 @@ import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -125,7 +131,14 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
+        createAndRegisterMock(DemographicCustDao.class);
         createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(ProgramManager2.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        createAndRegisterMock(UserPropertyDAO.class);
+        EchartDisplayPreferenceResolver preferences = createAndRegisterMock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(any())).thenReturn(EchartDisplayPreferences.defaults());
+        createAndRegisterMock(EchartHeaderViewModelAssembler.class);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);

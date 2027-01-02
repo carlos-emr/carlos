@@ -95,17 +95,18 @@ test('#2426 demographicswipe.jsp encodes card fields once for the linked confirm
 
 test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and export values', () => {
   const ageSex = read('src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp');
-  assert.match(ageSex, /<option\s+value="<carlos:encode\s+value='<%=\s*proOHIP\s*%>'\s+context="htmlAttribute"\s*\/>"/);
-  assert.match(ageSex, /<carlos:encode\s+value='<%=\s*proLast\s*%>'\s+context="html"\s*\/>,<carlos:encode\s+value='<%=\s*proFirst\s*%>'\s+context="html"\s*\/>/);
-  assert.match(ageSex, /<carlos:encode\s+value='<%=\s*clinic\s*%>'\s+context="html"\s*\/>/);
+  assert.match(ageSex, /<option\s+value="\$\{carlos:forHtmlAttribute\(provider\.providerNo\)\}"(?:\s|<c:if[^>]*>[^<]*<\/c:if>)*>\$\{carlos:forHtmlContent\(provider\.lastName\)\},\$\{carlos:forHtmlContent\(provider\.firstName\)\}<\/option>/);
+  assert.match(ageSex, /\$\{carlos:forHtmlContent\(page\.clinic\)\}/);
+  assert.match(ageSex, /\$\{carlos:forHtmlContent\(page\.providerview\)\}/);
 
   const dxReg = read('src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp');
-  assert.match(dxReg, /\$\{carlos:forHtmlAttribute\(codingSys\)\}">\$\{carlos:forHtml\(codingSys\)\}/);
+  assert.match(dxReg, /\$\{carlos:forHtmlAttribute\(codingSys\)\}">\$\{carlos:forHtmlContent\(codingSys\)\}/);
   assert.match(dxReg, /value="\$\{carlos:forHtmlAttribute\(dxExportToken\)\}"/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getProviderNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getFormattedName\(\)\s*%>'\s+context="html"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*"_grp_"\s*\+\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
-  assert.match(dxReg, /<carlos:encode\s+value='<%=\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="html"\s*\/>/);
+  assert.match(dxReg, /<option\s+value="\$\{carlos:forHtmlAttribute\(option\.optionValue\)\}"(?:\s|<c:if[^>]*>[^<]*<\/c:if>)*>\$\{carlos:forHtmlContent\(option\.label\)\}<\/option>/);
+  const dxRegAssembler = read('src/main/java/io/github/carlos_emr/carlos/commn/web/DxRegistryReportViewModelAssembler.java');
+  assert.match(dxRegAssembler, /String optionValue = "_grp_" \+ groupNo;/);
+  assert.match(dxRegAssembler, /providerOptions\.add\(new ProviderChoice\(optionValue, groupNo, selected\)\)/);
+  assert.match(dxRegAssembler, /providerOptions\.add\(new ProviderChoice\(\s*providerNo, provider\.getFormattedName\(\)/);
 
   const manageFaxes = read('src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp');
   assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(provider\.number\)\}"><carlos:encode value="\$\{provider\.name\}"\/>/);
@@ -123,7 +124,7 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(forms, /value="\${carlos:forHtmlAttribute\(plan\.id\)}\/xml-\${carlos:forHtmlAttribute\(format\.key\)}"><carlos:encode value="\${plan\.title}"\/> · <carlos:encode value="\${format\.title}"\/>/);
 
   const reportHome = read('src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp');
-  assert.match(reportHome, /<option\s+value="<%=\s*SafeEncode\.forHtmlAttribute\(value\)\s*%>"><%=\s*SafeEncode\.forHtmlContent\(templateGroups\.get\(i\)\)\s*%>/);
+  assert.match(reportHome, /<option\s+value="\$\{carlos:forHtmlAttribute\(groupOption\.templateIdsCsv\)\}">\$\{carlos:forHtmlContent\(groupOption\.groupName\)\}/);
 
   const fixRoles = read('src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp');
   assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='\${role\.id}'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='\${role\.name}'\s*\/>/);
@@ -188,17 +189,21 @@ test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OW
   assert.match(findProvider, /<carlos:encode value="\$\{row\.firstName\}"\/>/);
 
   const noteIssueList = read('src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp');
-  assert.match(noteIssueList, /\$\{carlos:forHtmlAttribute\(param\.newNoteIdx\)\}/);
+  assert.match(noteIssueList, /\$\{carlos:forHtmlAttribute\(issueList\.noteIndex\)\}/);
+  assert.doesNotMatch(noteIssueList, /param\.newNoteIdx/);
+  const noteIssueListVm = read('src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteIssueListViewModel.java');
+  assert.match(noteIssueListVm, /request\.getParameter\("newNoteIdx"\)/);
 
   const formSelect = read('src/main/webapp/WEB-INF/jsp/form/formselect.jsp');
   assert.match(formSelect, /\$\{carlos:forHtmlAttribute\(param\.savedAddSelection\)\}/);
   assert.match(formSelect, /\$\{carlos:forHtmlAttribute\(param\.savedDeleteSelection\)\}/);
 
   const prescribe = read('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp');
-  assert.match(prescribe, /<carlos:encode\s+value='<%=\s*rx\.getAtcCode\(\)\s*%>'\s+context="javaScriptBlock"\s*\/>/);
+  assert.match(prescribe, /name="atcCode"\s+value="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
+  assert.match(prescribe, /data-atc="\$\{carlos:forHtmlAttribute\(card\.atcCode\)\}"/);
 
   const writeScript = read('src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp');
-  assert.match(writeScript, /<carlos:encode\s+value='<%=\s*thisForm\.getAtcCode\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
+  assert.match(writeScript, /name="atcCode"\s+id="atcCode"\s+value="\$\{carlos:forHtmlAttribute\(writeScriptView\.atcCode\)\}"/);
 
   const referralChecklist = read('src/main/webapp/js/referral-label-checklist.js');
   assert.match(referralChecklist, /textContent\s*=\s*row\.formattedName/);

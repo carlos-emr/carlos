@@ -152,24 +152,42 @@ for (const status of [200, 403, 500]) test(`only an explicit successful no-guida
 
 
 test('legacy WriteScript distinguishes no guidance and unavailable responses', () => {
-  const legacy = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp', 'utf8');
+  const legacy = fs.readFileSync('src/main/webapp/js/rx/writeScript.js', 'utf8');
   const start = legacy.indexOf('function getRenalDosingInformation(');
-  const end = legacy.indexOf('getRenalDosingInformation();', start);
+  const end = legacy.indexOf('\n    }', start) + 6;
   assert.ok(start >= 0 && end > start);
-  const code = legacy.slice(start, end)
-    .replace(/<carlos:encode\s+value='<%= atcCode %>'\s+context="uriComponent"\s*\/>/g, 'TEST')
-    .replace(/<%.*?%>/g, '/carlos');
+  const code = legacy.slice(start, end);
   for (const [transport, expected] of [
     [{status: 200, responseJSON: {renalState: 'no-guidance'}}, ''],
     [{status: 503, responseText: ''}, 'unavailable']
   ]) {
-    const button = {};
-    const panel = {innerHTML: 'old guidance', querySelector: () => button};
-    const context = {document: {getElementById: () => panel, createElement: () => ({content: {querySelector: () => null}})},
-      CarlosAjax: {request: (_url, options) => options.onComplete(transport)}};
+    const panel = makeElement('div');
+    panel.innerHTML = 'old guidance';
+    panel.textContent = 'old guidance';
+    const context = {
+      ctx: '/carlos',
+      config: {demographicNo: '42', atcCode: 'TEST'},
+      msgs: {msgRenalUnavailable: 'Renal dosing unavailable', msgRefresh: 'Refresh'},
+      Math,
+      encodeURIComponent,
+      document: {
+        getElementById: () => panel,
+        createElement: tag => tag === 'template' ? {content: {querySelector: () => null}} : makeElement(tag),
+        createTextNode: text => Object.assign(makeElement('#text'), {textContent: text}),
+      },
+      CarlosAjax: {request: (_url, options) => options.onComplete(transport)},
+    };
+    context.window = context;
     vm.runInNewContext(code, context);
     context.getRenalDosingInformation();
     if (expected === '') assert.equal(panel.innerHTML, '');
-    else { assert.match(panel.innerHTML, /role="status"/); assert.equal(typeof button.onclick, 'function'); }
+    else {
+      const status = panel.find(node => node.getAttribute('role') === 'status');
+      const button = panel.find(node => node.tagName === 'BUTTON');
+      assert.ok(status);
+      assert.ok(button);
+      assert.equal(button.type, 'button');
+      assert.equal(button.listeners.click, context.getRenalDosingInformation);
+    }
   }
 });

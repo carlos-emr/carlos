@@ -94,7 +94,7 @@
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="demographic.demographiceditdemographic.title"/></title>
 
-        <base href="${carlos:forHtmlAttribute(editPage.baseHref)}">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
         <carlos:stylesheet href="/css/carlosPage.css"/>
         <c:if test="${editPage.healthCareTeamEnabled}">

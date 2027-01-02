@@ -79,7 +79,8 @@ class DemographicRelationshipControllerUnitTest {
     private final CtlRelationshipsDao ctlRelationshipsDao = mock(CtlRelationshipsDao.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final DemographicRelationshipController controller = new DemographicRelationshipController(rights,
-            new DemographicRelationshipService(rights, demographicDao, relationshipsDao, ctlRelationshipsDao));
+            new DemographicRelationshipService(rights, demographicDao, relationshipsDao, ctlRelationshipsDao),
+            mock(AddAlternateContactViewModelAssembler.class));
     private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;

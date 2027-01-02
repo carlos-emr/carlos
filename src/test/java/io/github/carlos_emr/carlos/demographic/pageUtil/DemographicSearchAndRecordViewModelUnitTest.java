@@ -100,7 +100,8 @@ class DemographicSearchAndRecordViewModelUnitTest {
         LoggedInInfo user = mock(LoggedInInfo.class);
         MasterRecordWindowController controller = new MasterRecordWindowController(
                 security, mock(FirstNationsModuleViewModelAssembler.class), assembler,
-                mock(DemographicAuditViewModelAssembler.class), mock(FirstNationsDisplayViewModelAssembler.class));
+                mock(DemographicAuditViewModelAssembler.class), mock(FirstNationsDisplayViewModelAssembler.class),
+                mock(EnrollmentHistoryViewModelAssembler.class));
 
         MockHttpServletRequest badRequest = new MockHttpServletRequest();
         badRequest.setParameter("demographic_no", "not-a-patient");

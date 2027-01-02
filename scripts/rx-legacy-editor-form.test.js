@@ -7,15 +7,18 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/rx/writeScript.js'), 'utf8');
+const assembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptViewModelAssembler.java'), 'utf8');
+const linkedFileTag = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/utility/tld/LinkedFileTag.java'), 'utf8');
 const legacySigPath = path.join(__dirname, '../src/main/webapp/share/javascript/rx-legacy-sig.js');
 const legacySigSource = fs.readFileSync(legacySigPath, 'utf8');
 const RxLegacySig = require(legacySigPath);
 
 function functionSource(name, next) {
-  const start = jsp.indexOf(`function ${name}(`);
-  const end = jsp.indexOf(next, start);
-  assert.ok(start >= 0 && end > start);
-  return jsp.slice(start, end);
+  const start = js.indexOf(`function ${name}(`);
+  const end = js.indexOf(next, start);
+  assert.ok(start >= 0 && end > start, `missing function ${name}..${next}`);
+  return js.slice(start, end);
 }
 
 // Mirrors StagedSigCalculator.previewLegacyQuantity for unit-testing WriteScript.jsp's POST preview client.
@@ -137,20 +140,20 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   assert.doesNotMatch(forms.get('RxStashForm'), /name="action"/);
   assert.match(forms.get('frm'), /name="randomId"/);
   assert.match(forms.get('frm'), /name="draftRevision"/);
-  assert.match(forms.get('frm'), /name="draftRevision_<%= draftCard.getRandomId\(\) %>"/);
+  assert.match(forms.get('frm'), /name="draftRevision_\$\{carlos:forHtmlAttribute\(draftCard\.randomId\)\}"/);
   assert.match(forms.get('frm'), /name="quantity"/);
   assert.match(forms.get('frm'), /name="special"/);
   assert.match(forms.get('RxStashForm'), /name="RxStashForm"/);
   assert.match(forms.get('RxStashForm'), /name="randomId"/);
   assert.match(forms.get('RxStashForm'), /name="draftRevision"/);
   assert.doesNotMatch(forms.get('RxStashForm'), /name="stashId"/);
-  const links = jsp.match(/href="javascript:submitPending[^"]*"/g);
+  const links = jsp.match(/data-on-click="rx-write\.submit-pending"/g);
   assert.equal(links.length, 3);
-  links.forEach(link => {
-    assert.match(link, /\$\{rx.randomId\}/);
-    assert.match(link, /\$\{carlos:forJavaScript\(rx.draftRevision\)\}/);
-    assert.doesNotMatch(link, /loopStatus.index/);
-  });
+  for (const tag of jsp.match(/<a\b[^>]*data-on-click="rx-write\.submit-pending"[^>]*>/g)) {
+    assert.match(tag, /data-row-id="\$\{carlos:forHtmlAttribute\(rx\.randomId\)\}"/);
+    assert.match(tag, /data-draft-revision="\$\{carlos:forHtmlAttribute\(rx\.draftRevision\)\}"/);
+    assert.doesNotMatch(tag, /loopStatus\.index/);
+  }
 });
 
 test('legacy favourite posts the selected card key, revision and calculation acknowledgement', () => {
@@ -159,11 +162,13 @@ test('legacy favourite posts the selected card key, revision and calculation ack
     draftRevision_12: 'other revision', calculationAck_12: '7'};
   const requests = [];
   const context = {
-    window: {prompt: () => 'Favourite & dose'},
+    msgs: {},
+    frm: {elements: {namedItem(name) { return {value: fields[name]}; }}},
+    prompt: () => 'Favourite & dose',
+    alert() {},
     document: {getElementById(id) {
-      if (id === 'addFavoriteWriteScriptForm') return form;
-      assert.equal(id, 'frm');
-      return {elements: {namedItem(name) { return {value: fields[name]}; }}};
+      assert.equal(id, 'addFavoriteWriteScriptForm');
+      return form;
     }},
     FormData: function (submitted) {
       assert.equal(submitted, form);
@@ -172,7 +177,8 @@ test('legacy favourite posts the selected card key, revision and calculation ack
     URLSearchParams,
     CarlosAjax: {request(url, options) { requests.push({url, options}); }},
   };
-  vm.runInNewContext(functionSource('addFavorite', '</script>'), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('addFavorite', 'function getRenalDosingInformation('), context);
   context.addFavorite('83', 'Synthetic drug');
   assert.equal(requests.length, 1);
   const {url, options} = requests[0];
@@ -197,7 +203,8 @@ function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuanti
     durationUnit: {value: unit}, rxDate: {value: '2026-09-28'},
     submit() { this.submission = {action: this.elements.action.value, repeat: this.repeat.value, quantity: this.quantity.value}; },
   };
-  const context = {frm, RxLegacySig, oscarLog() {}, document: {getElementById: id => errors[id]}};
+  const context = {frm, msgs: {}, RxLegacySig, oscarLog() {}, alert() {}, document: {getElementById: id => errors[id]}};
+  context.window = context;
   vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
   return {submit: context.submitForm, frm, errors};
 }
@@ -218,7 +225,7 @@ for (const action of ['update', 'updateAddAnother', 'updateAndPrint']) {
 
 test('legacy Save and Print identifies invalid dispense amounts inline and accepts corrections', () => {
   assert.doesNotMatch(jsp.match(/<input type="text" name="quantity"[^>]*>/)[0], /onkeypress/);
-  assert.match(jsp, /id="quantityError" role="alert" hidden/);
+  assert.match(jsp, /id="quantityError" role="alert" hidden(?:="hidden")?/);
   for (const qty of ['', '   ', '.', 'abc', '-5', '1.2.3', '1/0', '1/00', '2.5.7', '1/2/3', 'two', '-2']) {
     const {submit, frm, errors} = editorSubmission(qty);
     submit('updateAndPrint');
@@ -241,7 +248,7 @@ test('legacy Save and Print identifies invalid dispense amounts inline and accep
 });
 
 test('legacy Save and Print reports unrepresentable courses before submitting the form', () => {
-  assert.match(jsp, /id="durationError" role="alert" hidden/);
+  assert.match(jsp, /id="durationError" role="alert" hidden(?:="hidden")?/);
   for (const [course, unit] of [['7.5', 'D'], ['seven', 'D'], ['-7', 'D'], ['2147483648', 'D'], ['100000', 'M']]) {
     const {submit, frm, errors} = editorSubmission('30', course, unit);
     submit('updateAndPrint');
@@ -310,10 +317,11 @@ test('legacy favorite keeps its recorded course and asks for an end date when it
     submit('updateAndPrint');
     assert.equal(frm.submission, undefined, amount);
   }
-  const endDateBranch = jsp.match(/<% if \(stagedDose != null && stagedDose\.isFavoriteEndDateRequired\(\)\) \{ %>([\s\S]*?)<% \}/);
+  const endDateBranch = jsp.match(/<c:if test="\$\{writeScriptView\.endDateRequired\}">([\s\S]*?)<\/c:if>/);
   assert.ok(endDateBranch, 'missing conditional for a favorite requiring an end date');
-  assert.match(endDateBranch[1], /<input type="date" id="endDate" name="endDate" required\b/);
-  assert.match(endDateBranch[1], /data-staged-quantity="<carlos:encode value='<%= DoseText\.ofNumericText\(stagedDose\.getQuantity\(\)\) %>' context="htmlAttribute"/);
+  assert.match(endDateBranch[1], /<input type="date" id="endDate" name="endDate" required(?:="required")?\b/);
+  assert.match(endDateBranch[1], /data-staged-quantity="\$\{carlos:forHtmlAttribute\(writeScriptView\.stagedQuantity\)\}"/);
+  assert.match(assembler, /DoseText\.ofNumericText\(stagedDose\.getQuantity\(\)\)/);
 });
 
 test('stash edit/delete posts its separate named form to the address of the operation', () => {
@@ -321,8 +329,8 @@ test('stash edit/delete posts its separate named form to the address of the oper
   const submitted = [];
   const form = {elements: {randomId: {value: ''}, draftRevision: {value: ''}},
     submit() { submitted.push({url: this.action, randomId: this.elements.randomId.value, revision: this.elements.draftRevision.value}); }};
-  const context = {document: {forms: {RxStashForm: form, frm: {elements: {action: editorAction}}}}, oscarLog() {}};
-  vm.runInNewContext(functionSource('submitPending', '</script>').replace('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+  const context = {ctx: '/carlos', document: {forms: {RxStashForm: form, frm: {elements: {action: editorAction}}}}, oscarLog() {}};
+  vm.runInNewContext(functionSource('submitPending', 'function showDrugInfo('), context);
   context.submitPending('2345', 'draft-b', 'editStashCard');
   context.submitPending('7890', 'draft-c', 'deleteStashCard');
   assert.deepEqual(submitted, [{url: '/carlos/rx/editStashCard', randomId: '2345', revision: 'draft-b'},
@@ -335,56 +343,66 @@ test('stash edit/delete posts its separate named form to the address of the oper
 // A javascript: href is percent-decoded before it runs, which undoes any encoding inside it, so
 // the link carries the drug-info URL and its onclick opens the popup.
 test('drug-info link encodes stored generic names and DINs for its URL and its JavaScript attribute', () => {
-  const link = jsp.split('\n').find(line => line.includes('<a href=') && line.includes('/rx/drugInfo?GN='));
+  const link = jsp.split('\n').find(line => line.includes('data-on-click="rx-write.drug-info"'));
   assert.ok(link, 'drug-info link');
-  assert.ok(link.includes('<a href="${pageContext.request.contextPath}/rx/drugInfo?GN=${carlos:forUriComponent(rx2.genericName)}'));
-  assert.ok(link.includes('&amp;DIN=${carlos:forUriComponent(rx2.regionalIdentifier)}'));
-  assert.ok(link.includes(`onclick="ShowDrugInfo('\${carlos:forJavaScriptAttribute(rx2.genericName)}', '\${carlos:forJavaScriptAttribute(rx2.regionalIdentifier)}'); return false;"`));
+  assert.ok(link.includes('href="${carlos:forHtmlAttribute(rx.drugInfoUrl)}"'));
+  assert.ok(link.includes('data-gn="${carlos:forHtmlAttribute(rx.genericName)}"'));
+  assert.ok(link.includes('data-din="${carlos:forHtmlAttribute(rx.regionalIdentifier)}"'));
+  assert.match(assembler, /\/rx\/drugInfo\?GN=" \+ SafeEncode\.forUriComponent/);
+  assert.match(assembler, /"&DIN=" \+ SafeEncode\.forUriComponent\(din\)/);
+  assert.match(js, /'rx-write\.drug-info':[\s\S]*?event\.preventDefault\(\);[\s\S]*?showDrugInfo\(control\.dataset\.gn \|\| '', control\.dataset\.din \|\| ''\);/);
+  assert.match(js, /function showDrugInfo\(gn, din\)[\s\S]*?encodeURIComponent\(gn \|\| ''\)[\s\S]*?encodeURIComponent\(din\)/);
   assert.ok(!jsp.includes('href="javascript:ShowDrugInfo('));
   assert.ok(!jsp.includes(`ShowDrugInfo('\${rx2.genericName}'`));
 });
 
 test('every persisted editor input is initialized from its model with an encoded value', () => {
+  const propFor = {
+    GCN_SEQNO: 'gcnSeqNo',
+    repeat: 'recordedRepeat',
+  };
   for (const field of ['GCN_SEQNO', 'atcCode', 'regionalIdentifier', 'dosage', 'genericName',
     'brandName', 'rxDate', 'takeMin', 'takeMax', 'duration', 'quantity', 'unitName', 'repeat',
     'lastRefillDate', 'outsideProviderName', 'outsideProviderOhip', 'writtenDate']) {
     const start = jsp.indexOf(`name="${field}"`);
-    const value = jsp.indexOf('value="<carlos:encode', start);
+    const value = jsp.indexOf('value="${carlos:forHtmlAttribute(writeScriptView.', start);
     assert.ok(start > 0 && value > start, `missing encoded value for ${field}`);
-    const binding = jsp.slice(start, jsp.indexOf('context="htmlAttribute"', value));
-    const getter = field === 'repeat' ? /Objects\.toString\(recordedRepeat, ""\)/ :
-      new RegExp('thisForm.get' + field[0].toUpperCase() + field.slice(1) + '\\(\\)');
-    assert.match(binding, getter);
+    const binding = jsp.slice(start, jsp.indexOf('/>', value));
+    const prop = propFor[field] || field;
+    assert.ok(binding.includes(`writeScriptView.${prop}`), `expected writeScriptView.${prop} for ${field}`);
     assert.ok(!binding.includes('<input', 1), `value belongs to another field: ${field}`);
   }
-  assert.match(jsp, /recordedRepeat = rx\.getRecordedRepeat\(\);/);
-  assert.match(jsp, /if \(recordedRepeat == null\).*<option value="">/);
+  assert.match(assembler, /recordedRepeat = rx\.getRecordedRepeat\(\);/);
+  assert.match(assembler, /Objects\.toString\(recordedRepeat, ""\)/);
+  assert.match(jsp, /<c:if test="\$\{empty writeScriptView\.recordedRepeat\}"><option value=""><\/option><\/c:if>/);
   for (const field of ['customName', 'special']) {
-    assert.match(jsp, new RegExp('name="' + field + '"[^>]*><carlos:encode value=\'<%= thisForm.get'
-      + field[0].toUpperCase() + field.slice(1) + '\\(\\) %>\' context="html"/>'));
+    assert.match(jsp, new RegExp('name="' + field + '"[^>]*><carlos:encode value="\\$\\{writeScriptView\\.'
+      + field + '\\}" context="html"/>'));
   }
   for (const field of ['prn', 'nosubs', 'customInstr']) {
-    assert.ok(jsp.includes(`name="${field}" value="true" <%= thisForm.get${field[0].toUpperCase() + field.slice(1)}() ? "checked" : "" %>`));
+    assert.ok(jsp.includes(`name="${field}" value="true" <c:if test="\${writeScriptView.${field}}">checked="checked"</c:if>`));
   }
-  assert.match(jsp, /thisForm.setShortTerm\(rx.getShortTerm\(\)\)/);
-  assert.match(jsp, /name="shortTerm" value="<%= thisForm.getShortTerm\(\) %>"/);
-  assert.match(jsp, /name="dispenseInternal" value="<%= thisForm.getDispenseInternal\(\) %>"/);
+  assert.match(assembler, /thisForm\.setShortTerm\(rx\.getShortTerm\(\)\)/);
+  assert.match(jsp, /name="shortTerm" value="\$\{carlos:forHtmlAttribute\(writeScriptView\.shortTerm\)\}"/);
+  assert.match(jsp, /name="dispenseInternal" value="\$\{carlos:forHtmlAttribute\(writeScriptView\.dispenseInternal\)\}"/);
   assert.ok(!jsp.includes('customQty(<%=quan%>)'), 'quantity was emitted as executable JavaScript');
 });
 
 test('the legacy prescription directions textarea has a visible label and records manual corrections', () => {
   assert.match(jsp, /<label for="special"><fmt:message key="WriteScript.special"\/>:<\/label>/);
-  assert.match(jsp, /<textarea id="special" name="special"[^>]*oninput="recordManualPrescriptionText\(this\);"/);
+  assert.match(jsp, /<textarea id="special" name="special"[^>]*data-on-input="rx-write\.special-input"/);
+  assert.match(js, /'rx-write\.special-input': function \(control\) \{\s*recordManualPrescriptionText\(control\);\s*\}/);
 });
 
 test('initialization retains known and historical select values without adding HTML', () => {
   const durationUnits = jsp.match(/<select\s+name="durationUnit"[^>]*>([\s\S]*?)<\/select>/)[1];
-  const missingUnitBranch = durationUnits.match(/<% if \(stagedDose != null && stagedDose\.isFavoriteCourse\(\) && isEmpty\(stagedDose\.getDurationUnit\(\)\)\) \{ %>([\s\S]*?)<% \}/);
+  const missingUnitBranch = durationUnits.match(/<c:if test="\$\{writeScriptView\.showBlankDurationUnit\}">([\s\S]*?)<\/c:if>/);
   assert.ok(missingUnitBranch, 'missing duration unit on a favorite');
-  assert.match(missingUnitBranch[1], /<option value="" selected>/);
+  assert.match(missingUnitBranch[1], /<option value="" selected(?:="selected")?>/);
+  assert.match(assembler, /stagedDose != null && stagedDose\.isFavoriteCourse\(\) && StringUtils\.isEmpty\(stagedDose\.getDurationUnit\(\)\)/);
   assert.match(durationUnits, /<option value="D">/);
   const context = {Option: function(text, value) { return {text, value}; }};
-  vm.runInNewContext(functionSource('restoreEditorSelect', 'function pageLoad('), context);
+  vm.runInNewContext(functionSource('restoreEditorSelect', 'function refreshSuggestedQuantity('), context);
   for (const expected of ['BID', '', `historic <dose> '&`]) {
     const options = [{value: 'BID'}];
     let selected = 'BID';
@@ -402,7 +420,7 @@ test('the full rubbing method reopens without duplication and a historical Rub r
   const canonical = jsp.match(/<option value="([^"]+)">Rub well in<\/option>/)[1];
   assert.equal(canonical, 'Rub well in');
   const context = {Option: function(text, value) { return {text, value}; }};
-  vm.runInNewContext(functionSource('restoreEditorSelect', 'function pageLoad('), context);
+  vm.runInNewContext(functionSource('restoreEditorSelect', 'function refreshSuggestedQuantity('), context);
   const options = [canonical];
   let selected = canonical;
   const select = {add: option => options.push(option.value), get value() { return selected; },
@@ -418,18 +436,19 @@ test('page load never recalculates or rewrites clinical fields and preserves an 
   const frm = {quantity: {value: '018'}, special: {value: 'Keep exact instructions <&>'},
     outsideProviderName: {value: ''}, outsideProviderOhip: {value: '123456'}};
   const controls = {ocheck: {checked: false}, otext: {style: {}}};
-  const context = {document: {forms: {frm}, getElementById: id => controls[id]}, frm: null,
+  const context = {config: {}, freqMin: [], freqMax: [], document: {forms: {frm}, getElementById: id => controls[id]}, frm: null,
     refreshSuggestedQuantity() {},
     calcQty() { throw new Error('render recalculated quantity'); },
     writeScriptDisplay() { throw new Error('render rewrote instructions'); }};
-  vm.runInNewContext(functionSource('pageLoad', 'function showHideOutsideProvider('), context);
+  vm.runInNewContext(functionSource('prepareOutsideProvider', 'function showHideOutsideProvider('), context);
+  vm.runInNewContext(functionSource('pageLoad', 'window.showAddText ='), context);
   context.pageLoad();
   assert.equal(frm.quantity.value, '018');
   assert.equal(frm.special.value, 'Keep exact instructions <&>');
   assert.equal(frm.outsideProviderOhip.value, '123456');
   assert.equal(controls.ocheck.checked, true);
   assert.equal(controls.otext.style.display, '');
-  const initialization = jsp.slice(jsp.indexOf('// Preserve stored values'), jsp.indexOf('function getRenalDosingInformation('));
+  const initialization = functionSource('initFields', 'window.showAddText =');
   assert.ok(!initialization.includes('writeScriptDisplay()'));
   assert.ok(!initialization.includes('calcQty()'));
 });
@@ -463,11 +482,13 @@ test('initial suggestions are calculated via server preview without changing sto
   };
   let labels = 0;
   const ajax = stubPreviewServer({frm});
-  const context = {frm, RxLegacySig, CarlosAjax: ajax, URLSearchParams,
+  const context = {frm, msgs: {}, RxLegacySig, CarlosAjax: ajax, URLSearchParams,
     document: {getElementById: () => null}, freqMin: [1], freqMax: [2],
     calculateDuration: () => 14, setQuantity() { labels += 1; }};
-  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function calcQty('), context);
-  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function setQuantity('), context);
+  vm.runInNewContext(functionSource('clearUnconfirmedQuantitySuggestion', 'function isBothEyes('), context);
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function customQty('), context);
   context.refreshSuggestedQuantity();
   assert.equal(frm.sugQtyMin.value, 14);
   assert.equal(frm.sugQtyMax.value, 56);
@@ -486,14 +507,15 @@ test('initial suggestions are calculated via server preview without changing sto
 });
 
 test('WriteScript.jsp delegates legacy quantity preview to SRI-pinned rx-legacy-sig.js without inline arithmetic or innerHTML', () => {
-  const digest = 'sha384-' + crypto.createHash('sha384').update(legacySigSource, 'utf8').digest('base64');
-  assert.ok(jsp.includes(`/share/javascript/rx-legacy-sig.js" integrity="${digest}"`),
-    `WriteScript.jsp SRI digest must match rx-legacy-sig.js (${digest})`);
+  assert.match(jsp, /<carlos:script src="\/share\/javascript\/rx-legacy-sig\.js" defer="defer"\/>/);
+  assert.match(linkedFileTag, /StaticFiles\.integrity\(page, file\)/);
   assert.doesNotMatch(jsp, /function\s+ceilDispenseQuantity\s*\(/);
   assert.doesNotMatch(jsp, /function\s+suggestedQuantityFor\s*\(/);
+  assert.doesNotMatch(js, /function\s+ceilDispenseQuantity\s*\(/);
+  assert.doesNotMatch(js, /function\s+suggestedQuantityFor\s*\(/);
   const codeWithoutComments = legacySigSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(codeWithoutComments, /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/);
-  assert.match(jsp, /LegacySigPreviewService\.legacyEditorView\(rx,\s*stagedDirections,\s*request\)/);
+  assert.match(assembler, /LegacySigPreviewService\.legacyEditorView\(rx,\s*stagedDirections,\s*request\)/);
   assert.match(jsp, /data-administration-unit=/);
   assert.match(jsp, /data-can-redraw=/);
   assert.match(jsp, /id="legacyQuantityNotice"/);
@@ -545,8 +567,9 @@ test('RxLegacySig posts the preview parameters and handles unavailable or failed
 test('legacy redraw keeps the package description and reads repeats from its own line or single-line trailer', () => {
   const frm = {quantity: {value: '1'}, unitName: {value: 'bottle (120 mL)'}, txtRepeat: {value: '2'},
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'}};
-  const context = {frm, getNoSubs: () => ''};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  const context = {frm, RxLegacySig, getNoSubs: () => ''};
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   const multiLine = ' Days\nQté/Mitte:1 bottle (120 mL)\nRépétitions:0\nSupplementary text';
   assert.equal(context.replaceQuantityAndRepeats(multiLine),
     ' Days\nQté/Mitte:1 bottle (120 mL)\nRépétitions:2\nSupplementary text');
@@ -573,8 +596,9 @@ test('legacy redraw keeps the package description and reads repeats from its own
 
 test('legacy redraw preserves unrecognized dispensing prose with an empty or changed unit', () => {
   const frm = {quantity: {value: '14'}, unitName: {value: '', defaultValue: ''}, txtRepeat: {value: '0'}};
-  const context = {frm, getNoSubs: () => ''};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  const context = {frm, RxLegacySig, getNoSubs: () => ''};
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   for (const text of ['dispense weekly', 'hold', 'then stop', 'tabs daily']) {
     for (const separator of ['\n', ' ']) {
       assert.equal(context.replaceQuantityAndRepeats(` Days\nQty:7 ${text}${separator}Repeats:0`), null);
@@ -644,7 +668,7 @@ test('submitForm requires reconciling prescription text after quantity change on
       submit() { submitted = actionField.value; },
     };
     const context = {
-      frm, RxLegacySig, document: {getElementById: () => ({hidden: true})},
+      frm, msgs: {msgManual: 'manual-msg', msgQuantityRepeats: 'quantity-repeats-msg'}, RxLegacySig, document: {getElementById: () => ({hidden: true})},
       oscarLog() {},
       alert(msg) { alerts.push(msg); },
       clearWarning() { warnings.length = 0; },
@@ -658,8 +682,9 @@ test('submitForm requires reconciling prescription text after quantity change on
       getDurationUnit: () => 'Days',
       getNoSubs: () => '',
     };
+    context.window = context;
     vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
-    vm.runInNewContext(functionSource('replaceScriptDisplay', 'function removePRNifNeeded('), context);
+    vm.runInNewContext(functionSource('withUnit', 'function removePRNifNeeded('), context);
     frm._rxWrittenPrescription = context.writtenPrescription();
 
     // Changing quantity from 7 to 14 preserves prose with warning, and blocks submitForm until reconciled.
@@ -703,7 +728,8 @@ test('submitForm requires reconciling prescription text after quantity change on
 test('legacy quantity redraw distinguishes grouped and comma-decimal amounts from dispensing notes', () => {
   const frm = {quantity: {value: '2'}, unitName: {value: 'mL'}, txtRepeat: {value: '0'}};
   const context = {frm, RxLegacySig, getNoSubs: () => ''};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   for (const separator of ['\n', ' ']) {
     for (const quantity of ['1,000', '0,5', '1, 000']) {
       assert.equal(context.replaceQuantityAndRepeats(` Days\nQty:${quantity} mL${separator}Repeats:0`), null);
@@ -730,14 +756,17 @@ function legacyEditorForRedraw(original) {
     submit() { submissions.push(this.special.value); },
   };
   const alerts = [];
-  const context = {frm, first: true, RxLegacySig, CarlosAjax: stubPreviewServer({frm}), URLSearchParams,
-    document: {forms: {frm}, getElementById: () => ({hidden: true})}, freqMin: [1], freqMax: [1],
+  const context = {frm, first: true, msgs: {msgManual: 'manual-msg', msgRedrawSelectUnit: 'redraw-select-unit', msgQuantityRepeats: 'quantity-repeats-msg', msgPreviewError: 'preview-error'},
+    RxLegacySig, CarlosAjax: stubPreviewServer({frm}), URLSearchParams,
+    document: {forms: {frm}, getElementById: () => ({hidden: true, setAttribute() {}, removeAttribute() {}})}, freqMin: [1], freqMax: [1],
     setQuantity() {}, oscarLog() {}, clearWarning() {}, addWarning() {}, fillWarnings() {},
     alert(message) { alerts.push(message); }};
-  vm.runInNewContext(functionSource('submitForm', 'function regexDebug('), context);
-  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
-  vm.runInNewContext(functionSource('replaceScriptDisplay', 'function checkPatientCompliance('), context);
-  vm.runInNewContext(functionSource('writeScriptDisplay', 'function addLuCode('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
+  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function setQuantity('), context);
+  vm.runInNewContext(functionSource('clearUnconfirmedQuantitySuggestion', 'function replaceScriptDisplay('), context);
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function prepareOutsideProvider('), context);
+  vm.runInNewContext(functionSource('replaceScriptDisplay', 'function addLuCode('), context);
   return {frm, context, select, alerts, submissions};
 }
 
@@ -900,7 +929,7 @@ test('a note-only edit accepts a matching bare count or package alias and refuse
       context.recordManualPrescriptionText(frm.special);
       context.submitForm(action);
       assert.deepEqual(submissions, accepted ? [frm.special.value] : [], [action, written, count, unit].join(' / '));
-      assert.deepEqual(alerts, accepted ? [] : ['${carlos:forJavaScript(rxMsgManual)}'], [action, written, count, unit].join(' / '));
+      assert.deepEqual(alerts, accepted ? [] : ['manual-msg'], [action, written, count, unit].join(' / '));
       assert.ok(frm.special.value.includes('Qty:' + written + ' Repeats:0'));
     }
   }
@@ -975,7 +1004,7 @@ test('a Limited Use code preserves an unresolved written quantity through a stru
   const original = 'Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:1 inhaler Repeats:0\n';
   for (const action of ['update', 'updateAndPrint']) {
     const {frm, context, select, submissions, alerts} = legacyEditorForRedraw(original);
-    vm.runInNewContext(functionSource('addLuCode', 'function clearWarning('), context);
+    vm.runInNewContext(functionSource('appendPrescriptionText', 'function clearWarning('), context);
     frm.quantity.value = '1';
     frm.unitName.value = 'inhaler';
     frm._rxWrittenPrescription = context.writtenPrescription();
@@ -987,7 +1016,7 @@ test('a Limited Use code preserves an unresolved written quantity through a stru
     context.writeScriptDisplay();
     context.submitForm(action);
     assert.deepEqual(submissions, []);
-    assert.deepEqual(alerts, ["${carlos:forJavaScript(rxMsgManual)}"]);
+    assert.deepEqual(alerts, ['manual-msg']);
     assert.equal(frm.special.value, written);
     frm.quantity.value = '2';
     frm.special.value = written.replace('Tabs PO', 'Tabs SL');
@@ -1000,7 +1029,7 @@ test('a Limited Use code preserves an unresolved written quantity through a stru
 test('a custom prescription requires reconciliation and an appended LU code keeps a manual correction', () => {
   const original = 'Test Drug\nUse as directed\nQty:7\nRepeats:0';
   const {frm, context, submissions} = legacyEditorForRedraw(original);
-  vm.runInNewContext(functionSource('addLuCode', 'function clearWarning('), context);
+  vm.runInNewContext(functionSource('appendPrescriptionText', 'function clearWarning('), context);
   frm.customInstr.checked = true;
   frm._rxWrittenPrescription = context.writtenPrescription();
   frm.quantity.value = '14';
@@ -1083,12 +1112,12 @@ test('the legacy dosing selectors have distinct labels and keep their form names
 });
 
 test('the custom dose label and input appear together for Other and for a restored custom dose', () => {
-  assert.match(jsp, /<label for="legacyCustomDose" hidden><fmt:message key="WriteScript\.customDose"\/>\s*<input[^>]*id="legacyCustomDose" name="takeOther"[^>]*>\s*<\/label>/);
-  assert.match(jsp, /frm\.take\.value = 'Other';\s*frm\.takeOther\.parentElement\.hidden = false;/);
+  assert.match(jsp, /<label for="legacyCustomDose" hidden(?:="hidden")?><fmt:message key="WriteScript\.customDose"\/>\s*<input[^>]*id="legacyCustomDose" name="takeOther"[^>]*>\s*<\/label>/);
+  assert.match(js, /frm\.take\.value = 'Other';\s*frm\.takeOther\.parentElement\.hidden = false;/);
   const label = {hidden: true};
   const frm = {take: {value: 'Other'}, takeOther: {value: '1.25', parentElement: label, setCustomValidity() {}},
     takeMin: {}, takeMax: {}};
-  const context = {frm, calcQty() {}};
+  const context = {frm, msgs: {}, calcQty() {}};
   vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);
   context.takeChg();
   assert.equal(label.hidden, false);
@@ -1109,7 +1138,7 @@ test('custom dose editor submits only complete positive numbers and ordered rang
     let error = '', calculated = false, cleared = false;
     const frm = {take: {value: 'Other'}, takeOther: {value, parentElement: {hidden: true}, setCustomValidity(message) { error = message; },
       reportValidity() {}}, takeMin: {value: ''}, takeMax: {value: ''}};
-    const context = {frm, calcQty() { calculated = true; }, clearUnconfirmedQuantitySuggestion() { cleared = true; }};
+    const context = {frm, msgs: {msgInvalidDose: 'Invalid dose'}, calcQty() { calculated = true; }, clearUnconfirmedQuantitySuggestion() { cleared = true; }};
     vm.runInNewContext(functionSource('takeChg', 'function brandChg'), context);
     context.takeChg();
     assert.equal(calculated, expected !== null, value);
@@ -1125,7 +1154,8 @@ test('a verified one-field dispensing line can be edited without losing the othe
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
     _rxWrittenPrescription: {quantity: '30', unitName: 'tabs', repeat: ''}};
   const context = {frm, RxLegacySig, getNoSubs: () => frm.nosubs.checked ? ' No Subs' : ''};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:30 tabs No Subs\nLU Code: 123'),
     ' Days\nQté/Mitte:45 tabs No Subs\nLU Code: 123');
   assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:70 tabs No Subs'), null);
@@ -1139,7 +1169,8 @@ test('a verified one-field dispensing line can be edited without losing the othe
 
 test('the legacy editor accepts an unchanged unrecorded quantity and rejects a newly blank amount', () => {
   const frm = {quantity: {defaultValue: ''}};
-  const context = {frm};
+  const context = {frm, RxLegacySig};
+  context.window = context;
   vm.runInNewContext(functionSource('chkQty', 'function changeDuration('), context);
   assert.equal(context.chkQty(''), true);
   frm.quantity.defaultValue = '30';
@@ -1183,7 +1214,8 @@ test('a duplicated or unverified standalone dispensing line keeps the original d
   const frm = {quantity: {value: '14'}, unitName: {value: 'mL'}, txtRepeat: {value: ''}, nosubs: {checked: false},
     _rxWrittenPrescription: {quantity: '7', unitName: 'mL', repeat: ''}};
   const context = {frm, RxLegacySig, getNoSubs: () => ''};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   for (const tail of [' Days\nQty:7 mL\nQty:7 mL', ' Days\nQty:7 mL as needed', ' Days\nRepeats:2',
     ' Days\nQty:7 mL LU Code: call first', ' Days\nQty:7 mL LU Code: 123\nQty:2 mL']) {
     assert.equal(context.replaceQuantityAndRepeats(tail), null);
@@ -1239,7 +1271,8 @@ test('an English dispensing label keeps its English companion in a translated ed
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
     _rxWrittenPrescription: {quantity: '7', unitName: '', repeat: ''}};
   const context = {frm, RxLegacySig, getNoSubs: () => ' No Subs'};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   for (const label of ['Qty/Mitte', 'Mitte']) {
     const line = ' Days\n' + label + ':7 No Subs\nLU Code: 123';
     assert.equal(context.replaceQuantityAndRepeats(line), line.replace('7 No Subs', '7 Repeats:0 No Subs'));
@@ -1320,8 +1353,9 @@ test('an unconfirmed one-sided dose preserves an empty quantity on unrelated cha
 test('clearing a repeat removes its label from both footer layouts while retaining the restrictions', () => {
   const frm = {quantity: {value: '30 tablets'}, unitName: {value: 'tablets'}, txtRepeat: {value: ''},
     nosubs: {checked: true}, _rxWrittenPrescription: {quantity: '30 tablets', unitName: 'tablets', repeat: '1'}};
-  const context = {frm, getNoSubs: () => ' No Subs'};
-  vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
+  const context = {frm, RxLegacySig, getNoSubs: () => ' No Subs'};
+  context.window = context;
+  vm.runInNewContext(functionSource('withUnit', 'function replaceScriptDisplay('), context);
   assert.equal(context.withUnit('30 tablets', 'tablets'), '30 tablets');
   for (const separator of ['\n', ' ']) {
     const updated = context.replaceQuantityAndRepeats(' Days\nQty:30 tablets' + separator + 'Repeats:1 No Subs\nLU Code: 123');
@@ -1372,8 +1406,9 @@ function legacyDrops(directions, dose, sites, quantity, place = sites === 2 ? 'e
 }
 
 test('legacy Save and Print counts both eyes in a per-eye dose and preserves the written directions', () => {
-  assert.match(jsp, /stagedDirections = RxUtil\.readStoredDirections\(rx\);/);
-  assert.match(jsp, /data-dispensing-sites="[^>]*stagedDirections\.suggestionSites\(\)/);
+  assert.match(assembler, /stagedDirections = RxUtil\.readStoredDirections\(rx\);/);
+  assert.match(jsp, /data-dispensing-sites="[^>]*writeScriptView\.dispensingSites/);
+  assert.match(assembler, /stagedDirections\.suggestionSites\(\)/);
   const directions = 'Instill 1 drop in each eye twice weekly x 4 weeks';
   const {frm, context, alerts, submissions} = legacyDrops(directions, 1, 2, '16');
   assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], [16, 16]);
@@ -1447,7 +1482,8 @@ test('the full-page editor keeps named days when the frequency field holds only 
   assert.equal(frm.quantity.value, '16');
   assert.equal(frm.autoQty.checked, false);
   assert.equal(frm.sugQtyMax.value, '');
-  assert.match(jsp, /data-calendar-dependent="[^>]*stagedDirections\.calendarDependent\(\)/);
+  assert.match(jsp, /data-calendar-dependent="[^>]*writeScriptView\.calendarDependent/);
+  assert.match(assembler, /stagedDirections\.calendarDependent\(\)/);
 });
 
 test('changing a custom strength invalidates automatic quantities and shows a review notice', () => {
@@ -1503,15 +1539,16 @@ test('a dispensing unit written inside a historical quantity cannot become a bar
 });
 
 test('editing the dispensing unit clears incompatible suggestions and keeps compatible counts', () => {
-  assert.match(jsp, /name="unitName"[^>]*oninput="refreshSuggestedQuantity\(\{debounceMs:\s*180\}\);"/);
+  assert.match(jsp, /name="unitName"[^>]*data-on-input="rx-write\.dispensing-unit-input"/);
+  assert.match(js, /'rx-write\.dispensing-unit-input': function \(\) \{\s*refreshSuggestedQuantity\(\{debounceMs: 180\}\);\s*\}/);
   for (const [dose, dispense] of [['Drops', 'drop'], ['Tabs', 'tablets'], ['mL', 'ml'], ['Puffs', 'puff']]) {
     const {context, frm, select} = legacyEditorForRedraw('Test Drug\nTake 1 ' + dose + ' OD for 7 days\nQty:7 Repeats:0');
     frm.unit = select(dose);
     frm.applySuggestedQuantity = {disabled: false};
-    context.document.getElementById = () => ({hasChildNodes: () => false, appendChild() {}});
+    context.document.getElementById = () => ({hasChildNodes: () => false, appendChild() {}, setAttribute() {}, removeAttribute() {}});
     context.document.createTextNode = value => value;
-    vm.runInNewContext(functionSource('setQuantity', '</script>'), context);
-    vm.runInNewContext(functionSource('customQty', 'function pageLoad('), context);
+    vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function clearUnconfirmedQuantitySuggestion('), context);
+    vm.runInNewContext(functionSource('customQty', 'function prepareOutsideProvider('), context);
     frm.unitName.value = 'bottle';
     context.customQty('7');
     assert.equal(frm.sugQtyMax.value, '');
@@ -1563,7 +1600,8 @@ test('redrawing a shared drop dose keeps the total explicit for a subsequent par
 });
 
 test('a dose edit and redraw name the ears or nostrils that the directions treat, not the eyes', () => {
-  assert.match(jsp, /data-dispensing-place="[^>]*stagedDirections\.pairedPlace\(\)/);
+  assert.match(jsp, /data-dispensing-place="[^>]*writeScriptView\.dispensingPlace/);
+  assert.match(assembler, /stagedDirections\.pairedPlace\(\)/);
   for (const place of ['ear', 'nostril']) {
     const {frm, context} = legacyDrops(`Instill 1 drop in each ${place} twice weekly x 4 weeks`, 1, 2, '16', place);
     frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
@@ -1594,6 +1632,9 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
   assert.match(unitSelect, /data-strength-unit=/);
   assert.match(unitSelect, /data-administration-unit=/);
   assert.match(jsp, /key="WriteScript\.redrawSelectUnit"\s+var="rxMsgRedrawSelectUnit"/);
+  assert.match(jsp, /data-msg-redraw-select-unit="\$\{carlos:forHtmlAttribute\(rxMsgRedrawSelectUnit\)\}"/);
+  assert.match(jsp, /key="WriteScript\.reconcile\.manual"\s+var="rxMsgManual"/);
+  assert.match(jsp, /data-msg-manual="\$\{carlos:forHtmlAttribute\(rxMsgManual\)\}"/);
   for (const locale of ['en', 'fr', 'es', 'pt_BR', 'pl']) {
     const props = fs.readFileSync(path.join(__dirname, `../src/main/resources/oscarResources_${locale}.properties`), 'utf8');
     assert.match(props, /^WriteScript\.redrawSelectUnit=.+/m, `missing WriteScript.redrawSelectUnit in ${locale}`);
@@ -1653,7 +1694,7 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
     assert.equal(frm.special.value, original, `${drugForm} must fail closed`);
     assert.equal(frm._rxUnreconciledSpecial, original);
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0], '${carlos:forJavaScript(rxMsgRedrawSelectUnit)}');
+    assert.equal(warnings[0], 'redraw-select-unit');
   }
 
   // Unicode microgram normalization and squirt <-> spray equivalence.
@@ -1755,9 +1796,9 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
 });
 
 test('server-seeded WriteScript.jsp pageLoad makes zero XHRs and useQtyMax reuses cached preview', () => {
-  assert.match(jsp, /LegacySigPreviewService\.initialLegacyPreview\(/);
+  assert.match(assembler, /LegacySigPreviewService\.initialLegacyPreview\(/);
   assert.match(jsp, /data-preview-seeded="true"/);
-  assert.equal((jsp.match(/function\s+customQty\s*\(/g) || []).length, 1, 'duplicate inline customQty must be removed');
+  assert.equal((js.match(/function\s+customQty\s*\(/g) || []).length, 1, 'duplicate inline customQty must be removed');
   assert.doesNotMatch(legacySigSource, /\.abort\s*\(/, 'rx-legacy-sig.js must never call xhr.abort()');
 
   const {frm, context} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:5 Repeats:0');
@@ -1771,8 +1812,10 @@ test('server-seeded WriteScript.jsp pageLoad makes zero XHRs and useQtyMax reuse
   frm.sugQtyMin.value = '7';
   frm.sugQtyMax.value = '7';
   context.CarlosAjax = ajax;
+  context.config = {};
   context.document = {forms: {frm}, getElementById: id => controls[id] || {hidden: true}};
-  vm.runInNewContext(functionSource('pageLoad', 'function showHideOutsideProvider('), context);
+  vm.runInNewContext(functionSource('prepareOutsideProvider', 'function showHideOutsideProvider('), context);
+  vm.runInNewContext(functionSource('pageLoad', 'window.showAddText ='), context);
 
   context.pageLoad();
   assert.equal(ajax.requests.length, 0, 'server-seeded pageLoad must issue zero XHRs');
@@ -1867,7 +1910,7 @@ test('RxLegacySig defaults to async POST, coalesces debounced keystrokes, and di
 test('autoQty async callback does not clobber manual quantity typed in flight, and submitForm flushes sync only when pending', () => {
   const {frm, context, submissions} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
   const ajax = stubPreviewServer({frm, async: true});
-  const noticeEl = {textContent: ''};
+  const noticeEl = {textContent: '', setAttribute() {}, removeAttribute() {}};
   context.CarlosAjax = ajax;
   context.document = {forms: {frm}, getElementById: id => id === 'legacyQuantityNotice' ? noticeEl : {hidden: true}};
   frm.autoQty.checked = true;
@@ -1914,7 +1957,8 @@ test('autoQty async callback does not clobber manual quantity typed in flight, a
 
 test('M1: explicit user selection of a strength unit is preserved and sent as doseUnitUserSelected=true', () => {
   assert.match(jsp, /id="legacyDoseUnit"[^>]*data-user-selected="false"/);
-  assert.match(jsp, /id="legacyDoseUnit"[^>]*userSelected\s*=\s*'true'/);
+  assert.match(jsp, /id="legacyDoseUnit"[^>]*data-on-change="rx-write\.unit-change"/);
+  assert.match(js, /'rx-write\.unit-change': function \(control\) \{\s*control\.dataset\.userSelected = 'true';\s*calcQty\(\);\s*\}/);
 
   // Catalog-seeded MG (userSelected='false') still resolves to server administrationUnit 'Tabs'.
   const seededUnit = {
@@ -2102,7 +2146,7 @@ test('a directions edit during an automatic preview requires a confirmed quantit
   const {frm, context, server, ajax, submissions} = editAutomaticDuration();
   server.failStatus = 0;
   frm.quantity.dataset.dispensingSites = '1';
-  const notice = {textContent: '', setAttribute(name, value) { this[name] = value; }};
+  const notice = {textContent: '', setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; }};
   context.document.getElementById = id => id === 'legacyQuantityNotice' ? notice : {hidden: true};
   frm.special.value = frm.special.value.replace('30 Days', '30 Days with food');
   context.recordManualPrescriptionText(frm.special);
@@ -2205,7 +2249,8 @@ test('only an actual quantity edit can claim the old count while a preview is pe
   const {frm, context, submissions, ajax} = editAutomaticDuration();
   const start = jsp.indexOf('id="legacyQuantity"');
   const input = jsp.slice(start, jsp.indexOf('<input', start));
-  assert.match(input, /oninput="customQty\(this\.value, 180\);"/);
+  assert.match(input, /data-on-input="rx-write\.quantity-input"/);
+  assert.match(js, /'rx-write\.quantity-input': function \(control\) \{\s*customQty\(control\.value, 180\);\s*\}/);
   assert.doesNotMatch(input, /onkeyup=/);
   context.customQty(frm.quantity.value, 0);
   ajax.pending[0].deliver();
@@ -2326,12 +2371,14 @@ test('Decision 7: RxLegacySig and WriteScript.jsp accept exact 6-decimal measure
   };
   let displays = 0;
   const context = {
-    frm, freqMin: [2], freqMax: [2], RxLegacySig, CarlosAjax: ajax,
+    frm, msgs: {}, freqMin: [2], freqMax: [2], RxLegacySig, CarlosAjax: ajax,
     oscarLog() {}, setQuantity() {}, writeScriptDisplay() { displays++; },
     document: { getElementById: id => (id === 'legacyQuantityNotice' ? noticeEl : null) },
   };
-  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function regexDebug('), context);
-  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
+  context.window = context;
+  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function setQuantity('), context);
+  vm.runInNewContext(functionSource('clearUnconfirmedQuantitySuggestion', 'function replaceScriptDisplay('), context);
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function customQty('), context);
 
   context.refreshSuggestedQuantity({ debounceMs: 180, autoUpdateQuantity: true, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
   context.refreshSuggestedQuantity({ debounceMs: 180, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });

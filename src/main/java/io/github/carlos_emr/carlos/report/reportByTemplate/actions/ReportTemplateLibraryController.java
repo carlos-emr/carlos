@@ -31,6 +31,9 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -45,6 +48,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
@@ -63,15 +67,22 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class ReportTemplateLibraryController {
 
     private static final String LIBRARY = "oscarReport/reportByTemplate/homePage";
+    private static final String LIST = "oscarReport/reportByTemplate/listTemplates";
+    private static final String VIEW = "oscarReport/reportByTemplate/viewTemplate";
     private static final String EDITOR = "oscarReport/reportByTemplate/addEditTemplate";
     private static final String CONFIGURATION = "oscarReport/reportByTemplate/reportConfiguration";
     private static final String READER_OR_AUTHOR = "needs _report read, _admin write or _admin.reporting write";
 
     private final ReportManager templates;
+    private final RBTGroupManager groups;
     private final SecurityInfoManager securityInfoManager;
 
-    public ReportTemplateLibraryController(ReportManager templates, SecurityInfoManager securityInfoManager) {
+    public ReportTemplateLibraryController(
+            ReportManager templates,
+            RBTGroupManager groups,
+            SecurityInfoManager securityInfoManager) {
         this.templates = templates;
+        this.groups = groups;
         this.securityInfoManager = securityInfoManager;
     }
 
@@ -80,36 +91,57 @@ public class ReportTemplateLibraryController {
     @RequiresSignIn(READER_OR_AUTHOR)
     public String library(LoggedInInfo user, Model model) {
         requireReaderOrAuthor(user);
-        if (ReportTemplateAuthoring.isAllowed(securityInfoManager, user)) {
+        ReportTemplateAccess access = ReportTemplateAccess.resolve(securityInfoManager, user);
+        access.applyTo(model);
+        if (access.canAuthor()) {
             model.addAttribute("refusedReportTemplates", templates.findRefusedTemplates());
         }
+        model.addAttribute("templateLibrary", ReportTemplateLibraryViewModel.forLibrary(
+                templates.getReportTemplatesNoParam(), groups, access.canViewGroups(), user));
         return LIBRARY;
     }
 
     @GetMapping("/oscarReport/reportByTemplate/ViewListTemplates")
     @RequiresPrivilege("_report")
-    public String list() {
-        return "oscarReport/reportByTemplate/listTemplates";
+    public String list(@RequestParam(required = false) String templateviewid, LoggedInInfo user, Model model) {
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
+        model.addAttribute("templateLibrary",
+                ReportTemplateLibraryViewModel.forList(templates.getReportTemplatesNoParam(), templateviewid));
+        return LIST;
     }
 
     @GetMapping("/oscarReport/reportByTemplate/ViewViewTemplate")
     @RequiresPrivilege("_report")
-    public String show() {
-        return "oscarReport/reportByTemplate/viewTemplate";
+    public String show(@RequestParam(required = false) String templateid, LoggedInInfo user, Model model) {
+        if (templateid == null || templateid.isBlank()) {
+            return library(user, model);
+        }
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
+        model.addAttribute("templateDetail", ReportTemplateDetailViewModel.from(
+                templateid, templates.getReportTemplateNoParam(templateid), templates.getTemplateXml(templateid)));
+        return VIEW;
     }
 
     /** The page that asks for the parameters of a template and runs it. */
     @GetMapping("/oscarReport/reportByTemplate/ViewReportConfiguration")
     @RequiresPrivilege("_report")
-    public String configure() {
+    public String configure(@RequestParam(required = false) String templateid, LoggedInInfo user, Model model) {
+        if (templateid == null || templateid.isBlank()) {
+            return library(user, model);
+        }
+        populateConfiguration(templateid, user, model);
         return CONFIGURATION;
     }
 
     /** Templates went to an outside service from here. No page leads here; whoever still has the address is told. */
     @GetMapping("/oscarReport/reportByTemplate/exportTemplateAction")
     @RequiresPrivilege({"_admin", "_report"})
-    public String exportToService(Model model) {
+    public String exportToService(@RequestParam(required = false) String templateid, LoggedInInfo user, Model model) {
         model.addAttribute("errormsg", "The K2A export service has been discontinued and is no longer available");
+        if (templateid == null || templateid.isBlank()) {
+            return library(user, model);
+        }
+        populateConfiguration(templateid, user, model);
         return CONFIGURATION;
     }
 
@@ -119,14 +151,14 @@ public class ReportTemplateLibraryController {
     public String edit(@RequestParam(required = false) String templateid,
             @RequestParam(required = false) String opentext, LoggedInInfo user, Model model) {
         requireReaderOrAuthor(user);
-        return editor(templateid, opentext, model);
+        return editor(templateid, opentext, user, model);
     }
 
     @PostMapping("/oscarReport/reportByTemplate/addTemplate")
     @RequiresPrivilege(value = {"_admin", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
     public String add(@ModelAttribute ReportTemplateForm form, LoggedInInfo user, Model model) {
         String outcome = templates.addTemplate(form.uuid(), form.xmltext(), user);
-        return editorAfter(outcome, form.xmltext(), form.templateid(), form.opentext(), model);
+        return editorAfter(outcome, form.xmltext(), form.templateid(), form.opentext(), user, model);
     }
 
     @PostMapping("/oscarReport/reportByTemplate/updateTemplate")
@@ -134,10 +166,14 @@ public class ReportTemplateLibraryController {
     public String update(@ModelAttribute ReportTemplateForm form, LoggedInInfo user, Model model) {
         String outcome = templates.updateTemplate(form.uuid(), form.templateid(), form.xmltext(), user);
         if (form.done() != null && !isRefusal(outcome) && readsReports(user)) {
+            if (form.templateid() == null || form.templateid().isBlank()) {
+                return library(user, model);
+            }
+            populateConfiguration(form.templateid(), user, model);
             model.addAttribute("templateid", form.templateid());
             return CONFIGURATION;
         }
-        return editorAfter(outcome, form.xmltext(), form.templateid(), form.opentext(), model);
+        return editorAfter(outcome, form.xmltext(), form.templateid(), form.opentext(), user, model);
     }
 
     @PostMapping("/oscarReport/reportByTemplate/deleteTemplate")
@@ -145,9 +181,11 @@ public class ReportTemplateLibraryController {
     public String delete(@RequestParam String templateid, LoggedInInfo user, Model model) {
         String refusal = templates.deleteTemplate(templateid, user);
         if (!refusal.isEmpty()) {
-            return editorAfter(refusal, null, templateid, null, model);
+            return editorAfter(refusal, null, templateid, null, user, model);
         }
-        return readsReports(user) ? library(user, model) : editorAfter("Deleted Successfully", null, null, null, model);
+        return readsReports(user)
+                ? library(user, model)
+                : editorAfter("Deleted Successfully", null, null, null, user, model);
     }
 
     @PostMapping("/oscarReport/reportByTemplate/uploadNewTemplate")
@@ -166,9 +204,9 @@ public class ReportTemplateLibraryController {
 
     @ExceptionHandler
     public String uploadRefused(UploadRefusedException refused, @RequestParam(required = false) String templateid,
-            PageMessages messages, Model model) {
+            PageMessages messages, HttpServletRequest request, Model model) {
         messages.addErrors(refused);
-        return editor(templateid, null, model);
+        return editor(templateid, null, currentUser(request), model);
     }
 
     /** @param templateid the template that the file replaces, or {@code null} to add what it holds */
@@ -182,12 +220,18 @@ public class ReportTemplateLibraryController {
         } else {
             outcome = templates.saveUploadedTemplate(templateid, xml, user);
         }
-        return editorAfter(outcome, xml, templateid, null, model);
+        return editorAfter(outcome, xml, templateid, null, user, model);
     }
 
-    private String editorAfter(String outcome, String submitted, String templateid, String opentext, Model model) {
+    private void populateConfiguration(String templateid, LoggedInInfo user, Model model) {
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
+        model.addAttribute("reportConfig", ReportTemplateConfigViewModel.from(templates.getReportTemplate(templateid)));
+    }
+
+    private String editorAfter(String outcome, String submitted, String templateid, String opentext,
+            LoggedInInfo user, Model model) {
         model.addAttribute("message", outcome);
-        String page = editor(templateid, opentext, model);
+        String page = editor(templateid, opentext, user, model);
         if (isRefusal(outcome) && submitted != null && !submitted.isBlank()) {
             // What the author typed or uploaded, not the stored text: it can be put right without starting over.
             model.addAttribute("templatexml", submitted);
@@ -196,16 +240,30 @@ public class ReportTemplateLibraryController {
         return page;
     }
 
-    private String editor(String templateid, String opentext, Model model) {
+    private String editor(String templateid, String opentext, LoggedInInfo user, Model model) {
+        ReportTemplateAccess access = ReportTemplateAccess.resolve(securityInfoManager, user);
+        access.applyTo(model);
         boolean stored = templateid != null && !templateid.isEmpty();
         model.addAttribute("action", stored ? "edit" : "add");
         model.addAttribute("templateid", templateid);
         model.addAttribute("opentext", opentext);
-        if (stored) {
+        if (stored && user != null && (access.canAuthor() || access.canRun() || readsReports(user))) {
             model.addAttribute("curreport", templates.getReportTemplateNoParam(templateid));
             model.addAttribute("templatexml", templates.getTemplateXml(templateid));
         }
         return EDITOR;
+    }
+
+    private static LoggedInInfo currentUser(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        try {
+            return LoggedInInfo.getLoggedInInfoFromSession(session);
+        } catch (IllegalStateException ended) {
+            return null;
+        }
     }
 
     /** {@link ReportManager} answers with a sentence; those that say why nothing was stored begin with this word. */

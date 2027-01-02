@@ -43,7 +43,7 @@ function track(hin, { last, first, sex, dob, version, expiry, issued }) {
 }
 
 async function shownPatients(page) {
-  return (await page.locator('a[title="Master Demographic File"]').allTextContents())
+  return (await page.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]').allTextContents())
     .map(text => text.trim()).filter(text => /^\d+$/.test(text)).sort();
 }
 

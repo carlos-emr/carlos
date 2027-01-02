@@ -27,167 +27,66 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
+    SPDX-License-Identifier: GPL-3.0-or-later
+
 --%>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-    boolean showScheduleNav = "1".equals(request.getParameter("scheduleNav"));
-%>
-
+<%--
+    ReportDemographicReport.jsp
+    Purpose: Demographic report builder for selecting output columns, filter conditions,
+             saved queries, patient sets, and displaying tabular query results.
+    Data (from DemographicReportController):
+    - viewModel (DemographicReportViewModel): prepared options, checkbox/select state, and values
+    - savedQueries: saved query list
+    - titles, rows: query results when a report has been executed
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form" %>
-<%@ page import="io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService" %>
-<%@ page import="io.github.carlos_emr.carlos.report.service.DemographicReportLoader" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%!
-    // Helper method to check if a value exists in an array
-    private boolean containsValue(String[] array, String value) {
-        if (array == null || value == null) return false;
-        for (String s : array) {
-            if (value.equals(s)) return true;
-        }
-        return false;
-    }
-
-    // Helper to safely get string value with HTML encoding
-    private String safeValue(String value) {
-        return value == null ? "" : SafeEncode.forHtmlAttribute(value);
-    }
-%>
-
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
-<%
-    DemographicReportLoader.Choices choices = (DemographicReportLoader.Choices) request.getAttribute("choices");
-    @SuppressWarnings("unchecked")
-    List<DemographicReportFavouriteService.Favourite> savedQueries =
-            (List<DemographicReportFavouriteService.Favourite>) request.getAttribute("savedQueries");
-    // The values of the last request or of the saved query, to fill in the form
-    RptDemographicReport2Form formBean = (RptDemographicReport2Form) request.getAttribute("formBean");
-%>
-
-<html>
+<fmt:message key="global.btnBack" var="backLabel"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title>Demographic Report Tool</title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key="global.javascript.calendar"/>"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <% if (showScheduleNav) { %>
-        <%-- mainMenu.jsp is included below when reached via the schedule shell; every other
-             page that includes it also links topnav.css directly (it is not pulled in by
-             global-head.jspf), so without this the top nav renders with browser defaults. --%>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/css/topnav.css">
-        <% } %>
-
-        <script type="text/javascript">
-            document.addEventListener('DOMContentLoaded', function () {
-                document.getElementById('select_demographic_no').addEventListener('change', function () {
-                    updateSetBox();
-                });
-                updateSetBox();
-
-                var backButton = document.getElementById('demographicReportBackButton');
-                if (backButton) {
-                    backButton.addEventListener('click', function () {
-                        try {
-                            // This page is reached by same-window navigation from the Report
-                            // index (target="_blank" was removed), so history.back() is what
-                            // returns to the Report index. window.opener, when set, points at
-                            // whatever page originally opened the popup window (e.g. the
-                            // schedule shell several steps back) and is only the right target
-                            // when there is no same-window history to unwind.
-                            if (window.history.length > 1) {
-                                window.history.back();
-                            } else if (window.opener && !window.opener.closed) {
-                                window.opener.location.reload();
-                                window.close();
-                            } else {
-                                // Direct/bookmarked entry: no history, no opener. window.close()
-                                // is a no-op here since browsers block scripted close on tabs
-                                // they didn't open, so navigate to the Report index instead.
-                                window.location.href = '${pageContext.request.contextPath}/report/ViewReportindex';
-                            }
-                        } catch (e) {
-                            window.history.back();
-                        }
-                    });
-                }
-            });
-
-            function updateSetBox() {
-                if (document.getElementById('select_demographic_no').checked) {
-                    document.getElementById('submitPatientSet').style.display = '';
-                } else {
-                    document.getElementById('submitPatientSet').style.display = 'none';
-                }
-            }
-
-            function checkQuery(form) {
-                var ret = false;
-                var chks = form.select;
-                for (var i = 0; i < chks.length; i++) {
-                    if (chks[i].checked) {
-                        ret = true;
-                        break;
-                    }
-                }
-                if (!ret) alert("Please select at least one field");
-                return ret;
-            }
-        </script>
-
-        <style type="text/css" media="print">
-            .searchBox { display: none; }
-        </style>
-        <style type="text/css">
-            #provider {
-                margin: 0; padding: 0;
-                list-style: none;
-            }
-            #provider li {
-                display: inline-block;
-                padding: 4px 6px;
-                border: 1px solid #ddd;
-                margin: 0 2px 2px 0;
-                border-radius: 3px;
-                background: #f9f9f9;
-                font-size: 12px;
-            }
-            .section-header {
-                font-weight: bold;
-                font-size: 14px;
-                padding: 6px 10px;
-                background: #eee;
-                border-bottom: 1px solid #ddd;
-                margin-bottom: 8px;
-            }
-        </style>
+        <carlos:stylesheet href="/share/calendar/calendar.css" media="all" title="win2k-cold-1"/>
+        <c:if test="${viewModel.showScheduleNav}">
+            <carlos:stylesheet href="/css/topnav.css"/>
+        </c:if>
+        <carlos:stylesheet href="/css/report/demographicReport.css"/>
+        <carlos:script src="/share/calendar/calendar.js" defer="defer"/>
+        <c:choose>
+            <c:when test="${viewModel.calendarLanguageFile eq 'calendar-es.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-es.js" defer="defer"/>
+            </c:when>
+            <c:when test="${viewModel.calendarLanguageFile eq 'calendar-fr.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-fr.js" defer="defer"/>
+            </c:when>
+            <c:when test="${viewModel.calendarLanguageFile eq 'calendar-pl.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pl.js" defer="defer"/>
+            </c:when>
+            <c:when test="${viewModel.calendarLanguageFile eq 'calendar-pt.js'}">
+                <carlos:script src="/share/calendar/lang/calendar-pt.js" defer="defer"/>
+            </c:when>
+            <c:otherwise>
+                <carlos:script src="/share/calendar/lang/calendar-en.js" defer="defer"/>
+            </c:otherwise>
+        </c:choose>
+        <carlos:script src="/share/calendar/calendar-setup.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/report/demographicReport.js" defer="defer"/>
     </head>
 
     <body>
-    <% if (showScheduleNav) { %>
+    <c:if test="${viewModel.showScheduleNav}">
         <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
-    <% } %>
-    <div class="container">
+    </c:if>
+    <div class="container" data-start="report.demographicReport">
     <div class="searchBox">
 
         <div style="background:#f5f5f5; padding:8px 15px; border-bottom:1px solid #ddd; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
@@ -197,164 +96,60 @@
                 </svg>
                 &nbsp;Demographic Report Tool
             </h4>
-            <% if (!showScheduleNav) { %>
-            <%-- Popup-window entry (default nav mode) has no browser chrome to get back with;
-                 the schedule-shell case already gets a way back from the included mainMenu.jsp
-                 top nav above, so this button only needs to render outside that mode. Its click
-                 handler falls back from history, to opener, to a direct Report-index redirect;
-                 see the ordering rationale in the DOMContentLoaded handler above. --%>
-            <input type="button" name="button" id="demographicReportBackButton" class="btn btn-sm btn-secondary"
-                   value="<fmt:message key="global.btnBack"/>"
-                   />
-            <% } %>
+            <c:if test="${not viewModel.showScheduleNav}">
+                <input type="button" name="button" id="demographicReportBackButton"
+                       class="btn btn-sm btn-secondary"
+                       value="${carlos:forHtmlAttribute(backLabel)}"
+                       data-on-click="report.demographicReport.back"
+                       data-report-index-url="${pageContext.request.contextPath}/report/ViewReportindex"/>
+            </c:if>
         </div>
 
         <%-- A form of its own: a saved query brings its columns, so none has to be ticked to load it. --%>
         <form action="${pageContext.request.contextPath}/report/DemographicReportLoadQuery" method="get">
-            <% if (showScheduleNav) { %>
-            <input type="hidden" name="scheduleNav" value="1">
-            <% } %>
+            <c:if test="${viewModel.showScheduleNav}">
+                <input type="hidden" name="scheduleNav" value="1">
+            </c:if>
             <div style="margin-bottom:10px; padding:5px 10px; background:#fafafa; border:1px solid #eee; border-radius:3px;">
                 <select name="savedQuery" id="savedQuery" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                    <% for (DemographicReportFavouriteService.Favourite savedQuery : savedQueries) { %>
-                    <option value="<carlos:encode value='<%= String.valueOf(savedQuery.id()) %>' context="htmlAttribute"/>"><carlos:encode value='<%= savedQuery.name() %>' context="html"/></option>
-                    <%}%>
+                    <c:forEach var="savedQuery" items="${savedQueries}">
+                        <option value="${carlos:forHtmlAttribute(savedQuery.id)}">${carlos:forHtmlContent(savedQuery.name)}</option>
+                    </c:forEach>
                 </select>
                 <input type="submit" value="Load Query" class="btn btn-sm btn-secondary"/>
-                <a href="<%= request.getContextPath() %>/oscarReport/ViewManageDemographicQueryFavourites">manage</a>
+                <a href="${pageContext.request.contextPath}/oscarReport/ViewManageDemographicQueryFavourites">manage</a>
             </div>
         </form>
 
-        <form action="${pageContext.request.contextPath}/report/DemographicReportRun" method="post" onsubmit="return checkQuery(this);">
-            <% if (showScheduleNav) { %>
-            <%-- Query submits rebuild the page; keep scheduleNav so the included top bar does not vanish. --%>
-            <input type="hidden" name="scheduleNav" value="1">
-            <% } %>
+        <form action="${pageContext.request.contextPath}/report/DemographicReportRun" method="post"
+              data-on-submit="report.demographicReport.validate">
+            <c:if test="${viewModel.showScheduleNav}">
+                <%-- Query submits rebuild the page; keep scheduleNav so the included top bar does not vanish. --%>
+                <input type="hidden" name="scheduleNav" value="1">
+            </c:if>
 
             <div class="row">
                 <div class="col-md-4">
                     <div class="section-header">Search For</div>
                     <table class="table table-sm table-striped" style="font-size:13px;">
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_demographic_no" value="demographic_no" <%= containsValue(formBean.getSelect(), "demographic_no") ? "checked" : "" %>/></td>
-                            <td>Demographic #</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_last_name" value="last_name" <%= containsValue(formBean.getSelect(), "last_name") ? "checked" : "" %>/></td>
-                            <td>Last Name</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_first_name" value="first_name" <%= containsValue(formBean.getSelect(), "first_name") ? "checked" : "" %>/></td>
-                            <td>First Name</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_address" value="address" <%= containsValue(formBean.getSelect(), "address") ? "checked" : "" %>/></td>
-                            <td>Address</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_city" value="city" <%= containsValue(formBean.getSelect(), "city") ? "checked" : "" %>/></td>
-                            <td>City</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_province" value="province" <%= containsValue(formBean.getSelect(), "province") ? "checked" : "" %>/></td>
-                            <td>Province</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_postal_code" value="postal" <%= containsValue(formBean.getSelect(), "postal") ? "checked" : "" %>/></td>
-                            <td>Postal Code</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_phone" value="phone" <%= containsValue(formBean.getSelect(), "phone") ? "checked" : "" %>/></td>
-                            <td>Phone</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_phone_2" value="phone2" <%= containsValue(formBean.getSelect(), "phone2") ? "checked" : "" %>/></td>
-                            <td>Phone 2</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_email" value="email" <%= containsValue(formBean.getSelect(), "email") ? "checked" : "" %>/></td>
-                            <td><fmt:message key="oscarReport.oscarReportscpbDemo.msgEmail"/></td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_year_of_birth" value="year_of_birth" <%= containsValue(formBean.getSelect(), "year_of_birth") ? "checked" : "" %>/></td>
-                            <td>Year of Birth</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_month_of_birth" value="month_of_birth" <%= containsValue(formBean.getSelect(), "month_of_birth") ? "checked" : "" %>/></td>
-                            <td>Month of Birth</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_date_of_birth" value="date_of_birth" <%= containsValue(formBean.getSelect(), "date_of_birth") ? "checked" : "" %>/></td>
-                            <td>Date of Birth</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_hin" value="hin" <%= containsValue(formBean.getSelect(), "hin") ? "checked" : "" %>/></td>
-                            <td>HIN</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_ver" value="ver" <%= containsValue(formBean.getSelect(), "ver") ? "checked" : "" %>/></td>
-                            <td>Version Code</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_roster_status" value="roster_status" <%= containsValue(formBean.getSelect(), "roster_status") ? "checked" : "" %>/></td>
-                            <td>Roster Status</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_patient_status" value="patient_status" <%= containsValue(formBean.getSelect(), "patient_status") ? "checked" : "" %>/></td>
-                            <td>Patient Status</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_date_joined" value="date_joined" <%= containsValue(formBean.getSelect(), "date_joined") ? "checked" : "" %>/></td>
-                            <td>Date Joined</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_chart_no" value="chart_no" <%= containsValue(formBean.getSelect(), "chart_no") ? "checked" : "" %>/></td>
-                            <td>Chart #</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_provider_no" value="provider_no" <%= containsValue(formBean.getSelect(), "provider_no") ? "checked" : "" %>/></td>
-                            <td>Provider #</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_provider_name" value="provider_name" <%= containsValue(formBean.getSelect(), "provider_name") ? "checked" : "" %>/></td>
-                            <td>Provider Name</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_sex" value="sex" <%= containsValue(formBean.getSelect(), "sex") ? "checked" : "" %>/></td>
-                            <td>Sex</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_end_date" value="end_date" <%= containsValue(formBean.getSelect(), "end_date") ? "checked" : "" %>/></td>
-                            <td>End Date</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_eff_date" value="eff_date" <%= containsValue(formBean.getSelect(), "eff_date") ? "checked" : "" %>/></td>
-                            <td>Eff. Date</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_pcn_indicator" value="pcn_indicator" <%= containsValue(formBean.getSelect(), "pcn_indicator") ? "checked" : "" %>/></td>
-                            <td>Pcn Indicator</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_hc_type" value="hc_type" <%= containsValue(formBean.getSelect(), "hc_type") ? "checked" : "" %>/></td>
-                            <td>Health Card Type</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_hc_renew_date" value="hc_renew_date" <%= containsValue(formBean.getSelect(), "hc_renew_date") ? "checked" : "" %>/></td>
-                            <td>HC Renew Date</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_family_doctor" value="family_doctor" <%= containsValue(formBean.getSelect(), "family_doctor") ? "checked" : "" %>/></td>
-                            <td>Family Doctor</td>
-                        </tr>
-                        <tr>
-                            <td><input type="checkbox" name="select" id="select_newsletter" value="newsletter" <%= containsValue(formBean.getSelect(), "newsletter") ? "checked" : "" %>/></td>
-                            <td><fmt:message key="oscarReport.oscarReportDemoReport.frmNewsletter"/></td>
-                        </tr>
+                        <c:forEach var="col" items="${viewModel.selectColumns}">
+                            <tr>
+                                <td>
+                                    <input type="checkbox" name="select"
+                                           id="${carlos:forHtmlAttribute(col.domId)}"
+                                           value="${carlos:forHtmlAttribute(col.value)}"
+                                           <c:if test="${col.domId eq 'select_demographic_no'}">data-on-change="report.demographicReport.toggleSetBox"</c:if>
+                                           <c:if test="${col.checked}">checked</c:if>/>
+                                </td>
+                                <td>${carlos:forHtmlContent(col.label)}</td>
+                            </tr>
+                        </c:forEach>
                     </table>
 
                     <div style="padding:5px 0;">
-                        <input type="text" name="queryName" id="queryName" class="form-control form-control-sm" style="margin-bottom:5px;" placeholder="Query Name" value="<%= safeValue(formBean.getQueryName()) %>"/>
+                        <input type="text" name="queryName" id="queryName" class="form-control form-control-sm"
+                               style="margin-bottom:5px;" placeholder="Query Name"
+                               value="${carlos:forHtmlAttribute(viewModel.queryName)}"/>
                         <%-- The first button of the form is also the one for the Enter key. --%>
                         <input type="submit" value="Run Query" class="btn btn-sm btn-primary"/>
                         <input type="submit" value="Save Query" class="btn btn-sm btn-secondary"
@@ -363,7 +158,9 @@
                     <span id="submitPatientSet" style="display:block; margin-top:5px;">
                         <input type="submit" value="Run Query And Save to Patient Set" class="btn btn-sm btn-secondary"
                                formaction="${pageContext.request.contextPath}/report/DemographicReportSavePatientSet"/>
-                        <input type="text" name="setName" class="form-control form-control-sm" style="width:auto;display:inline-block;margin-top:3px;" placeholder="Set Name" value="<%= safeValue(formBean.getSetName()) %>"/>
+                        <input type="text" name="setName" class="form-control form-control-sm"
+                               style="width:auto;display:inline-block;margin-top:3px;" placeholder="Set Name"
+                               value="${carlos:forHtmlAttribute(viewModel.setName)}"/>
                     </span>
                 </div>
 
@@ -374,50 +171,64 @@
                             <td style="width:120px;">AGE</td>
                             <td>
                                 <select name="age" id="age" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                                    <option value="0" <%= "0".equals(formBean.getAge()) || formBean.getAge() == null ? "selected" : "" %>>---NO AGE SPECIFIED---</option>
-                                    <option value="1" <%= "1".equals(formBean.getAge()) ? "selected" : "" %>>younger than</option>
-                                    <option value="2" <%= "2".equals(formBean.getAge()) ? "selected" : "" %>>older than</option>
-                                    <option value="3" <%= "3".equals(formBean.getAge()) ? "selected" : "" %>>equal too</option>
-                                    <option value="4" <%= "4".equals(formBean.getAge()) ? "selected" : "" %>>ages between</option>
+                                    <c:forEach var="option" items="${viewModel.ageOptions}">
+                                        <option value="${carlos:forHtmlAttribute(option.value)}"
+                                                <c:if test="${option.selected}">selected</c:if>>${carlos:forHtmlContent(option.label)}</option>
+                                    </c:forEach>
                                 </select>
-                                <input type="text" name="startYear" size="4" class="form-control form-control-sm" style="width:60px;display:inline-block" value="<%= safeValue(formBean.getStartYear()) %>"/>
-                                <input type="text" name="endYear" size="4" class="form-control form-control-sm" style="width:60px;display:inline-block" value="<%= safeValue(formBean.getEndYear()) %>"/>
+                                <input type="text" name="startYear" size="4" class="form-control form-control-sm"
+                                       style="width:60px;display:inline-block"
+                                       value="${carlos:forHtmlAttribute(viewModel.startYear)}"/>
+                                <input type="text" name="endYear" size="4" class="form-control form-control-sm"
+                                       style="width:60px;display:inline-block"
+                                       value="${carlos:forHtmlAttribute(viewModel.endYear)}"/>
                             </td>
                         </tr>
                         <tr>
                             <td>Age Style</td>
                             <td>
-                                Exact: <input type="radio" name="ageStyle" value="1" <%= "2".equals(formBean.getAgeStyle()) ? "" : "checked" %>/>
-                                &nbsp; In the year: <input type="radio" name="ageStyle" value="2" <%= "2".equals(formBean.getAgeStyle()) ? "checked" : "" %>/>
-                                &nbsp; As of: <input type="text" name="asofDate" size="9" id="asofDate" class="form-control form-control-sm" style="width:auto;display:inline-block" value="<%= safeValue(formBean.getAsofDate()) %>"/>
-                                <a id="date"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
+                                Exact: <input type="radio" name="ageStyle" value="1"
+                                              <c:if test="${viewModel.exactAgeChecked}">checked</c:if>/>
+                                &nbsp; In the year: <input type="radio" name="ageStyle" value="2"
+                                                           <c:if test="${viewModel.yearAgeChecked}">checked</c:if>/>
+                                &nbsp; As of: <input type="text" name="asofDate" size="9" id="asofDate"
+                                                     class="form-control form-control-sm" style="width:auto;display:inline-block"
+                                                     value="${carlos:forHtmlAttribute(viewModel.asofDate)}"/>
+                                <a id="date"><img title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
                             </td>
                         </tr>
                         <tr>
                             <td>First Name</td>
                             <td>
-                                <input type="text" name="firstName" id="firstName" class="form-control form-control-sm" style="width:auto;display:inline-block" value="<%= safeValue(formBean.getFirstName()) %>"/>
+                                <input type="text" name="firstName" id="firstName" class="form-control form-control-sm"
+                                       style="width:auto;display:inline-block"
+                                       value="${carlos:forHtmlAttribute(viewModel.firstName)}"/>
                                 &nbsp; Last Name:
-                                <input type="text" name="lastName" id="lastName" class="form-control form-control-sm" style="width:auto;display:inline-block" value="<%= safeValue(formBean.getLastName()) %>"/>
+                                <input type="text" name="lastName" id="lastName" class="form-control form-control-sm"
+                                       style="width:auto;display:inline-block"
+                                       value="${carlos:forHtmlAttribute(viewModel.lastName)}"/>
                             </td>
                         </tr>
                         <tr>
                             <td>Roster Status</td>
                             <td>
-                                <% for (String ros : choices.rosterStatuses()) { %>
-                                <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
-                                    <input type="checkbox" name="rosterStatus" value="<carlos:encode value='<%= ros %>' context="htmlAttribute"/>" <%= containsValue(formBean.getRosterStatus(), ros) ? "checked" : "" %>/> <carlos:encode value='<%= ros %>' context="html"/>
-                                </label>
-                                <%}%>
+                                <c:forEach var="option" items="${viewModel.rosterStatusOptions}">
+                                    <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
+                                        <input type="checkbox" name="rosterStatus"
+                                               value="${carlos:forHtmlAttribute(option.value)}"
+                                               <c:if test="${option.checked}">checked</c:if>/> ${carlos:forHtmlContent(option.label)}
+                                    </label>
+                                </c:forEach>
                             </td>
                         </tr>
                         <tr>
                             <td>Sex</td>
                             <td>
                                 <select name="sex" id="sex" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                                    <option value="0" <%= "0".equals(formBean.getSex()) || formBean.getSex() == null ? "selected" : "" %>>---NO SEX SPECIFIED---</option>
-                                    <option value="1" <%= "1".equals(formBean.getSex()) ? "selected" : "" %>>Female</option>
-                                    <option value="2" <%= "2".equals(formBean.getSex()) ? "selected" : "" %>>Male</option>
+                                    <c:forEach var="option" items="${viewModel.sexOptions}">
+                                        <option value="${carlos:forHtmlAttribute(option.value)}"
+                                                <c:if test="${option.selected}">selected</c:if>>${carlos:forHtmlContent(option.label)}</option>
+                                    </c:forEach>
                                 </select>
                             </td>
                         </tr>
@@ -425,68 +236,43 @@
                             <td>Provider No</td>
                             <td>
                                 <ul id="provider">
-                                    <%
-                                        for (String pro : choices.providers()) {
-                                            if (pro != null && !"".equals(pro)) {
-                                    %>
-                                    <li><carlos:encode value='<%= providerBean.getProperty(pro, pro) %>' context="html"/>
-                                        <input type="checkbox" name="providerNo" value="<carlos:encode value='<%= pro %>' context="htmlAttribute"/>" <%= containsValue(formBean.getProviderNo(), pro) ? "checked" : "" %>/>
-                                    </li>
-                                    <%
-                                            }
-                                        }
-                                    %>
+                                    <c:forEach var="option" items="${viewModel.providerOptions}">
+                                        <li>${carlos:forHtmlContent(option.label)}
+                                            <input type="checkbox" name="providerNo"
+                                                   value="${carlos:forHtmlAttribute(option.value)}"
+                                                   <c:if test="${option.checked}">checked</c:if>/>
+                                        </li>
+                                    </c:forEach>
                                 </ul>
                             </td>
                         </tr>
                         <tr>
                             <td>Patient Status</td>
                             <td>
-                                <% for (String pat : choices.patientStatuses()) { %>
-                                <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
-                                    <input type="checkbox" name="patientStatus" value="<carlos:encode value='<%= pat %>' context="htmlAttribute"/>" <%= containsValue(formBean.getPatientStatus(), pat) ? "checked" : "" %>/> <carlos:encode value='<%= pat %>' context="html"/>
-                                </label>
-                                <%}%>
+                                <c:forEach var="option" items="${viewModel.patientStatusOptions}">
+                                    <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
+                                        <input type="checkbox" name="patientStatus"
+                                               value="${carlos:forHtmlAttribute(option.value)}"
+                                               <c:if test="${option.checked}">checked</c:if>/> ${carlos:forHtmlContent(option.label)}
+                                    </label>
+                                </c:forEach>
                             </td>
                         </tr>
                         <tr>
                             <td>Demographic ID(s)</td>
                             <td>
-                                <textarea name="demoIds" class="form-control form-control-sm" rows="3" style="width:100%;"><%= formBean.getDemoIds() != null ? SafeEncode.forHtml(formBean.getDemoIds()) : "" %></textarea>
+                                <textarea name="demoIds" class="form-control form-control-sm" rows="3"
+                                          style="width:100%;">${carlos:forHtmlContent(viewModel.demoIds)}</textarea>
                             </td>
                         </tr>
                         <tr>
                             <td>Order By</td>
                             <td>
                                 <select name="orderBy" id="orderBy" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                                    <option value="0" <%= "0".equals(formBean.getOrderBy()) || formBean.getOrderBy() == null || formBean.getOrderBy().isEmpty() ? "selected" : "" %>>---NO ORDER---</option>
-                                    <option value="Demographic #" <%= "Demographic #".equals(formBean.getOrderBy()) ? "selected" : "" %>>Demographic #</option>
-                                    <option value="Last Name" <%= "Last Name".equals(formBean.getOrderBy()) ? "selected" : "" %>>Last Name</option>
-                                    <option value="First Name" <%= "First Name".equals(formBean.getOrderBy()) ? "selected" : "" %>>First Name</option>
-                                    <option value="Address" <%= "Address".equals(formBean.getOrderBy()) ? "selected" : "" %>>Address</option>
-                                    <option value="City" <%= "City".equals(formBean.getOrderBy()) ? "selected" : "" %>>City</option>
-                                    <option value="Province" <%= "Province".equals(formBean.getOrderBy()) ? "selected" : "" %>>Province</option>
-                                    <option value="Postal Code" <%= "Postal Code".equals(formBean.getOrderBy()) ? "selected" : "" %>>Postal Code</option>
-                                    <option value="Phone" <%= "Phone".equals(formBean.getOrderBy()) ? "selected" : "" %>>Phone</option>
-                                    <option value="Phone 2" <%= "Phone 2".equals(formBean.getOrderBy()) ? "selected" : "" %>>Phone 2</option>
-                                    <option value="Year of Birth" <%= "Year of Birth".equals(formBean.getOrderBy()) ? "selected" : "" %>>Year of Birth</option>
-                                    <option value="Month of Birth" <%= "Month of Birth".equals(formBean.getOrderBy()) ? "selected" : "" %>>Month of Birth</option>
-                                    <option value="Date of Birth" <%= "Date of Birth".equals(formBean.getOrderBy()) ? "selected" : "" %>>Date of Birth</option>
-                                    <option value="HIN" <%= "HIN".equals(formBean.getOrderBy()) ? "selected" : "" %>>HIN</option>
-                                    <option value="Version Code" <%= "Version Code".equals(formBean.getOrderBy()) ? "selected" : "" %>>Version Code</option>
-                                    <option value="Roster Status" <%= "Roster Status".equals(formBean.getOrderBy()) ? "selected" : "" %>>Roster Status</option>
-                                    <option value="Patient Status" <%= "Patient Status".equals(formBean.getOrderBy()) ? "selected" : "" %>>Patient Status</option>
-                                    <option value="Date Joined" <%= "Date Joined".equals(formBean.getOrderBy()) ? "selected" : "" %>>Date Joined</option>
-                                    <option value="Chart #" <%= "Chart #".equals(formBean.getOrderBy()) ? "selected" : "" %>>Chart #</option>
-                                    <option value="Provider #" <%= "Provider #".equals(formBean.getOrderBy()) ? "selected" : "" %>>Provider #</option>
-                                    <option value="Sex" <%= "Sex".equals(formBean.getOrderBy()) ? "selected" : "" %>>Sex</option>
-                                    <option value="End Date" <%= "End Date".equals(formBean.getOrderBy()) ? "selected" : "" %>>End Date</option>
-                                    <option value="Eff. Date" <%= "Eff. Date".equals(formBean.getOrderBy()) ? "selected" : "" %>>Eff. Date</option>
-                                    <option value="Pcn indicator" <%= "Pcn indicator".equals(formBean.getOrderBy()) ? "selected" : "" %>>Pcn indicator</option>
-                                    <option value="HC Type" <%= "HC Type".equals(formBean.getOrderBy()) ? "selected" : "" %>>HC Type</option>
-                                    <option value="HC Renew Date" <%= "HC Renew Date".equals(formBean.getOrderBy()) ? "selected" : "" %>>HC Renew Date</option>
-                                    <option value="Family Doctor" <%= "Family Doctor".equals(formBean.getOrderBy()) ? "selected" : "" %>>Family Doctor</option>
-                                    <option value="Random" <%= "Random".equals(formBean.getOrderBy()) ? "selected" : "" %>>Random</option>
+                                    <c:forEach var="option" items="${viewModel.orderByOptions}">
+                                        <option value="${carlos:forHtmlAttribute(option.value)}"
+                                                <c:if test="${option.selected}">selected</c:if>>${carlos:forHtmlContent(option.label)}</option>
+                                    </c:forEach>
                                 </select>
                             </td>
                         </tr>
@@ -494,14 +280,10 @@
                             <td>Limit Results to</td>
                             <td>
                                 <select name="resultNum" id="resultNum" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                                    <option value="0" <%= "0".equals(formBean.getResultNum()) || formBean.getResultNum() == null || formBean.getResultNum().isEmpty() ? "selected" : "" %>>---NO LIMIT---</option>
-                                    <option value="10" <%= "10".equals(formBean.getResultNum()) ? "selected" : "" %>>10</option>
-                                    <option value="50" <%= "50".equals(formBean.getResultNum()) ? "selected" : "" %>>50</option>
-                                    <option value="100" <%= "100".equals(formBean.getResultNum()) ? "selected" : "" %>>100</option>
-                                    <option value="150" <%= "150".equals(formBean.getResultNum()) ? "selected" : "" %>>150</option>
-                                    <option value="200" <%= "200".equals(formBean.getResultNum()) ? "selected" : "" %>>200</option>
-                                    <option value="250" <%= "250".equals(formBean.getResultNum()) ? "selected" : "" %>>250</option>
-                                    <option value="300" <%= "300".equals(formBean.getResultNum()) ? "selected" : "" %>>300</option>
+                                    <c:forEach var="option" items="${viewModel.resultLimitOptions}">
+                                        <option value="${carlos:forHtmlAttribute(option.value)}"
+                                                <c:if test="${option.selected}">selected</c:if>>${carlos:forHtmlContent(option.label)}</option>
+                                    </c:forEach>
                                 </select>
                             </td>
                         </tr>
@@ -510,45 +292,32 @@
             </div>
         </form>
 
-    <%
-        @SuppressWarnings("unchecked") List<String> titles = (List<String>) request.getAttribute("titles");
-        @SuppressWarnings("unchecked") List<List<String>> rows = (List<List<String>>) request.getAttribute("rows");
-        if (rows != null) {
-    %>
-        <div style="margin-top:15px;">
-            <div class="section-header">Search Returned: <%=rows.size()%> Results</div>
-            <table class="table table-sm table-striped table-bordered" style="font-size:13px;">
-                <tr>
-                    <%for (String title : titles) {%>
-                    <th><carlos:encode value='<%= title %>' context="html"/></th>
-                    <%}%>
-                </tr>
-                <% for (List<String> row : rows) { %>
-                <tr>
-                    <%
-                        for (String str : row) {
-                            boolean isEmpty = (str == null || str.equals(""));
-                    %>
-                    <td><%= isEmpty ? "&nbsp;" : SafeEncode.forHtml(str) %></td>
-                    <%}%>
-                </tr>
-                <%}%>
-            </table>
-        </div>
-    <%}%>
+        <c:if test="${rows != null}">
+            <div style="margin-top:15px;">
+                <div class="section-header">Search Returned: ${fn:length(rows)} Results</div>
+                <table class="table table-sm table-striped table-bordered" style="font-size:13px;">
+                    <tr>
+                        <c:forEach var="title" items="${titles}">
+                            <th>${carlos:forHtmlContent(title)}</th>
+                        </c:forEach>
+                    </tr>
+                    <c:forEach var="row" items="${rows}">
+                        <tr>
+                            <c:forEach var="str" items="${row}">
+                                <td>
+                                    <c:choose>
+                                        <c:when test="${empty str}">&nbsp;</c:when>
+                                        <c:otherwise>${carlos:forHtmlContent(str)}</c:otherwise>
+                                    </c:choose>
+                                </td>
+                            </c:forEach>
+                        </tr>
+                    </c:forEach>
+                </table>
+            </div>
+        </c:if>
 
     </div>
     </div>
-
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "asofDate",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "date",
-            singleClick: true,
-            step: 1
-        });
-    </script>
     </body>
 </html>

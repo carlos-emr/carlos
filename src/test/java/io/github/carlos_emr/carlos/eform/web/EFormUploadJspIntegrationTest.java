@@ -70,6 +70,8 @@ class EFormUploadJspIntegrationTest {
                 "doctor");
 
         RenderedPage rendered = server.render(PAGE, request -> {
+            request.setAttribute("page",
+                    new io.github.carlos_emr.carlos.eform.viewmodel.EFormUploadViewModel(List.of("doctor", "nurse")));
             request.setAttribute("uploadForm", submitted);
             request.setAttribute("actionErrors", List.of("FAKE upload refused"));
         }).assertOk();
@@ -86,8 +88,9 @@ class EFormUploadJspIntegrationTest {
 
     @Test
     void shouldRenderEmptyFields_whenNoUploadFormIsPresent() throws Exception {
-        Document page = server.render(PAGE, request -> {
-        }).assertOk().document();
+        Document page = server.render(PAGE, request -> request.setAttribute("page",
+                new io.github.carlos_emr.carlos.eform.viewmodel.EFormUploadViewModel(List.of("doctor", "nurse"))))
+                .assertOk().document();
 
         assertThat(page.select("input[name=formName]").attr("value")).isEmpty();
         assertThat(page.select("input[name=formSubject]").attr("value")).isEmpty();

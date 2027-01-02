@@ -50,6 +50,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     void setUpFavoriteRequest() {
         registerMock(SecurityInfoManager.class, security);
         registerMock(FavoriteDao.class, mock(FavoriteDao.class));
+        registerMock(RxPrescribeViewModelAssembler.class, mock(RxPrescribeViewModelAssembler.class));
         loginContext = mockStatic(LoggedInInfo.class);
         loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(login);
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);

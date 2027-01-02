@@ -455,14 +455,24 @@ test('install tags followed Rx links and form submissions with the page patient'
 });
 
 test('drug chooser only stages in an open Rx window for the original patient', () => {
-    const chooser = require('node:fs').readFileSync(
-        path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp'), 'utf8');
-    const callback = chooser.slice(chooser.indexOf('function matchesDrugEditor('), chooser.indexOf('function popupDrugOfChoice('))
-        .replace('${carlos:forJavaScript(ctx)}', '/clinic');
+    const chooserScript = require('node:fs').readFileSync(
+        path.join(__dirname, '../src/main/webapp/js/rx/chooseDrug.js'), 'utf8');
     const calls = [];
-    const window = {RxPatientContext: context.create('1001'), close: () => calls.push('closed')};
-    const select = require('node:vm').runInNewContext(callback + '\nsetDrugRx2',
-        {window, alert: () => calls.push('refused')});
+    const handlers = {};
+    let startFn;
+    const window = {
+        RxPatientContext: context.create('1001'),
+        close: () => calls.push('closed'),
+        alert: () => calls.push('refused'),
+        carlosPage: {
+            start(_name, fn) { startFn = fn; },
+            on(type, map) { handlers[type] = map; },
+        },
+    };
+    require('node:vm').runInNewContext(chooserScript, {window, document: {getElementById: () => null}});
+    startFn({dataset: {searchActionUrl: '/clinic/rx/searchDrug', stalePickerWarning: 'refused', carlosRx: 'false'}});
+    const select = (drugId, drugName) => handlers.click['rx-choose.pick-popup'](
+        {dataset: {drugId, drugName}}, {preventDefault() {}});
     const opener = {RxPatientContext: context.create('1001'), document: {
         getElementById: id => id === 'drugForm' ? {getAttribute: () => '/clinic/rx/searchDrug'} : null
     }, setSearchedDrug: (...args) => calls.push(args)};

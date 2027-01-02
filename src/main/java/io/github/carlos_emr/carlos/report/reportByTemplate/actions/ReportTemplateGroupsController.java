@@ -130,6 +130,7 @@ public class ReportTemplateGroupsController {
     }
 
     private String groupsPage(LoggedInInfo user, Model model) {
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
         model.addAttribute("rbtGroups", groups.getTemplateGroups(user));
         return PAGE;
     }
@@ -146,6 +147,7 @@ public class ReportTemplateGroupsController {
         }
         Map<Integer, ReportObjectGeneric> others = new TreeMap<>(all);
         members.forEach(member -> others.remove(member.getTemplateId()));
+        ReportTemplateAccess.resolve(securityInfoManager, user).applyTo(model);
         model.addAttribute("templates", all);
         model.addAttribute("templatesInGroup", members);
         model.addAttribute("templatesNotInGroup", others.values());

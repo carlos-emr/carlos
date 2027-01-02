@@ -55,7 +55,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
 
     private static final Path PRESCRIBE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp");
+    private static final Path PRESCRIBE_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescribeViewModelAssembler.java");
+    private static final Path PRESCRIBE_CARDS_JS = Path.of("src/main/webapp/js/rx/prescribeCards.js");
     private static final Path PREVIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
+    private static final Path PREVIEW_ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxPreviewViewModelAssembler.java");
 
     @Test
     void shouldDisplayTheWrittenDateWithItsOwnPrecision_inBothMedicationRecords() throws IOException {
@@ -75,33 +80,57 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should hand the staging card the raw name, without hand escaping or charset re-decoding")
     void shouldKeepDrugNameRaw_beforeOutputEncoding() throws IOException {
+        String assembler = Files.readString(PRESCRIBE_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(PRESCRIBE_CARDS_JS, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .doesNotContain("drugName=drugName.replace(")
+                .doesNotContain("getBytes(\"ISO-8859-1\")")
+                .doesNotContain("decodeURIComponent")
+                .contains("init.put(\"drugName\", drugName);", "OBJECT_MAPPER.writeValueAsString(init)");
         assertThat(jsp)
                 .doesNotContain("drugName=drugName.replace(")
                 .doesNotContain("getBytes(\"ISO-8859-1\")")
-                .doesNotContain("decodeURIComponent(encodeURIComponent('<carlos:encode value='<%= drugName %>'")
-                .contains(".value='<carlos:encode value='<%= drugName %>' context=\"javaScriptBlock\"/>';")
-                .contains("value=\"<carlos:encode value='<%= drugName %>' context=\"htmlAttribute\"/>\"")
-                .contains("addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context=\"javaScriptAttribute\"/>')");
+                .doesNotContain("decodeURIComponent(encodeURIComponent(")
+                .doesNotContain("<%=", "<%!", "<%if")
+                .contains("data-card-init=\"${carlos:forHtmlAttribute(card.initJson)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(card.drugName)}\"")
+                .contains("data-row-id=\"${carlos:forHtmlAttribute(rand)}\" data-drug-name=\"${carlos:forHtmlAttribute(card.drugName)}\"")
+                .contains("data-on-click=\"rx-card.add-fav\"");
+        assertThat(js)
+                .doesNotContain("decodeURIComponent(encodeURIComponent(")
+                .contains("rxNameEl.value = info.drugName || '';")
+                .contains("window.addFav(control.dataset.rowId, control.dataset.drugName || '');");
     }
 
     @Test
     @DisplayName("should choose the correct name field for a zero-GCN brand-name prescription")
     void shouldUseRecordedIdentity_whenChoosingTheDrugNameAndEditor() throws IOException {
+        String assembler = Files.readString(PRESCRIBE_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
-        assertThat(jsp).contains("boolean customDrug = rx.usesCustomNameEditor()", "if (customDrug)", "<%if(customDrug){%>",
-                "drugName = rx.getPrescribingName()")
+
+        assertThat(assembler).contains("boolean customDrug = rx.usesCustomNameEditor();", "if (customDrug)",
+                "drugName = rx.getPrescribingName();")
+                .doesNotContain("gcn_val", "equals(gcnCode)");
+        assertThat(jsp).contains("<c:when test=\"${card.customDrug}\">")
                 .doesNotContain("gcn_val", "equals(gcnCode)");
     }
 
     @Test
     @DisplayName("should render the print preview outline through the encoding helper")
     void shouldRenderPreviewOutline_throughEncodingHelper() throws IOException {
+        String assembler = Files.readString(PREVIEW_ASSEMBLER, StandardCharsets.UTF_8);
         String jsp = Files.readString(PREVIEW_JSP, StandardCharsets.UTF_8);
 
+        assertThat(assembler)
+                .contains("String rawOutLine = Objects.toString(rx.getFullOutLine(), \"\");",
+                        "List<String> lines = List.of(rawOutLine.split(\";\", -1));")
+                .doesNotContain("replaceAll(\";\", \"<br />\")");
         assertThat(jsp)
-                .contains("RxPrescriptionData.fullOutLineToHtml(rawOutLine)")
+                .contains("<c:forEach var=\"line\" items=\"${med.lines}\" varStatus=\"lineStatus\">"
+                        + "<carlos:encode value=\"${line}\" context=\"html\"/>"
+                        + "<c:if test=\"${not lineStatus.last}\"><br /></c:if></c:forEach>")
                 .doesNotContain("rx.getFullOutLine().replaceAll(\";\", \"<br />\")");
     }
 
@@ -122,12 +151,12 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
                 Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getGenericName()%>", "<%= SafeEncode.forHtmlContent(drug.getGenericName())%>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp",
-                        "<%=drug.getRxDisplay()%>", "<carlos:encode value='<%= drug.getRxDisplay() %>'/>"),
+                        "<%=drug.getRxDisplay()%>", "<carlos:encode value=\"${item}\" context=\"html\"/>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp",
-                        "value=\"<%=comment%>\"", "value=\"<carlos:encode value='<%= comment %>' context=\"htmlAttribute\"/>\""),
+                        "value=\"<%=comment%>\"", "value=\"${carlos:forHtmlAttribute(card.comment)}\""),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp",
                         "<%=RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \")%>",
-                        "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \") %>'/>"));
+                        "<carlos:encode value=\"${row.fullOutline}\"/>"));
     }
 
     @ParameterizedTest(name = "{0}: {2}")

@@ -71,8 +71,10 @@ class ShowHistoryJspEncodingRegressionTest {
         String jsp = Files.readString(SHOW_HISTORY_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("${carlos:forHtmlContent(title)}")
-                .contains("${carlos:forHtmlContent(demoName)}")
+                .contains("${carlos:forHtmlContent(page.title)}")
+                .contains("${carlos:forHtmlContent(page.demoName)}")
+                .doesNotContain(">${page.title}<")
+                .doesNotContain(">${page.demoName}<")
                 .doesNotContain(">${title}<")
                 .doesNotContain(">${demoName}<");
     }

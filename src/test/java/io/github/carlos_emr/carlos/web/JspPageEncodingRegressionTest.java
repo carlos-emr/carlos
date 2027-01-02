@@ -90,8 +90,14 @@ class JspPageEncodingRegressionTest {
 
     private static Stream<Arguments> scriptLabels() {
         return Stream.of(
-                arguments("rx/SearchDrug3.jsp", "target.textContent = 'Checking drug status…';"),
+                arguments("../../js/rx/searchDrug.js", "target.textContent = 'Checking drug status…';"),
                 arguments("encounter/oscarMeasurements/HealthTrackerPage.jspf", "+ ' — Date: ' +"));
+    }
+
+    @Test
+    void shouldLoadExternalSearchDrugScript_fromSearchDrug3Jsp() throws IOException {
+        assertThat(readTemplate("rx/SearchDrug3.jsp"))
+                .contains("<carlos:script src=\"/js/rx/searchDrug.js\"");
     }
 
     @Test
@@ -104,6 +110,9 @@ class JspPageEncodingRegressionTest {
 
     private static String readTemplate(String jsp) throws IOException {
         byte[] bytes = Files.readAllBytes(JSP_ROOT.resolve(jsp));
+        if (jsp.endsWith(".js")) {
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
         String template = JSP_COMMENT.matcher(new String(bytes, StandardCharsets.ISO_8859_1)).replaceAll("");
         if (UTF8_DIRECTIVE.matcher(template).find()) {
             return JSP_COMMENT.matcher(new String(bytes, StandardCharsets.UTF_8)).replaceAll("");

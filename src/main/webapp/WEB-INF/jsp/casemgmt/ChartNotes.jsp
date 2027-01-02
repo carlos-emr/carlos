@@ -1,6 +1,5 @@
-<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%--
-
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -23,11 +22,9 @@
     Hamilton
     Ontario, Canada
 
-
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
-
 --%>
 <%--
     ChartNotes.jsp — Renders the clinical notes panel inside the encounter page.
@@ -43,201 +40,53 @@
 
     @since 2006-01-01
 --%>
-
-<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-
-<%-- Leave failures to Spring MVC. The shared taglibs.jsp installs its own generic error page. --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
-<fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
-
-
-<%@page import="java.util.List, java.util.Set, java.util.Iterator, java.text.SimpleDateFormat, java.util.Date" %>
-
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.model.*" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
-
-
-
-
-
-
-
-
-<%@page import="io.github.carlos_emr.carlos.model.security.Secrole" %>
-
-
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
-<%@page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.ChartNotesPatient" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
+<fmt:setLocale value="${page.bundleLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.notes" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_casemgmt.notes");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    String chartPatientNo;
-    try {
-        chartPatientNo = EncounterPatientContext.requireDemographicNo(request);
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(400);
-        return;
-    }
-    String demoNo = chartPatientNo;
-    String demographicNo = chartPatientNo;
-    String privateConsentEnabledProperty = CarlosProperties.getInstance().getProperty("privateConsentEnabled");
-    boolean privateConsentEnabled = privateConsentEnabledProperty != null && privateConsentEnabledProperty.equals("true");
-    int notesPatientNo = Integer.parseInt(demoNo);
-    ChartNotesPatient notesPatient = (ChartNotesPatient) request.getAttribute("chartNotesPatient");
-    if (notesPatient == null || notesPatient.patientNo() != notesPatientNo) {
-        // The direct ViewChartNotes route reaches its notes check only in the tag above.
-        notesPatient = ChartNotesPatient.load(SpringUtils.getBean(DemographicManager.class), loggedInInfo, notesPatientNo);
-    }
-    Demographic demographic = notesPatient.demographic();
-    DemographicExt infoExt = notesPatient.informedConsent();
-    pageContext.setAttribute("demographic", demographic);
-    // Calculators drop-down beside Filter: only the calculators the clinic has switched on
-    // (Administration > eChart > eChart Display Settings). Sex and age go to CARLOS's own
-    // calculators only; EchartCalculator.url never adds them to an outside site's address.
-    pageContext.setAttribute("chartCalculators",
-            SpringUtils.getBean(EchartCalculatorResolver.class).enabledCalculators());
-    pageContext.setAttribute("chartPatientSex", demographic == null ? null : demographic.getSex());
-    pageContext.setAttribute("chartPatientAge", demographic == null ? null : demographic.getAge());
-    boolean showPopup = false;
-    if (infoExt == null || !"yes".equalsIgnoreCase(infoExt.getValue())) {
-        showPopup = true;
-    }
-
-    ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
-
-    boolean showConsentsThisTime = false;
-    String[] privateConsentPrograms = CarlosProperties.getInstance().getProperty("privateConsentPrograms", "").split(",");
-    ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-    if (pp != null) {
-        for (int x = 0; x < privateConsentPrograms.length; x++) {
-            if (privateConsentPrograms[x].equals(pp.getProgramId().toString())) {
-                showConsentsThisTime = true;
-            }
-        }
-    }
-
-    boolean clinicGroupNotesEnabled = false;
-    try {
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao clinicPrefsDao =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        clinicGroupNotesEnabled = clinicPrefsDao != null && clinicPrefsDao.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
-    } catch (RuntimeException ignored) {
-        clinicGroupNotesEnabled = false;
-    }
-
-    String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
-    if (pId == null) {
-        pId = "";
-    }
-
-    EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
-    // Encounter metadata belongs to the explicitly named chart.
-    pageContext.setAttribute("chartPatientNo", chartPatientNo);
-
-    // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
-    // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
-    // was entered last, so taking it only when it was this chart's still changed the same chart's
-    // edit warnings with the order its windows were opened in (issue #4673).
-    String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
-    String dateFormat = "dd-MMM-yyyy H:mm";
-    SimpleDateFormat jsfmt = new SimpleDateFormat("MMM dd, yyyy");
-    Date dToday = new Date();
-    String strToday = jsfmt.format(dToday);
-    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
-    CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
-    if (request.getParameter("caseManagementEntryForm") == null) {
-        request.setAttribute("caseManagementEntryForm", cform);
-    }
-%>
 
 <%-- The standalone route loads its own libraries. In #notCPP the layout already
      provides these scripts and explicitly initializes the new panel after insertion. --%>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-<script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
-<link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css">
+<script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
+<script type="text/javascript" src="${pageContext.request.contextPath}/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
+<script src="${pageContext.request.contextPath}/js/jqueryNoConflict.js" integrity="sha384-sgEhFZui4zkmOUamM9GCqyDXYbLuf3mQAMKl+kiCKRWagWPCQShN2n/Ibx4Eh6Z7"></script>
+<carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
 <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
 <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
-<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA" type="text/javascript"></script>
+<script src="${pageContext.request.contextPath}/share/javascript/prototype-compat.js" integrity="sha384-wspK2g6Nn7yBPzMrSqBV4wVf6G2lOKO6Zmh+fOPKyxDk6Svy69y8+yEdemGU+BTx" type="text/javascript"></script>
+<script src="${pageContext.request.contextPath}/share/javascript/carlos-ajax.js" integrity="sha384-twtzqDsB5oe4pAW2xWZ6sZtAIHVfV7WaC2EFDwDQkLc/IGtEWZ72y2K0+oZyeIjA" type="text/javascript"></script>
 <!-- vanilla JS autocomplete select box (replaces Scriptaculous Autocompleter.SelectBox) -->
-<script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
-        data-chart-context="<%= SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"></script>
+<script src="${pageContext.request.contextPath}/share/javascript/select.js" integrity="sha384-QU9y4/sOQbK5/UuabRg2OUHakE6PPMngz4w9Ah/TGIAlHOMmiG259vL6stigFm1H" type="text/javascript"></script>
+<script src="${pageContext.request.contextPath}/js/encounterContext.js" integrity="sha384-g96aquCVY5S9reVcaDMtfmTvz/90ovH1RL0nOYHnaNnOoKMCUXseyRNOW5hDcSRw"
+        data-chart-context="${carlos:forHtmlAttribute(page.chartContext)}"></script>
 <%@ include file="/WEB-INF/jsp/casemgmt/caseManagementScript.jspf" %>
-<% CarlosProperties props = CarlosProperties.getInstance(); %>
 <div id="topContent" data-chart-notes
-     data-context="${carlos:forHtmlAttribute(ctx)}"
-     data-provider="<carlos:encode value='<%= provNo %>' context="htmlAttribute"/>"
-     data-patient="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"
-     data-program="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"
-     data-today="<carlos:encode value='<%= strToday %>' context="htmlAttribute"/>"
-     data-increment="<carlos:encode value='<%= props.getProperty("num_loaded_notes", "20") %>' context="htmlAttribute"/>"
-     data-require-issue="<%= !"false".equals(props.getProperty("caisi.require_issue", "true")) %>"
-     data-require-date="<%= !"false".equals(props.getProperty("caisi.require_observation_date", "true")) %>"
-     data-lock-error="${carlos:forHtmlAttribute(requestScope.NoteLockError)}">
+     data-context="${pageContext.request.contextPath}"
+     data-provider="${carlos:forHtmlAttribute(page.providerNo)}"
+     data-patient="${carlos:forHtmlAttribute(page.demographicNo)}"
+     data-program="${carlos:forHtmlAttribute(page.programId)}"
+     data-today="${carlos:forHtmlAttribute(page.strToday)}"
+     data-increment="${carlos:forHtmlAttribute(page.noteIncrement)}"
+     data-require-issue="${page.requireIssue ? 'true' : 'false'}"
+     data-require-date="${page.requireDate ? 'true' : 'false'}"
+     data-lock-error="${carlos:forHtmlAttribute(page.lockError)}">
     <form name="caseManagementViewForm" action="${pageContext.request.contextPath}/CaseManagementView" method="post">
-        <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
-        <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
-        <% } %>
-        <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="providerNo" value="<%=provNo%>"/>
+        <c:if test="${not empty page.chartContext}">
+            <input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(page.chartContext)}"/>
+        </c:if>
+        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
+        <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(page.providerNo)}"/>
         <input type="hidden" name="tab" value="Current Issues"/>
         <input type="hidden" name="hideActiveIssue" id="hideActiveIssue"/>
         <input type="hidden" name="chain" value="list">
         <input type="hidden" id="check_issue" name="check_issue">
         <%-- Today uses an ISO server day so the print calendars can format it in the chart locale. --%>
-        <input type="hidden" id="serverDate" value="<%=strToday%>"
-               data-print-date="<carlos:encode value='<%=dToday.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()%>' context="htmlAttribute"/>">
+        <input type="hidden" id="serverDate" value="${carlos:forHtmlAttribute(page.strToday)}"
+               data-print-date="${carlos:forHtmlAttribute(page.printDateIso)}">
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
         <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
@@ -246,8 +95,8 @@
              style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
             <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
             <span data-filter="filter_providers" hidden><strong><fmt:message key="encounter.providers.title"/>:</strong> <span data-filter-values></span></span>
-            <c:if test="${not empty roles}">
-            <span data-filter="filter_roles" hidden><strong><fmt:message key="encounter.roles.title"/>:</strong> <span data-filter-values></span></span>
+            <c:if test="${not empty page.roles}">
+                <span data-filter="filter_roles" hidden><strong><fmt:message key="encounter.roles.title"/>:</strong> <span data-filter-values></span></span>
             </c:if>
             <span data-filter="issues" hidden><strong><fmt:message key="encounter.issues.title"/>:</strong> <span data-filter-values></span></span>
             <span data-filter="note_sort" hidden><strong><fmt:message key="encounter.sort.title"/>:</strong> <span data-filter-values></span></span>
@@ -263,7 +112,7 @@
              click-away) lives in newCaseManagementView.js, because this panel is inserted by
              script and its own inline scripts would not run. Hidden entirely when the clinic has
              switched every calculator off. --%>
-        <c:if test="${not empty chartCalculators}">
+        <c:if test="${not empty page.calculators}">
             <style>
                 .chart-calculator-item:hover, .chart-calculator-item:focus { background: #e9ecef !important; outline: none; }
             </style>
@@ -273,12 +122,12 @@
                         data-note-action="calculators"><fmt:message key="encounter.calculators.button"/> &#9662;</button>
                 <span id="chartCalculatorsMenu" role="menu" hidden
                       style="position:absolute;left:0;top:100%;z-index:1000;min-width:240px;background:#fff;border:1px solid #adb5bd;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,0.15);padding:4px 0;">
-                    <c:forEach var="calculator" items="${chartCalculators}">
+                    <c:forEach var="calculator" items="${page.calculators}">
                         <button type="button" role="menuitem" class="chart-calculator-item"
                                 style="display:block;width:100%;text-align:left;border:0;background:none;padding:4px 12px;white-space:nowrap;"
-                                data-note-action="calculator" data-height="${calculator.popupHeight}" data-width="${calculator.popupWidth}"
-                                data-url="${carlos:forHtmlAttribute(calculator.url(pageContext.request.contextPath, chartPatientSex, chartPatientAge))}"
-                                data-window="${carlos:forHtmlAttribute(calculator.windowName)}" data-external="${calculator.external}"><fmt:message key="${calculator.labelKey}"/></button>
+                                data-note-action="calculator" data-height="${carlos:forHtmlAttribute(calculator.popupHeight)}" data-width="${carlos:forHtmlAttribute(calculator.popupWidth)}"
+                                data-url="${carlos:forHtmlAttribute(calculator.url)}"
+                                data-window="${carlos:forHtmlAttribute(calculator.windowName)}" data-external="${carlos:forHtmlAttribute(calculator.external)}"><fmt:message key="${calculator.labelKey}"/></button>
                     </c:forEach>
                 </span>
             </span>
@@ -286,112 +135,65 @@
         <%-- CDS source links, for a patient with imported CDS clinical notes or additional categories
              only; the tag emits no markup for anyone else. They share this row's free space, so the
              notes below start at the same place for every patient. --%>
-        <source:cdsChartSourceLinks demographicNo="<%= demographicNo %>"/>
+        <source:cdsChartSourceLinks demographicNo="${page.demographicNo}"/>
         <div id="filter" style="display:none;margin-top: 5px; margin-left: 5px;margin-right: 5px;">
-            <input type="button" value="<fmt:message key="encounter.applyFilter.title"/>"
-                   data-note-action="hideFilter"/>
-            <input type="button" value="<fmt:message key="encounter.resetFilter.title"/>"
-                   data-note-action="filter"/>
+            <fmt:message key="encounter.applyFilter.title" var="applyFilterLabel"/>
+            <fmt:message key="encounter.resetFilter.title" var="resetFilterLabel"/>
+            <input type="button" value="${carlos:forHtmlAttribute(applyFilterLabel)}" data-note-action="hideFilter"/>
+            <input type="button" value="${carlos:forHtmlAttribute(resetFilterLabel)}" data-note-action="filter"/>
 
             <table style="border-collapse:collapse;width:100%;">
                 <tr>
-                    <th>
-                        <fmt:message key="encounter.providers.title"/>
-                    </th>
+                    <th><fmt:message key="encounter.providers.title"/></th>
                     <%-- No roles are published while programs are off: notes then carry no role to filter by. --%>
-                    <c:if test="${not empty roles}">
-                    <th>
-                        Role
-                    </th>
+                    <c:if test="${not empty page.roles}">
+                        <th>Role</th>
                     </c:if>
-                    <th>
-                        <fmt:message key="encounter.sort.title"/>
-                    </th>
-                    <th>
-                        <fmt:message key="encounter.issues.title"/>
-                    </th>
+                    <th><fmt:message key="encounter.sort.title"/></th>
+                    <th><fmt:message key="encounter.issues.title"/></th>
                 </tr>
                 <tr>
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
                                 <li>
-                                    <label><input type="checkbox" name="filter_providers" value="a" data-note-action="check" />
+                                    <label><input type="checkbox" name="filter_providers" value="a" data-note-action="check"/>
                                     <fmt:message key="encounter.sortAll.title"/></label>
                                 </li>
-                                <%
-                                    @SuppressWarnings("unchecked")
-                                    Set<Provider> providers = (Set<Provider>) request.getAttribute("providers");
-
-                                    // Layout includes may not carry standalone CaseManagementView filter collections.
-                                    String providerNo;
-                                    Provider prov;
-                                    if (providers != null) {
-                                        Iterator<Provider> iter = providers.iterator();
-                                        while (iter.hasNext()) {
-                                            prov = iter.next();
-                                            providerNo = prov.getProviderNo();
-                                %>
-                                <li>
-                                    <label><input type="checkbox" name="filter_providers" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>" data-note-action="check" /><carlos:encode value='<%= prov.getFormattedName() %>' context="html"/></label>
-                                </li>
-                                <%
-                                        }
-                                    }
-                                %>
+                                <c:forEach var="prov" items="${page.providers}">
+                                    <li>
+                                        <label><input type="checkbox" name="filter_providers" value="${carlos:forHtmlAttribute(prov.providerNo)}" data-note-action="check"/><carlos:encode value="${prov.formattedName}"/></label>
+                                    </li>
+                                </c:forEach>
                             </ul>
                         </div>
                     </td>
-                    <c:if test="${not empty roles}">
-                    <td style="border-left:solid #ddddff 3px">
-                        <div style="height:150px;overflow:auto">
-                            <ul style="padding:0;margin:0;list-style:none inside none">
-                                <li>
-                                    <label><input type="checkbox" name="filter_roles" value="a" data-note-action="check" />
-                                    <fmt:message key="encounter.sortAll.title"/></label>
-                                </li>
-                                <%
-                                    @SuppressWarnings("unchecked")
-                                    List roles = (List) request.getAttribute("roles");
-                                    if (roles != null) {
-                                        for (int num = 0; num < roles.size(); ++num) {
-                                            Secrole role = (Secrole) roles.get(num);
-                                %>
-                                <li>
-                                    <label><input type="checkbox" name="filter_roles" value="<%=String.valueOf(role.getId())%>" data-note-action="check" />
-                                    <carlos:encode value='<%= role.getName() %>' context="html"/></label>
-                                </li>
-                                <%
-                                        }
-                                    }
-                                %>
-                            </ul>
-                        </div>
-                    </td>
+                    <c:if test="${not empty page.roles}">
+                        <td style="border-left:solid #ddddff 3px">
+                            <div style="height:150px;overflow:auto">
+                                <ul style="padding:0;margin:0;list-style:none inside none">
+                                    <li>
+                                        <label><input type="checkbox" name="filter_roles" value="a" data-note-action="check"/>
+                                        <fmt:message key="encounter.sortAll.title"/></label>
+                                    </li>
+                                    <c:forEach var="role" items="${page.roles}">
+                                        <li>
+                                            <label><input type="checkbox" name="filter_roles" value="${carlos:forHtmlAttribute(role.id)}" data-note-action="check"/>
+                                            <carlos:encode value="${role.name}"/></label>
+                                        </li>
+                                    </c:forEach>
+                                </ul>
+                            </div>
+                        </td>
                     </c:if>
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
-                                <li>
-                                    <label><input type="radio" name="note_sort" value="observation_date_asc"/>
-                                    <fmt:message key="encounter.sortDateAsc.title"/></label>
-                                </li>
-                                <li>
-                                    <label><input type="radio" name="note_sort" value="observation_date_desc"/>
-                                    <fmt:message key="encounter.sortDateDesc.title"/></label>
-                                </li>
-                                <li>
-                                    <label><input type="radio" name="note_sort" value="providerName"/>
-                                    <fmt:message key="encounter.provider.title"/></label>
-                                </li>
-                                <li>
-                                    <label><input type="radio" name="note_sort" value="programName"/>
-                                    <fmt:message key="encounter.program.title"/></label>
-                                </li>
-                                <li>
-                                    <label><input type="radio" name="note_sort" value="roleName"/>
-                                    <fmt:message key="encounter.role.title"/></label>
-                                </li>
+                                <li><label><input type="radio" name="note_sort" value="observation_date_asc"/><fmt:message key="encounter.sortDateAsc.title"/></label></li>
+                                <li><label><input type="radio" name="note_sort" value="observation_date_desc"/><fmt:message key="encounter.sortDateDesc.title"/></label></li>
+                                <li><label><input type="radio" name="note_sort" value="providerName"/><fmt:message key="encounter.provider.title"/></label></li>
+                                <li><label><input type="radio" name="note_sort" value="programName"/><fmt:message key="encounter.program.title"/></label></li>
+                                <li><label><input type="radio" name="note_sort" value="roleName"/><fmt:message key="encounter.role.title"/></label></li>
                             </ul>
                         </div>
                     </td>
@@ -399,29 +201,18 @@
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
                                 <li>
-                                    <label><input type="checkbox" name="issues" value="a" data-note-action="check" />
+                                    <label><input type="checkbox" name="issues" value="a" data-note-action="check"/>
                                     <fmt:message key="encounter.sortAll.title"/></label>
                                 </li>
                                 <li>
-                                    <label><input type="checkbox" name="issues" value="n" data-note-action="check" />None</label>
+                                    <label><input type="checkbox" name="issues" value="n" data-note-action="check"/>None</label>
                                 </li>
-
-                                <%
-                                    @SuppressWarnings("unchecked")
-                                    List issues = (List) request.getAttribute("cme_issues");
-                                    if (issues != null) {
-                                        for (int num = 0; num < issues.size(); ++num) {
-                                            CheckBoxBean issue_checkBoxBean = (CheckBoxBean) issues.get(num);
-                                %>
-                                <li>
-                                    <label><input type="checkbox" name="issues" value="<%=String.valueOf(issue_checkBoxBean.getIssue().getId())%>"
-                                                   data-note-action="check" />
-                                    <%=issue_checkBoxBean.getIssueDisplay().getResolved().equals("resolved") ? "* " : ""%> <carlos:encode value='<%= issue_checkBoxBean.getIssueDisplay().getDescription() %>' context="html"/></label>
-                                </li>
-                                <%
-                                        }
-                                    }
-                                %>
+                                <c:forEach var="issueItem" items="${page.issues}">
+                                    <li>
+                                        <label><input type="checkbox" name="issues" value="${carlos:forHtmlAttribute(issueItem.id)}" data-note-action="check"/>
+                                        ${issueItem.resolved ? '* ' : ''}<carlos:encode value="${issueItem.description}"/></label>
+                                    </li>
+                                </c:forEach>
                             </ul>
                         </div>
                     </td>
@@ -430,56 +221,31 @@
         </div>
 
         <div id="encounterTools">
-            <%
-                if (privateConsentEnabled && showPopup && showConsentsThisTime) {
-            %>
-            <div id="informedConsentDiv" style="background-color: orange; padding: 5px; font-weight: bold;">
-                <oscar:oscarPropertiesCheck value="true" property="STUDENT_PARTICIPATION_CONSENT">
-                    <input type="checkbox" value="" name="studentParticipationConsentCheck"
-                           id="studentParticipationConsentCheck"
-                           data-note-action="student"/>
-                    <label for="studentParticipationConsentCheck"><fmt:message key="casemgmt.chartnotes.studentParticipationConsent"/></label>
-                </oscar:oscarPropertiesCheck>
-                <oscar:oscarPropertiesCheck value="false" property="STUDENT_PARTICIPATION_CONSENT">
-                    <input type="checkbox" value="" name="informedConsentCheck" id="informedConsentCheck"
-                           data-note-action="consent"/>
-                    <label for="informedConsentCheck"><fmt:message key="casemgmt.chartnotes.informedConsent"/></label>
-                </oscar:oscarPropertiesCheck>
-            </div>
-            <%
-                }
-            %>
+            <c:if test="${page.showConsentBanner}">
+                <div id="informedConsentDiv" style="background-color: orange; padding: 5px; font-weight: bold;">
+                    <c:if test="${page.showStudentConsentCheck}">
+                        <input type="checkbox" value="" name="studentParticipationConsentCheck"
+                               id="studentParticipationConsentCheck" data-note-action="student"/>
+                        <label for="studentParticipationConsentCheck"><fmt:message key="casemgmt.chartnotes.studentParticipationConsent"/></label>
+                    </c:if>
+                    <c:if test="${page.showInformedConsentCheck}">
+                        <input type="checkbox" value="" name="informedConsentCheck"
+                               id="informedConsentCheck" data-note-action="consent"/>
+                        <label for="informedConsentCheck"><fmt:message key="casemgmt.chartnotes.informedConsent"/></label>
+                    </c:if>
+                </div>
+            </c:if>
             <fieldset>
-                <%-- Legend and placeholder were literal English here, so this panel stayed in
-                     English on a translated chart (reported by phc007). Both resolve from the
-                     browser locale like the rest of the page now. The placeholder has to go
-                     through a var + EL attribute because an attribute value cannot hold a tag.
-
-                     The label image's alt is the input's accessible name, so it carries the
-                     legend ("Quick Open"), not the placeholder: the placeholder is a hint list
-                     ending in an ellipsis, and a screen reader would otherwise announce that
-                     list as the field's name.
-
-                     The input's size follows the placeholder's own length (two characters of
-                     slack, which shows the English hint whole at 24), so a translated hint is
-                     not cut off; it never drops below the original 16, so a short translation
-                     still leaves room to type a template name. --%>
                 <legend><fmt:message key="encounter.templateSearch.legend"/></legend>
-
                 <fmt:message key="encounter.templateSearch.legend" var="templateSearchLegend"/>
                 <fmt:message key="encounter.templateSearch.namePlaceholder" var="templateNamePlaceholder"/>
                 <label for="enTemplate"><img alt="${carlos:forHtmlAttribute(templateSearchLegend)}"
-                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/edit-find.png"></label>
+                     src="${pageContext.request.contextPath}/encounter/graphics/edit-find.png"></label>
                 <input id="enTemplate" placeholder="${carlos:forHtmlAttribute(templateNamePlaceholder)}"
-                       size="${fn:length(templateNamePlaceholder) gt 14 ? fn:length(templateNamePlaceholder) + 2 : 16}"
-                       type="text" value=""
-                       data-template-key>
-
-                <div class="enTemplate_name_auto_complete" id="enTemplate_list" style="z-index: 1; display: none">
-                    &nbsp;
-                </div>
+                       size="${carlos:forHtmlAttribute(fn:length(templateNamePlaceholder) gt 14 ? fn:length(templateNamePlaceholder) + 2 : 16)}"
+                       type="text" value="" data-template-key>
+                <div class="enTemplate_name_auto_complete" id="enTemplate_list" style="z-index: 1; display: none">&nbsp;</div>
             </fieldset>
-
         </div>
     </form>
 </div>
@@ -499,70 +265,38 @@
 
 <%-- Insert smart note templates here --%>
 <div style="display:none;" id="templateContainer">
-    <div id="templatePlaceholder">
-        <%-- place holder --%>
-    </div>
+    <div id="templatePlaceholder"></div>
 </div>
 <%-- Insert smart note templates here --%>
-<form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath()%>/CaseManagementEntrySave" method="post">
-        <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
-        <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
-        <% } %>
-    <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
+<form name="caseManagementEntryForm" id="caseManagementEntryForm" action="${pageContext.request.contextPath}/CaseManagementEntrySave" method="post">
+    <c:if test="${not empty page.chartContext}">
+        <input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(page.chartContext)}"/>
+    </c:if>
+    <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.demographicNo)}"/>
     <input type="hidden" name="includeIssue" value="off"/>
-    <%
-        String apptNo = request.getParameter("appointmentNo");
-        if (apptNo == null || apptNo.equals("") || apptNo.equals("null")) {
-            apptNo = "0";
-        }
-
-        String apptDate = request.getParameter("appointmentDate");
-        if (apptDate == null || apptDate.equals("") || apptDate.equals("null")) {
-            apptDate = UtilDateUtilities.getToday("yyyy-MM-dd");
-        }
-
-        String startTime = request.getParameter("start_time");
-        if (startTime == null || startTime.equals("") || startTime.equals("null")) {
-            startTime = "00:00:00";
-        }
-
-        String apptProv = request.getParameter("apptProvider");
-        if (apptProv == null || apptProv.equals("") || apptProv.equals("null")) {
-            apptProv = "none";
-        }
-
-        String provView = request.getParameter("providerview");
-        if (provView == null || provView.equals("") || provView.equals("null")) {
-            provView = provNo;
-        }
-    %>
-
-    <input type="hidden" name="appointmentNo" value="<carlos:encode value='<%= apptNo %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="appointmentDate" value="<carlos:encode value='<%= apptDate %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="start_time" value="<carlos:encode value='<%= startTime %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="billRegion"
-                 value="<%=(CarlosProperties.getInstance().getProperty("billregion","")).trim().toUpperCase()%>"/>
-    <input type="hidden" name="apptProvider" value="<carlos:encode value='<%= apptProv %>' context="htmlAttribute"/>"/>
-    <input type="hidden" name="providerview" value="<carlos:encode value='<%= provView %>' context="htmlAttribute"/>"/>
+    <input type="hidden" name="appointmentNo" value="${carlos:forHtmlAttribute(page.appointmentNo)}"/>
+    <input type="hidden" name="appointmentDate" value="${carlos:forHtmlAttribute(page.appointmentDate)}"/>
+    <input type="hidden" name="start_time" value="${carlos:forHtmlAttribute(page.startTime)}"/>
+    <input type="hidden" name="billRegion" value="${carlos:forHtmlAttribute(page.billRegion)}"/>
+    <input type="hidden" name="apptProvider" value="${carlos:forHtmlAttribute(page.apptProvider)}"/>
+    <input type="hidden" name="providerview" value="${carlos:forHtmlAttribute(page.providerView)}"/>
     <input type="hidden" name="toBill" id="toBill" value="false">
     <input type="hidden" name="from" value="casemgmt">
-    <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(change_diagnosis)}">
-    <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(changeDiagnosisIssueId)}">
+    <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(page.changeDiagnosis)}">
+    <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(page.changeDiagnosisIssueId)}">
     <input type="hidden" name="newIssueId" id="newIssueId">
     <input type="hidden" name="newIssueName" id="newIssueName">
     <input type="hidden" name="ajax" value="false">
     <input type="hidden" name="chain" value="">
-    <input type="hidden" name="caseNote.program_no" value="<%=pId%>">
+    <input type="hidden" name="caseNote.program_no" value="${carlos:forHtmlAttribute(page.programId)}">
     <input type="hidden" name="noteId" value="0">
-    <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(page.encounterDraftId)}">
     <%-- The server knows this page's editor by this name: which draft it stored last, and which form
          to release when the window closes. --%>
-    <input type="hidden" name="encounterDraftEditor"
-           value="<carlos:encode value='<%= cform == null || cform.getPageId() == null ? java.util.UUID.randomUUID().toString() : cform.getPageId() %>' context="htmlAttribute"/>">
+    <input type="hidden" name="encounterDraftEditor" value="${carlos:forHtmlAttribute(page.encounterDraftEditor)}">
     <input type="hidden" name="releaseEditor" value="false">
     <%-- A second click on Sign & Save is answered like the first one, which has stored the note. --%>
-    <input type="hidden" name="carlosFormSubmission"
-           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, demographicNo) %>' context="htmlAttribute"/>">
+    <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(page.submissionToken)}">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">
@@ -589,96 +323,74 @@
         <button type="button" data-note-action="retry"><fmt:message key="encounter.Index.btnRetryLoadNotes"/></button>
     </span>
 
-
     <div id="issueList"
          style="background-color: #FFFFFF; height: 440px; width: 350px; position: absolute; z-index: 1; display: none; overflow: auto;">
-        <table id="issueTable" class="enTemplate_name_auto_complete"
-               style="position: relative; left: 0; display: none;">
+        <table id="issueTable" class="enTemplate_name_auto_complete" style="position: relative; left: 0; display: none;">
             <tr>
                 <td style="height: 430px; vertical-align: bottom;">
-                    <div class="enTemplate_name_auto_complete" id="issueAutocompleteList"
-                         style="position: relative; left: 0; display: none;"></div>
+                    <div class="enTemplate_name_auto_complete" id="issueAutocompleteList" style="position: relative; left: 0; display: none;"></div>
                 </td>
             </tr>
         </table>
     </div>
     <div id="encMainDivWrapper">
-        <div id="encMainDiv" data-chart-patient="<carlos:encode value='<%= demographicNo %>' context='htmlAttribute'/>">
-
-        </div>
+        <div id="encMainDiv" data-chart-patient="${carlos:forHtmlAttribute(page.demographicNo)}"></div>
     </div>
-    <div id='control-panel'>
+    <div id="control-panel">
         <div class="row">
-
             <div id="form-control-panel">
                 <div id="save-sign-bill-buttons">
                     <%-- "Display eChart Timer" in the provider's eChart preferences (on by default).
                          setTime() in newEncounterLayout.js tolerates the button's absence. --%>
-                    <% if (navEchartPrefs.showTimer()) { %>
-                    <button type="button" data-note-action="pasteTimer" id="aTimer"
-                            title="<fmt:message key="encounter.Index.pasteTimer"/>">00:00
-                    </button>
-                    <button type="button" id="toggleTimer" data-note-action="timer"
-                            title='<fmt:message key="encounter.Index.toggleTimer"/>'>
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
-                             class="bi bi-pause-fill" viewBox="0 0 16 16">
-                            <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"></path>
-                        </svg>
-                    </button>
-                    <% } %>
-                    <%
-                        if (clinicGroupNotesEnabled) {
-                    %>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/group-gnote.png" id="groupNoteImg"
-                           data-note-action="group"
-                           title='<fmt:message key="encounter.Index.btnGroupNote"/>'>
-                    <% } %>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/media-floppy.png" id="saveImg"
-                           data-note-action="save"
-                           title='<fmt:message key="encounter.Index.btnSave"/>'>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/document-new.png" id="newNoteImg"
-                           data-note-action="new"
-                           title='<fmt:message key="encounter.Index.btnNew"/>'>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/note-save.png" id="signSaveImg"
-                           data-note-action="sign"
-                           title='<fmt:message key="encounter.Index.btnSignSave"/>'>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/verify-sign.png" id="signVerifyImg"
-                           data-note-action="verify"
-                           title='<fmt:message key="encounter.Index.btnSign"/>'>
-                    <%
-                        // A chart entered from the messenger hides Bill; another window's entry must not.
-                        if (bean.source == null) {
-                    %>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/dollar-sign-icon.png"
-                           data-note-action="bill"
-                           title='<fmt:message key="encounter.Index.btnBill"/>'>
-                    <%
-                        }
-                    %>
-
-
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/system-log-out.png"
-                           data-note-action="close" title='<fmt:message key="global.btnExit"/>'>
-                    <input type='image'
-                           src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/document-print.png"
-                           data-note-action="printSetup"
-                           title='<fmt:message key="encounter.Index.btnPrint"/>' id="imgPrintEncounter">
-            </div>
+                    <c:if test="${page.showTimer}">
+                        <fmt:message key="encounter.Index.pasteTimer" var="pasteTimerTitle"/>
+                        <fmt:message key="encounter.Index.toggleTimer" var="toggleTimerTitle"/>
+                        <button type="button" data-note-action="pasteTimer" id="aTimer"
+                                title="${carlos:forHtmlAttribute(pasteTimerTitle)}">00:00</button>
+                        <button type="button" id="toggleTimer" data-note-action="timer"
+                                title="${carlos:forHtmlAttribute(toggleTimerTitle)}">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
+                                 class="bi bi-pause-fill" viewBox="0 0 16 16">
+                                <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"></path>
+                            </svg>
+                        </button>
+                    </c:if>
+                    <c:if test="${page.clinicGroupNotesEnabled}">
+                        <fmt:message key="encounter.Index.btnGroupNote" var="groupNoteTitle"/>
+                        <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/group-gnote.png"
+                               id="groupNoteImg" data-note-action="group" title="${carlos:forHtmlAttribute(groupNoteTitle)}">
+                    </c:if>
+                    <fmt:message key="encounter.Index.btnSave" var="saveNoteTitle"/>
+                    <fmt:message key="encounter.Index.btnNew" var="newNoteTitle"/>
+                    <fmt:message key="encounter.Index.btnSignSave" var="signSaveTitle"/>
+                    <fmt:message key="encounter.Index.btnSign" var="signVerifyTitle"/>
+                    <fmt:message key="encounter.Index.btnBill" var="billNoteTitle"/>
+                    <fmt:message key="global.btnExit" var="exitNoteTitle"/>
+                    <fmt:message key="encounter.Index.btnPrint" var="printNoteTitle"/>
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/media-floppy.png"
+                           id="saveImg" data-note-action="save" title="${carlos:forHtmlAttribute(saveNoteTitle)}">
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/document-new.png"
+                           id="newNoteImg" data-note-action="new" title="${carlos:forHtmlAttribute(newNoteTitle)}">
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/note-save.png"
+                           id="signSaveImg" data-note-action="sign" title="${carlos:forHtmlAttribute(signSaveTitle)}">
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/verify-sign.png"
+                           id="signVerifyImg" data-note-action="verify" title="${carlos:forHtmlAttribute(signVerifyTitle)}">
+                    <c:if test="${page.showBillButton}">
+                        <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/dollar-sign-icon.png"
+                               data-note-action="bill" title="${carlos:forHtmlAttribute(billNoteTitle)}">
+                    </c:if>
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/system-log-out.png"
+                           data-note-action="close" title="${carlos:forHtmlAttribute(exitNoteTitle)}">
+                    <input type="image" src="${pageContext.request.contextPath}/encounter/graphics/document-print.png"
+                           data-note-action="printSetup" title="${carlos:forHtmlAttribute(printNoteTitle)}" id="imgPrintEncounter">
                 </div>
+            </div>
         </div>
         <div class="row">
             <div id="note-control-panel">
-                <c:if test="${not empty chartPatientNo}">
-                <button type="button"
-                        data-note-action="browser" data-patient="${carlos:forHtmlAttribute(chartPatientNo)}">
-                    <fmt:message key="encounter.Index.BrowseNotes"/></button>
+                <c:if test="${not empty page.demographicNo}">
+                    <button type="button" data-note-action="browser" data-patient="${carlos:forHtmlAttribute(page.demographicNo)}">
+                        <fmt:message key="encounter.Index.BrowseNotes"/></button>
                 </c:if>
                 <button type="button" data-note-action="all"><fmt:message key="encounter.Index.btnLoadAllNotes"/></button>
                 <button type="button" data-note-action="expand"><fmt:message key="encounter.Index.btneExpandLoadedNotes"/></button>
@@ -686,9 +398,8 @@
             </div>
         </div>
     </div>
-
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
+<script src="${pageContext.request.contextPath}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
 <%-- Only a fully rendered panel may replace the live editor. --%>
 <!--carlos-chart-panel-end-->

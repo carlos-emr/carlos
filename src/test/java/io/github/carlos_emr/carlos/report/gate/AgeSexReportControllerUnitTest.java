@@ -40,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ConcurrentModel;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
@@ -77,7 +78,9 @@ class AgeSexReportControllerUnitTest extends CarlosUnitTestBase {
                 mock(org.springframework.transaction.PlatformTransactionManager.class);
         when(txManager.getTransaction(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(_ -> new org.springframework.transaction.support.SimpleTransactionStatus());
-        controller = new AgeSexReportController(new AgeSexReportService(reportAgeSexDao, txManager));
+        controller = new AgeSexReportController(
+                new AgeSexReportService(reportAgeSexDao, txManager),
+                mock(AgeSexReportViewModelAssembler.class));
         request = new MockHttpServletRequest("POST", "/oscarReport/DbReportAgeSex");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
@@ -117,7 +120,7 @@ class AgeSexReportControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(controller.rebuild()).isEqualTo("oscarReport/oscarReportAgeSex");
+        assertThat(controller.rebuild(new ConcurrentModel())).isEqualTo("oscarReport/oscarReportAgeSex");
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

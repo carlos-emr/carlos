@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,15 +61,22 @@ class ChartNotesReadJspIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        ProgramManager2 programs = mock(ProgramManager2.class);
+        EchartCalculatorResolver calculators = new EchartCalculatorResolver(mock(SystemPreferencesDao.class));
+        SystemPreferencesDao systemPreferences = mock(SystemPreferencesDao.class);
+        SelectedRoleAccess selectedRoles = mock(SelectedRoleAccess.class);
+        when(selectedRoles.allows(any(), eq("doctor"), any(), eq("_casemgmt.notes"), eq("r"))).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .controller(ChartWindowController.class, () -> new ChartWindowController(
-                        new NamedPatientAccess(security), security, mock(NoteBrowserViewModelAssembler.class)))
+                        new NamedPatientAccess(security), security, mock(NoteBrowserViewModelAssembler.class),
+                        selectedRoles, demographics, programs, calculators, preferences, systemPreferences))
                 .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, demographics)
-                .bean(ProgramManager2.class, mock(ProgramManager2.class))
+                .bean(ProgramManager2.class, programs)
                 .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
-                .bean(EchartCalculatorResolver.class, new EchartCalculatorResolver(mock(SystemPreferencesDao.class)))
+                .bean(EchartCalculatorResolver.class, calculators)
+                .bean(SystemPreferencesDao.class, systemPreferences)
                 .start();
     }
 
@@ -161,7 +169,13 @@ class ChartNotesReadJspIntegrationTest {
                 .parameter("demographicNo", "101")
                 .render(request -> {
                     signIn(request);
-                    request.setAttribute("chartNotesPatient", new ChartNotesPatient(101, null, null));
+                    ChartNotesPatient supplied = new ChartNotesPatient(101, null, null);
+                    request.setAttribute("chartNotesPatient", supplied);
+                    request.setAttribute("page", ChartNotesViewModel.assemble(
+                            request, LoggedInInfo.getLoggedInInfoFromSession(request), "101", supplied,
+                            demographics, mock(ProgramManager2.class),
+                            new EchartCalculatorResolver(mock(SystemPreferencesDao.class)),
+                            null, mock(SystemPreferencesDao.class)));
                 }).assertOk();
 
         assertThat(page.document().select("form[name=caseManagementEntryForm] input[name=demographicNo]"))
@@ -175,7 +189,13 @@ class ChartNotesReadJspIntegrationTest {
                 .parameter("demographic_no", "101")
                 .render(request -> {
                     signIn(request);
-                    request.setAttribute("chartNotesPatient", new ChartNotesPatient(202, null, null));
+                    ChartNotesPatient stale = new ChartNotesPatient(202, null, null);
+                    request.setAttribute("chartNotesPatient", stale);
+                    request.setAttribute("page", ChartNotesViewModel.assemble(
+                            request, LoggedInInfo.getLoggedInInfoFromSession(request), "101", stale,
+                            demographics, mock(ProgramManager2.class),
+                            new EchartCalculatorResolver(mock(SystemPreferencesDao.class)),
+                            null, mock(SystemPreferencesDao.class)));
                 }).assertOk();
 
         assertThat(page.document().select("form[name=caseManagementEntryForm] input[name=demographicNo]"))

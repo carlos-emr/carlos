@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @DisplayName("Email compose send result")
 class EmailComposeSendResultJspIntegrationTest {
     private static final Path COMPOSE = Path.of("src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp");
+    private static final Path COMPOSE_JS = Path.of("src/main/webapp/js/email/emailCompose.js");
     private static final String PAGE = "/WEB-INF/jsp/test/emailSendResult.jsp";
     private static final String PASSWORD_PAGE = "/WEB-INF/jsp/test/emailPasswordNote.jsp";
     private static final String HEADER = """
@@ -46,12 +47,14 @@ class EmailComposeSendResultJspIntegrationTest {
     private static final String BUTTONS = "/WEB-INF/jsp/test/emailButtons.jsp";
     private static final String ENCRYPTION = "/WEB-INF/jsp/test/emailEncryption.jsp";
     private static JspRenderServer server;
+    private static String composeScript;
 
     @BeforeAll
     static void startServer() throws Exception {
         String source = Files.readString(COMPOSE);
-        String panel = between(source, "<%-- the confirmation tags. --%>", "<script type=\"text/javascript\">");
-        String closing = between(source, "// After sending email", "// Convert attachment size into kb/mb");
+        composeScript = Files.readString(COMPOSE_JS);
+        String chartNoteMissingAttr = between(source, "data-chart-note-missing=\"", "data-open-eform=");
+        String panel = between(source, "<%-- the confirmation tags. --%>", "</body>");
         String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">", "</c:otherwise>");
         String consent = "<form>" + between(source, "<div class=\"card-footer\">", "</div>");
         server = JspRenderServer.builder(directory)
@@ -60,7 +63,7 @@ class EmailComposeSendResultJspIntegrationTest {
                 .file(CONSENT, HEADER + consent + "</div></form>")
                 .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
-                        <div><div>""" + panel + "<script>" + closing + "</script>")
+                        <div id="bodyrow" """ + chartNoteMissingAttr + "><div>" + panel)
                 .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</form>")
                 .file(BUTTONS, HEADER + """
                         <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
@@ -110,7 +113,10 @@ class EmailComposeSendResultJspIntegrationTest {
         assertThat(page.select("#chartNoteMissingMessage[role=alert]").text())
                 .contains("could not be added to the patient's chart", "Do not send the email again");
         assertThat(page.select("#windowCloseMessage")).isEmpty();
-        assertThat(page.select("script").html()).doesNotContain("window.close()");
+        assertThat(page.select("#bodyrow").attr("data-chart-note-missing")).isEqualTo("true");
+        assertThat(composeScript)
+                .contains("if (isSuccessful === 'true' && config.chartNoteMissing !== 'true')")
+                .contains("if (document.getElementById('chartNoteMissingMessage'))");
     }
 
     @Test
@@ -199,7 +205,11 @@ class EmailComposeSendResultJspIntegrationTest {
                 .isEqualTo("Your email to recipient@example.invalid was accepted by the mail server.");
         assertThat(page.select("#chartNoteMissingMessage")).isEmpty();
         assertThat(page.select("#windowCloseMessage")).hasSize(1);
-        assertThat(page.select("script").html()).contains("window.close()");
+        assertThat(page.select("#bodyrow").attr("data-chart-note-missing")).isEqualTo("false");
+        String closeBranch = between(composeScript,
+                "if (isSuccessful === 'true' && config.chartNoteMissing !== 'true') {",
+                "return;");
+        assertThat(closeBranch).contains("window.close()");
     }
 
     @Test

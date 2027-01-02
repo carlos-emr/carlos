@@ -37,6 +37,7 @@ import java.time.format.DateTimeParseException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
@@ -87,7 +88,8 @@ public class ObecController {
 
     @GetMapping("/oscarReport/obec")
     @RequiresPrivilege("_report")
-    public String show() {
+    public String show(HttpServletRequest request, Model model) {
+        populateFormDefaults(null, request, model);
         return "oscarReport/obec";
     }
 
@@ -95,6 +97,7 @@ public class ObecController {
     @RequiresPrivilege("_report")
     public String create(@ModelAttribute ObecForm form, BindingResult problems, PageMessages messages, Model model,
             HttpServletRequest request, HttpServletResponse response) {
+        populateFormDefaults(form.xml_vdate(), request, model);
         if (StringUtils.isEmpty(form.xml_vdate())) {
             return "oscarReport/obec";
         }
@@ -113,8 +116,9 @@ public class ObecController {
         }
 
         String name = files.create(first, first.plusDays(form.numDays()));
-        if (!name.isEmpty()) {
-            BoundedSessionAttributes.put(request.getSession(), DOWNLOADS, DOWNLOAD + name, Boolean.TRUE);
+        HttpSession session = request.getSession(false);
+        if (!name.isEmpty() && session != null) {
+            BoundedSessionAttributes.put(session, DOWNLOADS, DOWNLOAD + name, Boolean.TRUE);
         }
         model.addAttribute("obectxt", name);
         return "oscarReport/obec";
@@ -125,7 +129,9 @@ public class ObecController {
     @RequiresPrivilege("_report")
     public void download(@RequestParam String filename, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (!BoundedSessionAttributes.containsKey(request.getSession(), DOWNLOADS, DOWNLOAD + filename)
+        HttpSession session = request.getSession(false);
+        if (session == null
+                || !BoundedSessionAttributes.containsKey(session, DOWNLOADS, DOWNLOAD + filename)
                 || files.isBillingFile(filename)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
@@ -137,5 +143,13 @@ public class ObecController {
         } catch (FileNotFoundException _) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+    }
+
+    private static void populateFormDefaults(String requestedDate, HttpServletRequest request, Model model) {
+        String tomorrow = LocalDate.now().plusDays(1).toString();
+        String rawDate = requestedDate != null ? requestedDate : request.getParameter("xml_vdate");
+        String rawDays = request.getParameter("numDays");
+        model.addAttribute("xmlVdate", rawDate != null ? rawDate : tomorrow);
+        model.addAttribute("numDays", rawDays != null ? rawDays : "4");
     }
 }

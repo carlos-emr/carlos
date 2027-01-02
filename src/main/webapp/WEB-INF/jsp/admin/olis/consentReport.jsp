@@ -38,13 +38,14 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="reportUrl" value="${ctx}/admin/olis/consentReport"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="olis.consentReport.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
+    <carlos:stylesheet href="/share/css/olis.css"/>
 </head>
 <body class="bg-light">
 <main class="container-fluid py-3">

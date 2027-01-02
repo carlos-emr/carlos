@@ -141,7 +141,7 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(patientListJsp).contains(
                 "<form id=\"plForm\" method=\"post\" "
-                        + "action=\"${carlos:forHtmlAttribute(ctx)}/patientlistbyappt\"");
+                        + "action=\"${pageContext.request.contextPath}/patientlistbyappt\"");
     }
 
     @Test
@@ -151,12 +151,13 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(patientListJsp)
                 .contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>")
-                .contains("<carlos:encode value='<%= pb.getProviderID() %>' "
-                        + "context=\"htmlAttribute\"/>")
-                .contains("<carlos:encode value='<%= pb.getProviderName() %>' "
-                        + "context=\"html\"/>")
+                .contains("<option value=\"${carlos:forHtmlAttribute(doc.providerNo)}\">"
+                        + "<carlos:encode value=\"${doc.name}\"/></option>")
                 .doesNotContain("value=\"<%=pb.getProviderID()%>\"")
-                .doesNotContain("><%=pb.getProviderName()%>");
+                .doesNotContain("><%=pb.getProviderName()%>")
+                .doesNotContain("value=\"${doc.providerNo}\"")
+                .doesNotContain(">${doc.name}<")
+                .doesNotContain("<%=");
     }
 
     @Test

@@ -43,13 +43,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="olis.settings.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
+    <carlos:stylesheet href="/share/css/olis.css"/>
 </head>
 <body class="bg-light">
 <main class="container py-3 olis-admin-shell">
@@ -111,10 +112,11 @@
             </c:when>
             <c:when test="${olisOutcome eq 'NOMENCLATURE_UPLOADED'}">
                 <div id="olisNomenclatureCounts" class="alert ${olisRowsSkipped gt 0 ? 'alert-warning' : 'alert-success'}" role="status">
-                    <fmt:message key="olis.settings.outcome.nomenclatureUploaded">
+                    <fmt:message key="olis.settings.outcome.nomenclatureUploaded" var="olisNomenclatureUploadedMsg">
                         <fmt:param value="${olisCodesLoaded}"/>
                         <fmt:param value="${olisRowsSkipped}"/>
                     </fmt:message>
+                    <carlos:encode value="${olisNomenclatureUploadedMsg}"/>
                 </div>
             </c:when>
             <c:otherwise>
@@ -418,9 +420,10 @@
                         <div id="pollTargetStartHelp" class="form-text">
                             <c:choose>
                                 <c:when test="${not empty olisTargetStarts[olisEditTarget.id]}">
-                                    <fmt:message key="olis.settings.help.pollTargetStartStored">
+                                    <fmt:message key="olis.settings.help.pollTargetStartStored" var="olisPollTargetStartStoredMsg">
                                         <fmt:param value="${olisTargetStarts[olisEditTarget.id]}"/>
                                     </fmt:message>
+                                    <carlos:encode value="${olisPollTargetStartStoredMsg}"/>
                                 </c:when>
                                 <c:otherwise><fmt:message key="olis.settings.help.pollTargetStart"/></c:otherwise>
                             </c:choose>
@@ -521,9 +524,11 @@
     <c:if test="${not empty olisUntypedProviders}">
     <fmt:message key="admin.provider.formCPSIDType" var="licenceTypeField"/>
     <section class="card mb-3" aria-labelledby="olisUntypedProvidersHeading">
-        <div class="card-header"><h2 id="olisUntypedProvidersHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.untypedProviders"><fmt:param value="${licenceTypeField}"/></fmt:message></h2></div>
+        <fmt:message key="olis.settings.section.untypedProviders" var="untypedProvidersHeadingMsg"><fmt:param value="${licenceTypeField}"/></fmt:message>
+        <fmt:message key="olis.settings.untypedProviders" var="untypedProvidersBodyMsg"><fmt:param value="${licenceTypeField}"/></fmt:message>
+        <div class="card-header"><h2 id="olisUntypedProvidersHeading" class="h6 mb-0"><carlos:encode value="${untypedProvidersHeadingMsg}"/></h2></div>
         <div class="card-body small">
-            <p><fmt:message key="olis.settings.untypedProviders"><fmt:param value="${licenceTypeField}"/></fmt:message></p>
+            <p><carlos:encode value="${untypedProvidersBodyMsg}"/></p>
             <ul class="mb-0">
                 <c:forEach var="provider" items="${olisUntypedProviders}">
                     <li><carlos:encode value="${provider.lastName}, ${provider.firstName} (${provider.providerNo})"/></li>

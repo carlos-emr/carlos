@@ -1,0 +1,87 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+.rbt-page .rbt-xml-textarea {
+    width: 99%;
+    height: 300px;
+    overflow-y: scroll;
+}
+
+.rbt-page .rbt-xml-pre {
+    font-size: 11px;
+}
+
+.rbt-page .rbt-table {
+    font-size: 14px;
+}
+
+.rbt-page .rbt-template-link {
+    display: block;
+    outline: none;
+}
+
+.rbt-page .rbt-sql-div {
+    display: none;
+    background-color: #ffffff;
+    padding: 5px;
+}
+
+.rbt-page .rbt-sql-samp {
+    font-size: 11px;
+}
+
+.rbt-page .rbt-actions-row {
+    margin-bottom: 15px;
+}
+
+.rbt-page .rbt-inline-form {
+    display: inline;
+}
+
+.rbt-page .rbt-edit-link {
+    padding-left: 5px;
+    border-left: #0088cc 2px solid;
+}
+
+.rbt-page div#optionsDiv a {
+    padding-left: 5px;
+    border-left: #0088cc 2px solid;
+}
+
+.rbt-page div#optionsDiv a:first-of-type {
+    border-left: none;
+}
+
+.rbt-page .rbt-initially-hidden {
+    display: none;
+}
+
+.rbt-page .rbt-template-select {
+    width: 100%;
+    height: 400px;
+    outline: none;
+}
+
+.rbt-page .rbt-select-templates-btn {
+    margin-right: 5px;
+}
+
+@media print {
+    .rbt-page .noprint,
+    .rbt-page .showhidequery,
+    .rbt-page .sqlBorderDiv,
+    .rbt-page .controls,
+    .rbt-page .dataTables_length,
+    .rbt-page .dataTables_filter,
+    .rbt-page .dataTables_paginate {
+        display: none;
+    }
+
+    .rbt-page div.sub-actions a + .result-btn {
+        display: inline-block;
+        padding-left: 5px;
+        border-left: #0088cc 2px solid;
+    }
+}

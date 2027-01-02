@@ -173,7 +173,7 @@ public final class CppNoteDetails {
 
     static String getNoteExt(Long noteId, String key, List<CaseManagementNoteExt> lcme) {
         for (CaseManagementNoteExt cme : lcme) {
-            if (cme.getNoteId().equals(noteId) && cme.getKeyVal().equals(key)) {
+            if (cme != null && java.util.Objects.equals(cme.getNoteId(), noteId) && key.equals(cme.getKeyVal())) {
                 String val = null;
 
                 if (key.contains(" Date")) {

@@ -27,8 +27,14 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.chartspace.ChartViewRoute;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -53,32 +59,71 @@ public class ChartWindowController {
     private final NamedPatientAccess patients;
     private final SecurityInfoManager securityInfoManager;
     private final NoteBrowserViewModelAssembler noteBrowserAssembler;
+    private final SelectedRoleAccess selectedRoles;
+    private final DemographicManager demographicManager;
+    private final ProgramManager2 programManager2;
+    private final EchartCalculatorResolver calculatorResolver;
+    private final EchartDisplayPreferenceResolver preferenceResolver;
+    private final SystemPreferencesDao systemPreferencesDao;
 
     /**
-     * Creates the controller with patient access checking, security evaluation, and Note Browser assembly.
+     * Creates the controller with patient access checking, security evaluation, and view model helpers.
      *
      * @param patients             NamedPatientAccess validates patient parameters and chart locks
      * @param securityInfoManager  SecurityInfoManager verifies module privileges
      * @param noteBrowserAssembler NoteBrowserViewModelAssembler builds {@code noteBrowser.jsp} page data
+     * @param selectedRoles        SelectedRoleAccess session-selected role checks
+     * @param demographicManager   DemographicManager patient and consent lookups
+     * @param programManager2      ProgramManager2 active program lookups
+     * @param calculatorResolver   EchartCalculatorResolver enabled calculator resolver
+     * @param preferenceResolver   EchartDisplayPreferenceResolver viewer display settings
+     * @param systemPreferencesDao SystemPreferencesDao clinic preference lookups
      */
+    @SuppressWarnings("java:S107")
     public ChartWindowController(NamedPatientAccess patients,
             SecurityInfoManager securityInfoManager,
-            NoteBrowserViewModelAssembler noteBrowserAssembler) {
+            NoteBrowserViewModelAssembler noteBrowserAssembler,
+            SelectedRoleAccess selectedRoles,
+            DemographicManager demographicManager,
+            ProgramManager2 programManager2,
+            EchartCalculatorResolver calculatorResolver,
+            EchartDisplayPreferenceResolver preferenceResolver,
+            SystemPreferencesDao systemPreferencesDao) {
         this.patients = patients;
         this.securityInfoManager = securityInfoManager;
         this.noteBrowserAssembler = noteBrowserAssembler;
+        this.selectedRoles = selectedRoles;
+        this.demographicManager = demographicManager;
+        this.programManager2 = programManager2;
+        this.calculatorResolver = calculatorResolver;
+        this.preferenceResolver = preferenceResolver;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     @GetMapping("/casemgmt/ViewCaseManagementEntry")
-    public String entry(HttpServletRequest request, LoggedInInfo user) {
+    public String entry(HttpServletRequest request, LoggedInInfo user, Model model) {
         if (patients.require(request, user) == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        model.addAttribute("page", CaseManagementEntryViewModel.assemble(request, user, selectedRoles));
         return "casemgmt/CaseManagementEntry";
     }
 
-    /** The notes alone. The page answers a request without a patient itself. */
+    /** The notes alone. Enforces the selected role's notes read privilege before loading patient data. */
     @GetMapping("/casemgmt/ViewChartNotes")
-    public String notes(HttpServletRequest request, LoggedInInfo user) {
-        patients.require(request, user);
+    public String notes(HttpServletRequest request, LoggedInInfo user, Model model) {
+        Integer patientNo = patients.require(request, user);
+        if (patientNo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        HttpSession session = request.getSession(false);
+        String userRole = session == null ? null : (String) session.getAttribute(USER_ROLE);
+        String sessionUser = session == null ? null : (String) session.getAttribute("user");
+        if (!selectedRoles.allows(user, userRole, sessionUser, "_casemgmt.notes", SecurityInfoManager.READ)) {
+            return "redirect:/securityError?type=_casemgmt.notes";
+        }
+        String chartPatientNo = Integer.toString(patientNo);
+        model.addAttribute("page", ChartNotesViewModel.assemble(
+                request, user, chartPatientNo, null,
+                demographicManager, programManager2, calculatorResolver, preferenceResolver, systemPreferencesDao));
         return "casemgmt/ChartNotes";
     }
 

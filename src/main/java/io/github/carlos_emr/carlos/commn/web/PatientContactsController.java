@@ -55,10 +55,12 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
 import io.github.carlos_emr.carlos.demographic.pageUtil.HealthCareTeamDisplayViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.ManageContactsViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ManageHealthCareTeamViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.PersonalContactRowViewModel;
 import io.github.carlos_emr.carlos.demographic.pageUtil.ProContactRowViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -80,25 +82,33 @@ public class PatientContactsController {
     private final SecurityInfoManager security;
     private final ManageHealthCareTeamViewModelAssembler teamEditor;
     private final HealthCareTeamDisplayViewModelAssembler teamDisplay;
+    private final ManageContactsViewModelAssembler manageContacts;
 
     public PatientContactsController(PatientContactService contacts, SecurityInfoManager security,
             ManageHealthCareTeamViewModelAssembler teamEditor,
-            HealthCareTeamDisplayViewModelAssembler teamDisplay) {
+            HealthCareTeamDisplayViewModelAssembler teamDisplay,
+            ManageContactsViewModelAssembler manageContacts) {
         this.contacts = contacts;
         this.security = security;
         this.teamEditor = teamEditor;
         this.teamDisplay = teamDisplay;
+        this.manageContacts = manageContacts;
     }
 
     @GetMapping(value = "/demographic/Contact", params = {"method!=addContact", "method!=addProContact",
             "method!=editContact", "method!=editHealthCareTeam", "method!=editProContact", "method!=removeContact",
             "method!=saveContact", "method!=saveManage", "method!=saveProContact", "method!=searchAllContacts",
             "method!=viewContact", "postMethod!=ajax"})
-    public String showContacts(@RequestParam("demographic_no") int patient, LoggedInInfo user, Model model) {
+    public String showContacts(@RequestParam("demographic_no") int patient, LoggedInInfo user,
+            HttpServletRequest request, Model model) {
         requireRecord(user, patient, SecurityInfoManager.READ);
+        List<DemographicContact> personal = contacts.contacts(user, patient, DemographicContact.CATEGORY_PERSONAL);
+        List<DemographicContact> professional = contacts.contacts(user, patient, DemographicContact.CATEGORY_PROFESSIONAL);
         model.addAttribute("demographic_no", patient);
-        model.addAttribute("contacts", contacts.contacts(user, patient, DemographicContact.CATEGORY_PERSONAL));
-        model.addAttribute("procontacts", contacts.contacts(user, patient, DemographicContact.CATEGORY_PROFESSIONAL));
+        model.addAttribute("contacts", personal);
+        model.addAttribute("procontacts", professional);
+        model.addAttribute("page", manageContacts.assemble(
+                request.getContextPath(), patient, personal, professional, LocaleUtils.resolveBundleLocale(request)));
         return "demographic/ManageContacts";
     }
 

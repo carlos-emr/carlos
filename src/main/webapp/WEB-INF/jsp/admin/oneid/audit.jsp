@@ -28,13 +28,14 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title><fmt:message key="oneid.admin.audit.title"/></title>
-    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
 </head>
 <body class="bg-light">
 <main class="container-fluid py-4 px-4">
@@ -124,7 +125,6 @@
         </table>
     </div>
 
-    <c:set var="auditFilters">&amp;securityNo=<carlos:encode value="${param.securityNo}" context="uriComponent"/>&amp;eventType=<carlos:encode value="${param.eventType}" context="uriComponent"/>&amp;supportRef=<carlos:encode value="${param.supportRef}" context="uriComponent"/></c:set>
     <nav aria-label="Pagination" class="d-flex justify-content-between align-items-center small text-muted">
         <div>
             <fmt:message key="oneid.admin.gatewayLog.totalLabel"/>:
@@ -134,11 +134,11 @@
         <div class="d-flex gap-2">
             <c:if test="${oneIdAuditPage gt 1}">
                 <a class="btn btn-outline-secondary btn-sm"
-                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${oneIdAuditPage - 1}${auditFilters}"><fmt:message key="oneid.admin.gatewayLog.prev"/></a>
+                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${carlos:forUriComponent(oneIdAuditPage - 1)}&amp;securityNo=${carlos:forUriComponent(param.securityNo)}&amp;eventType=${carlos:forUriComponent(param.eventType)}&amp;supportRef=${carlos:forUriComponent(param.supportRef)}"><fmt:message key="oneid.admin.gatewayLog.prev"/></a>
             </c:if>
             <c:if test="${oneIdAuditPage lt oneIdAuditTotalPages}">
                 <a class="btn btn-outline-secondary btn-sm"
-                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${oneIdAuditPage + 1}${auditFilters}"><fmt:message key="oneid.admin.gatewayLog.next"/></a>
+                   href="${pageContext.request.contextPath}/admin/oneId/audit?page=${carlos:forUriComponent(oneIdAuditPage + 1)}&amp;securityNo=${carlos:forUriComponent(param.securityNo)}&amp;eventType=${carlos:forUriComponent(param.eventType)}&amp;supportRef=${carlos:forUriComponent(param.supportRef)}"><fmt:message key="oneid.admin.gatewayLog.next"/></a>
             </c:if>
         </div>
     </nav>

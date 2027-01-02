@@ -529,7 +529,7 @@ legacyHarness.runLegacyCheck('first-nations-encoding',async({cancellation})=>{
     // text in JS rather than building a RegExp out of the id -- a hardcoded
     // pattern is not possible here and a dynamic one is both needless and a
     // ReDoS smell, even with the digits-only assertion above.
-    const candidateLinks = searchPage.locator('a[title="Master Demographic File"]');
+    const candidateLinks = searchPage.locator('a[title="Master Demographic File"], button[title="Master Demographic File"]');
     const linkTexts = await candidateLinks.evaluateAll(
       (nodes) => nodes.map((node) => (node.textContent || '').trim()),
     );

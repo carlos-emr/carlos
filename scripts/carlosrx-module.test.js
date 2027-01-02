@@ -16,18 +16,34 @@ const context = require(path.join(web, 'carlosrx/js/rx-patient-context.js'));
 
 test('a read-only profile can verify DrugRef without a prescribing form', async () => {
     const header = read(path.join(views, 'TopLinks2.jspf'));
-    const source = header.slice(header.indexOf('function getDrugRefStatus()'), header.indexOf('document.addEventListener("DOMContentLoaded"'));
+    assert.match(header, /<carlos:script src="\/js\/carlosrx\/topLinks2\.js" defer="defer"\/>/);
+    assert.match(header, /data-settings="\$\{carlos:forJsonAttribute\(page\.statusSettings\)\}"/);
+    const assembler = read(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxTopLinks2ViewModelAssembler.java'));
+    assert.match(assembler, /request\.getContextPath\(\) \+ workspacePrefix \+ "\/drugrefVersion"/);
+    const script = read(path.join(web, 'js/carlosrx/topLinks2.js'));
     const nodes = {drugrefHeaderAlert: {}, drugrefHeaderMetadata: {}, dbDateTime: {}, drugDatabaseVersion: {}, drugDatabase: {}};
     let request;
+    let startFn;
+    const window = {
+        carlosPage: {
+            start(_name, fn) { startFn = fn; },
+            on() {},
+        },
+    };
     const state = {
+        window,
         document: {getElementById: id => nodes[id]},
         fetch: async (url, options) => {
             request = {url, options};
             return {ok: true, json: async () => ({lastUpdate: '2026-01-05', version: 'test', drugDatabase: 'DPD'})};
         }
     };
-    require('node:vm').runInNewContext(source, state);
-    await state.getDrugRefStatus();
+    require('node:vm').runInNewContext(script, state);
+    startFn({
+        dataset: {settings: JSON.stringify({statusUrl: '/carlos/carlosrx/drugrefVersion', msgUpdating: 'updating', msgUnavailable: 'unavailable', msgUnavailableContact: 'contact'})},
+        querySelectorAll: () => [],
+    });
+    await new Promise(resolve => setImmediate(resolve));
     assert.ok(request.url.endsWith('/carlosrx/drugrefVersion'));
     assert.equal(request.options.method ?? 'GET', 'GET');
     assert.equal(request.options.cache, 'no-store');
@@ -49,12 +65,41 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     for (const address of ['/carlosrx/prescribe', '/rx/choosePatient']) {
         assert.ok(pageRoute(address, mappings).pages.includes(unavailablePage), address);
     }
-    const shared = [];
-    for (const page of routes.flatMap(route => route.pages)) {
-        assert.ok(fs.existsSync(path.join(web, page)), page);
-        if (page.includes('/jsp/rx/')) shared.push(page);
+    // The unavailable-chart notice is the only shared Rx view rendered by /carlosrx/* routes (#7850);
+    // static route extraction also lists the classic counterpart from shared helper ternaries.
+    const unexpectedShared = [];
+    for (const route of routes) {
+        const pageSet = new Set(route.pages);
+        for (const page of route.pages) {
+            assert.ok(fs.existsSync(path.join(web, page)), page);
+            if (!page.includes('/jsp/rx/') || page === unavailablePage) {
+                continue;
+            }
+            const counterpart = page === '/WEB-INF/jsp/rx/SearchDrug3.jsp'
+                ? '/WEB-INF/jsp/carlosrx/SearchDrug.jsp'
+                : page.replace('/WEB-INF/jsp/rx/', '/WEB-INF/jsp/carlosrx/');
+            if (!pageSet.has(counterpart)) {
+                unexpectedShared.push(`${route.address}: ${page}`);
+            }
+        }
     }
-    assert.deepEqual(shared, [unavailablePage]);
+    assert.deepEqual(unexpectedShared, []);
+    // Confirm the shared controller handlers explicitly pass carlosRx = true.
+    for (const [file, pattern] of [
+        ['prescript/web/PrintedPrescriptionController.java', /showPreviewInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/pageUtil/RxAllergyController.java', /showReactionFormInCarlosRx[\s\S]{0,350}true\)/],
+        ['prescript/pageUtil/RxAllergyController.java', /showAllergiesInCarlosRx[\s\S]{0,350}true\)/],
+        ['prescript/pageUtil/RxAllergyController.java', /searchAllergensInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/pageUtil/RxSearchDrugController.java', /showResultsInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/pageUtil/RxStashController.java', /addChosenDrugInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/pageUtil/RxStashController.java', /deleteCardInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/web/PatientSelectionController.java', /openInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/web/PatientSelectionController.java', /showInCarlosRx[\s\S]{0,300}true\)/],
+        ['prescript/pageUtil/RxSavePrescriptionController.java', /saveCardsInCarlosRx[\s\S]{0,300}true\)/],
+    ]) {
+        const javaSource = read(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos', file));
+        assert.match(javaSource, pattern, file);
+    }
 });
 
 test('both workspaces initialise the print page size without rendering the preview', () => {
@@ -82,12 +127,8 @@ test('module forms, redirects and asynchronous updates stay in the same workspac
     for (const dir of [views, path.join(web, 'carlosrx/js'), path.join(web, 'carlosrx/print')]) {
         for (const file of fs.readdirSync(dir).filter(name => /\.(js|jsp|jspf)$/.test(name))) {
             let source = read(path.join(dir, file));
-            if (dir === views && file === 'SearchDrug.jsp') {
-                const forward = `pageContext.forward("${unavailablePage}");`;
-                assert.ok(source.includes(forward), file);
-                source = source.replace(forward, '');
-            }
-            assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-](?!(?:save-checks|interaction-warnings|input-validation|sig-card|card-runtime|allergy-dialog-messages|allergy-submit)\.js")/, file);
+            source = source.replace(/\/(?:css|js)\/rx\/[\w.-]+\.(?:css|js)/g, '');
+            assert.doesNotMatch(source, /\brx\/|\\\/rx\\\/|\/form\/createcustomedpdf|\/share\/javascript\/rx[.-](?!(?:save-checks|interaction-warnings|input-validation|sig-card|card-runtime|profile-loader|hide-cpp|allergy-dialog-messages|allergy-submit)\.js")/, file);
         }
     }
 });
@@ -120,9 +161,9 @@ test('module popups and requests carry just their own patient and originating ch
 });
 
 test('the allergy editor posts a separate reaction form and checks the current patient’s write permission', () => {
-    const editor = read(path.join(views, 'ShowAllergies2.jsp'));
+    const assembler = read(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/prescript/web/RxAllergyPageViewModelAssembler.java'));
     const records = read(path.join(views, 'allergyRecords.jspf'));
-    assert.match(editor, /hasPrivilege\(allergyLoggedInInfo, "_allergy", "w", patient.getDemographicNo\(\)\)/);
-    assert.match(records, /if \(canAddAllergy\)[\s\S]*id="searchAllergy2"[\s\S]*<\/form>[\s\S]*id="addAllergyDialogue"/);
-    assert.match(records, /if \(canChangeAllergyStatus\)[\s\S]*class="deleteAllergyLink"/);
+    assert.match(assembler, /securityInfoManager\.hasPrivilege\(user,\s*"_allergy",\s*"w",\s*demographicNo\)/);
+    assert.match(records, /test="\$\{page\.canAddAllergy\}"[\s\S]*id="searchAllergy2"[\s\S]*<\/form>[\s\S]*id="addAllergyDialogue"/);
+    assert.match(records, /test="\$\{page\.canChangeAllergyStatus\}"[\s\S]*class="deleteAllergyLink"/);
 });

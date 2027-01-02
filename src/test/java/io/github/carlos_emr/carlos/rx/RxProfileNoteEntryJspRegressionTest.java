@@ -31,89 +31,108 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RxProfileNoteEntryJspRegressionTest {
 
     private static final Path LIST_DRUGS_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/ListDrugs.jsp");
+    private static final Path ASSEMBLER = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/web/MedicationListViewModelAssembler.java");
     private static final String NOTE_ROW = "boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());";
-    private static final String HREF_GUARD = "<% if (localRow && !noteRow) { %>";
-    private static final String GUARD_END = "<% } %>";
-    private static final String STATIC_SCRIPT = "<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo="
-            + "<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context=\"uriComponent\"/>"
-            + "&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context=\"uriComponent\"/>"
-            + "&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context=\"uriComponent\"/>"
-            + "&amp;bn=<carlos:encode value='<%= bn %>' context=\"uriComponent\"/>";
-    private static final String ATC = "&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context=\"uriComponent\"/>";
-    private static final String TEXT = "<carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(\";\", \" \") %>'/>";
+    private static final String LINK_GUARD = "localRow && !noteRow";
+    private static final String LINKED_WHEN = "<c:when test=\"${row.linkedToStaticScript}\">";
+    private static final String STATIC_SCRIPT = "${pageContext.request.contextPath}/rx/ViewStaticScript2?demographicNo="
+            + "${carlos:forUriComponent(row.ownerDemographicNo)}"
+            + "&amp;regionalIdentifier=${carlos:forUriComponent(row.regionalIdentifier)}"
+            + "&amp;cn=${carlos:forUriComponent(row.customName)}"
+            + "&amp;bn=${carlos:forUriComponent(row.brandName)}";
+    private static final String ATC = "&amp;atc=${carlos:forUriComponent(row.atc)}";
+    private static final String ID_SUFFIX = "${carlos:forHtmlAttribute(row.drugId)}";
+    private static final String STYLE_CLASS = "class=\"${carlos:forHtmlAttribute(row.styleClasses)}\"";
 
-    /** The row's three cells that open the static script: the href each had before, and the element it is now. */
+    /** The row's three cells that open the static script: the href each has on linked rows and its id prefix. */
     enum Cell {
-        CREATED("createDate_", " href=\"" + STATIC_SCRIPT + ATC + "\"",
-                "<a id=\"createDate_<%=prescriptIdInt%>\"   <%=styleColor%>" + HREF_GUARD + " href=\"" + STATIC_SCRIPT + ATC
-                        + "\"" + GUARD_END + "><%=DateToString(prescriptDrug.getCreateDate())%></a>"),
-        START("rxDate_", "\n                   href=\"" + STATIC_SCRIPT + "\"",
-                "<a id=\"rxDate_<%=prescriptIdInt%>\"   <%=styleColor%>" + HREF_GUARD + "\n                   href=\""
-                        + STATIC_SCRIPT + "\"" + GUARD_END + "><%=startDate%>\n                </a>"),
-        TEXT_CELL("prescrip_", " href=\"" + STATIC_SCRIPT + ATC + "\"",
-                "<a id=\"prescrip_<%=prescriptIdInt%>\" <%=styleColor%>" + HREF_GUARD + " href=\"" + STATIC_SCRIPT + ATC
-                        + "\"" + GUARD_END + "   <%=tComment%>   >" + TEXT + "</a>");
+        CREATED("createDate_", STATIC_SCRIPT + ATC, "<carlos:encode value=\"${row.createDate}\"/>"),
+        START("rxDate_", STATIC_SCRIPT, "<carlos:encode value=\"${row.startDate}\"/>"),
+        TEXT_CELL("prescrip_", STATIC_SCRIPT + ATC, "<carlos:encode value=\"${row.fullOutline}\"/>");
 
         final String id;
         final String href;
-        final String element;
+        final String body;
 
-        Cell(String id, String href, String element) {
+        Cell(String id, String href, String body) {
             this.id = id;
             this.href = href;
-            this.element = element;
+            this.body = body;
         }
-
     }
 
-    /** The cell's element as the page writes it: from its {@code <a id=...>} to its closing tag. */
-    private static String rendered(Cell cell) {
-        int start = source.indexOf("<a id=\"" + cell.id + "<%=prescriptIdInt%>\"");
-        assertThat(start).as("%s is an <a> element", cell).isPositive();
-        return source.substring(start, source.indexOf("</a>", start) + "</a>".length());
+    /** The {@code <c:choose>} block enclosing the cell's linked and unlinked {@code <a>} elements. */
+    private static String chooseBlock(Cell cell) {
+        String idAttr = "id=\"" + cell.id + ID_SUFFIX + "\"";
+        int firstId = source.indexOf(idAttr);
+        assertThat(firstId).as("%s is an <a> element", cell).isPositive();
+        int chooseStart = source.lastIndexOf("<c:choose>", firstId);
+        assertThat(chooseStart).as("%s is enclosed in <c:choose>", cell).isNotNegative();
+        int chooseEnd = source.indexOf("</c:choose>", firstId);
+        assertThat(chooseEnd).as("%s closes </c:choose>", cell).isPositive();
+        return source.substring(chooseStart, chooseEnd + "</c:choose>".length());
     }
 
-    /** The part of the element that only local medication rows render. */
-    private static String guardedPart(String element) {
-        int guard = element.indexOf(HREF_GUARD);
-        assertThat(guard).as("the href is rendered only for local medication rows").isPositive();
-        int from = guard + HREF_GUARD.length();
-        return element.substring(from, element.indexOf(GUARD_END, from));
+    /** The linked branch ({@code <c:when test="${row.linkedToStaticScript}">}) for local non-Note rows. */
+    private static String linkedBranch(Cell cell) {
+        String block = chooseBlock(cell);
+        int start = block.indexOf(LINKED_WHEN);
+        assertThat(start).as("%s guards its static script link on row.linkedToStaticScript", cell).isPositive();
+        int end = block.indexOf("</c:when>", start);
+        assertThat(end).isPositive();
+        return block.substring(start + LINKED_WHEN.length(), end);
+    }
+
+    /** The unlinked branch ({@code <c:otherwise>}) rendered for Note and non-local rows. */
+    private static String otherwiseBranch(Cell cell) {
+        String block = chooseBlock(cell);
+        int start = block.indexOf("<c:otherwise>");
+        assertThat(start).as("%s has an unlinked <c:otherwise> branch", cell).isPositive();
+        int end = block.indexOf("</c:otherwise>", start);
+        assertThat(end).isPositive();
+        return block.substring(start + "<c:otherwise>".length(), end);
     }
 
     private static String source;
+    private static String assemblerSource;
 
     @BeforeAll
     static void readPage() throws IOException {
         source = Files.readString(LIST_DRUGS_JSP, StandardCharsets.UTF_8);
+        assemblerSource = Files.readString(ASSEMBLER, StandardCharsets.UTF_8);
     }
 
     @ParameterizedTest
     @EnumSource(Cell.class)
     @DisplayName("should render each cell as one element, whatever the row")
     void shouldRenderOneElement_forEveryRow(Cell cell) {
-        assertThat(source).contains(NOTE_ROW);
-        assertThat(source.split("id=\"" + cell.id + "<%=prescriptIdInt%>\"", -1))
-                .as("%s's id appears once in the page", cell).hasSize(2);
-        assertThat(rendered(cell)).isEqualTo(cell.element);
+        String idAttr = "id=\"" + cell.id + ID_SUFFIX + "\"";
+        assertThat(assemblerSource).contains(NOTE_ROW, LINK_GUARD);
+        assertThat(source.split(java.util.regex.Pattern.quote(idAttr), -1))
+                .as("%s's id appears only in its two mutually exclusive <c:choose> branches", cell).hasSize(3);
+        assertThat(linkedBranch(cell)).contains("<a " + idAttr, STYLE_CLASS, cell.body);
+        assertThat(otherwiseBranch(cell)).contains("<a " + idAttr, STYLE_CLASS, cell.body);
     }
 
     @ParameterizedTest
     @EnumSource(Cell.class)
     @DisplayName("should keep the local medication link to its static script unchanged")
     void shouldKeepHrefUnchanged_onOtherRows(Cell cell) {
-        assertThat(guardedPart(rendered(cell))).isEqualTo(cell.href);
+        assertThat(linkedBranch(cell)).contains("href=\"" + cell.href + "\"");
     }
 
     @ParameterizedTest
     @EnumSource(Cell.class)
     @DisplayName("should give a Note row's cell no href, keeping its id and colour")
     void shouldOmitHref_onNoteRow(Cell cell) {
-        String element = rendered(cell);
-        String noteRow = element.replace(HREF_GUARD + guardedPart(element) + GUARD_END, "");
+        String noteBranch = otherwiseBranch(cell);
 
         // Same id and colour, so the page's scripts (Delete, Discontinue) still find and strike it.
-        assertThat(noteRow).contains("<a id=\"" + cell.id + "<%=prescriptIdInt%>\"").contains("<%=styleColor%>")
-                .doesNotContain("href").doesNotContain("ViewStaticScript2");
+        assertThat(noteBranch)
+                .contains("<a id=\"" + cell.id + ID_SUFFIX + "\"")
+                .contains(STYLE_CLASS)
+                .doesNotContain("href")
+                .doesNotContain("ViewStaticScript2");
     }
 }

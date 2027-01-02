@@ -213,9 +213,14 @@ test('Change carries the patient issue and its shown diagnosis from either row t
   h.input.focus = () => {};
   const click = require('./lib/chart-notes-test').install(h.context);
   for (const [name, issueId, catalogIssueId] of [['changeDiagnosisResolved', '91', '51'], ['changeDiagnosisUnresolved', '92', '52']]) {
-    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"'
-      + ' data-catalog-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.issue_id)}"\n'
-      + `                        data-note-action="${name}"`));
+    const viewModel = fs.readFileSync(path.join(__dirname,
+      '../src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteIssueListViewModel.java'), 'utf8');
+    assert.match(viewModel, /Long caseMgmtIssueId = item\.getIssue\(\)\.getId\(\);/);
+    assert.match(viewModel, /long rawCatalogIssueId = item\.getIssue\(\)\.getIssue_id\(\);/);
+    const attrIndent = name === 'changeDiagnosisResolved' ? '                                    ' : '                                ';
+    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(row.issueId)}"\n'
+      + `${attrIndent}data-catalog-issue-id="\${carlos:forHtmlAttribute(row.catalogIssueId)}"\n`
+      + `${attrIndent}data-note-action="${name}"`));
     click(name, { dataset: { noteAction: name, issueId, catalogIssueId } });
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});

@@ -141,8 +141,11 @@ public class CaseManagementIssueController {
         sessionFrm.setCaseNote_note(StringUtils.trimToNull(noteText));
         support.populatePatientHeader(request, demono);
         request.setAttribute("from", CaseManagementEntrySupport.sanitizeFromParam(request.getParameter("from")));
+        if (!support.allowsSelectedRole(request, "_casemgmt.issues", SecurityInfoManager.WRITE)) {
+            return "redirect:/securityError?type=_casemgmt.issues";
+        }
         request.setAttribute("showList", "false");
-        return "casemgmt/IssueSearch";
+        return support.publishIssueSearch(request, null);
     }
 
     /**
@@ -330,8 +333,11 @@ public class CaseManagementIssueController {
         if (sessionFrm != null && typed != null) {
             sessionFrm.setCaseNote_note(StringUtils.trimToNull(typed));
         }
+        if (!support.allowsSelectedRole(request, "_casemgmt.issues", SecurityInfoManager.WRITE)) {
+            return "redirect:/securityError?type=_casemgmt.issues";
+        }
         request.setAttribute("showList", "false");
-        return "casemgmt/IssueSearch";
+        return support.publishIssueSearch(request, null);
     }
 
     /**
@@ -484,7 +490,7 @@ public class CaseManagementIssueController {
 
         sessionFrm.setIssueCheckList(curIssues);
         request.setAttribute("caseManagementEntryForm", sessionFrm);
-        return "casemgmt/noteIssueList";
+        return support.publishIssueList(request, sessionFrm);
     }
 
     /**
@@ -623,7 +629,7 @@ public class CaseManagementIssueController {
                 request.setAttribute("origNoteId", openedNoteId);
                 request.setAttribute("noteTxt", rawNoteText);
             }
-            return "casemgmt/noteIssueList";
+            return support.publishIssueList(request, sessionFrm);
         }
         return support.editorPage(request);
     }
@@ -720,7 +726,7 @@ public class CaseManagementIssueController {
 
         if ("true".equalsIgnoreCase(request.getParameter("ajax"))) {
             request.setAttribute("caseManagementEntryForm", sessionFrm);
-            return "casemgmt/noteIssueList";
+            return support.publishIssueList(request, sessionFrm);
         }
         return support.editorPage(request);
     }
@@ -774,9 +780,12 @@ public class CaseManagementIssueController {
             request.setAttribute(CaseManagementEntrySupport.CHANGE_DIAGNOSIS_ISSUE_ID,
                     request.getParameter(CaseManagementEntrySupport.CHANGE_DIAGNOSIS_ISSUE_ID));
         }
+        if (!support.allowsSelectedRole(request, "_casemgmt.issues", SecurityInfoManager.WRITE)) {
+            return "redirect:/securityError?type=_casemgmt.issues";
+        }
         request.setAttribute("newIssueCheckList", results);
         request.setAttribute("showList", Boolean.toString(results != null));
-        return "casemgmt/IssueSearch";
+        return support.publishIssueSearch(request, results);
     }
 
     private String refuseChangedIssues(HttpServletRequest request, HttpServletResponse response,
@@ -879,7 +888,7 @@ public class CaseManagementIssueController {
 
         if (Boolean.parseBoolean(request.getParameter("ajax"))) {
             request.setAttribute("caseManagementEntryForm", sessionFrm);
-            return "casemgmt/noteIssueList";
+            return support.publishIssueList(request, sessionFrm);
         }
         return support.editorPage(request);
     }

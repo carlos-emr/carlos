@@ -39,8 +39,8 @@ class ReportByTemplateLayoutJspRegressionUnitTest {
     private static final Path JSP_DIR = Path.of("src/main/webapp/WEB-INF/jsp/oscarReport/reportByTemplate");
     private static final Path STYLESHEET =
             Path.of("src/main/webapp/oscarReport/reportByTemplate/reportByTemplateLayout.css");
-    private static final String STYLESHEET_LINK = "<link href=\"${pageContext.request.contextPath}"
-            + "/oscarReport/reportByTemplate/reportByTemplateLayout.css\" rel=\"stylesheet\">";
+    private static final String STYLESHEET_LINK =
+            "<carlos:stylesheet href=\"/oscarReport/reportByTemplate/reportByTemplateLayout.css\"/>";
 
     @ParameterizedTest
     @ValueSource(strings = {"homePage.jsp", "templateGroups.jsp", "addEditTemplate.jsp",
@@ -50,7 +50,7 @@ class ReportByTemplateLayoutJspRegressionUnitTest {
         String jsp = read(JSP_DIR.resolve(page));
 
         assertThat(jsp).contains(STYLESHEET_LINK)
-                .containsPattern("<body class=\"rbt-page\"[ >]")
+                .containsPattern("<body class=\"rbt-page\"[\\s>]")
                 .contains("<%@ include file=\"rbtTopNav.jspf\" %>");
         // The stylesheet is linked once, in the head, before the body it styles.
         assertThat(jsp.indexOf(STYLESHEET_LINK)).isEqualTo(jsp.lastIndexOf(STYLESHEET_LINK))

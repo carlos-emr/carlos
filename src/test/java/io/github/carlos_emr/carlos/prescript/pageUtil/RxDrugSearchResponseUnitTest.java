@@ -45,6 +45,8 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     @BeforeEach
     void prepareSearch() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), eq(1001))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         pages = PageServletFixture.with(mockSecurityInfoManager, RxSearchDrugController.class,
                 () -> new RxSearchDrugController(mockSecurityInfoManager));
         drugRef = mockConstruction(RxDrugRef.class, withSettings().defaultAnswer(delegatesTo(catalogue)));
@@ -65,6 +67,8 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
 
     private MockHttpServletRequest showResults(String name, String value) throws Exception {
         MockHttpServletRequest request = pages.signedIn("GET", "/rx/searchDrug");
+        RxSessionBeanResolver.activate(request, 1001, "999998");
+        request.setParameter("demographicNo", "1001");
         request.setParameter(name, value);
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/ChooseDrug.jsp");
         return request;

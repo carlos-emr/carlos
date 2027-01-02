@@ -1,12 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%
-    LoggedInInfo cdmUser = LoggedInInfo.getLoggedInInfoFromSession(request);
-    if (cdmUser == null || !SpringUtils.getBean(SecurityInfoManager.class)
-            .hasPrivilege(cdmUser, "_report", "r", null)) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
-        return;
-    }
-%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+     Access to chronic disease report views is enforced by CdmReportController
+     (@RequiresPrivilege("_report")) before forwarding under WEB-INF/jsp/.
+     Retained as a comment-only compatibility fragment with no scriptlets. --%>

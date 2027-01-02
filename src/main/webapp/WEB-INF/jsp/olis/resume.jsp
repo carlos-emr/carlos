@@ -32,13 +32,14 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setLocale value="${olisLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(olisLocale.language)}">
 <head>
     <meta charset="UTF-8"/>
     <title><fmt:message key="olis.resume.title"/></title>
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/olis-resume.js"></script>
+    <carlos:script src="/share/javascript/olis-resume.js" defer="defer"/>
 </head>
 <body class="bg-light">
 <main id="olisResume" class="container py-4"

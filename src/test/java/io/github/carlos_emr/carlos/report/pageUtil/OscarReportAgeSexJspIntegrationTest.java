@@ -7,6 +7,10 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.gate.AgeSexReportController;
+import io.github.carlos_emr.carlos.report.gate.AgeSexReportViewModelAssembler;
+import io.github.carlos_emr.carlos.report.service.AgeSexReportService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.sql.Date;
@@ -24,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,10 +52,14 @@ class OscarReportAgeSexJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("admin", "x")
-                .bean(ClinicLocationDao.class, mock(ClinicLocationDao.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ReportAgeSexDao.class, COUNTS)
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenReturn(true);
+        AgeSexReportViewModelAssembler assembler = new AgeSexReportViewModelAssembler(
+                mock(ClinicLocationDao.class), mock(ProviderDao.class), COUNTS);
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("admin", "x", rights)
+                .controller(AgeSexReportController.class,
+                        () -> new AgeSexReportController(mock(AgeSexReportService.class), assembler))
                 .start();
     }
 
@@ -128,7 +137,8 @@ class OscarReportAgeSexJspIntegrationTest {
     }
 
     private static Document page(String language, String group, String begin, String end) throws Exception {
-        return server.request(PAGE).header("Accept-Language", language).parameter("reportAction", group)
+        return server.open("/oscarReport/ViewOscarReportAgeSex").header("Accept-Language", language)
+                .parameter("reportAction", group)
                 .parameter("providerview", PROVIDER).parameter("xml_vdate", begin).parameter("xml_appointment_date", end)
                 .render(request -> {
                     request.getSession().setAttribute("user", PROVIDER);

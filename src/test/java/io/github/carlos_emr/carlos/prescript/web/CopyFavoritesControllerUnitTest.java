@@ -77,7 +77,8 @@ class CopyFavoritesControllerUnitTest extends CarlosUnitTestBase {
         request.setServletPath(address);
         request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
         try (var pages = PageServletFixture.with(security, CopyFavoritesController.class,
-                () -> new CopyFavoritesController(new RxFavoriteCopyService(favoritesDao, privilegeDao)))) {
+                () -> new CopyFavoritesController(new RxFavoriteCopyService(favoritesDao, privilegeDao),
+                        mock(CopyFavoritesViewModelAssembler.class)))) {
             response = pages.send(request);
         }
     }

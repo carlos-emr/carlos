@@ -77,9 +77,7 @@ class PasswordScriptMessageEncodingUnitTest {
             // Record captures its MFA reset failure there and encodes it on the next line).
             scripts.put(jsp, capturedMessage.matcher(inline).replaceAll(""));
         }
-        // checkPassword.js.jsp is served as JavaScript: all of it is script except the captures.
-        scripts.put("js/checkPassword.js.jsp",
-                capturedMessage.matcher(readWebAsset("js/checkPassword.js.jsp")).replaceAll(""));
+        assertThat(WEBAPP_ROOT.resolve("js/checkPassword.js.jsp")).doesNotExist();
 
         assertThat(scripts).allSatisfy((name, script) -> assertThat(script)
                 .as(name)

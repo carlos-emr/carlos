@@ -49,7 +49,9 @@ import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.eform.service.EFormLibraryService;
+import io.github.carlos_emr.carlos.eform.viewmodel.EFormUploadViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -69,9 +71,17 @@ public class EFormLibraryController {
     private static final String UPLOAD = "eform/partials/upload";
 
     private final EFormLibraryService library;
+    private final SecRoleDao secRoleDao;
 
-    public EFormLibraryController(EFormLibraryService library) {
+    /**
+     * Creates the controller with library and role repositories.
+     *
+     * @param library    EFormLibraryService library persistence service
+     * @param secRoleDao SecRoleDao role repository for the upload form dropdown
+     */
+    public EFormLibraryController(EFormLibraryService library, SecRoleDao secRoleDao) {
         this.library = library;
+        this.secRoleDao = secRoleDao;
     }
 
     /** Puts an HTML file into the library as a new form, or says why not. */
@@ -93,6 +103,7 @@ public class EFormLibraryController {
         } else {
             model.addAttribute("uploadForm", form);
         }
+        model.addAttribute("page", EFormUploadViewModel.from(secRoleDao));
         return UPLOAD;
     }
 
@@ -128,6 +139,7 @@ public class EFormLibraryController {
                         isChecked(showLatestFormOnly), isChecked(patientIndependent), roleType));
             }
         }
+        model.addAttribute("page", EFormUploadViewModel.from(secRoleDao));
         return UPLOAD;
     }
 

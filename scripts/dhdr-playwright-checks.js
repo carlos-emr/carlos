@@ -426,6 +426,18 @@ function renderNodes(nodes, scope) {
       case 'carlos:encode':
         out += encoders[a.context || 'html'](attributeValue(a.value, scope));
         break;
+      case 'carlos:scriptPolicy':
+        break;
+      case 'carlos:stylesheet':
+        out += `<link rel="stylesheet" href="${encoders.htmlAttribute(CONTEXT + a.href)}"/>`;
+        break;
+      case 'carlos:script': {
+        const deferAttr = a.defer ? ` defer="${encoders.htmlAttribute(a.defer)}"` : '';
+        const nonceAttr = scope.requestScope && scope.requestScope.cspNonce
+          ? ` nonce="${encoders.htmlAttribute(scope.requestScope.cspNonce)}"` : '';
+        out += `<script src="${encoders.htmlAttribute(CONTEXT + a.src)}"${deferAttr}${nonceAttr}></script>`;
+        break;
+      }
       default:
         throw new Error(`<${node.name}> is not a tag this check renders`);
     }

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -66,6 +67,7 @@ class EFormNoticeJspIntegrationTest {
                     request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
                     request.setAttribute(EFormNotice.DETAIL, "Summary Report: Well Baby Visit");
                     request.setAttribute(EFormNotice.ADVICE_KEY, "eform.openByName.alreadySaved");
+                    request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
                 })
                 .assertOk()
                 .document();
@@ -101,6 +103,7 @@ class EFormNoticeJspIntegrationTest {
                 .render(request -> {
                     request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
                     request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
+                    request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
                 })
                 .assertOk()
                 .document();
@@ -118,6 +121,7 @@ class EFormNoticeJspIntegrationTest {
         Document html = server.render(EFormNotice.VIEW, request -> {
             request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
             request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
+            request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
         }).assertOk().document();
 
         assertThat(html.selectFirst("html").attr("lang")).isEqualTo("en");
@@ -143,6 +147,7 @@ class EFormNoticeJspIntegrationTest {
             request.setAttribute(EFormNotice.TITLE_KEY, "eform.openByName.title");
             request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.openByName.notInstalled");
             request.setAttribute(EFormNotice.DETAIL, hostile);
+            request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
         }).assertOk();
 
         assertThat(page.document().selectFirst("#eformNoticeDetail").text()).isEqualTo(hostile);
@@ -158,6 +163,7 @@ class EFormNoticeJspIntegrationTest {
         Document html = server.render(EFormNotice.VIEW, request -> {
             request.setAttribute(EFormNotice.TITLE_KEY, "eform.growthChart.title");
             request.setAttribute(EFormNotice.MESSAGE_KEY, "eform.growthChart.unknownType");
+            request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
         }).assertOk().document();
 
         assertThat(html.selectFirst("#eformNoticeMessage").text())
@@ -181,6 +187,7 @@ class EFormNoticeJspIntegrationTest {
             request.setAttribute(EFormNotice.TITLE_KEY, key);
             request.setAttribute(EFormNotice.MESSAGE_KEY, key);
             request.setAttribute(EFormNotice.ADVICE_KEY, key);
+            request.setAttribute("noticeLocale", LocaleUtils.resolveBundleLocale(request));
         }).assertOk().document();
 
         assertThat(html.selectFirst("#eformNoticeMessage").text()).isNotBlank().doesNotContain("???");

@@ -9,6 +9,12 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.web.BillingPatientLookupController;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.EnrollmentHistoryViewModel;
+import io.github.carlos_emr.carlos.demographic.pageUtil.EnrollmentHistoryViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsDisplayViewModelAssembler;
+import io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,6 +42,8 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographics;
     private TicklerManager ticklers;
     private TicklerAttachmentService attachments;
+    private EnrollmentHistoryViewModelAssembler enrollmentHistory;
+    private DemographicLabelPrintSettingViewModelAssembler labelSettingAssembler;
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -45,6 +53,13 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @BeforeEach void setup() {
         security=mock(SecurityInfoManager.class);demographics=mock(DemographicDao.class);
         ticklers=mock(TicklerManager.class);attachments=mock(TicklerAttachmentService.class);
+        enrollmentHistory = mock(EnrollmentHistoryViewModelAssembler.class);
+        when(enrollmentHistory.assemble(anyString(), any())).thenReturn(
+                new EnrollmentHistoryViewModel("FAKE-OPEN-PATIENT", "", false, "", "", "", "", "", List.of()));
+        labelSettingAssembler = mock(DemographicLabelPrintSettingViewModelAssembler.class);
+        when(labelSettingAssembler.assemble(anyString())).thenReturn(
+                new DemographicLabelPrintSettingViewModel(true, "", "FAKE-OPEN-PATIENT", "", "", "", "", "", "", "",
+                        "", "", "", "", "", "", "1", "1", "1", "1", "1", "200", "24", "145", "0"));
         user=mock(LoggedInInfo.class);when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user),anyString(),anyString(),(String)isNull())).thenReturn(true);
         when(security.hasPrivilege(eq(user),anyString(),anyString(),anyString())).thenReturn(true);
@@ -63,16 +78,17 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
             DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
         case ENROLLMENT->page(new MasterRecordWindowController(
                 security,
-                mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsModuleViewModelAssembler.class),
-                mock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryViewModelAssembler.class),
-                mock(io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAuditViewModelAssembler.class),
-                mock(io.github.carlos_emr.carlos.demographic.pageUtil.FirstNationsDisplayViewModelAssembler.class)),
+                mock(FirstNationsModuleViewModelAssembler.class),
+                mock(DemographicApptHistoryViewModelAssembler.class),
+                mock(DemographicAuditViewModelAssembler.class),
+                mock(FirstNationsDisplayViewModelAssembler.class),
+                enrollmentHistory),
                 "showEnrolments");
         case LABEL->page(new PatientLabelController(
                 null,
                 null,
                 security,
-                mock(DemographicLabelPrintSettingViewModelAssembler.class),
+                labelSettingAssembler,
                 mock(DemographicPrintLabelSheetViewModelAssembler.class),
                 mock(DemographicPdfLabelViewModelAssembler.class)),
                 "askForLabelSheet");};}
@@ -88,13 +104,15 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @EnumSource(Route.class)
     void lockedPatientCannotReachAnyNativePatientReadOrView(Route route)throws Exception{
         locks();assertThatThrownBy(()->execute(route)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(demographics,ticklers,attachments);assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(demographics, ticklers, attachments, enrollmentHistory, labelSettingAssembler);
+        assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(model.get(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isNull();
     }
     @ParameterizedTest @EnumSource(Route.class)
     void headCannotBypassTheSamePatientReadGate(Route route)throws Exception{
         request.setMethod("HEAD");locks();assertThatThrownBy(()->execute(route)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(demographics,ticklers,attachments);assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(demographics, ticklers, attachments, enrollmentHistory, labelSettingAssembler);
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
     @ParameterizedTest @EnumSource(Route.class)
     void unlockedPatientRetainsNativeBillingJsonOrAuthorizedViewIdentity(Route route)throws Exception{
@@ -108,18 +126,21 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @EnumSource(Route.class)
     void conflictingPatientAliasCannotAuthorizeOnePatientAndRenderAnother(Route route)throws Exception{
         request.setParameter("demographic_no","8");assertThat(execute(route)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
+        verifyNoInteractions(demographics, enrollmentHistory, labelSettingAssembler);
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
     @ParameterizedTest @EnumSource(Route.class)
     void globalDenialStillPrecedesInvalidPatientParsing(Route route){
         selected("not-a-patient");when(security.hasPrivilege(eq(user),anyString(),anyString(),(String)isNull())).thenReturn(false);
         assertThatThrownBy(()->execute(route)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
+        verifyNoInteractions(demographics, enrollmentHistory, labelSettingAssembler);
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
     @ParameterizedTest @EnumSource(Route.class)
     void overflowingPatientCannotReachTheDataLookupOrView(Route route)throws Exception{
         selected("2147483648");assertThat(execute(route)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
+        verifyNoInteractions(demographics, enrollmentHistory, labelSettingAssembler);
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
         java.nio.file.Path root=java.nio.file.Path.of(System.getProperty("user.dir"));

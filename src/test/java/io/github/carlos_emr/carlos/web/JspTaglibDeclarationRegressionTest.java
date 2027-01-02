@@ -92,13 +92,13 @@ class JspTaglibDeclarationRegressionTest {
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
 
     @Test
-    @DisplayName("should declare security taglib when listTemplates.jsp uses <security:oscarSec>")
+    @DisplayName("should omit security taglib now that listTemplates.jsp relies on controller access control")
     void shouldDeclareSecurityTaglib_forListTemplates() throws Exception {
         String jsp = readJsp("oscarReport/reportByTemplate/listTemplates.jsp");
 
         assertThat(jsp)
-                .contains("<security:oscarSec")
-                .contains("<%@ taglib uri=\"/WEB-INF/security.tld\" prefix=\"security\" %>");
+                .doesNotContain("<security:oscarSec")
+                .doesNotContain("prefix=\"security\"");
     }
 
     @Test

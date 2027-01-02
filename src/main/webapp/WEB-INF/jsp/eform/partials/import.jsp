@@ -28,52 +28,36 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-<html>
-<%@ page import="java.util.*" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
-
-<%
-    String status = (String) request.getAttribute("status");
-%>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script src="${pageContext.request.contextPath}/js/global.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-
-    <script src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-
-    <style>
-        body {
-            background-color: #f5f5f5;
-        }
-    </style>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/css/eform/eformPartials.css"/>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/eform/eformImportPartial.js" defer="defer"/>
 </head>
 
-<body>
+<body class="eform-partial-body">
 
-<c:if test="${ not empty status }">
-    <div class="alert alert-success">
+<c:if test="${not empty status}">
+    <div class="alert alert-success"
+         data-start="eform.import.redirect"
+         data-redirect-url="${pageContext.request.contextPath}/administration?show=Forms${param.scheduleNav eq '1' ? '&amp;scheduleNav=1' : ''}">
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         <strong>Success!</strong> Your eform was imported.
     </div>
-
-    <script>
-        window.top.location.href = "<%=request.getContextPath()%>/administration?show=Forms${param.scheduleNav eq '1' ? '&scheduleNav=1' : ''}";
-    </script>
-
 </c:if>
-<form action="<%=request.getContextPath()%>/eform/importEForm" method="POST" enctype="multipart/form-data" id="eformImportForm">
+<form action="${pageContext.request.contextPath}/eform/importEForm" method="POST" enctype="multipart/form-data"
+      id="eformImportForm" data-start="eform.import.form">
 
     <c:if test="${param.scheduleNav eq '1'}">
         <input type="hidden" name="scheduleNav" value="1"/>
@@ -91,28 +75,25 @@
         </div>
     </c:if>
 
-    <%
-        List<String> importErrors = (List<String>) request.getAttribute("importErrors");
-        if (importErrors != null && importErrors.size() > 0) {
-    %>
-    <%-- What the import found. The list of actionErrors stands above and is not repeated here. --%>
-    <div class="row">
-        <ul>
-            <%for (String importError : importErrors) {%>
-            <li class="text-danger"><carlos:encode value='<%= importError %>' context="html"/>
-            </li>
-            <%}%>
-        </ul>
-    </div>
-    <%}%>
+    <c:if test="${not empty importErrors}">
+        <%-- What the import found. The list of actionErrors stands above and is not repeated here. --%>
+        <div class="row">
+            <ul>
+                <c:forEach var="importError" items="${importErrors}">
+                    <li class="text-danger"><carlos:encode value="${importError}"/></li>
+                </c:forEach>
+            </ul>
+        </div>
+    </c:if>
 
     <div class="mb-3">
         <div>
             <label class="form-label" for="zippedForm">Import eForm:</label>
-            <input type="file" class="input-file" id="zippedForm" name="zippedForm" size="50" required/>
-            <span style="color:red;">
-		         <i class="fa-solid fa-triangle-exclamation" title="<fmt:message key="global.uploadWarningBody"/>"></i>
-		         </span>
+            <input type="file" class="input-file" id="zippedForm" name="zippedForm" size="50"
+                   data-on-change="eform.import.validate" data-on-keyup="eform.import.validate" required/>
+            <span class="eform-upload-warning">
+                <i class="fa-solid fa-triangle-exclamation" title="<fmt:message key="global.uploadWarningBody"/>"></i>
+            </span>
             <input type="submit" name="subm" value="Import" class="btn btn-primary upload" disabled>
         </div>
     </div>
@@ -123,19 +104,6 @@
     </div>
 
 </form>
-
-<script type="text/javascript">
-    $(document).ready(function () {
-        $(".input-file").on("change", validate).keyup(validate);
-    });
-
-    function validate() {
-        var hasFile = Boolean($("#zippedForm").val());
-        $(".upload").prop("disabled", !hasFile).toggleClass("btn-success", hasFile);
-    }
-
-
-</script>
 
 </body>
 </html>

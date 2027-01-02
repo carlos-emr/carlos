@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SelectedRoleAccess;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.CachedDateFormats;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -140,6 +142,8 @@ public class CaseManagementEntrySupport {
     private final NoteLockService noteLockService;
     private final GroupNoteReplacementService groupNoteReplacementService;
     private final ChartNoteAccessValidator noteAccess;
+    private final SelectedRoleAccess selectedRoles;
+    private final ProgramDao programDao;
 
     /**
      * Creates the shared note entry support service.
@@ -159,6 +163,8 @@ public class CaseManagementEntrySupport {
      * @param noteLockService NoteLockService transactional lock mutations and lookups
      * @param groupNoteReplacementService GroupNoteReplacementService transactional group note link updates
      * @param noteAccess ChartNoteAccessValidator per-note read authorization
+     * @param selectedRoles SelectedRoleAccess session-selected role checks
+     * @param programDao ProgramDao program lookup for encounter-time settings
      */
     @SuppressWarnings("java:S107")
     public CaseManagementEntrySupport(CaseManagementManager caseManagementMgr,
@@ -175,7 +181,9 @@ public class CaseManagementEntrySupport {
                                       SystemPreferencesDao systemPreferencesDao,
                                       NoteLockService noteLockService,
                                       GroupNoteReplacementService groupNoteReplacementService,
-                                      ChartNoteAccessValidator noteAccess) {
+                                      ChartNoteAccessValidator noteAccess,
+                                      SelectedRoleAccess selectedRoles,
+                                      ProgramDao programDao) {
         this.caseManagementMgr = caseManagementMgr;
         this.caseManagementIssueDao = caseManagementIssueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
@@ -191,6 +199,8 @@ public class CaseManagementEntrySupport {
         this.noteLockService = noteLockService;
         this.groupNoteReplacementService = groupNoteReplacementService;
         this.noteAccess = noteAccess;
+        this.selectedRoles = selectedRoles;
+        this.programDao = programDao;
     }
 
     CaseManagementManager caseManagementMgr() {
@@ -557,10 +567,38 @@ public class CaseManagementEntrySupport {
         return noteLockService.heldNoteLock(request, demo);
     }
 
-    /** The editor page view name, with the patient-bound billing link prepared on the request. */
+    /** The editor page view name, with the patient-bound billing link and view model prepared. */
     String editorPage(HttpServletRequest request) {
         prepareBillingUrl(request, getDemographicNo(request));
+        return publishEditor(request);
+    }
+
+    /** Publishes the classic note editor model and returns its view name. */
+    String publishEditor(HttpServletRequest request) {
+        request.setAttribute("page", CaseManagementEntryViewModel.assemble(
+                request, LoggedInInfo.getLoggedInInfoFromSession(request), selectedRoles));
         return "casemgmt/CaseManagementEntry";
+    }
+
+    /** Publishes the note issue list fragment model and returns its view name. */
+    String publishIssueList(HttpServletRequest request, CaseManagementEntryFormBean form) {
+        request.setAttribute(NoteIssueListViewModel.ATTRIBUTE, NoteIssueListViewModel.assemble(
+                request, LoggedInInfo.getLoggedInInfoFromSession(request), form, systemPreferencesDao, programDao));
+        return "casemgmt/noteIssueList";
+    }
+
+    /** Publishes the issue search page model and returns its view name. */
+    String publishIssueSearch(HttpServletRequest request, CheckIssueBoxBean[] results) {
+        request.setAttribute("page", IssueSearchViewModel.assemble(request, results));
+        return "casemgmt/IssueSearch";
+    }
+
+    /** Checks a general security object against the session-selected role set. */
+    boolean allowsSelectedRole(HttpServletRequest request, String object, String right) {
+        HttpSession session = request.getSession(false);
+        String userRole = session == null ? null : (String) session.getAttribute("userrole");
+        String user = session == null ? null : (String) session.getAttribute("user");
+        return selectedRoles.allows(LoggedInInfo.getLoggedInInfoFromSession(request), userRole, user, object, right);
     }
 
     /** Rebuilds a patient-bound billing link for every full editor response. */

@@ -46,9 +46,13 @@ function slice(source, from, to, what) {
 }
 
 test('shouldLeaveTheEncodingToJQuery_whenTheAllergySearchIsSent', () => {
-  for (const module of ['rx', 'carlosrx']) {
-    const script = slice(read(module, 'ShowAllergies2.jsp'), 'var form = $("#searchAllergy2");',
-      '"#searchResultsContainer");', 'the allergy search request');
+  const allergyJs = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'rx', 'showAllergies.js'), 'utf8');
+  for (const [module, jsp] of [['rx', ['rx', 'ShowAllergies2.jsp']], ['carlosrx', ['carlosrx', 'allergyRecords.jspf']]]) {
+    assert.match(read(module, 'ShowAllergies2.jsp'), /\/js\/rx\/showAllergies\.js/);
+    assert.match(read(...jsp), /data-on-click="rx\.searchAllergies"/);
+    const script = slice(allergyJs, 'var form = $(\'#searchAllergy2\');',
+      '\'#searchResultsContainer\');', 'the allergy search request');
     const sent = [];
     vm.runInNewContext(script, {
       $: (target) => (target === '#searchAllergy2'
@@ -72,15 +76,14 @@ test('shouldNameTheCheckedKindsAsTrue_inEverySearchForAnAllergen', () => {
 });
 
 test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {
-  const page = read('rx', 'prescribe.jsp');
-  const request = slice(page, "data: 'keyword='", 'dataType: "json"', 'the diagnosis-code lookup');
+  const prescribeCardsJs = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'rx', 'prescribeCards.js'), 'utf8');
+  const request = slice(prescribeCardsJs, "data: 'keyword='", "dataType: 'json'", 'the diagnosis-code lookup');
   const expression = request.slice('data:'.length, request.lastIndexOf(','));
 
   const context = {
-    idindex: '_2',
-    jQuery: (selector) => ({
-      val: () => (selector === '#jsonDxSearch_2' ? TYPED : undefined),
-    }),
+    request: { term: TYPED },
+    encodeURIComponent,
   };
   vm.createContext(context);
   const data = vm.runInContext(`(${expression})`, context);

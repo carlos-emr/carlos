@@ -305,21 +305,22 @@ test('a page that neither reads the token nor posts over AJAX is not judged', ()
 
 test('a fragment is judged by the pages that render it, not on its own', () => {
   // A page with no <html> has no document to put a form in. rx/ListDrugs.jsp is
-  // fetched by SearchDrug3.jsp and injected into its drugProfile element, so the
-  // token input it reads is SearchDrug3's.
-  const fragment = fs.readFileSync(path.join(
-    __dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'rx', 'ListDrugs.jsp',
-  ), 'utf8');
+  // fetched by SearchDrug3.jsp and injected into its drugProfile element, and its
+  // token-reading script lives in js/rx/listDrugs.js, so the token input it reads
+  // is SearchDrug3's.
+  const webapp = path.join(__dirname, '..', 'src', 'main', 'webapp');
+  const fragment = fs.readFileSync(path.join(webapp, 'WEB-INF', 'jsp', 'rx', 'ListDrugs.jsp'), 'utf8');
+  const script = fs.readFileSync(path.join(webapp, 'js', 'rx', 'listDrugs.js'), 'utf8');
   assert.equal(isSelfContained(fragment), false);
-  const onItsOwn = auditSource('ListDrugs.jsp', fragment);
+  const onItsOwn = auditSource('js/rx/listDrugs.js', script);
   assert.equal(onItsOwn.satisfied, false, 'on its own it cannot satisfy the rule');
 
   const { applicable } = auditWebapp();
-  const attributed = applicable.find((entry) => entry.file.endsWith('/rx/ListDrugs.jsp'));
-  assert.ok(attributed, 'the fragment must still appear in the audit');
+  const attributed = applicable.find((entry) => entry.file.endsWith('/js/rx/listDrugs.js'));
+  assert.ok(attributed, 'the fragment script must still appear in the audit');
   assert.equal(attributed.satisfied, true);
   assert.match(attributed.reason, /rendered into .*SearchDrug3\.jsp/);
-  const optIn = applicable.find((entry) => entry.file.endsWith('/carlosrx/ListDrugs.jsp'));
+  const optIn = applicable.find((entry) => entry.file.endsWith('/js/carlosrx/listDrugs.js'));
   assert.ok(optIn?.satisfied);
   assert.match(optIn.reason, /rendered into .*SearchDrug\.jsp/);
 });
