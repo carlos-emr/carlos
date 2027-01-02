@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
+import java.util.List;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -140,10 +143,32 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
     public static void requirePatient(HttpServletRequest request, int patient) {
         if (patient <= 0) return;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
-                .filterReadableDemographics(login, java.util.List.of(patient)).contains(patient)) {
+        if (!ReportCohortAccessResolver.fromSpring()
+                .filterAllowedDemographics(login, List.of(patient)).contains(patient)) {
             throw new SecurityException("Appointment patient access denied");
         }
+        auditPatient(request, login, patient);
+    }
+
+    /** Authorize the stored booking before displaying even an unassigned appointment. */
+    public static void requireAppointment(HttpServletRequest request, Appointment appointment) {
+        if (readableAppointments(request, List.of(appointment)).isEmpty()) {
+            throw new SecurityException("Appointment access denied");
+        }
+    }
+
+    /** Evaluate overlapping appointments as one cohort before a group edit displays their details. */
+    public static List<Appointment> readableAppointments(HttpServletRequest request, List<Appointment> appointments) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        List<Appointment> allowed = ReportCohortAccessResolver.fromSpring().filterAppointments(login, appointments,
+                Appointment::getDemographicNo, Appointment::getProviderNo, Appointment::getLocation);
+        for (Appointment appointment : allowed) {
+            if (appointment.getDemographicNo() > 0) auditPatient(request, login, appointment.getDemographicNo());
+        }
+        return allowed;
+    }
+
+    private static void auditPatient(HttpServletRequest request, LoggedInInfo login, int patient) {
         io.github.carlos_emr.carlos.log.LogAction.addLog(login.getLoggedInProviderNo(), "read", "demographic",
                 String.valueOf(patient), request.getRemoteAddr(), String.valueOf(patient), "Appointment");
     }

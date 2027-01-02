@@ -42,7 +42,7 @@ public record PatientAppointmentExportRow(
         String appointmentType,
         String providerFirstName,
         String providerLastName,
-        String location, Integer demographicNo, String providerNo) {
+        String location, Integer demographicNo, String providerNo, String responsibleProviderNo) {
 
     public PatientAppointmentExportRow(
         String patientLastName,
@@ -55,7 +55,7 @@ public record PatientAppointmentExportRow(
         String providerFirstName,
         String providerLastName,
         String location) {
-        this(patientLastName, patientFirstName, phone, alternatePhone, startTime, appointmentDate, appointmentType, providerFirstName, providerLastName, location, null, null);
+        this(patientLastName, patientFirstName, phone, alternatePhone, startTime, appointmentDate, appointmentType, providerFirstName, providerLastName, location, null, null, null);
     }
 
 

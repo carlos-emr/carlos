@@ -678,6 +678,31 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldCheckBookingSiteAndProviderAndFallbackToMrpOnlyWithoutALocation() {
+        record Booking(int patient, String provider, String location) {}
+        var located = new Booking(601, "999998", "North Clinic");
+        var elsewhere = new Booking(601, "999998", "South Clinic");
+        var otherProvider = new Booking(602, "888888", "North Clinic");
+        var siteless = new Booking(602, "999998", "");
+        var sitelessElsewhere = new Booking(601, "999998", null);
+        scopeCallerToNorthClinic();
+        allowEveryPatient(List.of(601, 602));
+        when(demographicDao.getDemographics(any())).thenReturn(List.of(
+                patient(601, "888888"), patient(602, "999998")));
+        var resolver = new ReportCohortAccessResolver(
+                securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
+        assertThat(resolver.filterAppointments(loggedInInfo,
+                List.of(located, elsewhere, otherProvider, siteless, sitelessElsewhere),
+                Booking::patient, Booking::provider, Booking::location)).containsExactly(located, siteless);
+
+        var export = new ReportRowAccess(java.util.Optional.of(java.util.Set.of("999998")),
+                java.util.Optional.of(java.util.Set.of("North Clinic")), java.util.Set.of());
+        assertThat(export.allowsAppointment(601, "999998", "", "888888")).isFalse();
+        assertThat(export.allowsAppointment(601, "999998", "North Clinic", "888888")).isTrue();
+        assertThat(export.allowsAppointment(602, "999998", null, "999998")).isTrue();
+    }
+
     /** The caller (999998) works at North Clinic only, under multisite site privacy. */
     private void scopeCallerToNorthClinic() {
         when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);

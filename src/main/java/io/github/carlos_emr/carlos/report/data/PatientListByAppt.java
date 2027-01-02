@@ -190,7 +190,7 @@ public class PatientListByAppt extends HttpServlet {
                         throw new ExportLimitExceededException(
                                 "Export exceeds maximum of " + MAX_EXPORT_ROWS + " rows", "RowLimitExceeded");
                     }
-                    if (!scope.allowsAppointment(row.demographicNo(), row.providerNo(), row.location())) return;
+                    if (!scope.allowsAppointment(row.demographicNo(), row.providerNo(), row.location(), row.responsibleProviderNo())) return;
                     String formatted = formatCsvRow(row);
                     int lineBytes = formatted.getBytes(StandardCharsets.UTF_8).length;
                     if (byteCount[0] + lineBytes > MAX_SPOOL_BYTES) {

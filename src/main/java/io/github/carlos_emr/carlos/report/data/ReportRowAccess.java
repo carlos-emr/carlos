@@ -29,11 +29,13 @@ public record ReportRowAccess(Optional<Set<String>> providers, Optional<Set<Stri
         }
     }
 
-    public boolean allowsAppointment(Integer patient, String provider, String location) {
+    /** The export joins the demographic, so its MRP is available without querying inside the cursor. */
+    public boolean allowsAppointment(Integer patient, String provider, String location, String responsibleProvider) {
         return (patient == null || !denied.contains(patient))
                 && providers.map(ids -> provider != null && ids.contains(provider)).orElse(true)
                 && sites.map(names -> location == null || location.isBlank()
-                        ? providers.isPresent() && provider != null && providers.get().contains(provider)
+                        ? responsibleProvider == null || responsibleProvider.isBlank()
+                                || providers.map(ids -> ids.contains(responsibleProvider.trim())).orElse(false)
                         : names.contains(location)).orElse(true);
     }
 

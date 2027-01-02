@@ -704,7 +704,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     private Query createPatientAppointmentExportQuery(String providerNo, Date from, Date to) {
         String projection = "SELECT new io.github.carlos_emr.carlos.appointment.dto."
                 + "PatientAppointmentExportRow(d.lastName, d.firstName, d.phone, d.phone2, "
-                + "a.startTime, a.appointmentDate, a.type, p.firstName, p.lastName, a.location, d.demographicNo, a.providerNo) ";
+                + "a.startTime, a.appointmentDate, a.type, p.firstName, p.lastName, a.location, d.demographicNo, a.providerNo, d.providerNo) ";
         return createPatientAppointmentsQuery(projection, providerNo, from, to);
     }
 

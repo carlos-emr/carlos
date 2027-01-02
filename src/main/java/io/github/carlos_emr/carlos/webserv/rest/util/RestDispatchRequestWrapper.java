@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import jakarta.servlet.http.HttpServletMapping;
 import jakarta.servlet.http.HttpServletRequest;
@@ -309,6 +310,8 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
      * (for example {@code MockHttpServletRequest} populated via {@code setQueryString} or {@code setContent}).
      */
     private Map<String, String[]> fallbackParameters() {
+        // The OAuth guard replays the bytes for downstream readers after binding the form once.
+        if (OAuthRequestGuardInInterceptor.hasBoundFormParameters(this)) return Map.of();
         if (fallbackParams != null) {
             return fallbackParams;
         }

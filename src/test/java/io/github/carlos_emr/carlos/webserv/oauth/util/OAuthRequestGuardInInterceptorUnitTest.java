@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
+import io.github.carlos_emr.carlos.webserv.rest.util.RestDispatchRequestWrapper;
 import io.github.carlos_emr.carlos.webserv.rest.RestConfiguration;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.springframework.mock.web.DelegatingServletInputStream;
@@ -53,6 +54,26 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 @Tag("security")
 @DisplayName("OAuthRequestGuardInInterceptor session and body bounds")
 class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    void shouldBindEachValueOnce_whenDispatchingAReplayableForm() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/carlos/ws/rs/example");
+        request.setContextPath("/carlos");
+        request.setServletPath("/ws");
+        request.setPathInfo("/rs/example");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.addParameter("shared", "query");
+        byte[] body = ("shared=one&shared=two" + "&item=value".repeat(129)).getBytes(StandardCharsets.UTF_8);
+        request.setContent(body);
+        var bound = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(request, 65536, 256);
+        var dispatch = RestDispatchRequestWrapper.wrap(new jakarta.servlet.http.HttpServletRequestWrapper(bound),
+                java.util.Map.of());
+        dispatch.validateForm();
+
+        assertThat(dispatch.getParameterValues("shared")).containsExactly("query", "one", "two");
+        assertThat(dispatch.getParameterValues("item")).hasSize(129).containsOnly("value");
+        assertThat(dispatch.getInputStream().readAllBytes()).isEqualTo(body);
+    }
 
     @Test
     @DisplayName("should guard the handshake before Spring MVC binds request entities")

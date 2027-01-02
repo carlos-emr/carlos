@@ -96,7 +96,7 @@
 
                 OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
                 Appointment appt = appointmentDao.find(Integer.parseInt(strAppointmentNo));
-                if (appt != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, appt.getDemographicNo());
+                if (appt != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requireAppointment(request, appt);
 
                 ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 

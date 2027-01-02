@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -367,5 +368,36 @@ public class ReportCohortAccessResolver {
             }
         }
         return mrps;
+    }
+
+    /** Check the booking provider and site, falling back to the patient's MRP only for siteless rows.
+     * Keep the two patient sets separate, since a chart may have appointments of both kinds. */
+    public <T> List<T> filterAppointments(LoggedInInfo login, List<T> rows, Function<T, Integer> patient,
+            Function<T, String> provider, Function<T, String> location) {
+        if (login == null || rows == null || rows.isEmpty()) return List.of();
+        var providers = resolveAllowedProviderNos(login);
+        var sites = resolveAllowedSiteNames(login);
+        List<T> candidates = new ArrayList<>();
+        Set<Integer> located = new LinkedHashSet<>();
+        Set<Integer> siteless = new LinkedHashSet<>();
+        for (T row : rows) {
+            if (row == null) continue;
+            String bookingProvider = provider.apply(row);
+            if (providers.isPresent() && (bookingProvider == null || !providers.get().contains(bookingProvider))) continue;
+            String site = location.apply(row);
+            boolean fallback = sites.isPresent() && (site == null || site.isBlank());
+            if (sites.isPresent() && !fallback && !sites.get().contains(site)) continue;
+            candidates.add(row);
+            Integer id = patient.apply(row);
+            if (id != null && id > 0) (fallback ? siteless : located).add(id);
+        }
+        Set<Integer> readable = located.isEmpty() ? Set.of() : filterReadableDemographics(login, located);
+        Set<Integer> inScope = siteless.isEmpty() ? Set.of() : filterAllowedDemographics(login, siteless);
+        return candidates.stream().filter(row -> {
+            Integer id = patient.apply(row);
+            if (id == null || id <= 0) return true;
+            String site = location.apply(row);
+            return sites.isPresent() && (site == null || site.isBlank()) ? inScope.contains(id) : readable.contains(id);
+        }).toList();
     }
 }

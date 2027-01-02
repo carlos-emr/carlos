@@ -508,7 +508,7 @@
 
             if (bEdit) {
                 Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no")));
-                if (appt != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, appt.getDemographicNo());
+                if (appt != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requireAppointment(request, appt);
                 if (appt != null) {
                     eApptDate = ConversionUtils.toDateString(appt.getAppointmentDate());
                     eStartTime = ConversionUtils.toTimeStringNoSeconds(appt.getStartTime());
@@ -529,13 +529,8 @@
                     ConversionUtils.fromTimeStringNoSeconds(eStartTime),
                     ConversionUtils.fromTimeStringNoSeconds(eEndTime));
 
-            for (Appointment other : otherAppts) {
-                if (other == null) continue;
-                try {
-                    io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, other.getDemographicNo());
-                } catch (SecurityException unreadable) {
-                    continue;
-                }
+            for (Appointment other : io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action
+                    .readableAppointments(request, otherAppts)) {
                 bOne = false;
                 bTwo = false;
 

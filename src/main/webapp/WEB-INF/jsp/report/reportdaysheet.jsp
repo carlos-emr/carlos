@@ -149,9 +149,10 @@
         String selectedProvider = provider_no.equals("*") || provider_no.startsWith("_grp_") ? null : provider_no;
         daySheetRows = appointmentDao.findDaySheet(sdate, edate, sTime, eTime, selectedProvider, newOnly, orderby);
         LoggedInInfo sheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
-        ReportRowAccess sheetScope = ReportRowAccess.resolve(SpringUtils.getBean(SecurityInfoManager.class), sheetLogin);
-        daySheetRows = daySheetRows.stream().filter(row -> sheetScope.allowsAppointment(
-                row.demographicNo(), row.providerNo(), row.location())).toList();
+        daySheetRows = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver
+                .withSecurityManager(SpringUtils.getBean(SecurityInfoManager.class))
+                .filterAppointments(sheetLogin, daySheetRows, AppointmentDaySheetRow::demographicNo,
+                        AppointmentDaySheetRow::providerNo, AppointmentDaySheetRow::location);
         ReportRowAccess.audit(sheetLogin, "Appointment day sheet");
         // GET/HEAD and sort links are read-only. CSRFGuard validates this route's POST before dispatch.
         boolean acknowledge = newOnly && "POST".equals(request.getMethod())

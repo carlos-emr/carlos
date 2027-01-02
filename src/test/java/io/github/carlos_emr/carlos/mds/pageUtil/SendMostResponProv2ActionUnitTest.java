@@ -95,6 +95,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("42"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), eq("42"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), eq("42"))).thenReturn(true);
         demographics = createAndRegisterMock(DemographicManager.class);
         Demographic patient = new Demographic();
         patient.setDemographicNo(42);
