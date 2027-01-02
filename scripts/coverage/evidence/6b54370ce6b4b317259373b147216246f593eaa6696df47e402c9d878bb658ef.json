@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1abb6e0fb2e2a48b79ee9b3f753e3f7b7320e739",
+  "comparisonSha256": "804245304ccabec1b91e6d2c8399dbbeae20d37de5a6730bb2667da69c19bd10",
+  "baselineCommit": "dc00d419be832c2cc52fe5c9c313d6abe40d40f6",
+  "baselineSourceTree": "1abb6e0fb2e2a48b79ee9b3f753e3f7b7320e739",
+  "baselineReportSha256": "b4031bdd5aa8866c91af7483a156a1ade5433db425f357762a7df2b7d84d368c",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 prescribing and CDS medication suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 484,
+      "lines": 99.17355371900827,
+      "instructions": 98.93790849673202,
+      "branches": 95.63318777292577,
+      "sourceBlob": "aa06d935fc2ed14e9675ae583ab8f3de302f8c36"
+    }
+  }
+}
