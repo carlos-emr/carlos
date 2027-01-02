@@ -118,11 +118,6 @@ public final class FormSubmissionGuard {
          */
         BILLING_ON_THIRD_PARTY_PAYMENT,
         /**
-         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
-         * to the staged correction's key.
-         */
-        BILLING_BC_CORRECTION,
-        /**
          * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
          * bound to the bill's {@code BcBillStaging} key.
          */

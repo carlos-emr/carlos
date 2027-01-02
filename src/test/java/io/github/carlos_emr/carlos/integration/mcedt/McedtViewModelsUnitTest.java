@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 import javax.xml.datatype.DatatypeFactory;
 
 import ca.ontario.health.edt.CommonResult;
@@ -18,7 +17,6 @@ import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListData;
 import ca.ontario.health.edt.TypeListResult;
-import ca.ontario.health.edt.UploadData;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticDownloadViewModel;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadViewModel;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.MailboxViewModel;
@@ -28,26 +26,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Unit tests for the immutable MCEDT and mailbox view models. */
+/** Unit tests for the immutable MCEDT mailbox view models. */
 @Tag("unit")
 @Tag("mcedt")
 class McedtViewModelsUnitTest {
 
     @Test
-    void shouldBuildIndexViewModel_withDefaultsWhenInputsAreNull() {
-        McedtIndexViewModel empty = McedtIndexViewModel.of(null, null, null, null);
-
-        assertThat(empty.selectedResourceType()).isNull();
-        assertThat(empty.selectedStatus()).isNull();
-        assertThat(empty.selectedPageNo()).isEqualTo(1);
-        assertThat(empty.resourceTypes()).isEmpty();
-        assertThat(empty.statuses()).isEmpty();
-        assertThat(empty.pages()).isZero();
-        assertThat(empty.files()).isEmpty();
-    }
-
-    @Test
-    void shouldCopyDefensiveDatesAndFilterValues_forIndexAndInfoViewModels() throws Exception {
+    void shouldCopyDefensiveDatesAndBuildTypeOptions_forMailboxNestedRecords() throws Exception {
         var result = new CommonResult();
         result.setCode("IEDTS0001");
         result.setMsg("FAKE ok");
@@ -57,58 +42,46 @@ class McedtViewModelsUnitTest {
         data.setDescription("FAKE file");
         data.setStatus(ResourceStatus.UPLOADED);
         data.setCreateTimestamp(DatatypeFactory.newInstance().newXMLGregorianCalendar("2026-08-07T16:34:56Z"));
+        data.setModifyTimestamp(DatatypeFactory.newInstance().newXMLGregorianCalendar("2026-08-08T10:11:12Z"));
         data.setResult(result);
         var detail = new Detail();
-        detail.setResultSize(BigInteger.TWO);
+        detail.setResultSize(BigInteger.ONE);
+        detail.getData().add(null);
         detail.getData().add(data);
+
+        assertThat(MailboxViewModel.DetailItem.itemsOf(null)).isEmpty();
+        assertThat(MailboxViewModel.DetailItem.itemsOf(detail)).singleElement().satisfies(item -> {
+            assertThat(item.resourceId()).isEqualTo("77");
+            assertThat(item.resultCode()).isEqualTo("IEDTS0001");
+            assertThat(item.resultMessage()).isEqualTo("FAKE ok");
+            Date created = item.created();
+            long createdMillis = created.getTime();
+            created.setTime(0L);
+            assertThat(item.created().getTime()).isEqualTo(createdMillis);
+            Date modified = item.modified();
+            long modifiedMillis = modified.getTime();
+            modified.setTime(0L);
+            assertThat(item.modified().getTime()).isEqualTo(modifiedMillis);
+        });
+
+        Date createdInput = new Date(1_700_000_000_000L);
+        Date modifiedInput = new Date(1_700_000_100_000L);
+        var copied = new MailboxViewModel.DetailItem(
+                "78", createdInput, "FAKE copied", "CL", modifiedInput, "OK", "FAKE", "UPLOADED");
+        createdInput.setTime(0L);
+        modifiedInput.setTime(0L);
+        assertThat(copied.created().getTime()).isEqualTo(1_700_000_000_000L);
+        assertThat(copied.modified().getTime()).isEqualTo(1_700_000_100_000L);
 
         var type = new TypeListData();
         type.setResourceType("CL");
         type.setDescriptionEn("Claims");
         var types = new TypeListResult();
         types.getData().add(type);
-
-        var filter = new ResourceFilterForm(null, "CL", ResourceStatus.UPLOADED, 2);
-        McedtIndexViewModel index = McedtIndexViewModel.of(ResourcePage.of(detail), types, ResourceStatus.values(), filter);
-        assertThat(index.selectedResourceType()).isEqualTo("CL");
-        assertThat(index.selectedStatus()).isEqualTo("UPLOADED");
-        assertThat(index.selectedPageNo()).isEqualTo(2);
-        assertThat(index.pages()).isEqualTo(2);
-        assertThat(index.files()).singleElement().satisfies(row -> {
-            assertThat(row.resourceId()).isEqualTo("77");
-            Date first = row.created();
-            long original = first.getTime();
-            first.setTime(0L);
-            assertThat(row.created().getTime()).isEqualTo(original);
-        });
-
-        McedtInfoViewModel info = McedtInfoViewModel.of(detail);
-        assertThat(info.items()).singleElement().satisfies(item -> {
-            assertThat(item.resourceId()).isEqualTo("77");
-            assertThat(item.resultCode()).isEqualTo("IEDTS0001");
-            assertThat(item.resultMessage()).isEqualTo("FAKE ok");
-        });
-    }
-
-    @Test
-    void shouldMarkWaitingResourcesAndIndexUploads_forUpdateAndUploadViewModels() {
-        var first = new DetailData();
-        first.setResourceID(BigInteger.ONE);
-        var second = new DetailData();
-        second.setResourceID(BigInteger.TWO);
-
-        McedtUpdateViewModel update = McedtUpdateViewModel.of(List.of(first, second), Set.of(BigInteger.TWO));
-        assertThat(update.items()).extracting(McedtUpdateViewModel.Item::waiting).containsExactly(false, true);
-
-        var uploadData = new UploadData();
-        uploadData.setResourceType("CL");
-        uploadData.setDescription("FAKE upload");
-        McedtUploadsViewModel uploads = McedtUploadsViewModel.of(List.of(uploadData));
-        assertThat(uploads.uploads()).singleElement().satisfies(item -> {
-            assertThat(item.index()).isZero();
-            assertThat(item.resourceType()).isEqualTo("CL");
-            assertThat(item.description()).isEqualTo("FAKE upload");
-        });
+        MailboxViewModel sent = MailboxViewModel.sent(List.of("000123"), null, types, ResourceStatus.values(), detail);
+        assertThat(sent.sent().resourceTypes()).containsExactly(
+                new MailboxViewModel.TypeOption("CL", "", "Claims"));
+        assertThat(sent.sent().details()).hasSize(1);
     }
 
     @Test

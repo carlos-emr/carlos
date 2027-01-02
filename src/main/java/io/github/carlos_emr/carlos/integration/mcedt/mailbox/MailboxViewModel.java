@@ -37,12 +37,13 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
+import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.ResourceStatus;
+import ca.ontario.health.edt.TypeListData;
 import ca.ontario.health.edt.TypeListResult;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtIndexViewModel.TypeOption;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtInfoViewModel;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtInfoViewModel.DetailItem;
+import io.github.carlos_emr.carlos.integration.mcedt.Functions;
 import io.github.carlos_emr.carlos.integration.mcedt.ResourceFilterForm;
 
 /**
@@ -155,7 +156,7 @@ public record MailboxViewModel(
                 ? List.of()
                 : Arrays.stream(statuses).filter(Objects::nonNull).map(ResourceStatus::name).toList();
         List<MailboxFile> files = sentPage == null || sentPage.files() == null ? List.of() : sentPage.files();
-        List<DetailItem> details = McedtInfoViewModel.itemsOf(detail);
+        List<DetailItem> details = DetailItem.itemsOf(detail);
         SentSection section = new SentSection(filter, selectedStatus, pages, types, statusNames, files, details);
         return new MailboxViewModel("sent", ids, firstId(ids), List.of(), section, null);
     }
@@ -256,6 +257,96 @@ public record MailboxViewModel(
 
         public DownloadSection {
             files = files == null ? List.of() : List.copyOf(files);
+        }
+    }
+
+    /**
+     * One resource type filter choice.
+     *
+     * @param resourceType  String code identifying the resource type
+     * @param access        String access level description
+     * @param descriptionEn String English display description
+     */
+    public record TypeOption(String resourceType, String access, String descriptionEn) {
+
+        /**
+         * Converts a Ministry {@link TypeListData} entry to an immutable option.
+         *
+         * @param data TypeListData the service type entry
+         * @return TypeOption immutable option record
+         */
+        public static TypeOption of(TypeListData data) {
+            return new TypeOption(
+                    data.getResourceType(),
+                    Objects.toString(data.getAccess(), ""),
+                    data.getDescriptionEn());
+        }
+    }
+
+    /**
+     * One resource detail record ready for display without JAXB calendar helpers in the JSP.
+     *
+     * @param resourceId    String decimal resource identifier
+     * @param created       Date defensive copy of the creation timestamp, or {@code null}
+     * @param description   String resource description
+     * @param resourceType  String resource type code
+     * @param modified      Date defensive copy of the modification timestamp, or {@code null}
+     * @param resultCode    String Ministry result code
+     * @param resultMessage String Ministry result message
+     * @param status        String resource status name
+     */
+    public record DetailItem(
+            String resourceId,
+            Date created,
+            String description,
+            String resourceType,
+            Date modified,
+            String resultCode,
+            String resultMessage,
+            String status) {
+
+        public DetailItem {
+            created = created == null ? null : new Date(created.getTime());
+            modified = modified == null ? null : new Date(modified.getTime());
+        }
+
+        @Override
+        public Date created() {
+            return created == null ? null : new Date(created.getTime());
+        }
+
+        @Override
+        public Date modified() {
+            return modified == null ? null : new Date(modified.getTime());
+        }
+
+        /**
+         * Converts a Ministry {@link Detail} response into an immutable list of display items.
+         *
+         * @param detail Detail service response, or {@code null}
+         * @return List&lt;DetailItem&gt; immutable list of detail items
+         */
+        public static List<DetailItem> itemsOf(Detail detail) {
+            if (detail == null || detail.getData() == null) {
+                return List.of();
+            }
+            return detail.getData().stream()
+                    .filter(Objects::nonNull)
+                    .map(DetailItem::of)
+                    .toList();
+        }
+
+        private static DetailItem of(DetailData data) {
+            CommonResult result = data.getResult();
+            return new DetailItem(
+                    Objects.toString(data.getResourceID(), null),
+                    Functions.toDate(data.getCreateTimestamp()),
+                    data.getDescription(),
+                    data.getResourceType(),
+                    Functions.toDate(data.getModifyTimestamp()),
+                    result == null ? null : result.getCode(),
+                    result == null ? null : result.getMsg(),
+                    Objects.toString(data.getStatus(), null));
         }
     }
 }

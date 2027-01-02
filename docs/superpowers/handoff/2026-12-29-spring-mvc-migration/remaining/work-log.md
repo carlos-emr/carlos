@@ -418,3 +418,11 @@ Next: push + DCO + PR draft body update, then immediately launch 12 strictly dis
 - Explicit QA holds unchanged: Classic Chart (`CaseManagementView.jsp`), Legacy Rx (`rx/*`), Legacy Schedule (`provider/*` / `schedule/*`), BC `billing` table (`Billing`/`BillingDao`), InboxHub + 13 shared `oscarMDS/` pages & shared `mds/` infrastructure, and `mcedt/mailbox/`.
 - Snapshots await coordinator post-regeneration refresh after retirement commits. Upcoming queue: Tier 1 Workstreams 1–4, `isNewONbilling=false`, classic-inbox-only shell, micro-JS consolidation, `classes-that-fetch-beans.txt` drain.
 
+## 2027-01-02 — Merged tier-1 UI retirements (`2ad51a862a`: `DEF-206`, `DEF-234`, `DEF-255`) on top of `56a8aef8e`
+
+- Legacy JSP form retirement (`56a8aef8e`) pushed and DCO-confirmed (`#issuecomment-8299363620`).
+- Merged `claude/fervent-wozniak-c3t9dk-tier1-cleanup` (`2ad51a862a`; `40` main / `8,506` lines + `14` test / `4,906` lines deleted; `35` edited).
+- Applied shared follow-ups: removed ModSecurity rule `1107` (`REQUEST-900`, `ClinicalProseWafExclusionRegressionTest`, `waf-exclusion-routes.test.js`), dropped `params = "!parameterValue"` on `RxWriteScriptController.java:102`, refreshed `docs/cds-spec-review.json` (new `RxWriteScriptController.java` SHA-256 + removed retired `scripts/rx-legacy-editor-form.test.js` ref) and regenerated `docs/cds-spec-crosswalk.json` (`--check` OK, `407` fields), dropped `"billingcorrection.jsp"` from `HttpMethodGuardFilter` (keeping `"billingcorrectionsubmit.jsp"` for ON) and `Scope.BILLING_BC_CORRECTION` from `FormSubmissionGuard`, removed 13 retired rows from `moved-operations.tsv` (keeping live `/mcedt/openAddUploadMailbox`), pruned `docs/testing/release-2026.08-verification.json`, and converted the 7 deleted source coverage floors to `kind: "remove"` tombstones (`scripts/coverage` `50/50 OK`).
+- Closed `DEF-206`, `DEF-234`, and `DEF-255` in `owner-decisions.md`, `register.md`, `bc-common.md`, `rx.md`, `integration.md`, and `docs/spring-mvc-migration.md`. Deleted `remaining/handoff-tier1-cleanup.md`.
+
+

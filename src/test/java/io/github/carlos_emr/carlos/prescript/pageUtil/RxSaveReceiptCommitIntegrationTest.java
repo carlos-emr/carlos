@@ -303,18 +303,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getContentAsString()).contains("RX_ALREADY_SAVED");
-            var legacyResponse = new MockHttpServletResponse();
-            // Even a malformed container context cannot escape the encoded recovery href.
-            request.setContextPath("/carlos\" onclick=\"alert(1)");
-            assertThat(new PrescribingPage().answerForm(request, legacyResponse)).isNull();
-            assertThat(legacyResponse.getStatus()).isEqualTo(409);
-            assertThat(legacyResponse.getContentType()).startsWith("text/html");
-            assertThat(legacyResponse.getContentAsString()).contains("already saved").doesNotContain("RX_ALREADY_SAVED");
-            var recoveryPage = org.jsoup.Jsoup.parse(legacyResponse.getContentAsString());
-            assertThat(recoveryPage.select("script,[onclick]")).isEmpty();
-            assertThat(recoveryPage.select("a")).hasSize(1);
-            assertThat(recoveryPage.select("a").attr("href")).isEqualTo(
-                    request.getContextPath() + "/rx/choosePatient?demographicNo=1001");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM drugs", Long.class)).isEqualTo(1L);
         }
     }
@@ -337,13 +325,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
                     em.persist(header); return header.getId().toString();
                 }));
 
-        /** Whether the retired full-page form sent the draft: its button is part of what it sent. */
-        private final boolean retiredForm;
-
-        SavedDraft() { this(false); }
-
-        SavedDraft(boolean retiredForm) {
-            this.retiredForm = retiredForm;
+        SavedDraft() {
             try {
                 scriptId = save();
             } catch (RuntimeException | Error failure) {
@@ -375,7 +357,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             request.addParameter("drugName_123", "Synthetic receipt medication");
             request.addParameter("instructions_123", instructions);
             request.addParameter("rxPharmacyId", "");
-            if (retiredForm) request.addParameter("action", "updateAndPrint");
             return request;
         }
 
@@ -396,13 +377,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             }
             assertThat(response.getStatus()).isEqualTo(409);
             return new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-        }
-
-        /** Posts {@code request} as the retired full-page form did. */
-        MockHttpServletResponse legacyReplay(MockHttpServletRequest request) throws Exception {
-            var response = new MockHttpServletResponse();
-            assertThat(new PrescribingPage().answerForm(request, response)).isNull();
-            return response;
         }
 
         /** Everything a second save would add to. */
@@ -472,42 +446,6 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
 
             assertThat(answer.path("error").asText()).isEqualTo("RX_SAVED_EARLIER_VERSION");
             assertThat(new JdbcTemplate(source).queryForObject("SELECT COUNT(*) FROM prescription", Long.class)).isEqualTo(1L);
-        }
-    }
-
-    @Test void shouldRenderEarlierVersionRecovery_whenTheLegacyFormResubmitsEditedFields() throws Exception {
-        try (var saved = new SavedDraft(true)) {
-            String before = saved.storedRows();
-            var messages = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
-
-            var unchanged = saved.legacyReplay(saved.submission("1 tab PO OD"));
-            var edited = saved.legacyReplay(saved.submission("2 tabs PO BID"));
-
-            assertThat(unchanged.getStatus()).isEqualTo(409);
-            assertThat(org.jsoup.Jsoup.parse(unchanged.getContentAsString()).select("p[role=alert]").text())
-                    .isEqualTo(messages.getString("oscarRx.saveAlreadySaved"));
-            assertThat(edited.getStatus()).isEqualTo(409);
-            var page = org.jsoup.Jsoup.parse(edited.getContentAsString());
-            assertThat(page.select("p[role=alert]").text())
-                    .isEqualTo(messages.getString("oscarRx.saveEarlierVersionSaved"))
-                    .contains("NOT saved").doesNotContain("do not enter it again");
-            assertThat(page.select("a").attr("href")).isEqualTo("/rx/choosePatient?demographicNo=1001");
-            assertThat(saved.storedRows()).isEqualTo(before);
-        }
-    }
-
-    @Test void shouldTreatTheDrugMethodAsContent_whenTheLegacyFormIsResubmitted() throws Exception {
-        try (var saved = new SavedDraft(true)) {
-            // On the legacy form "method" is the drug's method (Take, Apply, ...), not SearchDrug3's
-            // search filter, so there a change to it is a change to the prescription.
-            var otherMethod = saved.submission("1 tab PO OD"); otherMethod.addParameter("method", "Apply");
-            var messages = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
-
-            var page = org.jsoup.Jsoup.parse(saved.legacyReplay(otherMethod).getContentAsString());
-
-            assertThat(page.select("p[role=alert]").text()).isEqualTo(messages.getString("oscarRx.saveEarlierVersionSaved"));
-            // The same field on the SearchDrug3 save is its search filter and changes nothing.
-            assertThat(saved.replay(otherMethod, null).path("error").asText()).isEqualTo("RX_ALREADY_SAVED");
         }
     }
 

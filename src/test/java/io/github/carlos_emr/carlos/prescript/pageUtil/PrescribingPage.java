@@ -43,8 +43,7 @@ final class PrescribingPage {
         this.saves = saves;
         controllers = List.of(newController(RxWriteScriptController.class), newController(RxStashController.class),
                 newController(RxInstructionController.class), newController(RxRenewalListController.class),
-                newController(RxSavePrescriptionController.class, saves), newController(RxSavedDrugController.class),
-                newController(RxRetiredEditorController.class));
+                newController(RxSavePrescriptionController.class, saves), newController(RxSavedDrugController.class));
     }
 
     /** @param operation the name of the handler method, which only one of the controllers has */
@@ -72,11 +71,6 @@ final class PrescribingPage {
 
     String addNote(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return send("addNote", request, response);
-    }
-
-    /** The retired full-page editor puts its cursor on a card. */
-    String editCard(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return send("editCard", request, response);
     }
 
     String deleteCard(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -123,10 +117,6 @@ final class PrescribingPage {
         return send("saveCards", request, response);
     }
 
-    String previewQuantity(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return send("previewQuantity", request, response);
-    }
-
     String listPreviousInstructions(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return send("listPreviousInstructions", request, response);
     }
@@ -137,11 +127,6 @@ final class PrescribingPage {
 
     String searchSpecialInstructions(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return send("searchSpecialInstructions", request, response);
-    }
-
-    /** What an open form of the retired full-page editor sends. */
-    String answerForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return send("answerForm", request, response);
     }
 
     String updateLongTermStatus(HttpServletRequest request, HttpServletResponse response) throws Exception {

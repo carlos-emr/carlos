@@ -75,7 +75,7 @@ All others of this line:
 All `billing-bc-*`, `authz-bc-billing`, `authz-read-*`, `get-reject-*`; `flowsheet-*`, `health-tracker`, `diagnosis-flowsheet`; `contact-editor`, `contact-shared-directory`, `phone-numbers`; `admin-manage-sites`, `clinic-address-admin`, `clinic-demo-name`; `referral-labels`, `consultation-*`, `measurement-*`, `echart-*`, `patient-photo-upload`, `pregnancy-lifecycle`, `episode-coding`; `appointment-patient-typeahead`, `schedule-quick-search-appointment`; all `*tickler*`.
 
 ## Decisions of the owner
-- Shall the older bill correction of BC go away (#4695)? Proposal: yes.
+- Older bill correction of BC (`DEF-234` / `#4695`): **retired** on `claude/fervent-wozniak-c3t9dk` (`2ad51a862a` merge); `AdjustBill*`, `BillStatus*`, and BC `WcbCorrection*` stay intact.
 - Filed for the release: #7952, a bill can be stored with the wrong fee.
 
 ## Traps

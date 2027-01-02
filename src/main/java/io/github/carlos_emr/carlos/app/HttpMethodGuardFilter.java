@@ -319,7 +319,6 @@ public class HttpMethodGuardFilter implements Filter {
             "billingsettings.jsp",
             "demographicmergerecord.jsp",
             // Billing forms
-            "billingcorrection.jsp",
             "billingcorrectionsubmit.jsp",
             "billingonfavourite.jsp",
             "addeditservicecode.jsp",

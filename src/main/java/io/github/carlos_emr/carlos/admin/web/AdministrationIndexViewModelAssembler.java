@@ -214,7 +214,6 @@ public class AdministrationIndexViewModelAssembler {
                 billRegionOn,
                 "yes".equalsIgnoreCase(props.getProperty("BC_BILLING_CODE_MANAGEMENT", "")),
                 "true".equalsIgnoreCase(props.getProperty("moh_file_management_enabled", "false")),
-                "true".equalsIgnoreCase(props.getProperty("mcedt.mailbox.enabled", "false")),
                 "true".equalsIgnoreCase(props.getProperty("rma_enabled", "false")),
                 canReadAdmin,
                 "yes".equalsIgnoreCase(props.getProperty("OLD_LAB_UPLOAD", "false")),

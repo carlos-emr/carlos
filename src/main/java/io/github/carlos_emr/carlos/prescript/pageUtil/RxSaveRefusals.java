@@ -32,22 +32,18 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.ResourceBundle;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 /**
  * The answers to a prescription edit or save that was refused, or whose outcome is not known. The cards
- * of the prescribing pages read them as JSON; the full-page form shows them as a page.
+ * of the prescribing pages read them as JSON.
  */
 final class RxSaveRefusals {
 
@@ -86,26 +82,6 @@ final class RxSaveRefusals {
         if (saved && sameContent && acknowledged != null && !acknowledged.isEmpty()) answer.put("draftRevisions", acknowledged);
         response.setContentType("application/json");
         OBJECT_MAPPER.writeValue(response.getWriter(), answer);
-    }
-
-    /** Shows the text of a message key as the page of a refused full-page form, with a way back to the patient. */
-    static void reportLegacyRecovery(HttpServletRequest request, HttpServletResponse response,
-            String messageKey) throws IOException {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
-        response.setContentType("text/html;charset=UTF-8");
-        var messages = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
-        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
-        // A missing or conflicting identifier cannot safely lead back to a patient pad.
-        String back = "";
-        if (patient > 0) {
-            String link = request.getContextPath() + CarlosRxFilter.route(request, "/rx/choosePatient", "/carlosrx/prescribe") + "?demographicNo=" + patient;
-            back = "<a href=\"" + SafeEncode.forHtmlAttribute(link) + "\">"
-                    + SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
-                    + "</a>";
-        }
-        response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
-                + SafeEncode.forHtmlContent(messages.getString(messageKey))
-                + "</p>" + back + "</body></html>");
     }
 
     /** Refuses a dose range whose minimum is above its maximum. */

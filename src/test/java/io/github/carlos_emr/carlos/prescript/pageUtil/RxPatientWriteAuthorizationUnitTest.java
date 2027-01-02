@@ -154,7 +154,6 @@ class RxPatientWriteAuthorizationUnitTest {
                 "page.add", "page.remove", "page.parseInstructions", "page.updateQuantity",
                 "page.updateSpecialInstruction", "page.updateProperty", "page.saveCustomName",
                 "page.changeToCustomDrug", "page.saveCards", "page.updateLongTermStatus",
-                "page.answerForm", "page.previewQuantity",
                 "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards",
                 "addFavorite.card", "addFavorite.savedDrug", "favorite.stage", "favorite.stageInCarlosRx",
                 "chooseDrug",
@@ -389,7 +388,7 @@ class RxPatientWriteAuthorizationUnitTest {
     static Stream<Arguments> readPaths() {
         List<String> reads = List.of("printed.show", "printed.showInCarlosRx", "printed.showPreview", "printed.showPreviewInCarlosRx",
                 "page.listPreviousInstructions", "page.suggestInstructions",
-                "page.showCards", "page.showPrescribingPage", "page.editCard");
+                "page.showCards", "page.showPrescribingPage");
         return reads.stream().flatMap(read -> Stream.of(
                 Arguments.of(read, "patient read"), Arguments.of(read, "record access")));
     }

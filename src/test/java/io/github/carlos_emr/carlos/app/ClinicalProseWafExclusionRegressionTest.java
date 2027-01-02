@@ -159,7 +159,6 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1105", "/carlos/tickler/EditTickler", "POST", List.of("newMessage")),
                 Arguments.of("1106", "/carlos/web/dashboard/display/(?:AssignTickler|AssignTicklerSave)", "POST",
                         List.of("messageAppend", "comments")),
-                Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
                 // One rule for each operation: none lets a name through that another operation reads.
                 Arguments.of("1108", "/carlos/(?:rx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptUpdateSpecialInstruction)",
                         "POST", List.of("specialInstruction")),

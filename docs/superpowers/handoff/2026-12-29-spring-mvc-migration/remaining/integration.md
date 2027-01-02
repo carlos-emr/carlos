@@ -35,7 +35,7 @@ None ran on either line. Those in `scripts/playwright-suite.json` for the MCEDT 
 
 ## Decisions of the owner
 
-- Retire the older MCEDT interface (DEF-255)? Proposal: yes, in a pull request of its own. May the MCEDT pages answer in Ontario only, as HRM and OLIS do? Proposal: yes.
+- The older MCEDT interface (`DEF-255`) is **retired** on `claude/fervent-wozniak-c3t9dk` (`2ad51a862a` merge); `mcedt/mailbox/` remains and Administration links directly to `/mcedt/kaimcedt`. Remaining question: may the MCEDT pages answer in Ontario only, as HRM and OLIS do? Proposal: yes.
 - `/dhir/submit` ends every submission as "not submitted", because nothing sets the session values that it needs (DEF-238). Proposal: an own issue, with a trial against the test system.
 - Translate the texts of the MCEDT mailbox, ONE ID recovery and the upload of the sign-in agreement? They are English only.
 - `.github/spotbugs/spotbugs-exclude.xml` has two dead entries (`PrintHRMReportController#execute`, `LoginResourceAction`); `docs/testing/release-2026.08-node-cases.json` may need `scripts/mcedt-service-routes.test.js`.

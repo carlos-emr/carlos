@@ -47,7 +47,6 @@ package io.github.carlos_emr.carlos.admin.web;
  * @param billRegionOn                      boolean whether {@code billregion} is ON
  * @param bcBillingCodeManagement           boolean whether {@code BC_BILLING_CODE_MANAGEMENT=yes}
  * @param mohFileManagementEnabled          boolean whether {@code moh_file_management_enabled=true}
- * @param mcedtMailboxEnabled               boolean whether {@code mcedt.mailbox.enabled=true}
  * @param rmaEnabled                        boolean whether {@code rma_enabled=true}
  * @param canSeeLabsInbox                   boolean whether Labs/Inbox section is shown
  * @param oldLabUploadEnabled               boolean whether {@code OLD_LAB_UPLOAD=yes}
@@ -125,7 +124,6 @@ public record AdministrationIndexViewModel(
         boolean billRegionOn,
         boolean bcBillingCodeManagement,
         boolean mohFileManagementEnabled,
-        boolean mcedtMailboxEnabled,
         boolean rmaEnabled,
         boolean canSeeLabsInbox,
         boolean oldLabUploadEnabled,

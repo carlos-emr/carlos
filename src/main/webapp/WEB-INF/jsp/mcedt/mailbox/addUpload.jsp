@@ -36,7 +36,7 @@
 <html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <jsp:include page="/WEB-INF/jsp/mcedt/head-includes.jsp"/>
+        <jsp:include page="/WEB-INF/jsp/mcedt/mailbox/head-includes.jsp"/>
         <carlos:stylesheet href="/mcedt/mailbox/css/mcedt.css"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <carlos:script src="/js/mcedt/addUpload.js" defer="defer"/>

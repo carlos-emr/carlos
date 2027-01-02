@@ -42,6 +42,7 @@ All checks whose names begin with `rx-`, `carlosrx-`, `allergy-`, `messenger-`, 
 - Rights in the messenger are uneven and stay as they are: marking a message as read asks for `_msg` update, so somebody who may only read gets 403 for the own inbox.
 - After #7912: a stored prevention with an unknown status that is saved unchanged becomes "given" (`PreventionRecordService#storedOutcome`).
 - `creation_date` of a tickler changes with every edit; that needs a migration.
+- The retired full-page prescription editor (`DEF-206`: `WriteScript.jsp`, `RxRetiredEditorController`, `LegacySigPreviewService`, `RxWriteScriptForm`, `RxWriteScriptViewModel*`, `writeScript.js`, `rx-legacy-sig.js`, rule `1107`) is **retired** on `claude/fervent-wozniak-c3t9dk` (`2ad51a862a` merge). `RxWriteScriptController` stays live for `/rx/` and `/carlosrx/`.
 
 ## Traps
 

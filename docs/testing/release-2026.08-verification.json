@@ -15340,28 +15340,11 @@
         "T40"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp": {
-      "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
-      "tests": [
-        "scripts/rx-input-validation.test.js",
-        "scripts/rx-card-calculation-order.test.js",
-        "scripts/rx-legacy-editor-form.test.js"
-      ],
-      "checks": [
-        "node-all",
-        "jsp-compile"
-      ],
-      "workstreams": [
-        "T05",
-        "T40"
-      ]
-    },
     "src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp": {
       "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
       "tests": [
         "scripts/rx-input-validation.test.js",
-        "scripts/rx-card-calculation-order.test.js",
-        "scripts/rx-legacy-editor-form.test.js"
+        "scripts/rx-card-calculation-order.test.js"
       ],
       "checks": [
         "node-all",
@@ -15376,8 +15359,7 @@
       "reason": "Editor tests exercise the browser controls, asynchronous calculation order, unchanged legacy doses and redisplay of structured prescription edits.",
       "tests": [
         "scripts/rx-input-validation.test.js",
-        "scripts/rx-card-calculation-order.test.js",
-        "scripts/rx-legacy-editor-form.test.js"
+        "scripts/rx-card-calculation-order.test.js"
       ],
       "checks": [
         "node-all",
@@ -21217,19 +21199,6 @@
         "T19"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateController.java": {
-      "reason": "Pins the MCEDT update queue: refusing a missing file, an unlisted resource or a lost resource list, replacing a repeated add, and after a send keeping refused/unmentioned updates queued while confirmed ones leave, with pending adds and retries surviving a concurrent or failed send.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T19",
-        "T23"
-      ]
-    },
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java": {
       "reason": "Pins the MCEDT mailbox upload carrying every byte of a large outbox file, for single and multiple uploads, and failing rather than sending an empty upload when the file is missing.",
       "tests": [
@@ -22148,19 +22117,6 @@
       ],
       "workstreams": [
         "T21"
-      ]
-    },
-    "src/main/resources/MessageResources_mcedt.properties": {
-      "reason": "MCEDT update refusal and partial-send messages exist in the bundle with the three-argument partial placeholders UpdateController supplies",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T19",
-        "T32"
       ]
     },
     "src/main/resources/applicationContext.xml": {
@@ -23861,20 +23817,6 @@
       "workstreams": [
         "T40",
         "T17"
-      ]
-    },
-    "src/main/webapp/rx/styles.css": {
-      "reason": "The legacy editor tests verify that this stylesheet keeps the five dosing labels accessible and that the JSP associates each label with its selector.",
-      "tests": [
-        "scripts/rx-legacy-editor-form.test.js"
-      ],
-      "checks": [
-        "node-all",
-        "jsp-compile"
-      ],
-      "workstreams": [
-        "T05",
-        "T40"
       ]
     },
     "src/main/webapp/share/javascript/carlos-ajax.js": {

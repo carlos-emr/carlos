@@ -99,7 +99,7 @@ public class RxWriteScriptController {
     }
 
     /** Shows the prescribing page of the patient. Old bookmarks use this address. */
-    @GetMapping(path = "/rx/writeScript", params = "!parameterValue")
+    @GetMapping("/rx/writeScript")
     public String showPrescribingPage(LoggedInInfo user, HttpServletRequest request) {
         return RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r") == null
                 ? "redirect:/rx/error.html" : searchDrugViewAssembler.prepareView(user, request, false);

@@ -12,7 +12,7 @@ None of them stops the work. Each has a proposal; until there is an answer, the 
 2. May `debian/carlos-ctl.pin` point at a version with carlos-ctl#64? Then `Login2Action`, the last old name, can go.
 3. About 470 public eForms open OSCAR 19 pages that CARLOS never answered (DEF-106, DEF-139). Proposal: answer the ones whose parameters fit through `LegacyPageRedirectFilter`, GET only; an issue of its own.
 4. The 18 old preference pages without a link and four addresses with them go.
-5. The older MCEDT interface has silently lost added files since 2019 (DEF-255). Proposal: retire it after the merge. MCEDT pages for Ontario only?
+5. The older MCEDT interface (DEF-255) is **retired** on this branch (Administration now links unconditionally to `/mcedt/kaimcedt`). Remaining question: MCEDT pages for Ontario only?
 6. About 40 repaired translations need a native speaker; 85 Portuguese keys carry the text of a neighbour. HTML entities stand in the texts for pl, es, fr and pt_BR.
 7. Spring 7.0.12 and Tomcat 11.0.30 are out. A repair of the older inbox on `main` (c413227920) is missing from `release/2026.08`; DEF-066 is lost there on a promotion as well.
 8. `CLAUDE.md` still describes the filter that goes (proposed text: `notes/filter-out.md`), and names `method=testConnection` (now `POST /admin/TestFaxConnection`) and `method=renewNoteLock` (now `/CaseManagementEntryRenewNoteLock`).
@@ -32,8 +32,8 @@ None of them stops the work. Each has a proposal; until there is an answer, the 
 | DEF-141 | A chronic disease report counts readings where its title says patients | Count patients, each once with the last reading |
 | DEF-143 | Is the classic chart still offered? | Ask first; it needs work in a page that few use |
 | DEF-173 | What does a remittance without bills show? (#7019) | Zero |
-| DEF-206 | The retired prescription editor (3,700 lines) is still there | Remove it in a pull request of its own |
-| DEF-234 | The older bill correction of British Columbia (#4695) | Remove it |
+| DEF-206 | The retired prescription editor (3,700 lines) is still there | **Done** (`2ad51a862a` merge): retired on `claude/fervent-wozniak-c3t9dk` |
+| DEF-234 | The older bill correction of British Columbia (#4695) | **Done** (`2ad51a862a` merge): retired on `claude/fervent-wozniak-c3t9dk` |
 | DEF-238 | "Save & Submit" of an immunization to the provincial registry always ends as not submitted | Connect it to the new ONE ID sign-in, as an issue with a trial; hide the button until then |
 | DEF-275 | A form of up to 50 MiB is held in memory | Larger than 1 MiB into a file, deleted at the end of the request |
 | DEF-299 | A preference that is stored twice shows one row and saves the other | See the note of the administration |

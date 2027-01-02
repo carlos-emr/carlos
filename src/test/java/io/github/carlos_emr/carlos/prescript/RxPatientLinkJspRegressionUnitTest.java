@@ -616,9 +616,6 @@ class RxPatientLinkJspRegressionUnitTest {
     @Test
     @DisplayName("should keep programmatic Rx navigations on the page's patient")
     void shouldNamePatient_onProgrammaticNavigations() throws IOException {
-        assertThat(read("rx/WriteScript.jsp"))
-                .doesNotContain("<c:redirect url=\"/rx/searchDrug\"/>")
-                .contains("/rx/searchDrug?demographicNo=${carlos:forUriComponent(writeScriptView.demographicNo)}");
         String sideMenuAssembler = readFile(PRESCRIPT_PAGE_UTIL.resolve("RxSideMenuViewModelAssembler.java"));
         String favourites = read("rx/SideLinksEditFavorites2.jsp");
         // "Edit" opens the read-only ViewEditFavorites2 gate, not the POST-only favourite write (#3908).
@@ -632,19 +629,6 @@ class RxPatientLinkJspRegressionUnitTest {
         // An iframe src assignment is not tagged by rx-patient-context.js (medication history modal).
         assertThat(readJs("rx/searchDrug.js")).contains(
                 "this.waitifrm.setAttribute('src', window.RxPatientContext.withPatient(displaySRC + '?randomId=' + encodeURIComponent(randomId)));");
-    }
-
-    @Test
-    @DisplayName("legacy favorite forms submit the rendered card key instead of its movable position")
-    void shouldSubmitStableKey_whenFavoritingLegacyStagedCard() throws IOException {
-        assertThat(read("rx/WriteScript.jsp"))
-                .contains("name=\"randomId\" value=\"\"")
-                .contains("data-row-id=\"${carlos:forHtmlAttribute(rx.randomId)}\"")
-                .contains("data-on-click=\"rx-write.add-favorite\"")
-                .doesNotContain("addFavorite('${loopStatus.index}'");
-        assertThat(readJs("rx/writeScript.js"))
-                .contains("addFavorite(control.dataset.rowId, control.dataset.drugName || '');")
-                .contains("values.set('randomId', randomId);");
     }
 
     @Test

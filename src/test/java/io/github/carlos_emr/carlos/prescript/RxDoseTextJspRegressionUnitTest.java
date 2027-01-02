@@ -38,7 +38,6 @@ class RxDoseTextJspRegressionUnitTest {
     private static final Path CARLOSRX_EDIT_FAVORITES = WEBAPP.resolve("WEB-INF/jsp/carlosrx/EditFavorites2.jsp");
     private static final Path COPY_FAVORITES = WEBAPP.resolve("WEB-INF/jsp/rx/CopyFavorites2.jsp");
     private static final Path CARLOSRX_COPY_FAVORITES = WEBAPP.resolve("WEB-INF/jsp/carlosrx/CopyFavorites2.jsp");
-    private static final Path WRITE_SCRIPT = WEBAPP.resolve("WEB-INF/jsp/rx/WriteScript.jsp");
     private static final Path PREVENTION_REVIEW = WEBAPP.resolve("WEB-INF/jsp/prevention/review.jsp");
     private static final Path EDIT_FAVORITES_ASSEMBLER = Path.of(
             "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxEditFavoritesViewModelAssembler.java");
@@ -48,10 +47,6 @@ class RxDoseTextJspRegressionUnitTest {
             "src/main/java/io/github/carlos_emr/carlos/prescript/web/CopyFavoritesViewModelAssembler.java");
     private static final Path COPY_FAVORITES_VIEW_MODEL = Path.of(
             "src/main/java/io/github/carlos_emr/carlos/prescript/web/CopyFavoritesViewModel.java");
-    private static final Path WRITE_SCRIPT_ASSEMBLER = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptViewModelAssembler.java");
-    private static final Path WRITE_SCRIPT_VIEW_MODEL = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptViewModel.java");
 
     /** {@code <%= anything.getTakeMin() %>}: the float getter printed with nothing around it. */
     private static final Pattern RAW_SCRIPTLET_DOSE =
@@ -68,8 +63,6 @@ class RxDoseTextJspRegressionUnitTest {
      * {@code getTakeMinString()}/{@code getTakeMaxString()} (each verified by a dedicated test below).
      */
     private static final Set<String> TEXT_TYPED = Set.of(
-            "WEB-INF/jsp/rx/WriteScript.jsp: ${writeScriptView.takeMin}",
-            "WEB-INF/jsp/rx/WriteScript.jsp: ${writeScriptView.takeMax}",
             "WEB-INF/jsp/rx/CopyFavorites2.jsp: ${fav.takeMin}",
             "WEB-INF/jsp/rx/CopyFavorites2.jsp: ${fav.takeMax}",
             "WEB-INF/jsp/carlosrx/CopyFavorites2.jsp: ${fav.takeMin}",
@@ -131,24 +124,6 @@ class RxDoseTextJspRegressionUnitTest {
                 .doesNotContain("getDoseQuantity().getValue().toString()")
                 .contains("return DoseText.of(i.getDoseQuantity().getValue());");
         assertThat(jsp).contains("<carlos:encode value=\"${imm.doseQty}\"/>");
-    }
-
-    @Test
-    @DisplayName("should fill the legacy editor's text-typed take fields from the dose text")
-    void shouldFillTextTypedTakeFields_fromDoseTextInWriteScript() throws IOException {
-        // The exemption above holds only while the view model is filled from the dose text.
-        String assembler = Files.readString(WRITE_SCRIPT_ASSEMBLER, StandardCharsets.UTF_8);
-        String viewModel = Files.readString(WRITE_SCRIPT_VIEW_MODEL, StandardCharsets.UTF_8);
-        String jsp = page(WRITE_SCRIPT);
-
-        assertThat(assembler)
-                .contains("thisForm.setTakeMin(rx.getTakeMinString());")
-                .contains("thisForm.setTakeMax(rx.getTakeMaxString());");
-        assertThat(viewModel).contains("String takeMin,", "String takeMax,");
-        assertThat(jsp)
-                .doesNotContain("getTakeMin()", "getTakeMax()")
-                .contains("value=\"${carlos:forHtmlAttribute(writeScriptView.takeMin)}\"")
-                .contains("value=\"${carlos:forHtmlAttribute(writeScriptView.takeMax)}\"");
     }
 
     @Test

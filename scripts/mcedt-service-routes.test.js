@@ -12,7 +12,7 @@ const { mayAskTheMinistry } = require('./lib/mcedt-service-routes');
 test('an address that sends to the Ministry or reads from it is caught', () => {
   for (const address of ['/mcedt/uploadAndSubmitToMcedt', '/mcedt/autoUploadToMcedt', '/mcedt/autoUploadSubmitToMcedt',
     '/mcedt/kaiautodl', '/mcedt/kaiautodlDownload', '/mcedt/downloadList', '/mcedt/downloadSelected', '/mcedt/sentList',
-    '/mcedt/sentDelete', '/mcedt/reSubmit', '/mcedt/resourceInfo', '/mcedt/mcedt']) {
+    '/mcedt/sentDelete', '/mcedt/reSubmit', '/mcedt/resourceInfo']) {
     assert.equal(mayAskTheMinistry(address), true, address);
     assert.equal(mayAskTheMinistry(`/carlos${address}`), true, `/carlos${address}`);
   }

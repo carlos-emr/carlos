@@ -10,7 +10,7 @@ Read [HANDOVER.md](../HANDOVER.md) first. Follow section 3 in order. This note u
 
 At 23:58 UTC on 31 December 2026 the last code commit was `aaa2ce5ee0`. GitHub reported 3 successful checks, 24 queued including DCO and 8 skipped by GitHub. The earlier MariaDB run on `488432bfa2` was cancelled. There was no current SonarCloud result. The documentation push will trigger new checks. Look up the live head, read the check runs and annotations, and fix any failures.
 
-**Latest pushed head (2 January 2027):** `b917befae` (`b917befaeceeffb5a67e00aa0ac8f5687eb930e8`, `w7-encounter` merge + W4/W6 CI repairs) pushed, DCO [`#issuecomment-8297742971`](https://github.com/carlos-emr/carlos/pull/7678#issuecomment-8297742971), helper branch deleted. Legacy JSP form retirement is currently in progress locally on top of `b917befae`.
+**Latest pushed head (2 January 2027):** `56a8aef8e` (`56a8aef8e3dd426416da878cbd491de597dd20f1`, legacy JSP form retirement) pushed, DCO [`#issuecomment-8299363620`](https://github.com/carlos-emr/carlos/pull/7678#issuecomment-8299363620). Currently integrating Helper A (`2ad51a862a`, tier-1 UI retirements `DEF-206`/`DEF-234`/`DEF-255`), Helper B (`478d334fd`, `isNewONbilling=false` + classic-inbox shell), and Helper C (`4e3cb027f`, micro-JS collapse) prior to unified verification and push.
 
 ```sh
 gh api "repos/carlos-emr/carlos/commits/$(git rev-parse HEAD)/check-runs?per_page=100" --paginate --jq '.check_runs[] | [.name,.status,.conclusion,.html_url] | @tsv'

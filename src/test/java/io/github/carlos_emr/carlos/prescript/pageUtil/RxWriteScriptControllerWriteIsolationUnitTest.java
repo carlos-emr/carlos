@@ -43,15 +43,12 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.server.ResponseStatusException;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -520,102 +517,6 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLeaveTheCard_whenTheRetiredEditorSendsItsForm() throws Exception {
-        var card = draft(1, "First medication");
-        bean.clearStash();
-        bean.getStashList().add(card);
-        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("action", "updateAndPrint");
-        request.setParameter("elementId", "method_1");
-        request.setParameter("propertyValue", "Changed");
-        request.setParameter("draftRevision", card.getDraftRevision());
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        request.setParameter("calculationAck", "0");
-
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("NOT saved");
-        assertThat(card.getMethod()).isNotEqualTo("Changed");
-        verifyNoInteractions(mockRxManager);
-    }
-
-    @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-            "SAVED,true,already saved. Review", "SAVED,false,An earlier version", "PENDING,false,unresolved save"
-    })
-    void shouldReconcileRetiredSave_whenAnEarlierReceiptExists(String outcome, boolean exact, String message) throws Exception {
-        String revision = java.util.UUID.randomUUID().toString();
-        String token = RxSubmissionReceiptService.fingerprint(java.util.Map.of("1", revision));
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("action", "updateAndPrint");
-        request.setParameter("draftRevision_1", revision);
-        var pending = draft(1, "Unacknowledged");
-        pending.setPendingSubmission(token);
-        var other = draft(2, "Another submission");
-        other.setPendingSubmission("other-token");
-        bean.getStashList().add(pending);
-        bean.getStashList().add(other);
-        var receipt = new RxSubmissionReceiptService.Receipt(17, outcome);
-        when(receipts.find("999998", DEMOGRAPHIC_NO, token)).thenReturn(receipt);
-        when(receipts.storedContent(eq("999998"), eq(DEMOGRAPHIC_NO), eq(receipt), anyString())).thenReturn(exact);
-
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains(message);
-        if ("SAVED".equals(outcome)) {
-            assertThat(bean.getStash()).containsExactly(stagedCard, other);
-            verify(stagedCard, org.mockito.Mockito.only()).getPendingSubmission();
-        } else {
-            assertThat(bean.getStash()).containsExactly(stagedCard, pending, other);
-            verifyNoInteractions(stagedCard);
-        }
-        verifyNoInteractions(mockRxManager);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldReportUnknownOutcome_whenRetiredSaveLacksPatientOrRevision(boolean withPatient) throws Exception {
-        request.setParameter("action", "updateAndPrint");
-        if (withPatient) request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        else request.setParameter("draftRevision_1", java.util.UUID.randomUUID().toString());
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("could not confirm");
-        if (withPatient) assertThat(response.getContentAsString()).contains("/rx/choosePatient?demographicNo=" + DEMOGRAPHIC_NO);
-        else assertThat(response.getContentAsString()).doesNotContain("href=");
-        verifyNoInteractions(stagedCard, mockRxManager, receipts);
-    }
-
-    @Test
-    void shouldRefuseTheRetiredForm_whenItNamesNoAction() {
-        assertThatThrownBy(() -> page.answerForm(request, response)).isInstanceOfSatisfying(ResponseStatusException.class,
-                refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        verifyNoInteractions(stagedCard, mockRxManager);
-    }
-
-    @Test
-    void shouldRefuseTheRetiredForm_whenItNamesTwoActions() throws Exception {
-        request.setParameter("action", "updateQty", "updateAndPrint");
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("NOT saved");
-        verifyNoInteractions(stagedCard, mockRxManager);
-    }
-
-    /** The handler's own check. By its address, GET leads to another handler, which shows the prescribing page. */
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectRetiredEditorBeforeRecovery_whenMethodIsNotPost(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("action", "update");
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(stagedCard, mockRxManager);
-    }
-
-    @Test
     void shouldLeadToTheErrorPage_whenNamedWorkspaceIsMissing() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("GET");
@@ -674,7 +575,6 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({
             "GET,updateLongTermStatus", "HEAD,updateLongTermStatus", "GET,saveCustomName", "GET,addNote",
             "GET,addCustomDrug", "GET,changeToCustomDrug", "GET,addDrug", "GET,parseInstructions", "GET,updateQuantity",
-            "GET,previewQuantity", "HEAD,previewQuantity",
             "GET,add", "HEAD,add", "GET,remove", "HEAD,remove", "GET,deleteCard", "GET,clearCards",
             "GET,listPreviousInstructions", "HEAD,listPreviousInstructions",
             "GET,updateSpecialInstruction", "HEAD,updateProperty"})
@@ -761,7 +661,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"add", "remove", "saveCustomName", "addNote", "addCustomDrug",
-            "changeToCustomDrug", "addDrug", "parseInstructions", "updateQuantity", "previewQuantity",
+            "changeToCustomDrug", "addDrug", "parseInstructions", "updateQuantity",
             "updateLongTermStatus", "updateSpecialInstruction", "updateProperty", "saveCards"})
     @DisplayName("should return an AJAX failure when the named patient has no workspace")
     void shouldRejectAjaxMutation_whenPatientWorkspaceIsMissing(String operation) throws Exception {

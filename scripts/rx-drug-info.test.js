@@ -9,7 +9,6 @@ const vm = require('node:vm');
 for (const [label, scriptPath] of [
   ['StaticScript2.jsp', '../src/main/webapp/js/staticScript.js'],
   ['ViewScript2.jsp', '../src/main/webapp/js/rx/viewScript.js'],
-  ['WriteScript.jsp', '../src/main/webapp/js/rx/writeScript.js'],
 ]) {
   const script = fs.readFileSync(path.join(__dirname, scriptPath), 'utf8');
   const source = script.match(/function showDrugInfo\([^]*?\n    \}/)?.[0];
