@@ -69,7 +69,6 @@ public final class AntenatalRiskConfigService {
     private static final Logger logger = MiscUtils.getLogger();
 
     static final String FILE_NAME = AntenatalConfigLocation.RISK_FILE_NAME;
-    public static final String CHECKLIST_FILE_NAME = "desantenatalplannerchecklist_99_12.xml";
     static final int MAX_XML_BYTES = 1024 * 1024;
 
     private static final String ENTRY_ELEMENT = "entry";
@@ -128,7 +127,7 @@ public final class AntenatalRiskConfigService {
         if (!"checklist".equals(document.getDocumentElement().getTagName())) {
             throw new InvalidConfigurationException("Expected an antenatal checklist.");
         }
-        Path target = AntenatalConfigLocation.configuredPath(CHECKLIST_FILE_NAME);
+        Path target = AntenatalConfigLocation.configuredPath(AntenatalConfigLocation.CHECKLIST_FILE_NAME);
         new AntenatalRiskConfigService(target).store(document, false);
     }
 

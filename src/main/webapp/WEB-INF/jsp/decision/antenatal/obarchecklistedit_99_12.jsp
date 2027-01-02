@@ -67,7 +67,7 @@
 <form name="checklistedit" action="<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12"
       method="POST">
     <%
-        String checklistName = AntenatalRiskConfigService.CHECKLIST_FILE_NAME;
+        String checklistName = AntenatalConfigLocation.CHECKLIST_FILE_NAME;
         String saveError = null;
         String submittedChecklist = null;
         if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {

@@ -56,7 +56,7 @@ class AntenatalPlannerUnitTest extends io.github.carlos_emr.carlos.test.unit.Car
         AntenatalPlanner.apply(row, risks);
         risks.setProperty("finalEDB", row.edb());
         String html = new DesAntenatalPlannerChecklist_99_12().doStuff(
-                folder.resolve("desantenatalplannerchecklist_99_12.xml").toUri().toString(), risks);
+                folder.resolve(AntenatalConfigLocation.CHECKLIST_FILE_NAME).toUri().toString(), risks);
         assertThat(html).contains("checklist_cl12r8d", "checklist_cl12r2d", "checklist_cl12r98d")
                 .doesNotContain("checklist_cl12r9d", "checklist_cl12r97d", "checklist_cl12r99d");
     }
