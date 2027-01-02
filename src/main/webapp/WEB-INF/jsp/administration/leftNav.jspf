@@ -159,12 +159,7 @@
 								<li><a href="#" class="xlink" rel="${ctx}/billing/CA/ON/moveMOHFiles"><fmt:message key="admin.admin.viewMOHFiles"/></a></li>
 							</c:if>
 						</c:if>
-						<c:if test="${not page.mcedtMailboxEnabled}">
-							<li><a href="#" class="xlink" rel="${ctx}/mcedt/mcedt"><fmt:message key="admin.admin.mcedt"/></a></li>
-						</c:if>
-						<c:if test="${page.mcedtMailboxEnabled}">
-							<li><a href="#" class="xlink" rel="${ctx}/mcedt/kaimcedt"><fmt:message key="admin.admin.mcedt.mailbox"/></a></li>
-						</c:if>
+						<li><a href="#" class="xlink" rel="${ctx}/mcedt/kaimcedt"><fmt:message key="admin.admin.mcedt.mailbox"/></a></li>
 						<c:if test="${page.canReadBilling}">
 							<li><a href="#" class="xlink" rel="${ctx}/billing/CA/ON/ViewGenRA"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
 							<li><a href="#" class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingONStatus"><fmt:message key="admin.admin.invoiceRpts"/></a></li>

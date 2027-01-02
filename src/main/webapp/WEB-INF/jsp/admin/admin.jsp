@@ -156,7 +156,7 @@
                     <c:if test="${page.canReadBilling}">
                         <li><a href="${pageContext.request.contextPath}/billing/CA/ON/ViewGenRA" data-on-click="open-window" data-window="groupno" data-window-size="900x600"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
                     </c:if>
-                    <li><a href="${pageContext.request.contextPath}/mcedt/mcedt" data-on-click="open-window" data-window="groupno" data-window-size="1000x800"><fmt:message key="admin.admin.mcedt"/></a></li>
+                    <li><a href="${pageContext.request.contextPath}/mcedt/kaimcedt" data-on-click="open-window" data-window="groupno" data-window-size="1000x800"><fmt:message key="admin.admin.mcedt.mailbox"/></a></li>
                     <c:if test="${page.canReadBilling}">
                         <li><a href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONStatus" data-on-click="open-window" data-window="groupno" data-window-size="1000x800"><fmt:message key="admin.admin.invoiceRpts"/></a></li>
                         <li><a href="${pageContext.request.contextPath}/billing/CA/ON/endYearStatement" data-on-click="open-window" data-window="groupno" data-window-size="1000x700"><fmt:message key="admin.admin.endYearStatement"/></a></li>

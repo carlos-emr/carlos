@@ -331,7 +331,7 @@ class PageExceptionResolverUnitTest {
     @ValueSource(booleans = {false, true})
     @DisplayName("should answer an unknown mailbox resource with 400, also when another exception is around it")
     void shouldAnswerBadRequest_forUnknownMailboxResource(boolean inside) throws Exception {
-        String address = "/mcedt/info";
+        String address = "/mcedt/resourceInfo";
         Exception known = new McedtResourceIdException();
         try (PageServletFixture mailbox = throwing(PageRoutes.of(address), inside ? new RuntimeException(known) : known)) {
             MockHttpServletResponse response = mailbox.send(mailbox.signedIn("GET", address));
@@ -345,7 +345,7 @@ class PageExceptionResolverUnitTest {
     @Test
     @DisplayName("should cut a file off, and log the unknown mailbox resource once, when a part of it has left")
     void shouldCutFileOff_forUnknownMailboxResourceHalfWay() throws Exception {
-        String address = "/mcedt/info";
+        String address = "/mcedt/resourceInfo";
         try (PageServletFixture mailbox = throwing(PageRoutes.of(address), new McedtResourceIdException())) {
             MockHttpServletResponse response = new MockHttpServletResponse();
             response.setContentType("application/pdf");

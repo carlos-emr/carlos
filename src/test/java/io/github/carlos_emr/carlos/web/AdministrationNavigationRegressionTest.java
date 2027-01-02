@@ -112,6 +112,18 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Administration navigation should link only to the MCEDT Mailbox route")
+    void shouldLinkOnlyMcedtMailbox_inAdministrationNavigation() throws IOException {
+        for (Path navFile : ADMIN_NAV_FILES) {
+            assertThat(Files.readString(navFile))
+                    .as("%s must link to /mcedt/kaimcedt without the retired /mcedt/mcedt toggle", navFile)
+                    .contains("/mcedt/kaimcedt")
+                    .doesNotContain("/mcedt/mcedt")
+                    .doesNotContain("mcedtMailboxEnabled");
+        }
+    }
+
+    @Test
     @DisplayName("Lab forwarding link should require lab write privilege")
     void shouldRequireLabWritePrivilege_forLabForwardingLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {

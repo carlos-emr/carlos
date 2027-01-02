@@ -91,8 +91,7 @@ class McedtResourceIdUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0} {1}")
-    @CsvSource({"POST, /mcedt/mcedtDelete", "POST, /mcedt/mcedtSubmit", "POST, /mcedt/mcedtDownload",
-            "GET, /mcedt/info", "GET, /mcedt/update", "GET, /mcedt/resourceInfo", "POST, /mcedt/sentDelete",
+    @CsvSource({"GET, /mcedt/resourceInfo", "POST, /mcedt/sentDelete",
             "POST, /mcedt/reSubmit", "POST, /mcedt/downloadSelected"})
     @DisplayName("should answer 400 without a page, and log only the exception type")
     void shouldAnswerBadRequest_whenAPostedIdIsNotAWholeNumber(String httpMethod, String address)

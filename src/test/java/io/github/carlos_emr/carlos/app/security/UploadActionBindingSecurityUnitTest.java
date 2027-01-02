@@ -156,8 +156,6 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsUploadController.java",
                 // Raw Base64/request-stream signature upload; validates its generated temp path.
                 "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUploadController.java",
-                // Sends files that were uploaded before; the upload itself is in the mailbox package.
-                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UploadController.java",
                 // Sends the files of the outbox to the Ministry; it receives none.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
