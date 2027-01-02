@@ -57,6 +57,20 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Sigstore's Rekor log verification key, pinned by rekor-trusted-roots.json.
+# https://github.com/sigstore/root-signing/blob/15b74e33246ce844e6d6cd03bb1dc8c3e4886969/targets/rekor.pub
+[[annotations]]
+path = "ci/cleanroom/trust-roots/rekor-pubkey.pem"
+SPDX-FileCopyrightText = "2021 The Sigstore Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# The CI timestamp verifier uses the single DigiCert Trusted Root G4 certificate.
+# https://cacerts.digicert.com/DigiCertTrustedRootG4.crt
+[[annotations]]
+path = "ci/cleanroom/trust-roots/tsa-root-ca.pem"
+SPDX-FileCopyrightText = "DigiCert, Inc."
+SPDX-License-Identifier = "LicenseRef-DigiCert-Root-Certificates"
+
 # The @svgr/plugin-svgo 8.1.0 runtime and MIT licence are unchanged from upstream.
 # The local package.json records the runtime checksum and omits the unused deepmerge dependency.
 [[annotations]]
