@@ -179,7 +179,13 @@ public final class HRMReportAccess {
         if (user == null || !security.hasPrivilege(user, HRM, SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
-        requireReport(security, linkDao, user, hrmDocumentId);
+        // Read the routing once so the read and write checks use exactly the same patients.
+        for (Integer patient : patients(linkDao.findByHrmDocumentId(hrmDocumentId))) {
+            if (!mayReadPatient(security, user, patient)
+                    || !security.hasPrivilege(user, HRM, SecurityInfoManager.WRITE, patient.toString())) {
+                throw denied();
+            }
+        }
     }
 
     /**

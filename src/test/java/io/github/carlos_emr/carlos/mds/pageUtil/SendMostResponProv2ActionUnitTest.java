@@ -308,6 +308,7 @@ class SendMostResponProv2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(43))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("43"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), eq("43"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), eq("43"))).thenReturn(true);
         when(reportLinks.findByHrmDocumentId(77)).thenReturn(
                 "no-patient".equals(filedTo) ? List.of() : List.of(reportLink(43)));
 

@@ -66,6 +66,7 @@ class ViewAddRxComment2ActionUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
@@ -227,6 +228,15 @@ class ViewAddRxComment2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
+    }
+
+    @Test
+    void shouldRefuseAPrescriberComment_whenPatientChartIsLocked() {
+        request.setParameter("comment", "Take with food");
+        when(prescriptionDao.find(SCRIPT_NO)).thenReturn(prescription(PROVIDER_NO));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThatThrownBy(() -> new ViewAddRxComment2Action().execute()).isInstanceOf(SecurityException.class);
+        verify(prescriptionDao, never()).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
     }
 
     private static Prescription prescription(String providerNo) {

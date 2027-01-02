@@ -151,7 +151,10 @@ if (require.main === module && process.env.CARLOS_DISPOSABLE_HOST === 'true'
     context.on('page', page => wireStrictPage(page, 'error-sanitization-page', recorder, { baseline: [] }));
     const loginPage = await login(context, config, recorder);
     cancellation?.throwIfCancelled();
-    const token = await loginPage.locator('input[name="CSRF-TOKEN"]').first().inputValue();
+    const token = await loginPage.evaluate(async () => {
+      await window.csrfTokenReady;
+      return Array.from(document.querySelectorAll('input[name="CSRF-TOKEN"]')).find(input => input.value)?.value;
+    });
     assert(token, 'Prescription refusal checks require a CSRF token');
     await loginPage.close();
     cancellation?.throwIfCancelled();

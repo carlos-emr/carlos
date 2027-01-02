@@ -133,6 +133,7 @@ class PrescriptionSignatureStampServiceUnitTest {
 
         // By default the caller may write the persisted prescription's own patient.
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), anyString())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), anyInt())).thenReturn(true);
 
         service = new PrescriptionSignatureStampService(digitalSignatureManager, prescriptionManager, prescriptionDao,
                 securityInfoManager);
@@ -292,6 +293,13 @@ class PrescriptionSignatureStampServiceUnitTest {
 
         assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
         verifyNoInteractions(digitalSignatureManager, prescriptionManager);
+    }
+
+    @Test
+    void shouldNotApplyStamp_whenPatientChartIsLocked() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThat(service.applyStampToScript(loggedInInfo, bean, SCRIPT_ID)).isNull();
+        org.mockito.Mockito.verifyNoInteractions(digitalSignatureManager);
     }
 
     @Test

@@ -462,6 +462,7 @@ class SoapEndpointUnitTest {
 
     @Test
     void shouldExplainInvalidMeasurements_withoutExposingUnexpectedErrors() throws Exception {
+        caller.setLoggedInProvider(new io.github.carlos_emr.carlos.commn.model.Provider("123"));
         var service = new MeasurementWs();
         var policy = grant(service, "_measurement", "w");
         when(policy.hasPrivilege(caller, "_measurement", "w", "123")).thenReturn(true);
@@ -473,6 +474,8 @@ class SoapEndpointUnitTest {
                 </arg0></ws:addMeasurement>
                 """;
         assertFault(MeasurementWs.class, service, payload.formatted("2026-01-02T00:00:00Z", "1234567"),
+                "Server", "Invalid measurement providerNo");
+        assertFault(MeasurementWs.class, service, payload.formatted("2026-01-02T00:00:00Z", "456"),
                 "Server", "Invalid measurement providerNo");
         assertFault(MeasurementWs.class, service, payload.formatted("0900-01-02T00:00:00Z", "123"),
                 "Server", "Timestamp is outside the supported database DATETIME range");

@@ -166,6 +166,15 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(chartOpen);
         when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(PATIENT))).thenReturn(true);
         when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(user, "_hrm", "w", String.valueOf(PATIENT))).thenReturn(true);
+    }
+
+    @Test
+    void shouldRefuseWrite_whenPatientGrantsOnlyReadAccess() {
+        filedToPatient(true);
+        when(security.hasPrivilege(user, "_hrm", "w", String.valueOf(PATIENT))).thenReturn(false);
+        assertThatThrownBy(() -> HRMReportAccess.requireWrite(security, patientLinks, user, REPORT))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Nested
@@ -491,6 +500,7 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
             when(security.isAllowedAccessToPatientRecord(user, OTHER_PATIENT)).thenReturn(true);
             when(security.hasPrivilege(user, "_demographic", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
             when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(OTHER_PATIENT))).thenReturn(true);
+            when(security.hasPrivilege(user, "_hrm", "w", String.valueOf(OTHER_PATIENT))).thenReturn(true);
         }
 
         @Test

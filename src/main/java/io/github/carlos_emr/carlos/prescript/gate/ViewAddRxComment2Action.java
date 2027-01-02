@@ -100,7 +100,8 @@ public final class ViewAddRxComment2Action extends ActionSupport {
         String loggedInProvider = loggedInInfo.getLoggedInProviderNo();
         // Additional Notes are rendered beneath the persisted prescriber's signature. Patient-level
         // _rx write alone must not let a covering provider alter somebody else's signed document.
-        if (!Objects.equals(loggedInProvider, prescription.getProviderNo())
+        if (loggedInProvider == null || !Objects.equals(loggedInProvider, prescription.getProviderNo())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, prescription.getDemographicId())
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE,
                         String.valueOf(prescription.getDemographicId()))) {
             throw new SecurityException("missing required sec object (_rx)");
