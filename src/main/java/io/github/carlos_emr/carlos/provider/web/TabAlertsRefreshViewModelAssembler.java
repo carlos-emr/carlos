@@ -25,8 +25,8 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  *
- * Modifications by CARLOS Contributors, 2026: derived from WEB-INF/jsp/provider/tabAlertsRefresh.jsp,
- * LabTag.java, MsgNewMessageTag.java, TicklerTag.java, ConsultTag.java, and ScratchTag.java.
+ * Modifications by CARLOS Contributors, 2026: derived from WEB-INF/jsp/provider/tabAlertsRefresh.jsp
+ * and ScratchTag.java (the former alert tag handlers have been removed).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.provider.web;

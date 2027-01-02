@@ -161,7 +161,7 @@ class AppointmentDaySheetJspIntegrationTest {
         when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
         ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
         when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
-        // ConsultTag resolves these beans through the servlet context.
+        // Servlet-context beans exposed for the rendered page.
         when(TAG_CONTEXT.getBean(ConsultationRequestDao.class)).thenReturn(consultations);
         when(TAG_CONTEXT.getBean(UserPropertyDAO.class)).thenReturn(userProperties);
         DemographicDao patients = mock(DemographicDao.class);
