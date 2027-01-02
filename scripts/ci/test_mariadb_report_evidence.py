@@ -249,10 +249,13 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
-    def test_bc_teleplan_requires_wcb_handoffs_in_the_physical_lane(self):
+    def test_bc_teleplan_requires_wcb_handoffs_and_corrections_in_the_physical_lane(self):
         family = 'TeleplanExportMariaDbIntegrationTest'
         suite = MODULE.BOUND_FAMILIES[family]
-        handoffs = {
+        wcb_cases = {
+            'shouldPreserveTheFirstCorrection_whenASecondClerkSavesAnOlderReport',
+            'shouldKeepCompanionUnits_whenAnotherClerkEditsTheOtherLineOfTheInvoice',
+            'shouldApplyAnAdjustmentOnlyOnce_whenReplayedWithinTheSameReportTimestamp',
             'shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage',
             'shouldHandOffOnePersistedReport_whenSaveAndBillIsRepeated',
             'shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage',
@@ -263,14 +266,14 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         h2, bc = checks['java-all'], checks['java-native-bc-flyway']
         route = h2['routedSkips'][suite]
         self.assertEqual(route['check'], bc['id'])
-        self.assertEqual(len(route['cases']), 37)
+        self.assertEqual(len(route['cases']), 40)
         self.assertEqual(h2['requiredFamilies'][family], len(route['cases']))
         destinations = {case['name'] for template in route['cases']
                         for case in template.get('destinations', [template])}
-        self.assertEqual(len(destinations), 52)
+        self.assertEqual(len(destinations), 55)
         self.assertEqual(bc['requiredFamilies'][family], len(destinations))
         self.assertEqual(MODULE.REQUIRED['bc-flyway'][family], len(destinations))
-        self.assertTrue(handoffs <= MODULE.REQUIRED_CASES[family] <= destinations)
+        self.assertTrue(wcb_cases <= MODULE.REQUIRED_CASES[family] <= destinations)
         workflow = (root / '.github/workflows/maven-project.yml').read_text()
         block = next(step for step in workflow.split('      - name: ')
                      if step.startswith('Verify BC billing, encounter and day-sheet transactions against the Flyway schema\n'))
@@ -280,10 +283,10 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.seed()
         report = self.reports / f'TEST-{suite}-bc-flyway.xml'
         original = report.read_text()
-        for name in sorted(handoffs):
+        for name in sorted(wcb_cases):
             with self.subTest(case=name):
                 self.assertIn({'name': name, 'container': ''}, route['cases'])
-                # A passing replacement keeps the total at 52 but loses one clinical outcome.
+                # A passing replacement preserves the count but loses one clinical outcome.
                 report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
                 self.assert_refused(self.invoke(), f'Required MariaDB bc-flyway cases missing: {family}: {name}')
 
