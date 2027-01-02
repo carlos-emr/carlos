@@ -303,8 +303,8 @@
         },
         'navigate': (control, event) => {
             if (event.defaultPrevented) return;
-            const target = control.dataset.href || control.dataset.url;
-            if (!target) return;
+            const target = (control.dataset.href || control.dataset.url || '').trim();
+            if (!target || target.startsWith('//')) return;
             let url;
             try {
                 url = new URL(target, window.location.origin);

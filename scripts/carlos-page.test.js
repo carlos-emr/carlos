@@ -593,8 +593,10 @@ test('navigate rejects javascript, data, protocol-relative, cross-origin, malfor
     ['js', 'javascript:window.bad=1'],
     ['data', 'data:text/html,<script>window.bad=1</script>'],
     ['proto-rel', '//evil.example/x'],
+    ['same-origin-proto-rel', '//' + new URL(base).host + '/dest-a'],
     ['cross-origin', 'https://evil.example/x'],
     ['malformed', 'http://[::1'],
+    ['whitespace', '   '],
     ['empty', ''],
   ];
   const buttons = badTargets.map(([id, target]) =>
@@ -653,11 +655,13 @@ test('close-and-refresh calls opener.refresh by default, handles missing refresh
   assert.deepEqual(problems, []);
 
   await open('<a id="open" href="/child-reload" data-on-click="open-window">Open</a>');
+  await page.evaluate(() => { window.__reloadSentinel = true; });
   const beforeReload = asked.filter((url) => url === '/page').length;
   [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
   await child.waitForLoadState();
-  await Promise.all([child.waitForEvent('close'), page.waitForLoadState('load'), child.click('#done')]);
-  await page.waitForFunction(() => document.readyState === 'complete');
+  await Promise.all([child.waitForEvent('close'), child.click('#done')]);
+  await page.waitForFunction(() => window.__reloadSentinel === undefined);
+  await page.waitForLoadState('load');
   assert.ok(asked.filter((url) => url === '/page').length >= beforeReload + 1);
 
   await open('<a id="open" href="/child-reload" data-on-click="open-window">Open</a>');
@@ -675,21 +679,23 @@ test('auto-close-and-refresh refreshes or reloads opener and closes automaticall
   await open('<a id="open" href="/auto-refresh" data-on-click="open-window">Open</a>',
     `window.refresh = () => seen.push('auto-refreshed');`);
   let [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
-  await child.waitForEvent('close');
+  if (!child.isClosed()) await child.waitForEvent('close');
   assert.deepEqual(await seen(), ['auto-refreshed']);
 
   await open('<a id="open" href="/auto-reload" data-on-click="open-window">Open</a>');
+  await page.evaluate(() => { window.__reloadSentinel = true; });
   const beforeReload = asked.filter((url) => url === '/page').length;
   [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
-  await child.waitForEvent('close');
-  await page.waitForFunction(() => document.readyState === 'complete');
+  if (!child.isClosed()) await child.waitForEvent('close');
+  await page.waitForFunction(() => window.__reloadSentinel === undefined);
+  await page.waitForLoadState('load');
   assert.ok(asked.filter((url) => url === '/page').length >= beforeReload + 1);
 
   answers.set('/auto-cross', html('<div data-start="auto-close-and-refresh"></div>'));
   await page.goto(base.replace('127.0.0.1', 'localhost') + '/page');
   await open('<a id="open" href="/auto-cross" data-on-click="open-window">Open</a>');
   [child] = await Promise.all([page.waitForEvent('popup'), page.click('#open')]);
-  await child.waitForEvent('close');
+  if (!child.isClosed()) await child.waitForEvent('close');
   assert.deepEqual(problems, []);
 });
 
@@ -705,11 +711,11 @@ test('auto-close closes immediately, delays for valid data-delay-ms, and falls b
 
   for (const id of ['now', 'neg', 'abc']) {
     const [child] = await Promise.all([page.waitForEvent('popup'), page.click('#' + id)]);
-    await child.waitForEvent('close');
+    if (!child.isClosed()) await child.waitForEvent('close');
   }
   const startedAt = Date.now();
   const [delayed] = await Promise.all([page.waitForEvent('popup'), page.click('#delay')]);
-  await delayed.waitForEvent('close');
+  if (!delayed.isClosed()) await delayed.waitForEvent('close');
   assert.ok(Date.now() - startedAt >= 120, 'expected delayed close to wait at least ~150ms');
   assert.deepEqual(problems, []);
 });
