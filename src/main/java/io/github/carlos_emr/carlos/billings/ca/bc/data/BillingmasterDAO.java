@@ -554,6 +554,8 @@ public class BillingmasterDAO {
     private static final String CORRECTION_LINE = """
             b.practitioner_no, b.billing_code, b.bill_amount, b.billing_unit, b.service_date, b.billing_no
             """;
+    // Each save appends history under the claim lock. Its generated ID distinguishes two
+    // adjustment-only saves even if formEdited has the same second and the balance stays open.
     private static final String CORRECTION_REPORT = """
             w.w_servicelocation, w.w_icd9 AS w_icd9_1, w.w_reporttype, w.w_mname, w.w_gender, w.w_doi,
             w.w_area, w.w_phone, w.w_empname, w.w_emparea, w.w_empphone, w.w_wcbno, w.w_opaddress,
@@ -565,7 +567,8 @@ public class BillingmasterDAO {
             b.dx_code1, b.service_location, b.payee_no, w.status, w.bill_amount AS report_amount,
             w.w_fname, w.w_lname, CAST(w.w_dob AS CHAR(10)) AS report_dob, w.w_address, w.w_city, w.w_postal, w.w_phn,
             CAST(w.formEdited AS CHAR(30)) AS report_edited, i.status AS invoice_status,
-            i.provider_no AS invoice_provider, i.provider_ohip_no AS invoice_practitioner
+            i.provider_no AS invoice_provider, i.provider_ohip_no AS invoice_practitioner,
+            (SELECT MAX(h.id) FROM billing_history h WHERE h.billingmaster_no=b.billingmaster_no) AS last_history_id
             """;
 
     /** Includes the backing claim codes and report state overwritten when the displayed values are saved. */

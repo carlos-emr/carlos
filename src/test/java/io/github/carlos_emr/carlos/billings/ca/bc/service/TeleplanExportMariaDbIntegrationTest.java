@@ -628,6 +628,24 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(correctWcb(displayedVersion(), "19950", "FAKE diagnosis A", "2")).isEqualTo(302);
     }
 
+    @Test
+    void shouldApplyAnAdjustmentOnlyOnce_whenReplayedWithinTheSameReportTimestamp() throws Exception {
+        makeWcbSource();
+        assertThat(correctWcb(openWcb(), "19950", "FAKE diagnosis", "1")).isEqualTo(302);
+        String opened = displayedVersion();
+        var edited = jdbc.queryForObject("SELECT formEdited FROM wcb WHERE id=?", java.sql.Timestamp.class, wcbId);
+
+        assertThat(correctWcb(opened, "19950", "FAKE diagnosis", "1", "2.75")).isEqualTo(302);
+        // Simulate two saves within one DATETIME tick without depending on the test clock.
+        jdbc.update("UPDATE wcb SET formEdited=? WHERE id=?", edited, wcbId);
+        assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",
+                String.class, MASTER)).isEqualTo("W");
+
+        assertThat(correctWcb(opened, "19950", "FAKE diagnosis", "1", "2.75")).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=? "
+                + "AND amount_received='2.75'", Integer.class, MASTER)).isOne();
+    }
+
     private String openWcb() {
         jdbc.update("INSERT INTO demographic (demographic_no, first_name, last_name, lastUpdateDate) "
                 + "VALUES (985560, 'Worker', 'FAKE-8007', NOW())");
@@ -639,6 +657,10 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     private int correctWcb(String version, String fee, String diagnosis, String duration) throws Exception {
+        return correctWcb(version, fee, diagnosis, duration, "");
+    }
+
+    private int correctWcb(String version, String fee, String diagnosis, String duration, String adjustment) throws Exception {
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/billingTeleplanCorrectionWCB");
         request.setParameter("id", String.valueOf(MASTER));
         request.setParameter("billingNo", String.valueOf(BILL));
@@ -669,6 +691,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             action.setProviderNo("91234");
             action.setBillingUnit("2");
             action.setW_feeitem(fee);
+            action.setAdjAmount(adjustment);
             action.setW_diagnosis(diagnosis);
             action.setW_rphysician("Y");
             action.setW_duration(duration);
