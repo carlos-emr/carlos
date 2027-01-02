@@ -2247,6 +2247,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         Map<CheckBoxBean, CaseManagementIssue> prepared = new LinkedHashMap<>();
+        Map<Long, Boolean> issueGrants = new HashMap<>();
 
         /* remove signature and the related issues from note */
         String noteString = note.getNote();
@@ -2308,8 +2309,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(note.getId(), () -> {
                 List<CaseManagementIssue> issuelist = new ArrayList<>();
                 submitted.setIssues(new LinkedHashSet<>());
-                String ongoingIssues = checkedlist == null ? "" : prepareCheckedIssues(demo, issuelist, checkedlist,
-                        submitted.getIssues(), prepared, removedIssue);
+                String ongoingIssues = checkedlist == null ? "" : prepareCheckedIssues(submitted, issuelist, checkedlist,
+                        issueGrants, prepared, removedIssue);
                 if (submitted.isIncludeissue()) includeCurrentIssues(submitted);
                 if (claim != null) claim.storageStarted();
                 if (openedDraftId != null) {
@@ -2339,7 +2340,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (claim != null) claim.saved(ChartNoteSubmission.of(request, note.getId()).result());
         // Publish the current identities and flag baselines only after the revision commits.
         if (checkedlist != null) {
-            prepared.forEach(CheckBoxBean::publishSavedIssue);
+            prepared.forEach((box, issue) -> publishIssue(box, issue, issueGrants));
             checkedlist.removeIf(box -> persisted(box.getIssue()) && !prepared.containsKey(box));
             sessionFrm.setIssueCheckList(checkedlist);
         }
@@ -2422,32 +2423,68 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return issue.getId() != null && issue.getId() > 0;
     }
 
-    /** Called first inside the owned note lock. The patient issue ID survives diagnosis changes. */
-    private Map<Long, CaseManagementIssue> currentIssues(String demo, List<CheckBoxBean> checklist, boolean compact) {
-        Map<Long, CheckBoxBean> byId = new LinkedHashMap<>();
+    private static void publishIssue(CheckBoxBean box, CaseManagementIssue issue, Map<Long, Boolean> grants) {
+        box.publishSavedIssue(issue);
+        Boolean writable = grants.get(issue.getId());
+        if (writable != null) box.getIssueDisplay().setWriteAccess(writable);
+    }
+
+    /** The patient issue ID survives diagnosis changes. Never trust a previous role's grants. */
+    private Map<CheckBoxBean, CaseManagementIssue> currentIssues(CaseManagementNote note, List<CheckBoxBean> checklist,
+            boolean compact, Map<Long, Boolean> grants) {
+        Map<CheckBoxBean, Long> identities = new LinkedHashMap<>();
         for (CheckBoxBean box : checklist) {
-            if (persisted(box.getIssue())) byId.put(box.getIssue().getId(), box);
+            CaseManagementIssue issue = box.getIssue();
+            if (persisted(issue)) {
+                identities.put(box, issue.getId());
+            } else if (issue.getIssue_id() > 0) {
+                // A different save may have added this staged diagnosis since rendering.
+                List<CaseManagementIssue> matches = caseManagementIssueDao.findCandidatesByDemographicAndIssue(
+                        Integer.parseInt(note.getDemographic_no()), issue.getIssue_id());
+                if (!matches.isEmpty()) identities.put(box, matches.size() == 1 ? matches.getFirst().getId() : null);
+            }
         }
-        if (byId.isEmpty()) return Map.of();
-        Map<Long, CaseManagementIssue> copies = new HashMap<>();
-        for (CaseManagementIssue stored : caseManagementIssueDao.lockForNoteSave(Integer.parseInt(demo), List.copyOf(byId.keySet()))) {
-            CheckBoxBean box = byId.get(stored.getId());
+        if (identities.isEmpty()) return Map.of();
+        List<Long> ids = identities.values().stream().filter(Objects::nonNull).distinct().toList();
+        List<CaseManagementIssue> rows = caseManagementMgr.lockNoteIssues(note, ids);
+        Map<Long, CaseManagementIssue> byId = new HashMap<>();
+        for (CaseManagementIssue row : rows) byId.put(row.getId(), row);
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        boolean allowed = hasIssuePrivileges(login, note.getDemographic_no());
+        Set<Long> writable = allowed
+                ? caseManagementMgr.writableIssueIdsForDisplay(login, currentIssueProgram(login), rows) : Set.of();
+        Map<CheckBoxBean, CaseManagementIssue> copies = new HashMap<>();
+        for (int index = 0; index < checklist.size(); index++) {
+            CheckBoxBean box = checklist.get(index);
+            if (!identities.containsKey(box)) continue;
+            CaseManagementIssue stored = byId.get(identities.get(box));
+            if (stored == null || (!persisted(box.getIssue()) && stored.getIssue_id() != box.getIssue().getIssue_id())) {
+                // A missing or ambiguous row must not fall through to the creation path.
+                copies.put(box, null);
+                continue;
+            }
             CaseManagementIssue copy = copyIssueForRevision(stored);
-            box.applyFlagEdits(copy, compact);
+            grants.put(stored.getId(), writable.contains(stored.getId()));
+            if (allowed && persisted(box.getIssue())) box.applyFlagEdits(copy, compact ? null : request, index);
             if (copy.isAcute() != stored.isAcute() || copy.isCertain() != stored.isCertain()
                     || copy.isMajor() != stored.isMajor() || copy.isResolved() != stored.isResolved()) {
-                if (!mayWriteNoteIssue(stored)) copy = copyIssueForRevision(stored);
+                if (!caseManagementMgr.canWriteIssue(login, stored, currentIssueProgram(login))) {
+                    copy = copyIssueForRevision(stored);
+                    grants.put(stored.getId(), false);
+                }
             }
-            copies.put(stored.getId(), copy);
+            copies.put(box, copy);
         }
         return copies;
     }
 
-    private String prepareCheckedIssues(String demo, List<CaseManagementIssue> issuelist,
-                                        List<CheckBoxBean> checkedlist, Set<CaseManagementIssue> issueset,
+    private String prepareCheckedIssues(CaseManagementNote note, List<CaseManagementIssue> issuelist,
+                                        List<CheckBoxBean> checkedlist, Map<Long, Boolean> grants,
                                         Map<CheckBoxBean, CaseManagementIssue> prepared, CaseManagementIssue removedIssue) {
+        String demo = note.getDemographic_no();
+        Set<CaseManagementIssue> issueset = note.getIssues();
         Map<CheckBoxBean, Long> uncheckedLocalIssues = new LinkedHashMap<>();
-        Map<Long, CaseManagementIssue> current = currentIssues(demo, checkedlist, false);
+        Map<CheckBoxBean, CaseManagementIssue> current = currentIssues(note, checkedlist, false, grants);
         StringBuilder ongoing = new StringBuilder();
         for (int i = 0; i < checkedlist.size(); i++) {
             CheckBoxBean checkBoxBean = checkedlist.get(i);
@@ -2456,7 +2493,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             IssueDisplay issueDisplay = checkBoxBean.getIssueDisplay();
             if (!issueDisplay.isWriteAccess()) {
                 // Disabled controls are omitted from Form.serialize. Retain the server-selected link.
-                CaseManagementIssue existing = persisted(rendered) ? current.get(rendered.getId())
+                CaseManagementIssue existing = current.containsKey(checkBoxBean) ? current.get(checkBoxBean)
                         : caseManagementIssueDao.getIssuebyId(demo, String.valueOf(rendered.getIssue_id()));
                 if (existing != null) {
                     prepared.put(checkBoxBean, existing);
@@ -2474,10 +2511,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
             // Only an unpersisted selection may create a diagnosis by code. Never recreate a
             // missing patient row, or substitute a different row that now has its old code.
-            CaseManagementIssue caseManagementIssue = persisted(rendered) ? current.get(rendered.getId())
+            CaseManagementIssue caseManagementIssue = current.containsKey(checkBoxBean) ? current.get(checkBoxBean)
                     : findCheckedIssue(demo, issueDisplay, isChecked, issuelist);
             if (caseManagementIssue == null) continue;
-            if (!persisted(rendered)) copyIssueDisplayToCaseManagementIssue(caseManagementIssue, issueDisplay);
+            if (!current.containsKey(checkBoxBean)) {
+                if (!mayWriteNoteIssue(caseManagementIssue)) continue;
+                copyIssueDisplayToCaseManagementIssue(caseManagementIssue, issueDisplay);
+            }
             prepared.put(checkBoxBean, caseManagementIssue);
             if (!caseManagementIssue.isResolved()) ongoing.append(caseManagementIssue.getIssue().getDescription()).append('\n');
 
@@ -2779,6 +2819,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             }
         }
         List<CheckBoxBean> stagedCheckboxes = new ArrayList<>();
+        Map<Long, Boolean> issueGrants = new HashMap<>();
         note.setUpdate_date(now);
         if (note.getCreate_date() == null) note.setCreate_date(now);
         // Like the full editor, keep the encounter type if its control was not serialized.
@@ -2793,7 +2834,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             Integer openedDraftId = openedDraftId(demo);
             saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(selectedId,
                     () -> {
-                        List<CaseManagementIssue> issues = prepareCompactIssues(demo, listed, stagedCheckboxes, submitted);
+                        List<CaseManagementIssue> issues = prepareCompactIssues(listed, stagedCheckboxes, submitted, issueGrants);
+                        refreshUneditedIssueSummary(selected, submitted, now, history);
                         return openedDraftId == null
                                 ? caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program)
                                 : caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program, openedDraftId);
@@ -2808,7 +2850,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
         note = saved.note();
-        for (int i = 0; i < stagedCheckboxes.size(); i++) stagedCheckboxes.get(i).publishSavedIssue(saved.issues().get(i));
+        for (int i = 0; i < stagedCheckboxes.size(); i++) {
+            publishIssue(stagedCheckboxes.get(i), saved.issues().get(i), issueGrants);
+        }
         stagedCheckboxes.addAll(checkedlist.subList(numIssues, checkedlist.size()));
         caseManagementMgr.getEditors(note);
         sessionFrm.setCaseNote(note);
@@ -2834,9 +2878,28 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return ISSUE_LIST_AJAX_RESULT;
     }
 
+    private void refreshUneditedIssueSummary(CaseManagementNote opened, CaseManagementNote draft, Date now, String history) {
+        if (!opened.isIncludeissue() || opened.getIssues().isEmpty() || opened.getNote() == null) return;
+        String original = createIssueString(opened.getIssues());
+        if (!opened.getNote().contains(original)) return;
+        String text = draft.getNote();
+        int start = text.indexOf(original);
+        if (start < 0 || start != text.lastIndexOf(original)) return;
+        String updated = text.substring(0, start) + createIssueString(draft.getIssues())
+                + text.substring(start + original.length());
+        draft.setNote(updated);
+        draft.setHistory(updated + "[[" + now + "]]" + history);
+    }
+
+    private boolean hasIssuePrivileges(LoggedInInfo login, String demo) {
+        return securityInfoManager.hasPrivilege(login, "_demographic", "r", demo)
+                && securityInfoManager.hasPrivilege(login, "_casemgmt.issues", "w", demo);
+    }
+
     private boolean mayWriteNoteIssue(CaseManagementIssue issue) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        return caseManagementMgr.canWriteIssue(login, issue, currentIssueProgram(login));
+        return hasIssuePrivileges(login, issue.getDemographic_no().toString())
+                && caseManagementMgr.canWriteIssue(login, issue, currentIssueProgram(login));
     }
 
     private CaseManagementIssue newCompactIssue(CheckBoxBean box) {
@@ -2848,15 +2911,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return mayWriteNoteIssue(candidate) ? candidate : null;
     }
 
-    private List<CaseManagementIssue> prepareCompactIssues(String demo, List<CheckBoxBean> listed,
-            List<CheckBoxBean> stagedCheckboxes, CaseManagementNote note) {
-        Map<Long, CaseManagementIssue> current = currentIssues(demo, listed, true);
+    private List<CaseManagementIssue> prepareCompactIssues(List<CheckBoxBean> listed,
+            List<CheckBoxBean> stagedCheckboxes, CaseManagementNote note, Map<Long, Boolean> grants) {
+        Map<CheckBoxBean, CaseManagementIssue> current = currentIssues(note, listed, true, grants);
         List<CaseManagementIssue> issues = new ArrayList<>();
         Set<CaseManagementIssue> selected = new LinkedHashSet<>();
         for (int i = 0; i < listed.size(); i++) {
             CheckBoxBean original = listed.get(i);
-            CaseManagementIssue rendered = original.getIssue();
-            CaseManagementIssue issue = persisted(rendered) ? current.get(rendered.getId()) : newCompactIssue(original);
+            CaseManagementIssue issue = current.containsKey(original) ? current.get(original) : newCompactIssue(original);
             if (issue == null) continue;
             boolean checked = "on".equalsIgnoreCase(request.getParameter("issue" + i));
             if (checked) selected.add(issue);
@@ -3744,15 +3806,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             requireReplacementIssueWriteAccess(currentIssue, newIssue);
             newIssueDesc = newIssue.getDescription();
 
-            selected.setIssue(currentIssue);
-            selected.getIssue().setIssue(newIssue);
-            selected.getIssue().setIssue_id(substitution.getIssue().getId().longValue());
-            selected.getIssue().setType(newIssue.getType());
-            selected.getIssueDisplay().setCode(newIssue.getCode());
+            currentIssue.setIssue(newIssue);
+            currentIssue.setIssue_id(newIssue.getId());
+            currentIssue.setType(newIssue.getType());
+            caseManagementMgr.saveCaseIssue(currentIssue);
+            selected.publishSavedIssue(currentIssue);
             selected.getIssueDisplay().setCodeType(newIssue.getType());
-            selected.getIssueDisplay().setDescription(newIssue.getDescription());
-
-            caseManagementMgr.saveCaseIssue(selected.getIssue());
         }
 
         this.setIssueCheckList(oldList);
@@ -3801,10 +3860,12 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 return NONE;
             }
             requireReplacementIssueWriteAccess(currentIssue, iss);
-            selected.setIssue(currentIssue);
             currentIssue.setIssue(iss);
             currentIssue.setIssue_id(iss.getId());
+            currentIssue.setType(iss.getType());
             this.caseManagementMgr.saveCaseIssue(currentIssue);
+            selected.publishSavedIssue(currentIssue);
+            selected.getIssueDisplay().setCodeType(iss.getType());
 
             // update form with new issue list
             Set<CaseManagementIssue> issueset = new HashSet<CaseManagementIssue>();

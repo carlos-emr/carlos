@@ -57,16 +57,29 @@ public class CheckBoxBean implements Serializable {
     }
 
     /** Apply only edits made since this checkbox was populated, leaving concurrent edits intact. */
-    void applyFlagEdits(CaseManagementIssue target, boolean compact) {
+    void applyFlagEdits(CaseManagementIssue target, jakarta.servlet.http.HttpServletRequest request, int index) {
         if (renderedFlags == null || !issueDisplay.isWriteAccess()) return;
-        boolean acute = compact || issueDisplay.acute == null ? issue.isAcute() : "acute".equals(issueDisplay.acute);
-        boolean certain = compact || issueDisplay.certain == null ? issue.isCertain() : "certain".equals(issueDisplay.certain);
-        boolean major = compact || issueDisplay.major == null ? issue.isMajor() : "major".equals(issueDisplay.major);
-        boolean resolved = compact || issueDisplay.resolved == null ? issue.isResolved() : "resolved".equals(issueDisplay.resolved);
+        // Compact saves carry the session edits. The full editor can also post legacy
+        // dropdowns. Accept only a single recognized value for a verified row index.
+        String prefix = "issueCheckList[" + index + "].issueDisplay.";
+        boolean acute = flag(request, prefix + "acute", issueDisplay.acute, "acute", "chronic", issue.isAcute());
+        boolean certain = flag(request, prefix + "certain", issueDisplay.certain, "certain", "uncertain", issue.isCertain());
+        boolean major = flag(request, prefix + "major", issueDisplay.major, "major", "not major", issue.isMajor());
+        boolean resolved = flag(request, prefix + "resolved", issueDisplay.resolved, "resolved", "unresolved", issue.isResolved());
         if (acute != renderedFlags.acute()) target.setAcute(acute);
         if (certain != renderedFlags.certain()) target.setCertain(certain);
         if (major != renderedFlags.major()) target.setMajor(major);
         if (resolved != renderedFlags.resolved()) target.setResolved(resolved);
+    }
+
+    private static boolean flag(jakarta.servlet.http.HttpServletRequest request, String field, String display,
+                                String positive, String negative, boolean staged) {
+        if (request == null) return staged;
+        String[] posted = request.getParameterValues(field);
+        String value = posted == null ? display : posted.length == 1 ? posted[0] : null;
+        if (positive.equals(value)) return true;
+        if (negative.equals(value)) return false;
+        return staged;
     }
 
     /** Rebase the next save on the committed issue, including its current catalogue entry. */

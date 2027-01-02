@@ -138,6 +138,15 @@ public interface CaseManagementManager {
 
     boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
 
+    /**
+     * Validate and lock the note revision before taking any patient issue locks.
+     *
+     * @param note staged note in the owned note save transaction
+     * @param ids patient issue identifiers from the rendered checklist
+     * @return current patient issues, locked through the revision commit
+     */
+    List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids);
+
     /** For rendering one issue list only. Mutations must call canWriteIssue with the current issue. */
     Set<Long> writableIssueIdsForDisplay(LoggedInInfo actor, Integer programId, List<CaseManagementIssue> issues);
 

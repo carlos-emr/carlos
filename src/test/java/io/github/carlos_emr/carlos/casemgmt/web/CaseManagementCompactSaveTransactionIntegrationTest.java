@@ -208,6 +208,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         target.setProgramManager(programs);
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originRole));
+        when(memberships.getProgramProviderByProviderProgramId("999998", 0L)).thenReturn(List.of(originRole));
         target.setProgramProviderDao(memberships);
         target.setProgramAccessDAO(mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class));
         target.setDemographicDao(mock(DemographicDao.class));
@@ -274,6 +275,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
+        ReflectionTestUtils.setField(target, "securityInfoManager", security);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         locks = mock(CasemgmtNoteLockDao.class);
         ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
@@ -969,6 +973,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(refreshed.getIssue().getIssue_id()).isEqualTo(pendingLookupId);
         assertThat(refreshed.getIssueDisplay().getDescription()).isEqualTo("FAKE croup");
         assertThat(refreshed.getIssueDisplay().getResolved()).isEqualTo("resolved");
+        assertThat(refreshed.getIssueDisplay().isWriteAccess()).isTrue();
     }
 
     @ParameterizedTest
@@ -1035,7 +1040,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSaveTextAndOnlyLinkAnAuthorizedNewIssue_whenTheCompactEditorStagesOne(boolean allowed) throws Exception {
-        prepareFullIssueSave(true, true);
+        prepareFullIssueSave(true, true).getIssue().setProgram_id(8);
         doReturn(allowed).when(target).canWriteIssue(eq(login), any(), eq(7));
 
         assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
@@ -1045,8 +1050,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(saved.getNote()).isEqualTo(submittedText);
             assertThat(saved.getIssues()).hasSize(allowed ? 1 : 0);
             CaseManagementIssue stored = caseManagementIssueDAO.getIssuebyId("1", pendingLookupId.toString());
-            if (allowed) assertThat(saved.getIssues()).containsExactly(stored);
-            else assertThat(stored).isNull();
+            if (allowed) {
+                assertThat(saved.getIssues()).containsExactly(stored);
+                assertThat(stored.getProgram_id()).isEqualTo(7);
+            } else assertThat(stored).isNull();
         });
     }
 
@@ -1061,6 +1068,89 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 .isInstanceOf(SecurityException.class).hasMessageContaining("Cannot add this issue");
 
         assertThat(snapshot()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheLinkAndSaveText_whenThePatientIssuePrivilegeWasRevoked(boolean compact) throws Exception {
+        if (!compact) prepareFullIssueSave(true, false);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(false);
+        Snapshot before = snapshot();
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        assertThat(snapshot().issues()).isEqualTo(before.issues());
+        assertThat(form.getCaseNote().getNote()).isEqualTo(submittedText);
+        assertThat(form.getCaseNote().getIssues()).extracting(CaseManagementIssue::getId).containsExactly(caseIssueId);
+        assertThat(form.getIssueCheckList().getFirst().getIssueDisplay().isWriteAccess()).isFalse();
+    }
+
+    @Test
+    void shouldApplyOnlyValidPostedDropdownEdits_whenTheLegacyChartIsStale() throws Exception {
+        CheckBoxBean checkbox = prepareFullIssueSave(false, false);
+        checkbox.getIssueDisplay().setAcute("chronic");
+        checkbox.getIssueDisplay().setCertain("uncertain");
+        checkbox.getIssueDisplay().setMajor("not major");
+        checkbox.getIssueDisplay().setResolved("unresolved");
+        request.setParameter("issueCheckList[0].issueDisplay.acute", "acute");
+        request.setParameter("issueCheckList[0].issueDisplay.certain", "invalid");
+        request.setParameter("issueCheckList[0].issueDisplay.major", "major", "not major");
+        tx().executeWithoutResult(status -> entityManager.find(CaseManagementIssue.class, caseIssueId).setResolved(true));
+
+        assertThat(action.save()).isEqualTo("view");
+
+        tx().executeWithoutResult(status -> {
+            CaseManagementIssue saved = entityManager.find(CaseManagementIssue.class, caseIssueId);
+            assertThat(saved.isAcute()).isTrue();
+            assertThat(saved.isResolved()).isTrue();
+            assertThat(saved.isCertain()).isFalse();
+            assertThat(saved.isMajor()).isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefreshOnlyAnUntouchedGeneratedSummary_whenSwitchingNotes(boolean edited) throws Exception {
+        String summary = action.createIssueString(original.getIssues());
+        String previous = original.getNote() + summary;
+        original.setIncludeissue(true);
+        original.setNote(previous);
+        tx().executeWithoutResult(status -> {
+            CaseManagementNote stored = entityManager.find(CaseManagementNote.class, originalId);
+            stored.setIncludeissue(true);
+            stored.setNote(previous);
+            entityManager.find(CaseManagementIssue.class, caseIssueId).setAcute(true);
+        });
+        String posted = submittedText + (edited ? summary.replace("chronic", "clinician wording") : summary);
+        request.setParameter("noteTxt", posted);
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+
+        tx().executeWithoutResult(status -> {
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            if (edited) assertThat(saved.getNote()).isEqualTo(posted);
+            else assertThat(saved.getNote()).startsWith(submittedText).contains("acute").doesNotContain("chronic");
+            assertThat(saved.getHistory()).startsWith(saved.getNote());
+            assertThat(caseManagementNoteDAO.getNote(originalId).getNote()).isEqualTo(previous);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReuseTheStoredIssueWithoutChangingFlags_whenTheStagedDiagnosisAlreadyExists(boolean compact) throws Exception {
+        CheckBoxBean box = prepareFullIssueSave(true, false);
+        box.getIssue().setId(null);
+        request.setParameter("renderedIssueIdentity", "", renderedIdentity(box));
+        Snapshot before = snapshot();
+
+        if (compact) assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        else assertThat(action.save()).isEqualTo("view");
+
+        assertThat(snapshot().issues()).isEqualTo(before.issues());
+        assertThat(form.getCaseNote().getIssues()).extracting(CaseManagementIssue::getId).containsExactly(caseIssueId);
+        tx().executeWithoutResult(status -> assertThat(caseManagementIssueDAO.getIssuebyId("1", lookupId.toString()))
+                .extracting(CaseManagementIssue::getId).isEqualTo(caseIssueId));
     }
 
     /**

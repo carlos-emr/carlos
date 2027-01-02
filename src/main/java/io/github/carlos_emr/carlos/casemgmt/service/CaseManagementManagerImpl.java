@@ -2161,7 +2161,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 // even for callers outside the chart action.
                 copy.setIssue(issueDAO.getIssue(copy.getIssue_id()));
                 Integer programId = isPositiveProgram(originatingProgram) ? Integer.valueOf(originatingProgram) : 0;
-                if (copy.getIssue() == null || !canWriteIssue(login, copy, programId)) {
+                copy.setProgram_id(programId > 0 ? programId : null);
+                if (copy.getIssue() == null
+                        || !securityInfoManager.hasPrivilege(login, "_casemgmt.issues", "w", note.getDemographic_no())
+                        || !canWriteIssue(login, copy, programId)) {
                     throw new SecurityException("Cannot add this issue to the note");
                 }
             }
@@ -2181,6 +2184,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         note = saveNoteRevisionSimple(note);
         removeDrafts(capturedDrafts);
         return new CompactSaveResult(note, List.copyOf(issues));
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<CaseManagementIssue> lockNoteIssues(CaseManagementNote note, List<Long> ids) {
+        // Other writers take the revision lock before inserting issue links. Keep that order
+        // even though the chart needs current issue text before submitting the revision.
+        CaseManagementNote previous = previousRevision(note);
+        if (previous != null) note.setUuid(previous.getUuid());
+        return caseManagementIssueDAO.lockForNoteSave(Integer.parseInt(note.getDemographic_no()), ids);
     }
 
     private CaseManagementNote previousRevision(CaseManagementNote note) {

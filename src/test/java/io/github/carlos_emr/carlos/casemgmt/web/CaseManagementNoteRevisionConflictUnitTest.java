@@ -1263,6 +1263,11 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     void shouldDeferCheckedIssuePersistenceToRevisionTransaction_whenFullFormSaveConflicts(String kind) throws Exception {
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("includeIssue", "on");
+        var permissions = (io.github.carlos_emr.carlos.managers.SecurityInfoManager)
+                org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager");
+        when(permissions.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("101"))).thenReturn(true);
+        when(permissions.hasPrivilege(any(), eq("_casemgmt.issues"), eq("w"), eq("101"))).thenReturn(true);
+        when(manager.canWriteIssue(any(), any(), eq(7))).thenReturn(true);
         Issue issue = new Issue();
         issue.setId(73L);
         issue.setCode("TEST73");
