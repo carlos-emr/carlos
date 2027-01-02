@@ -271,8 +271,13 @@ async function checkRegistryResults(browser) {
     const opening = jsp.match(/<table\b[^>]*\bid="listview"[^>]*>/)?.[0];
     assert.ok(opening, 'registry results table is present');
     const headers = jsp.slice(jsp.indexOf(opening) + opening.length).match(/<thead>[\s\S]*?<\/thead>/)?.[0];
-    const initializer = jsp.match(/\$\('#listview'\)\.DataTable\(\{[\s\S]*?\}\);/)?.[0];
-    assert.ok(headers && initializer, 'registry results have headers and their DataTables initializer');
+    assert.ok(headers, 'registry results have headers');
+    assert.match(jsp, /<carlos:script\b[^>]*\bsrc="\/js\/carlosPage\.js"[^>]*>/,
+        'registry results JSP loads carlosPage.js');
+    assert.match(jsp, /<carlos:script\b[^>]*\bsrc="\/js\/report\/dxRegistryReport\.js"[^>]*>/,
+        'registry results JSP loads dxRegistryReport.js');
+    assert.match(jsp, /\bdata-start="report\.dxRegistry"/,
+        'registry results JSP carries data-start="report.dxRegistry"');
     const columns = headers.match(/<th\b/g).length;
     const rows = Array.from({length: 12}, (_, index) => {
         const cells = Array(columns).fill('Synthetic');
@@ -286,13 +291,16 @@ async function checkRegistryResults(browser) {
     // opening and headers come only from the checked-in JSP; rows contain the fixed synthetic strings above.
     // No request, environment value, or external response enters this fixture or supplies a resource URL.
     // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection
-    await page.setContent(`<!doctype html><html><body>${opening}${headers}<tbody>${rows}</tbody></table></body></html>`);
+    await page.setContent(`<!doctype html><html><body><div data-start="report.dxRegistry">${opening}${headers}<tbody>${rows}</tbody></table></div></body></html>`);
     for (const file of ['library/jquery/jquery-3.7.1.min.js',
         'library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js',
-        'library/DataTables/Responsive-2.4.1/js/dataTables.responsive.min.js', 'js/carlos-tables.js']) {
+        'library/DataTables/Responsive-2.4.1/js/dataTables.responsive.min.js',
+        'js/carlos-tables.js',
+        'js/carlosPage.js',
+        'js/report/dxRegistryReport.js']) {
         await page.addScriptTag({path: path.join(webapp, file)});
     }
-    await page.addScriptTag({content: initializer});
+    await page.evaluate(() => window.carlosPage.begin(document.body));
     const firstNames = () => page.locator('#listview tbody tr td:first-child').allTextContents();
     assert.equal(await page.locator('#listview_wrapper').count(), 1);
     assert.equal(await page.locator('#listview').getAttribute('data-table-ready'), null);

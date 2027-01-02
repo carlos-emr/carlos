@@ -40,9 +40,12 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ConsultationFaxSubmitController {
 
     private final ConsultationFaxSubmissionService submissionService;
+    private final CarlosConfirmConsultationViewModelAssembler confirmConsultation;
 
-    public ConsultationFaxSubmitController(ConsultationFaxSubmissionService submissionService) {
+    public ConsultationFaxSubmitController(ConsultationFaxSubmissionService submissionService,
+                                           CarlosConfirmConsultationViewModelAssembler confirmConsultation) {
         this.submissionService = submissionService;
+        this.confirmConsultation = confirmConsultation;
     }
 
     /** The service checks the rights to send faxes and to the patient of the request. */
@@ -50,7 +53,10 @@ public class ConsultationFaxSubmitController {
     @RequiresPrivilege("_con")
     public String queue(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) {
         return switch (submissionService.submit(user, request, response, ConsultationFaxSubmissionInput.fromRequest(request))) {
-            case QUEUED -> "encounter/oscarConsultationRequest/ConfirmConsultationRequest";
+            case QUEUED -> {
+                request.setAttribute("page", confirmConsultation.assemble(request));
+                yield "encounter/oscarConsultationRequest/ConfirmConsultationRequest";
+            }
             case CORRECTION -> "fax/CoverPage";
             case UNCERTAIN -> "encounter/oscarConsultationRequest/FaxSubmissionUncertain";
             case FAILED -> "forward:/encounter/ViewRequest?error=true";

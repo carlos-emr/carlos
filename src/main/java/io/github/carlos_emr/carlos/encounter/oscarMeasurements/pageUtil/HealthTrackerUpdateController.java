@@ -43,6 +43,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Hashtable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
@@ -81,18 +84,21 @@ public class HealthTrackerUpdateController {
     private final OscarAppointmentDao appointmentDao;
     private final EctProgramManager programs;
     private final PatientHeaderViewModelAssembler patientHeaders;
+    private final CarlosHealthTrackerViewModelAssembler healthTrackerAssembler;
 
     public HealthTrackerUpdateController(SecurityInfoManager securityInfoManager,
                                FlowSheetCustomizationDao flowSheetCustomizationDao,
                                HealthTrackerSubmissionService submissionService,
                                OscarAppointmentDao appointmentDao, EctProgramManager programs,
-                               PatientHeaderViewModelAssembler patientHeaders) {
+                               PatientHeaderViewModelAssembler patientHeaders,
+                               CarlosHealthTrackerViewModelAssembler healthTrackerAssembler) {
         this.securityInfoManager = securityInfoManager;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.submissionService = submissionService;
         this.appointmentDao = appointmentDao;
         this.programs = programs;
         this.patientHeaders = patientHeaders;
+        this.healthTrackerAssembler = healthTrackerAssembler;
     }
 
     /**
@@ -118,8 +124,21 @@ public class HealthTrackerUpdateController {
                 date.isBlank() ? UtilDateUtilities.getToday("yyyy-MM-dd") : date);
 
         if (result.hasRejections() || !result.failures().isEmpty()) {
+            MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            Map<String, MeasurementFlowSheet> systemFlowsheets = new LinkedHashMap<>();
+            Hashtable<String, String> displayNames = templateConfig.getFlowsheetDisplayNames();
+            if (displayNames != null) {
+                for (String name : displayNames.keySet()) {
+                    MeasurementFlowSheet candidate = templateConfig.getFlowSheet(name);
+                    if (candidate != null) {
+                        systemFlowsheets.put(name, candidate);
+                    }
+                }
+            }
             model.addAttribute("patientHeader", patientHeaders.assemble(String.valueOf(demographicNo)));
             model.addAttribute("testOutput", rejectionReport(messages, result));
+            model.addAttribute("page", healthTrackerAssembler.assemble(
+                    request, user, flowSheet, templateConfig, systemFlowsheets));
             return "encounter/oscarMeasurements/HealthTracker";
         }
         LocalAddress tracker = LocalAddress.of("/encounter/oscarMeasurements/ViewHealthTracker")

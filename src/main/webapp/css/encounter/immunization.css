@@ -1,0 +1,202 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+.imm-hidden {
+    display: none;
+}
+
+.imm-deleted-set {
+    text-decoration: line-through;
+}
+
+.imm-deleted-marker {
+    color: #b91c1c;
+}
+
+.imm-row-even {
+    background-color: #EEEEFF;
+}
+
+.imm-row-odd {
+    background-color: #CCCCFF;
+}
+
+.imm-cell-selected {
+    background-color: #ffffff;
+}
+
+.imm-full-width {
+    width: 100%;
+}
+
+.imm-action-btn {
+    width: 100px;
+}
+
+.imm-edit-btn-wide {
+    width: 120px;
+}
+
+.imm-edit-trigger {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+}
+
+.imm-edit-icon {
+    border: 0;
+}
+
+.imm-dose-label {
+    font-size: 8pt;
+    width: 75px;
+}
+
+.imm-dose-edit-wrap {
+    text-align: right;
+    width: 15px;
+}
+
+.imm-set-display-edit-wrap {
+    width: 100%;
+    text-align: right;
+}
+
+.imm-set-title-bold {
+    font-weight: bold;
+}
+
+.imm-set-table-display {
+    margin-bottom: 10px;
+}
+
+.imm-edit-date-input {
+    width: 50px;
+}
+
+.imm-edit-subtable {
+    margin-left: 50px;
+    border-width: 2px;
+    border-style: solid;
+}
+
+.imm-edit-comments {
+    width: 100%;
+    height: 80px;
+}
+
+.imm-header-cell {
+    padding-left: 2px;
+    padding-right: 2px;
+    border-right: 2px solid #003399;
+    text-align: left;
+    font-size: 80%;
+    font-weight: bold;
+    width: 100%;
+    white-space: nowrap;
+}
+
+.imm-text-right-nowrap {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.imm-vertical-top {
+    vertical-align: top;
+}
+
+.imm-align-right {
+    text-align: right;
+}
+
+.imm-align-center {
+    text-align: center;
+}
+
+.imm-grid-cell {
+    vertical-align: middle;
+    text-align: center;
+}
+
+.imm-col-checkbox {
+    width: 3%;
+}
+
+.imm-col-name {
+    width: 70%;
+}
+
+.imm-half-width {
+    width: 50%;
+}
+
+.imm-config-table-width {
+    width: 80%;
+}
+
+.imm-status-label {
+    cursor: pointer;
+}
+
+.imm-config-shell {
+    border-collapse: collapse;
+    border-color: #111111;
+    width: 100%;
+    height: 100%;
+}
+
+.imm-config-pad {
+    padding: 2px 3px;
+}
+
+.imm-config-bar-left {
+    width: 10%;
+    height: 37px;
+    background-color: #000000;
+}
+
+.imm-config-bar-right {
+    width: 100%;
+    background-color: #000000;
+    border-left: 2px solid #A9A9A9;
+    padding-left: 5px;
+}
+
+.imm-config-main {
+    width: 100%;
+    border-left: 2px solid #A9A9A9;
+    height: 100%;
+    vertical-align: top;
+}
+
+.imm-config-divider {
+    border-bottom: 2px solid #A9A9A9;
+    border-top: 2px solid #A9A9A9;
+}
+
+.imm-config-footer {
+    width: 100%;
+    padding: 5px;
+    background-color: #DCDCDC;
+}

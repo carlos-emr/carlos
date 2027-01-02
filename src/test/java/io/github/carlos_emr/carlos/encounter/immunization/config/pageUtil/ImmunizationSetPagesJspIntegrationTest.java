@@ -62,9 +62,10 @@ class ImmunizationSetPagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        ImmunizationSetViewModelAssembler viewModels = new ImmunizationSetViewModelAssembler(SETS);
         server = JspRenderServer.builder(directory)
                 .controller(ImmunizationSetController.class,
-                        () -> new ImmunizationSetController(SETS, new ImmunizationSetPersister(SETS)))
+                        () -> new ImmunizationSetController(SECURITY, new ImmunizationSetPersister(SETS), viewModels))
                 .grantRole("doctor", "x", SECURITY)
                 .start();
     }
@@ -80,6 +81,7 @@ class ImmunizationSetPagesJspIntegrationTest {
     void storeOneSet() {
         allowNewSets(true);
         when(SECURITY.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
+        when(SECURITY.hasPrivilege(any(), eq("_eChart"), eq("r"), isNull())).thenReturn(true);
         set = new ConfigImmunization();
         set.setId(41);
         set.setName("FAKE infant <b>schedule</b>");
@@ -147,7 +149,10 @@ class ImmunizationSetPagesJspIntegrationTest {
 
         Element link = page.selectFirst("a[href*=ImmunizationSetDisplay]");
         assertThat(link.text()).isEqualTo("FAKE infant <b>schedule</b>");
-        assertThat(link.attr("href")).contains("'encounter/immunization/config/ImmunizationSetDisplay?setId=41'");
+        assertThat(link.attr("href")).isEqualTo(JspRenderServer.CONTEXT_PATH + AREA + "ImmunizationSetDisplay?setId=41");
+        assertThat(link.attr("data-on-click")).isEqualTo("open-window");
+        assertThat(link.attr("data-window")).isEqualTo("immSet");
+        assertThat(link.attr("data-window-size")).isEqualTo("1024x768");
         assertThat(link.closest("tr").select("td").last().text()).matches("19(69-12-31|70-01-01)");
         assertThat(page.select("a b")).isEmpty();
     }

@@ -12,9 +12,6 @@ const { after, before, test } = require('node:test');
 const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
-const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp'), 'utf8');
-const pageScript = source.match(/<script>\n([\s\S]*?)<\/script>/)[1]
-  .replace(/<fmt:message [^>]*\/>/g, '').replace(/\$\{carlos:forJavaScript\((\w+)\)\}/g, '$1');
 const cases = require('./fixtures/flowsheet/rule-value-cases.json');
 let browser;
 let page;
@@ -23,24 +20,30 @@ before(async () => {
   browser = await launchTestChromium();
   page = await browser.newPage();
   page.on('pageerror', (error) => assert.fail(error));
+  await page.setContent('<div id="updateFlowsheetBody" data-start="updateFlowsheet.init" data-settings=\'{"valueRefused":"valueRefused","answerRefused":"answerRefused"}\'></div>');
   await page.addScriptTag({ path: path.join(web, 'library/jquery/jquery-3.7.1.min.js') });
-  await page.addScriptTag({ content: pageScript });
+  await page.addScriptTag({ path: path.join(web, 'js/carlosPage.js') });
+  await page.addScriptTag({ path: path.join(web, 'js/encounter/flowsheet/carlosUpdateFlowsheet.js') });
+  await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
 });
 after(async () => { await browser?.close(); });
 
 /** The message at each value after the form is sent, and whether the browser may send it. */
 const check = (rows) => page.evaluate((conditions) => {
-  document.body.innerHTML = `<form>${conditions.map((_, index) => `<div><select name="type1c${index + 1}"></select></div>
+  const host = document.getElementById('updateFlowsheetBody');
+  host.innerHTML = `<form data-on-submit="updateFlowsheet.validate">${conditions.map((_, index) => `<div><select name="type1c${index + 1}"></select></div>
     <div><input name="param1c${index + 1}"></div>
     <div><input class="ruleValue" name="value1c${index + 1}"><div class="errorRuleValue"></div></div>`).join('')}</form>`;
-  const { elements } = document.forms[0];
+  const form = host.querySelector('form');
+  const { elements } = form;
   conditions.forEach(({ type, param, value }, index) => {
     elements[`type1c${index + 1}`].add(new Option(type, type, true, true));
     elements[`param1c${index + 1}`].value = param || '';
     elements[`value1c${index + 1}`].value = value;
   });
-  const sent = validateRuleValue(); // eslint-disable-line no-undef
-  return { sent, messages: [...document.querySelectorAll('.errorRuleValue')].map((message) => message.textContent) };
+  const event = new Event('submit', { bubbles: true, cancelable: true });
+  const sent = form.dispatchEvent(event);
+  return { sent, messages: [...form.querySelectorAll('.errorRuleValue')].map((message) => message.textContent) };
 }, rows);
 const rowsOf = (group) => Object.entries(group).flatMap(([type, values]) => values.map((value) => ({ type, value })));
 const messageFor = ({ type }) => (type === 'isDataEqualToYes' ? 'answerRefused' : 'valueRefused');

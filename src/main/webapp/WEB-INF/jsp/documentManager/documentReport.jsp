@@ -71,6 +71,10 @@
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <carlos:script src="/js/documentManager/documentReport.js" defer="defer"/>
     <style>
+        html {
+            overscroll-behavior: none;
+        }
+
         .titlebar {
             background-color: #bbbbbb;
             color: #000000;

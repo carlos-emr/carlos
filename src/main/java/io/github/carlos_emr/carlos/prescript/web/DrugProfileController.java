@@ -178,12 +178,12 @@ public class DrugProfileController {
     public String showPrescriptionsOfDrug(LoggedInInfo user, HttpServletRequest request, Model model) {
         requireRightToPatient(user, request);
         DrugProfileOutcome<StaticScriptViewModel> outcome = staticScripts.assemble(user, request, false);
-        if (outcome instanceof DrugProfileOutcome.Ready(StaticScriptViewModel value)) {
-            model.addAttribute("page", value);
+        if (outcome instanceof DrugProfileOutcome.Ready<?> ready) {
+            model.addAttribute("page", ready.model());
             return "rx/StaticScript2";
         }
-        if (outcome instanceof DrugProfileOutcome.Redirect(String target)
-                && "/logoutPage".equals(target)) {
+        if (outcome instanceof DrugProfileOutcome.Redirect<?> redirect
+                && "/logoutPage".equals(redirect.target())) {
             return REDIRECT_LOGOUT;
         }
         return REDIRECT_RX_ERROR;
@@ -193,12 +193,12 @@ public class DrugProfileController {
     public String showPrescriptionsOfDrugInCarlosRx(LoggedInInfo user, HttpServletRequest request, Model model) {
         requireRightToPatient(user, request);
         DrugProfileOutcome<StaticScriptViewModel> outcome = staticScripts.assemble(user, request, true);
-        if (outcome instanceof DrugProfileOutcome.Ready(StaticScriptViewModel value)) {
-            model.addAttribute("page", value);
+        if (outcome instanceof DrugProfileOutcome.Ready<?> ready) {
+            model.addAttribute("page", ready.model());
             return "carlosrx/StaticScript2";
         }
-        if (outcome instanceof DrugProfileOutcome.Redirect(String target)
-                && "/logoutPage".equals(target)) {
+        if (outcome instanceof DrugProfileOutcome.Redirect<?> redirect
+                && "/logoutPage".equals(redirect.target())) {
             return REDIRECT_LOGOUT;
         }
         return REDIRECT_CARLOSRX_ERROR;

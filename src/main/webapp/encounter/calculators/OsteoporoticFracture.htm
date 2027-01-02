@@ -28,6 +28,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Osteoporotic Fracture Risk</title>
+    <script defer src="../../js/encounter/carlosCalculatorRedirect.js" integrity="sha384-ZEIDEwd3sS12al78pjCENuC8Jco/bLcrABn3021/NmHO7oVkk6DZEBxjf1fpjdCZ"></script>
 </head>
 <body>
     <!--
@@ -37,11 +38,6 @@
       answered for the youngest band, a typo for the oldest). The query string carries
       the legacy sex/age prefill through to the maintained page.
     -->
-    <p><a id="calculatorLink" href="ViewOsteoporoticFracture">Open Osteoporotic Fracture Risk</a></p>
-    <script>
-        var link = document.getElementById('calculatorLink');
-        link.href = 'ViewOsteoporoticFracture' + window.location.search + window.location.hash;
-        window.location.replace(link.href);
-    </script>
+    <p><a id="calculatorLink" href="ViewOsteoporoticFracture" data-target="ViewOsteoporoticFracture" data-include-search="true">Open Osteoporotic Fracture Risk</a></p>
 </body>
 </html>

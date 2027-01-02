@@ -245,14 +245,28 @@ test('filter show and hide follow the rendered state after AJAX replaces the pan
 
 test('both fixed issue heading handlers request only the issue constraint to clear', () => {
   const h = harness();
+  const assembler = fs.readFileSync(path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/CarlosLeftNavBarViewModelAssembler.java'), 'utf8');
+  assert.match(assembler, /else if \("unresolvedIssues"\.equals\(safeNavbarName\) \|\| "resolvedIssues"\.equals\(safeNavbarName\)\)\s*\{\s*leftHeadingKind = CarlosLeftNavBarViewModel\.HEADING_CLEAR_ISSUE_FILTER;/,
+    'Both issue module names must dispatch to the fixed handler');
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp'), 'utf8');
-  const branch = jsp.match(/else if \("unresolvedIssues"\.equals\(navbarName\) \|\| "resolvedIssues"\.equals\(navbarName\)\)[\s\S]*?onclick="([^"]+)"/);
-  assert.ok(branch, 'Both issue module names must dispatch to the fixed handler');
+  const branch = jsp.match(/<c:when test="\$\{leftNavBar\.leftHeadingKind\(\) eq 'CLEAR_ISSUE_FILTER'\}">[\s\S]*?data-on-click="([^"]+)"/);
+  assert.ok(branch, 'CLEAR_ISSUE_FILTER heading must render a declarative click handler');
   assert.match(branch[0], /<button type="button"/, 'The filter action must use a native button');
+  assert.equal(branch[1], 'encounter.clear-issue-filter');
+  const navJs = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounter/carlosLeftNavBarDisplay.js'), 'utf8');
+  const handlers = {};
+  h.context.window = h.context;
+  h.context.carlosPage = { start() {}, on(type, map) { handlers[type] = map; } };
+  vm.runInContext(navJs, h.context);
+  assert.equal(typeof handlers.click?.[branch[1]], 'function');
   for (const name of ['unresolvedIssues', 'resolvedIssues']) {
     h.fields.check_issue.value = name;
-    vm.runInContext(`(function () { ${branch[1]} })()`, h.context);
+    const before = h.requests.length;
+    let prevented = false;
+    handlers.click[branch[1]](null, { preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
     assert.equal(h.fields.check_issue.value, name, 'Heading must not mutate filters before the save guard');
+    assert.equal(h.requests.length, before + 1);
     assert.equal(h.requests.at(-1).reset, false);
     assert.equal(h.requests.at(-1).clearIssues, true);
   }

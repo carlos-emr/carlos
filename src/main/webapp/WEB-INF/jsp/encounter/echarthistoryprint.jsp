@@ -27,69 +27,37 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
+    Modifications by CARLOS Contributors, 2026.
+    SPDX-License-Identifier: GPL-3.0-or-later
 
+--%>
 <%--
     Prints one revision of a patient's legacy chart: the split chart, the eChart history report and
     the messenger's encounter attachment open it with echartid and demographic_no. A revision that
-    is missing or belongs to another patient prints only the patient's header. Requires _eChart read
-    for the patient and access to the patient's record.
-    @since 2026-10-16 (request-owned print bean, issue #4673)
+    is missing or belongs to another patient prints only the patient's header. Prepared by
+    EncounterWindowController and CarlosEchartHistoryPrintViewModelAssembler. Also rendered to PDF
+    without JavaScript, so all clinical content is visible immediately using CSS 2.1 styles.
+    @since 2026-10-16 (request-owned print model, issue #4673)
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-
-<%@page
-        import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
-<jsp:useBean id="providerBean" class="java.util.Properties"
-             scope="session"/>
-<%
-    // The patient and revision this request names, loaded into a request-owned bean. This page
-    // used to load them into the login-wide EctSessionBean, replacing the entry of whichever chart
-    // was entered last in any window, and failed when this login had entered no chart (#4673).
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String printedPatient;
-    try {
-        printedPatient = EncounterPatientContext.requireDemographicNo(request);
-    } catch (IllegalArgumentException invalidPatient) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-        return;
-    }
-    // The gate checked only the _eChart role; this is the patient's chart.
-    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", printedPatient)
-            || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(printedPatient))) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");
-        return;
-    }
-    EctSessionBean bean = new EctSessionBean();
-    bean.setUpEncounterPage(loggedInInfo, request.getParameter("echartid"), printedPatient);
-%>
-
-<link rel="stylesheet" type="text/css" media="print" href="print.css"/>
-<link rel="stylesheet" type="text/css" href="encounterPrintStyles.css"/>
-
-<script type="text/javascript" language="Javascript">
-    function onPrint() {
-        window.print();
-        return true;
-    }
-
-    function onClose() {
-        window.close();
-        return true;
-    }
-</script>
-<html>
-    <body topmargin="0" leftmargin="0" vlink="#0000FF">
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+    <head>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <title><fmt:message key="encounter.historicalChart.title"/></title>
+        <carlos:stylesheet href="/encounter/print.css" media="print"/>
+        <carlos:stylesheet href="/encounter/encounterPrintStyles.css"/>
+        <carlos:stylesheet href="/css/encounter/encounterPrint.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosEchartHistoryPrint.js" defer="defer"/>
+    </head>
+    <body class="encounter-print-body" data-start="encounter.history-print">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
@@ -98,63 +66,56 @@
 
     <p><strong><fmt:message key="encounter.historicalChart.title"/></strong><br/>
         <fmt:message key="encounter.historicalChart.notice"/>
-        <carlos:encode value='<%= bean.eChartTimeStamp == null ? "" : bean.eChartTimeStamp.toString() %>'/>
+        <carlos:encode value="${page.eChartTimeStamp}"/>
     </p>
 
-    <table class="Header">
+    <table class="Header" role="presentation">
         <tr>
-            <td align="left"><input type="button" value="<fmt:message key='global.btnPrint'/>"
-                                    onclick="javascript:return onPrint();"/> <input type="button"
-                                                                                    value="<fmt:message key='global.btnClose'/>"
-                                                                                    onclick="javascript:return onClose();"/>
+            <td class="encounter-print-actions">
+                <input type="button" value="<fmt:message key='global.btnPrint'/>" data-on-click="print-page"/>
+                <input type="button" value="<fmt:message key='global.btnClose'/>" data-on-click="close-window"/>
             </td>
         </tr>
     </table>
 
-    <table cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse; width: 7in; padding-left: 3px;">
+    <table class="encounter-print-table" role="presentation">
         <tr>
-            <td style="text-align: left; height: 34px;"><span
-                    style="font-weight: bold;"><carlos:encode value='<%= bean.patientLastName %>'/>, <carlos:encode value='<%= bean.patientFirstName %>'/>
-		<carlos:encode value='<%= bean.patientSex %>'/> <carlos:encode value='<%= bean.patientAge %>'/></span></td>
-            <td style="text-align: right; height: 34px;"><span
-                    style="font-weight: bold;">Dr. <carlos:encode value='<%= providerBean.getProperty(bean.familyDoctorNo == null ? "" : bean.familyDoctorNo, "") %>'/></span>
+            <td class="encounter-print-header-left">
+                <span><carlos:encode value="${page.patientLastName}"/>, <carlos:encode value="${page.patientFirstName}"/>
+                <carlos:encode value="${page.patientSex}"/> <carlos:encode value="${page.patientAge}"/></span>
+            </td>
+            <td class="encounter-print-header-right">
+                <span>Dr. <carlos:encode value="${page.familyDoctorName}"/></span>
             </td>
         </tr>
     </table>
-    <table cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse; width: 7in; padding-left: 3px;">
+    <table class="encounter-print-table" role="presentation">
         <tr>
-            <td colspan="2"
-                style="border-left: 2px solid #A9A9A9; border-right: 2px solid #A9A9A9; border-bottom: 2px solid #A9A9A9;"
-                valign="top">
-                <table width="100%">
+            <td colspan="2" class="encounter-print-frame">
+                <table class="encounter-print-full" role="presentation">
                     <tr>
                         <td>
-                            <table width="100%">
+                            <table class="encounter-print-full" role="presentation">
                                 <tr>
-                                    <td width="33%">
+                                    <td class="encounter-print-third">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.socialHistory"/></div>
                                     </td>
-                                    <td width="33%">
+                                    <td class="encounter-print-third">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.familyHistory"/></div>
                                     </td>
-                                    <td width="33%">
+                                    <td class="encounter-print-third">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.medicalHistory"/></div>
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td valign="top" align="left" class="TableWithBorder"><pre
-                                            name='shTextarea'
-                                            style="font-size: 8pt;"><carlos:encode value='<%= bean.socialHistory %>'/>&nbsp;</pre>
+                                    <td class="TableWithBorder encounter-print-cell">
+                                        <pre name="shTextarea" class="encounter-print-pre"><carlos:encode value="${page.socialHistory}"/>&nbsp;</pre>
                                     </td>
-                                    <td valign="top" class="TableWithBorder"><pre
-                                            name='fhTextarea'
-                                            style="font-size: 8pt;"><carlos:encode value='<%= bean.familyHistory %>'/>&nbsp;</pre>
+                                    <td class="TableWithBorder encounter-print-cell-top">
+                                        <pre name="fhTextarea" class="encounter-print-pre"><carlos:encode value="${page.familyHistory}"/>&nbsp;</pre>
                                     </td>
-                                    <td valign="top" class="TableWithBorder"><pre
-                                            name='mhTextarea'
-                                            style="font-size: 8pt;"><carlos:encode value='<%= bean.medicalHistory %>'/>&nbsp;</pre>
+                                    <td class="TableWithBorder encounter-print-cell-top">
+                                        <pre name="mhTextarea" class="encounter-print-pre"><carlos:encode value="${page.medicalHistory}"/>&nbsp;</pre>
                                     </td>
                                 </tr>
                             </table>
@@ -162,58 +123,52 @@
                     </tr>
                     <tr>
                         <td>
-                            <table width="100%">
+                            <table class="encounter-print-full" role="presentation">
                                 <tr>
-                                    <td width="50%">
+                                    <td class="encounter-print-half">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.ongoingConcerns"/></div>
                                     </td>
-
-                                    <td width="50%">
+                                    <td class="encounter-print-half">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.reminders"/></div>
                                     </td>
                                 </tr>
-                                <tr width="100%">
-                                    <td valign="top" class="TableWithBorder"><pre
-                                            name='ocTextarea'
-                                            style="font-size: 8pt;"><carlos:encode value='<%= bean.ongoingConcerns %>'/>&nbsp;</pre>
+                                <tr>
+                                    <td class="TableWithBorder encounter-print-cell-top">
+                                        <pre name="ocTextarea" class="encounter-print-pre"><carlos:encode value="${page.ongoingConcerns}"/>&nbsp;</pre>
                                     </td>
-                                    <td valign="top" class="TableWithBorder"><pre
-                                            name='reTextarea' style="font-size: 8pt;"><carlos:encode value='<%= bean.reminders %>'/>&nbsp;</pre>
+                                    <td class="TableWithBorder encounter-print-cell-top">
+                                        <pre name="reTextarea" class="encounter-print-pre"><carlos:encode value="${page.reminders}"/>&nbsp;</pre>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                    <!--encounter row-->
                     <tr>
                         <td>
-                            <table width="100%">
+                            <table class="encounter-print-full" role="presentation">
                                 <tr>
-                                    <td width=100%>
+                                    <td class="encounter-print-full">
                                         <div class="RowTop"><fmt:message key="encounter.echarthistoryprint.encounter"/></div>
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="TableWithBorder" valign="top" style="text-align: left"
-                                        width=100%>
-                                        <pre name='enTextarea' style="font-size: 8pt;"><carlos:encode value='<%= bean.encounter %>'/></pre>
+                                    <td class="TableWithBorder encounter-print-cell encounter-print-full">
+                                        <pre name="enTextarea" class="encounter-print-pre"><carlos:encode value="${page.encounterText}"/></pre>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                    <!----End new rows here-->
                 </table>
             </td>
         </tr>
     </table>
 
-    <table class="Header">
+    <table class="Header" role="presentation">
         <tr>
-            <td align="left"><input type="button" value="<fmt:message key='global.btnPrint'/>"
-                                    onclick="javascript:return onPrint();"/> <input type="button"
-                                                                                    value="<fmt:message key='global.btnClose'/>"
-                                                                                    onclick="javascript:return onClose();"/>
+            <td class="encounter-print-actions">
+                <input type="button" value="<fmt:message key='global.btnPrint'/>" data-on-click="print-page"/>
+                <input type="button" value="<fmt:message key='global.btnClose'/>" data-on-click="close-window"/>
             </td>
         </tr>
     </table>

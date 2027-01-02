@@ -92,7 +92,7 @@ class MeasurementGroupPagesJspIntegrationTest {
                         PAGES + "MeasurementGroupDScomplete.jsp")
                 .controller(MeasurementGroupController.class, () -> new MeasurementGroupController(groups,
                         mock(MeasurementGroupCreationService.class), mock(MeasurementGroupPersister.class),
-                        measurements))
+                        measurements, new CarlosMeasurementGroupViewModelAssembler(groups)))
                 .grantRole("admin", "x", rights)
                 .start();
     }
@@ -145,7 +145,12 @@ class MeasurementGroupPagesJspIntegrationTest {
         assertThat(target(page, "Modify Measurement Style")).isEqualTo(AREA + "SelectMeasurementGroupStyle");
         assertThat(target(page, "Modify Decision Support for Group")).isEqualTo(AREA + "SelectMeasurementGroupDecisionSupport");
         assertThat(target(page, "Delete")).isEqualTo(AREA + "DeleteMeasurementGroup");
-        assertThat(page.select("form input[type=submit][onclick]").eachAttr("onclick")).containsExactly("return confirmDelete();");
+        Element deleteButton = page.selectFirst("form input[type=submit][data-on-click]");
+        assertThat(deleteButton).isNotNull();
+        assertThat(deleteButton.attr("data-on-click")).isEqualTo("measurements.group.confirmDelete");
+        assertThat(deleteButton.attr("data-confirm-prefix")).isEqualTo("Are you sure you want to delete ");
+        assertThat(deleteButton.attr("data-confirm-suffix")).isEqualTo(" group?");
+        assertThat(page.select("[onclick]")).isEmpty();
     }
 
     @Test
@@ -215,7 +220,11 @@ class MeasurementGroupPagesJspIntegrationTest {
     void shouldSayWhatWasDone_onTheLastPage() throws Exception {
         String last = PAGES + "MeasurementGroupDScomplete.jsp";
 
-        assertThat(render(server.request(last), Map.of("dsState", "added")).text()).contains("successfully added");
-        assertThat(render(server.request(last)).text()).contains("was not changed").doesNotContain("Success");
+        assertThat(render(server.request(last),
+                Map.of("page", new CarlosMeasurementGroupViewModel.DsComplete("added"))).text())
+                .contains("successfully added");
+        assertThat(render(server.request(last),
+                Map.of("page", new CarlosMeasurementGroupViewModel.DsComplete(null))).text())
+                .contains("was not changed").doesNotContain("Success");
     }
 }

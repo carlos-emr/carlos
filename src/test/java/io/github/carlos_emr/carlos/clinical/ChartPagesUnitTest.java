@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.clinical;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -27,6 +30,7 @@ import io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController;
 import io.github.carlos_emr.carlos.common.OntarioMdController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
@@ -37,6 +41,7 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationWindowController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationWindowController;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetEditorController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetWindowController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementSettingsController;
@@ -55,12 +60,14 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager rights;
     private PageServletFixture pages;
+    private MockedStatic<MeasurementTemplateFlowSheetConfig> flowSheetConfig;
 
     @BeforeEach
     void prepare() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(DemographicDao.class);
         createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(FlowSheetCustomizationDao.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserViewModelAssembler.class);
@@ -77,19 +84,46 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
         notesGrant.setPrivilege("r");
         SecObjPrivilegeDao privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
         when(privileges.findByObjectNames(List.of("_casemgmt.notes"))).thenReturn(List.of(notesGrant));
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosMeasurementCustomizationViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosMeasurementExportViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosMeasurementMapViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.pageUtil.CarlosEncounterErrorViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.pageUtil.CarlosFormListViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.pageUtil.CarlosEchartHistoryPrintViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.pageUtil.CarlosEncounterPrintViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.CarlosConfirmConsultationViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.CarlosDemographicConsultationsViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetPrintViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosAddMeasurementDataViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosUpdateFlowsheetViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosNewFlowsheetViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosTemplateFlowsheetViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationScheduleViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModelAssembler.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.CarlosConsultationFormRequestViewModelAssembler.class);
         registerMock(NamedPatientAccess.class, new NamedPatientAccess(rights));
+        registerMock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosFlowsheetEditorViewModelAssembler.class,
+                new io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosFlowsheetEditorViewModelAssembler());
+        flowSheetConfig = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        flowSheetConfig.when(MeasurementTemplateFlowSheetConfig::getInstance)
+                .thenReturn(mock(MeasurementTemplateFlowSheetConfig.class));
         pages = PageServletFixture.withRegisteredMocks(ChartWindowController.class, EncounterWindowController.class,
                 CalculatorController.class, ConsultationWindowController.class, ConsultationDirectoryController.class,
                 ImmunizationWindowController.class, FlowsheetWindowController.class, FlowsheetEditorController.class,
                 MeasurementSettingsController.class, OntarioMdController.class);
         grant("_eChart", "r");
+        grant("_con", "r");
         grant("_demographic", "r");
+        grant("_flowsheet", "w");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
     }
 
     @AfterEach
     void release() {
         pages.close();
+        flowSheetConfig.close();
     }
 
     private void grant(String object, String right) {
@@ -191,17 +225,34 @@ class ChartPagesUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"AddDepartment", "AddInstitution", "AddService", "AddSpecialist", "DeleteServices", "EditDepartments",
-            "EditInstitutions", "EditSpecialists", "EnableRequestResponse", "ShowAllInstitutions", "ShowAllServices"})
-    void shouldShowTheDirectoryOfConsultants_toReadersOfCharts(String page) throws Exception {
+            "EditInstitutions", "EditSpecialists", "EnableRequestResponse"})
+    void shouldShowTheDirectoryWriteViews_onlyToConsultAdmins(String page) throws Exception {
         String directory = "encounter/oscarConsultationRequest/config/";
+        assertThat(get("/" + directory + "View" + page).getStatus()).isEqualTo(403);
+        grant("_admin.consult", "w");
+        assertThat(get("/" + directory + "View" + page).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + directory + page + ".jsp");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ShowAllInstitutions", "ShowAllServices"})
+    void shouldShowTheDirectoryReadViews_onlyToConsultAdminReaders(String page) throws Exception {
+        String directory = "encounter/oscarConsultationRequest/config/";
+        assertThat(get("/" + directory + "View" + page).getStatus()).isEqualTo(403);
+        grant("_admin.consult", "r");
         assertThat(get("/" + directory + "View" + page).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + directory + page + ".jsp");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"FlowsheetManager", "FlowsheetEditor", "FlowsheetItemEditor", "FlowsheetAdd", "FlowsheetAddTarget", "FlowsheetAddWarning"})
-    void shouldShowTheOlderEditor_toReadersOfCharts(String page) throws Exception {
+    void shouldShowTheOlderEditor_onlyWithBothRights(String page) throws Exception {
+        assertThat(get(MEASUREMENTS + "adminFlowsheet/View" + page).getStatus()).isEqualTo(403);
+
+        grant("_admin", "r");
         assertThat(get(MEASUREMENTS + "adminFlowsheet/View" + page).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp" + MEASUREMENTS + "adminFlowsheet/" + page + ".jsp");
+
+        when(rights.hasPrivilege(any(), eq("_eChart"), eq("r"), any())).thenReturn(false);
+        assertThat(get(MEASUREMENTS + "adminFlowsheet/View" + page).getStatus()).isEqualTo(403);
     }
 
     @ParameterizedTest

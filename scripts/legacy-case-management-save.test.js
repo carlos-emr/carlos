@@ -19,29 +19,40 @@ const handlerEnd = script.indexOf("'casemgmt.entry.openBilling':", handlerStart)
 assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, 'legacy Save click handler exists');
 
 test('osteoporosis calculator retains the result until the encounter editor inserts it', () => {
-  const calculator = fs.readFileSync(path.join(__dirname,
+  const jsp = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp'), 'utf8');
-  const start = calculator.indexOf('            var pastewin;');
-  const end = calculator.indexOf('            function QueryString(', start);
+  assert.doesNotMatch(jsp, /<script\b/i, 'JSP contains no inline or raw script tags');
+  assert.match(jsp, /<carlos:scriptPolicy\s*\/>/);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/carlosPage\.js"\s+defer="defer"\s*\/>/);
+  assert.match(jsp, /<carlos:script\s+src="\/js\/encounter\/carlosOsteoporoticFracture\.js"\s+defer="defer"\s*\/>/);
+  assert.match(jsp, /<body\b[^>]*\bdata-start="encounter\.osteoporoticFracture"/);
+  assert.match(jsp, /value="Paste"[^>]*data-on-click="encounter\.osteoporoticFracture\.paste"/);
+
+  const calculator = fs.readFileSync(path.join(__dirname,
+    '../src/main/webapp/js/encounter/carlosOsteoporoticFracture.js'), 'utf8');
+  const start = calculator.indexOf('    var pastewin;');
+  const end = calculator.indexOf('    function setValues(', start);
   assert.ok(start >= 0 && end > start);
   let closeCount = 0;
   let inserted;
   let waitingForSign = false;
   const result = 'Synthetic osteoporosis assessment';
+  const context = {
+    document: {second: {prediction: {value: result}}},
+    window: null,
+  };
   const opener = {
     document: {forms: {caseManagementEntryForm: {}}},
-    pasteToEncounterNote(text, expectedEditor, onInserted) {
+    pasteToEncounterNote(text, expectedEditor, onInserted, sourceWindow) {
       assert.equal(text, result);
       assert.equal(expectedEditor, null);
+      assert.equal(sourceWindow, context.window);
       if (!waitingForSign) return false;
       inserted = onInserted;
       return true;
     },
   };
-  const context = {
-    document: {second: {prediction: {value: result}}},
-    window: {opener, close() { closeCount++; }},
-  };
+  context.window = {opener, close() { closeCount++; }};
   vm.runInNewContext(calculator.slice(start, end), context);
   assert.equal(context.write2Parent(), false);
   assert.equal(closeCount, 0);
@@ -50,6 +61,40 @@ test('osteoporosis calculator retains the result until the encounter editor inse
   assert.equal(closeCount, 0);
   inserted();
   assert.equal(closeCount, 1);
+
+  // Verify the full unmodified script registers write2Parent on the paste click handler.
+  let handlerCloseCount = 0;
+  let handlerInserted;
+  const clickHandlers = {};
+  const handlerWindow = {
+    opener: {
+      document: {forms: {caseManagementEntryForm: {}}},
+      pasteToEncounterNote(text, expectedEditor, onInserted, sourceWindow) {
+        assert.equal(text, result);
+        assert.equal(expectedEditor, null);
+        assert.equal(sourceWindow, handlerWindow);
+        handlerInserted = onInserted;
+        return true;
+      },
+    },
+    close() { handlerCloseCount++; },
+  };
+  vm.runInNewContext(calculator, {
+    document: {second: {prediction: {value: result}}},
+    window: handlerWindow,
+    carlosPage: {
+      start() {},
+      on(event, map) {
+        if (event === 'click') Object.assign(clickHandlers, map);
+      },
+    },
+  });
+  assert.equal(typeof clickHandlers['encounter.osteoporoticFracture.paste'], 'function');
+  clickHandlers['encounter.osteoporoticFracture.paste']();
+  assert.equal(handlerCloseCount, 0);
+  assert.equal(typeof handlerInserted, 'function');
+  handlerInserted();
+  assert.equal(handlerCloseCount, 1);
 });
 
 function legacy(fields) {

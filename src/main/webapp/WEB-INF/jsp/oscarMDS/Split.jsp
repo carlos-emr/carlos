@@ -104,7 +104,6 @@
             <button type="button" id="carlos-split-close" class="carlos-split-btn">
                 <fmt:message key="global.btnClose"/>
             </button>
-            <button type="button" id="carlos-split-cancel-wait" class="carlos-split-btn" hidden></button>
         </div>
         <div id="carlos-split-status" class="carlos-split-status" role="status" aria-live="polite"></div>
     </aside>
@@ -124,11 +123,8 @@
                 <c:if test="${splitViewModel.pageCount() gt 0}">
                     <c:forEach begin="1" end="${splitViewModel.pageCount()}" varStatus="pageStatus">
                         <li class="carlos-split-page-item">
-                            <div rotate="0">
-                                <span class="num">${pageStatus.index}</span>
-                                <img class="page" alt="Page ${pageStatus.index}"
-                                     data-document-image-src="${pageContext.request.contextPath}/documentManager/ManageDocumentViewPage?doc_no=${carlos:forUriComponent(splitViewModel.documentId())}&amp;curPage=${pageStatus.index}"/>
-                            </div>
+                            <img class="page" alt="Page ${pageStatus.index}"
+                                 data-document-image-src="${pageContext.request.contextPath}/documentManager/ManageDocumentViewPage?doc_no=${carlos:forUriComponent(splitViewModel.documentId())}&amp;curPage=${pageStatus.index}"/>
                         </li>
                     </c:forEach>
                 </c:if>

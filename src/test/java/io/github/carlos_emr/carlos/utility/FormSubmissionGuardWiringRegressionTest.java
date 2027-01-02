@@ -61,9 +61,15 @@ class FormSubmissionGuardWiringRegressionTest {
     })
     void shouldRenderTheSubmissionToken_inEachGuardedScriptletForm(String jsp, String scope) throws IOException {
         String page = read(JSP.resolve(jsp));
+        String assembler = read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/CarlosConsultationConfigViewModelAssembler.java"));
 
-        assertThat(page).contains("name=\"<%= FormSubmissionGuard.PARAMETER %>\"");
-        assertThat(page).contains("FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope." + scope);
+        assertThat(page).contains("name=\"${carlos:forHtmlAttribute(page.submissionTokenParameter)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(page.submissionToken)}\"");
+        assertThat(assembler).contains("FormSubmissionGuard.issue(session, scope, null)")
+                .containsSubsequence(
+                        "issueToken(request, FormSubmissionGuard.Scope." + scope + ")",
+                        "FormSubmissionGuard.PARAMETER, token");
     }
 
     @ParameterizedTest(name = "{0} renders a {1} token from {2}")
@@ -106,10 +112,23 @@ class FormSubmissionGuardWiringRegressionTest {
     void shouldRenderTheSubmissionToken_inTheFormOfANewConsultation() throws IOException {
         String page = read(JSP.resolve(Path.of("encounter", "oscarConsultationRequest", "ConsultationFormRequest.jsp")));
         String form = page.substring(page.indexOf("<form id=\"EctConsultationFormRequest2Form\""));
+        String assembler = read(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java"));
 
-        assertThat(form.substring(0, form.indexOf("</form>"))).containsSubsequence("<% if (requestId != null) { %>",
-                "name=\"consultationVersion\"", "<% } else { %>", "name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode",
-                "FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo)", "<% } %>");
+        assertThat(form.substring(0, form.indexOf("</form>"))).containsSubsequence(
+                "<c:when test=\"${page.existingRequest}\">",
+                "name=\"consultationVersion\" value=\"${carlos:forHtmlAttribute(page.editVersion)}\"",
+                "<c:otherwise>",
+                "name=\"${carlos:forHtmlAttribute(page.submissionParamName)}\" value=\"${carlos:forHtmlAttribute(page.submissionToken)}\"",
+                "</c:otherwise>");
+        assertThat(assembler).containsSubsequence(
+                "String submissionToken = effectiveRequestId == null",
+                "FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo)",
+                ": \"\";");
+        assertThat(assembler).containsSubsequence(
+                "FormSubmissionGuard.PARAMETER,",
+                "submissionToken,",
+                "effectiveRequestId != null,");
     }
 
     @ParameterizedTest

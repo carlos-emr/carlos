@@ -119,7 +119,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
                 documentAttachmentManager,
                 nioFileManager,
                 new ConsultationFaxCoverAttachmentsLoader(mock(AttachmentOwnershipService.class), consultationManager));
-        controller = new ConsultationFaxSubmitController(service);
+        controller = new ConsultationFaxSubmitController(service, new CarlosConfirmConsultationViewModelAssembler());
     }
 
     @ParameterizedTest

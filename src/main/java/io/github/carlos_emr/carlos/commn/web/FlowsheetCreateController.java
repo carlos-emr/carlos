@@ -29,6 +29,8 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -42,7 +44,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.service.FlowsheetCreationService;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosEditFlowsheetViewModelAssembler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosHealthTrackerReturn;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.CarlosNewFlowsheetViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,11 +63,21 @@ public class FlowsheetCreateController {
     private static final String FORM = "encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet";
 
     private final FlowsheetCreationService flowsheets;
+    private final FlowSheetCustomizationDao flowSheetCustomizationDao;
     private final SecurityInfoManager securityInfoManager;
+    private final CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels;
+    private final CarlosNewFlowsheetViewModelAssembler newFlowsheetViewModels;
 
-    public FlowsheetCreateController(FlowsheetCreationService flowsheets, SecurityInfoManager securityInfoManager) {
+    public FlowsheetCreateController(FlowsheetCreationService flowsheets,
+                                     FlowSheetCustomizationDao flowSheetCustomizationDao,
+                                     SecurityInfoManager securityInfoManager,
+                                     CarlosEditFlowsheetViewModelAssembler editFlowsheetViewModels,
+                                     CarlosNewFlowsheetViewModelAssembler newFlowsheetViewModels) {
         this.flowsheets = flowsheets;
+        this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.securityInfoManager = securityInfoManager;
+        this.editFlowsheetViewModels = editFlowsheetViewModels;
+        this.newFlowsheetViewModels = newFlowsheetViewModels;
     }
 
     /**
@@ -76,7 +95,7 @@ public class FlowsheetCreateController {
         if (verdict == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
             String displayName = flowsheets.displayName(attempt.result());
             if (displayName != null) {
-                return created(attempt.result(), displayName, user, model);
+                return created(request, attempt.result(), displayName, user, model);
             }
             verdict = FormSubmissionGuard.Verdict.UNCONFIRMED;
         }
@@ -87,10 +106,10 @@ public class FlowsheetCreateController {
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             // Preserve the legacy check order (dxcodeTriggers before displayName) and messages for NewFlowsheet.jsp.
             if (problems.hasFieldErrors("dxcodeTriggers")) {
-                return refused("Diagnosis code triggers are required to create a flowsheet.", response, model);
+                return refused(request, "Diagnosis code triggers are required to create a flowsheet.", response, model);
             }
             if (problems.hasFieldErrors("displayName")) {
-                return refused("A display name is required to create a flowsheet.", response, model);
+                return refused(request, "A display name is required to create a flowsheet.", response, model);
             }
             if (problems.hasErrors()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -100,23 +119,62 @@ public class FlowsheetCreateController {
                 if (claim != null) claim.storageStarted();
             });
             if (claim != null) claim.saved(name);
-            return created(name, entry.displayName(), user, model);
+            return created(request, name, entry.displayName(), user, model);
         }
     }
 
     /** The editor of the flowsheet, or a confirmation for whoever may create flowsheets but not edit them. */
-    private String created(String name, String displayName, LoggedInInfo user, Model model) {
+    private String created(HttpServletRequest request, String name, String displayName, LoggedInInfo user, Model model) {
         if (!securityInfoManager.hasPrivilege(user, "_flowsheet", SecurityInfoManager.WRITE, null)) {
             model.addAttribute("createdFlowsheetName", displayName);
+            model.addAttribute("page", newFlowsheetViewModels.assemble(request, displayName, null));
             return FORM;
         }
         model.addAttribute("flowsheet", name);
+        CarlosHealthTrackerReturn.fromRequest(request);
+        String flowsheet = CarlosEditFlowsheetViewModelAssembler.resolveFlowsheet(request, name);
+        String demographic = CarlosEditFlowsheetViewModelAssembler.resolveDemographic(request, null);
+        boolean hasDemographic = demographic != null && !demographic.isEmpty();
+        boolean demographicIsNumeric = !hasDemographic || demographic.matches("\\d+");
+        MeasurementTemplateFlowSheetConfig templateConfig = null;
+        MeasurementFlowSheet savedFlowsheet = null;
+        MeasurementFlowSheet mFlowsheet = null;
+        List<FlowSheetCustomization> custList = List.of();
+        boolean forAllPatients = false;
+        boolean forProvider = false;
+        if (!flowsheet.isEmpty() && !(hasDemographic && !demographicIsNumeric)) {
+            String providerNo = user.getLoggedInProviderNo();
+            Integer flowsheetPatient = hasDemographic ? Integer.valueOf(demographic) : null;
+            templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
+            savedFlowsheet = templateConfig.getFlowSheet(flowsheet, providerNo, flowsheetPatient);
+            if (savedFlowsheet != null) {
+                String scope = request.getParameter("scope");
+                if ("clinic".equals(scope)) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet);
+                } else if (flowsheetPatient == null) {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet, providerNo);
+                } else {
+                    custList = flowSheetCustomizationDao.getFlowSheetCustomizations(flowsheet, providerNo, flowsheetPatient);
+                }
+                if (custList == null) {
+                    custList = List.of();
+                }
+                forAllPatients = templateConfig.getFlowSheet(flowsheet) != null;
+                forProvider = flowsheetPatient == null
+                        || templateConfig.getFlowSheet(flowsheet, providerNo, null) != null;
+                mFlowsheet = templateConfig.getFlowSheet(flowsheet, providerNo, flowsheetPatient, custList);
+            }
+        }
+        model.addAttribute("page", editFlowsheetViewModels.assemble(
+                request, user, name, null, null,
+                savedFlowsheet, mFlowsheet, custList, forAllPatients, forProvider, templateConfig));
         return "encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet";
     }
 
-    private static String refused(String message, HttpServletResponse response, Model model) {
+    private String refused(HttpServletRequest request, String message, HttpServletResponse response, Model model) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         model.addAttribute("errorMessage", message);
+        model.addAttribute("page", newFlowsheetViewModels.assemble(request, null, message));
         return FORM;
     }
 }

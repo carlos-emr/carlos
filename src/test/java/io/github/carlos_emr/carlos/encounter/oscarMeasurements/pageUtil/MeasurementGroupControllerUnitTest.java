@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -86,7 +85,8 @@ class MeasurementGroupControllerUnitTest {
         when(groups.styleSheets()).thenReturn(List.of(new EctStyleSheetBean("FAKE.css", 4)));
         when(groups.typeNames()).thenReturn(List.of("FAKE Height", "FAKE Weight"));
         pages = PageServletFixture.with(rights, MeasurementGroupController.class,
-                () -> new MeasurementGroupController(groups, creation, persister, measurements));
+                () -> new MeasurementGroupController(groups, creation, persister, measurements,
+                        new CarlosMeasurementGroupViewModelAssembler(groups)));
     }
 
     @AfterEach
@@ -196,7 +196,9 @@ class MeasurementGroupControllerUnitTest {
     @Test
     void shouldOfferTheStyleSheets_forANewGroup() throws Exception {
         assertThat(send("GET", "SetupStyleSheetList").getForwardedUrl()).isEqualTo(PAGES + "DefineNewMeasurementGroup.jsp");
-        assertThat(request.getAttribute("allStyleSheets")).isEqualTo(groups.styleSheets());
+        CarlosMeasurementGroupViewModel.DefineGroup page =
+                (CarlosMeasurementGroupViewModel.DefineGroup) request.getAttribute("page");
+        assertThat(page.allStyleSheets()).isEqualTo(groups.styleSheets());
     }
 
     @ParameterizedTest
@@ -215,7 +217,7 @@ class MeasurementGroupControllerUnitTest {
         assertThat(send("POST", "DefineNewMeasurementGroup", "groupName", GROUP).getForwardedUrl())
                 .isEqualTo(PAGES + "DefineNewMeasurementGroup.jsp");
         assertThat(errors()).isEqualTo(List.of(TAKEN));
-        assertThat(request.getAttribute("allStyleSheets")).as("the form can be sent again").isNotNull();
+        assertThat(request.getAttribute("page")).as("the form can be sent again").isNotNull();
         assertNothingChanged();
     }
 
@@ -234,9 +236,11 @@ class MeasurementGroupControllerUnitTest {
     void shouldOfferAllTypes_forANewGroup() throws Exception {
         assertThat(send("GET", "SetupAddMeasurementGroup", "groupName", GROUP, "styleSheet", "4").getForwardedUrl())
                 .isEqualTo(PAGES + "AddMeasurementGroup.jsp");
-        assertThat(request.getAttribute("groupName")).isEqualTo(GROUP);
-        assertThat(request.getAttribute("styleSheet")).isEqualTo(4);
-        assertThat(request.getAttribute("allTypeDisplayNames")).isEqualTo(List.of("FAKE Height", "FAKE Weight"));
+        CarlosMeasurementGroupViewModel.AddGroup page =
+                (CarlosMeasurementGroupViewModel.AddGroup) request.getAttribute("page");
+        assertThat(page.groupName()).isEqualTo(GROUP);
+        assertThat(page.styleSheet()).isEqualTo(4);
+        assertThat(page.allTypeDisplayNames()).isEqualTo(List.of("FAKE Height", "FAKE Weight"));
         assertNothingChanged();
     }
 
@@ -266,9 +270,11 @@ class MeasurementGroupControllerUnitTest {
         assertThat(send("POST", "AddMeasurementGroup", "groupName", GROUP, "styleSheet", "4").getForwardedUrl())
                 .isEqualTo(PAGES + "AddMeasurementGroup.jsp");
         assertThat(errors()).isEqualTo(List.of(reason));
-        assertThat(request.getAttribute("groupName")).isEqualTo(GROUP);
-        assertThat(request.getAttribute("styleSheet")).isEqualTo(4);
-        assertThat(request.getAttribute("allTypeDisplayNames")).asInstanceOf(list(String.class)).hasSize(2);
+        CarlosMeasurementGroupViewModel.AddGroup page =
+                (CarlosMeasurementGroupViewModel.AddGroup) request.getAttribute("page");
+        assertThat(page.groupName()).isEqualTo(GROUP);
+        assertThat(page.styleSheet()).isEqualTo(4);
+        assertThat(page.allTypeDisplayNames()).hasSize(2);
     }
 
     // An existing group
@@ -277,7 +283,9 @@ class MeasurementGroupControllerUnitTest {
     void shouldListTheGroups_toChooseFrom() throws Exception {
         when(groups.names()).thenReturn(List.of(GROUP));
         assertThat(send("GET", "SetupGroupList").getForwardedUrl()).isEqualTo(PAGES + "SelectMeasurementGroup.jsp");
-        assertThat(request.getAttribute("groups")).isEqualTo(List.of(GROUP));
+        CarlosMeasurementGroupViewModel.GroupList page =
+                (CarlosMeasurementGroupViewModel.GroupList) request.getAttribute("page");
+        assertThat(page.groups()).isEqualTo(List.of(GROUP));
     }
 
     @Test
@@ -286,9 +294,11 @@ class MeasurementGroupControllerUnitTest {
         when(groups.typeNamesOutside(GROUP)).thenReturn(List.of("FAKE Height"));
         assertThat(send("GET", "SetupEditMeasurementGroup", "groupName", GROUP).getForwardedUrl())
                 .isEqualTo(PAGES + "EditMeasurementGroup.jsp");
-        assertThat(request.getAttribute("groupName")).isEqualTo(GROUP);
-        assertThat(request.getAttribute("existingTypeDisplayNames")).isEqualTo(List.of("FAKE Weight"));
-        assertThat(request.getAttribute("allTypeDisplayNames")).isEqualTo(List.of("FAKE Height"));
+        CarlosMeasurementGroupViewModel.EditGroup page =
+                (CarlosMeasurementGroupViewModel.EditGroup) request.getAttribute("page");
+        assertThat(page.groupName()).isEqualTo(GROUP);
+        assertThat(page.existingTypeDisplayNames()).isEqualTo(List.of("FAKE Weight"));
+        assertThat(page.allTypeDisplayNames()).isEqualTo(List.of("FAKE Height"));
     }
 
     @Test
@@ -321,9 +331,11 @@ class MeasurementGroupControllerUnitTest {
         when(groups.styleSheetOf(GROUP)).thenReturn("FAKE.css");
         assertThat(send("POST", "SelectMeasurementGroupStyle", "selectedGroupName", GROUP).getForwardedUrl())
                 .isEqualTo(PAGES + "EditMeasurementGroupStyle.jsp");
-        assertThat(request.getAttribute("groupName")).isEqualTo(GROUP);
-        assertThat(request.getAttribute("css")).isEqualTo("FAKE.css");
-        assertThat(request.getAttribute("allStyleSheets")).isEqualTo(groups.styleSheets());
+        CarlosMeasurementGroupViewModel.StyleGroup page =
+                (CarlosMeasurementGroupViewModel.StyleGroup) request.getAttribute("page");
+        assertThat(page.groupName()).isEqualTo(GROUP);
+        assertThat(page.css()).isEqualTo("FAKE.css");
+        assertThat(page.allStyleSheets()).isEqualTo(groups.styleSheets());
         assertNothingChanged();
     }
 
@@ -342,9 +354,19 @@ class MeasurementGroupControllerUnitTest {
         when(groups.decisionSupportOf("14")).thenReturn(present ? "FAKE.html" : null);
         assertThat(send("POST", "SelectMeasurementGroupDecisionSupport", "selectedGroupName", GROUP).getForwardedUrl())
                 .isEqualTo(PAGES + page + ".jsp");
-        assertThat(request.getAttribute("groupName")).isEqualTo(GROUP);
-        assertThat(request.getAttribute("decisionSupport")).isEqualTo(present ? "FAKE.html" : null);
-        assertThat(request.getAttribute("decisionSupports")).isEqualTo(present ? null : List.of("FAKE.html", "FAKE2.html"));
+        if (present) {
+            CarlosMeasurementGroupViewModel.DsRemove remove =
+                    (CarlosMeasurementGroupViewModel.DsRemove) request.getAttribute("page");
+            assertThat(remove.groupName()).isEqualTo(GROUP);
+            assertThat(remove.displayName()).isEqualTo("FAKE");
+        } else {
+            CarlosMeasurementGroupViewModel.DsAdd add =
+                    (CarlosMeasurementGroupViewModel.DsAdd) request.getAttribute("page");
+            assertThat(add.groupName()).isEqualTo(GROUP);
+            assertThat(add.decisionSupports()).containsExactly(
+                    new CarlosMeasurementGroupViewModel.DecisionSupportOption("FAKE.html", "FAKE"),
+                    new CarlosMeasurementGroupViewModel.DecisionSupportOption("FAKE2.html", "FAKE2"));
+        }
         assertNothingChanged();
     }
 
@@ -353,7 +375,9 @@ class MeasurementGroupControllerUnitTest {
         assertThat(send("POST", "MeasurementGroupDecisionSupportAdd", "groupName", GROUP, "htmlName", "FAKE.html")
                 .getForwardedUrl()).isEqualTo(PAGES + "MeasurementGroupDScomplete.jsp");
         verify(measurements).addMeasurementGroupDS(GROUP, "FAKE.html");
-        assertThat(request.getAttribute("dsState")).isEqualTo("added");
+        CarlosMeasurementGroupViewModel.DsComplete page =
+                (CarlosMeasurementGroupViewModel.DsComplete) request.getAttribute("page");
+        assertThat(page.dsState()).isEqualTo("added");
     }
 
     @Test
@@ -361,7 +385,9 @@ class MeasurementGroupControllerUnitTest {
         assertThat(send("POST", "MeasurementGroupDecisionSupportRemove", "groupName", GROUP).getForwardedUrl())
                 .isEqualTo(PAGES + "MeasurementGroupDScomplete.jsp");
         verify(measurements).removeMeasurementGroupDS("mgroup.ds.html.14");
-        assertThat(request.getAttribute("dsState")).isEqualTo("removed");
+        CarlosMeasurementGroupViewModel.DsComplete page =
+                (CarlosMeasurementGroupViewModel.DsComplete) request.getAttribute("page");
+        assertThat(page.dsState()).isEqualTo("removed");
     }
 
     @ParameterizedTest

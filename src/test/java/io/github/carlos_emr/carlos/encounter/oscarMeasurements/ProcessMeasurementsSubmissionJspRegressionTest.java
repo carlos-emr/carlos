@@ -30,6 +30,8 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
     private static final int MAX_PARENT_SEARCH_DEPTH = 8;
     private static final Path JSP = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF", "jsp",
             "encounter", "oscarMeasurements", "ProcessMeasurementsSubmission.jsp"));
+    private static final Path CLOSE_SCRIPT = resolveProjectPath(Path.of("src", "main", "webapp", "js",
+            "encounter", "measurements", "carlosMeasurementClose.js"));
 
     @Test
     @DisplayName("should render errors with the tag that encodes them")
@@ -37,8 +39,8 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
         String jsp = Files.readString(JSP);
 
         assertThat(jsp)
-                .contains("<%@ taglib prefix=\"c\" uri=\"jakarta.tags.core\" %>")
-                .contains("<c:if test=\"${not empty actionErrors}\">")
+                .contains("<%@ taglib uri=\"jakarta.tags.core\" prefix=\"c\" %>")
+                .contains("<c:when test=\"${not empty actionErrors}\">")
                 .contains("<carlos:messages value=\"${actionErrors}\" cssClass=\"errorMessage\"/>")
                 .doesNotContain("<%= error %>")
                 .doesNotContain("for (String error : actionErrors)");
@@ -48,10 +50,28 @@ class ProcessMeasurementsSubmissionJspRegressionTest {
     @DisplayName("should only auto-close when there are no errors")
     void shouldOnlyAutoClose_whenThereAreNoErrors() throws Exception {
         String jsp = Files.readString(JSP);
+        String script = Files.readString(CLOSE_SCRIPT);
+        int whenErrors = jsp.indexOf("<c:when test=\"${not empty actionErrors}\">");
+        int otherwise = jsp.indexOf("<c:otherwise>");
+        int closeMarker = jsp.indexOf("<div data-start=\"measurements.closeOnly\"></div>");
+        int endOtherwise = jsp.indexOf("</c:otherwise>");
 
         assertThat(jsp)
-                .contains("<body<c:if test=\"${empty actionErrors}\"> onload=\"closeWin();\"</c:if>>")
-                .doesNotContain("<body onload=\"closeWin();\">");
+                .contains("<carlos:script src=\"/js/encounter/measurements/carlosMeasurementClose.js\" defer=\"defer\"/>")
+                .contains("<c:choose>")
+                .containsOnlyOnce("data-start=\"measurements.closeOnly\"")
+                .doesNotContain("<body onload=\"closeWin();\">")
+                .doesNotContain("onload=")
+                .doesNotContain("data-start=\"measurements.close\"");
+        assertThat(whenErrors).isNotNegative();
+        assertThat(otherwise).isGreaterThan(whenErrors);
+        assertThat(closeMarker).isGreaterThan(otherwise);
+        assertThat(endOtherwise).isGreaterThan(closeMarker);
+        assertThat(jsp.substring(whenErrors, otherwise))
+                .doesNotContain("data-start=\"measurements.closeOnly\"");
+        assertThat(script)
+                .contains("carlosPage.start('measurements.closeOnly', () => {")
+                .contains("window.close();");
     }
 
     private static Path resolveProjectPath(Path relativePath) {

@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * The services that consultation requests go to, the specialists of each, and whether the clinic uses requests and
@@ -64,25 +65,37 @@ public class ConsultationServiceController {
     private final ConsultationServiceDao services;
     private final ConsultationDirectoryPersister directory;
     private final ConsultationManager consultations;
+    private final SecurityInfoManager securityInfoManager;
+    private final CarlosConsultationConfigViewModelAssembler config;
 
     public ConsultationServiceController(ConsultationServiceDao services, ConsultationDirectoryPersister directory,
-            ConsultationManager consultations) {
+            ConsultationManager consultations, SecurityInfoManager securityInfoManager,
+            CarlosConsultationConfigViewModelAssembler config) {
         this.services = services;
         this.directory = directory;
         this.consultations = consultations;
+        this.securityInfoManager = securityInfoManager;
+        this.config = config;
     }
 
     /** @param serviceId null for the list of all services */
     @GetMapping("/encounter/ShowAllServices")
     @RequiresPrivilege("_con")
-    public String show(Model model, @RequestParam(required = false) Integer serviceId) {
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model,
+                       @RequestParam(required = false) Integer serviceId) {
+        if (!securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)
+                && !securityInfoManager.hasPrivilege(user, "_admin.consult", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_admin)");
+        }
         if (serviceId == null) {
+            model.addAttribute("page", config.assembleShowAllServices(request));
             return PAGES + "ShowAllServices";
         }
-        if (services.find(serviceId) == null) {
+        ConsultationServices service = services.find(serviceId);
+        if (service == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        model.addAttribute("serviceId", serviceId.toString());
+        model.addAttribute("page", config.assembleDisplayService(request, serviceId.toString(), service.getServiceDesc()));
         return PAGES + "DisplayService";
     }
 
@@ -92,11 +105,12 @@ public class ConsultationServiceController {
      */
     @PostMapping("/encounter/UpdateServiceSpecialists")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String updateSpecialists(@RequestParam int serviceId,
+    public String updateSpecialists(HttpServletRequest request, Model model, @RequestParam int serviceId,
                                     @RequestParam List<Integer> specialists) {
         if (!directory.assign(serviceId, specialists.stream().filter(Objects::nonNull).toList())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        model.addAttribute("page", config.assembleShowAllServices(request));
         return PAGES + "ShowAllServices";
     }
 
@@ -110,7 +124,7 @@ public class ConsultationServiceController {
                     ConsultationDirectoryText.requireFits(messages,
                             "encounter.oscarConsultationRequest.config.AddService.service", service, 255);
                     if (messages.hasErrors()) {
-                        model.addAttribute("service", service);
+                        model.addAttribute("page", config.assembleAddService(request, service, null));
                         return PAGES + "AddService";
                     }
                     ConsultationServices added = new ConsultationServices();
@@ -118,32 +132,35 @@ public class ConsultationServiceController {
                     added.setServiceDesc(service);
                     directory.add(added, claim);
                     ConsultationDirectorySubmission.saved(request, claim, added.getId());
-                    return confirm(model, added);
-                }, id -> confirm(model, services.find(id)));
+                    return confirm(request, model, added);
+                }, id -> confirm(request, model, services.find(id)));
     }
 
-    private static String confirm(Model model, ConsultationServices service) {
+    private String confirm(HttpServletRequest request, Model model, ConsultationServices service) {
         if (service == null) {
             return null;
         }
-        model.addAttribute("SERVADD", service.getServiceDesc());
+        model.addAttribute("page", config.assembleAddService(request, null, service.getServiceDesc()));
         return PAGES + "AddService";
     }
 
     /** @param services the numbers of the ticked ones, null if there is none */
     @PostMapping("/encounter/DelService")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String delete(@RequestParam(name = "service", required = false) List<Integer> services) {
+    public String delete(HttpServletRequest request, Model model,
+                         @RequestParam(name = "service", required = false) List<Integer> services) {
         directory.withdrawServices(ListUtils.emptyIfNull(services));
+        model.addAttribute("page", config.assembleDeleteServices(request));
         return PAGES + "DeleteServices";
     }
 
     @PostMapping("/encounter/EnableConRequestResponse")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String enable(Model model, @RequestParam(defaultValue = "false") boolean consultRequestEnabled,
+    public String enable(HttpServletRequest request, Model model,
+                         @RequestParam(defaultValue = "false") boolean consultRequestEnabled,
                          @RequestParam(defaultValue = "false") boolean consultResponseEnabled) {
         consultations.enableConsultRequestResponse(consultRequestEnabled, consultResponseEnabled);
-        model.addAttribute("ENABLE_REQUEST_RESPONSE_UPDATED", "updated");
+        model.addAttribute("page", config.assembleEnableRequestResponse(request, true));
         return PAGES + "EnableRequestResponse";
     }
 }

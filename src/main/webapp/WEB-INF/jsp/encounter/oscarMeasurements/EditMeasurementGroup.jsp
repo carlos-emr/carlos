@@ -28,50 +28,38 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String groupName = (String) request.getAttribute("groupName");
-%>
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/></title>
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <carlos:stylesheet href="/css/encounter/measurementGroupSelect.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementGroups.js" defer="defer"/>
     </head>
 
-    <style>
-
-        select {
-            min-width: 400px;
-        }
-
-    </style>
-
-    <body class="BodyStyle" vlink="#0000FF"
-          onload="window.resizeTo(1000,500)">
-    <!--  -->
+    <body class="BodyStyle">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroupAddTypes" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroupAddTypes" method="post"
+          data-start="measurements.resizePopup" data-width="1000" data-height="500">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/></td>
                         </tr>
@@ -81,51 +69,53 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
-                                <table>
+                                <table role="presentation">
                                     <tr>
                                         <th align="left"><fmt:message key="encounter.oscarMeasurements.MeasurementGroup.allTypes"/>
                                         </th>
-
-                                        <th align="left"><carlos:encode value='<%= groupName %>' context="html"/></th>
+                                        <th align="left"><carlos:encode value="${page.groupName}" context="html"/></th>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="encounter.oscarMeasurements.MeasurementGroup.add2Group"/>
-                                            <carlos:encode value='<%= groupName %>' context="html"/></td>
+                                            <carlos:encode value="${page.groupName}" context="html"/></td>
                                         <td><fmt:message key="encounter.oscarMeasurements.MeasurementGroup.deleteTypes"/>
-                                            <carlos:encode value='<%= groupName %>' context="html"/></td>
+                                            <carlos:encode value="${page.groupName}" context="html"/></td>
+                                    </tr>
                                     <tr>
-                                        <td><select multiple="true" name="selectedAddTypes" size="10">
-                                            <c:forEach var="allTypeDisplayName" items="${allTypeDisplayNames}">
-                                                <option value="<carlos:encode value='${allTypeDisplayName}' context="htmlAttribute"/>">
-                                                        <carlos:encode value='${allTypeDisplayName}'/>
+                                        <td><select multiple="multiple" name="selectedAddTypes" size="10"
+                                                    aria-label="<fmt:message key='encounter.oscarMeasurements.MeasurementGroup.allTypes'/>">
+                                            <c:forEach var="allTypeDisplayName" items="${page.allTypeDisplayNames}">
+                                                <option value="${carlos:forHtmlAttribute(allTypeDisplayName)}">
+                                                    <carlos:encode value="${allTypeDisplayName}"/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
-                                        <td><select multiple="true" name="selectedDeleteTypes" size="10">
-                                            <c:forEach var="existingTypeDisplayName" items="${existingTypeDisplayNames}">
-                                                <option value="<carlos:encode value='${existingTypeDisplayName}' context="htmlAttribute"/>">
-                                                        <carlos:encode value='${existingTypeDisplayName}'/>
+                                        <td><select multiple="multiple" name="selectedDeleteTypes" size="10"
+                                                    aria-label="${carlos:forHtmlAttribute(page.groupName)}">
+                                            <c:forEach var="existingTypeDisplayName" items="${page.existingTypeDisplayNames}">
+                                                <option value="${carlos:forHtmlAttribute(existingTypeDisplayName)}">
+                                                    <carlos:encode value="${existingTypeDisplayName}"/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
                                         <td><input type="submit"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"/></td>
+                                                   value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.addBtn'/>"/></td>
                                         <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/EditMeasurementGroupRemoveTypes"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"/></td>
+                                                   value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.deleteBtn'/>"/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="button" name="Button"
-                                                   value="<fmt:message key="global.btnClose"/>"
-                                                   onClick="window.close()"></td>
+                                                   value="<fmt:message key='global.btnClose'/>"
+                                                   data-on-click="close-window"></td>
                                         <td></td>
                                     </tr>
-                                    <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"/>
                                 </table>
+                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(page.groupName)}"/>
                             </td>
                         </tr>
                     </table>

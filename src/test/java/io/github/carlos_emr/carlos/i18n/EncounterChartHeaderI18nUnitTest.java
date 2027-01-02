@@ -285,9 +285,9 @@ class EncounterChartHeaderI18nUnitTest {
             assertThat(bundle).as("bundle must load after the locale in %s", jsp).isGreaterThan(locale);
         }
         Path headerBar = MODULE_ROOT.resolve("src/main/webapp/WEB-INF/jsp/encounter/includes/encounter-header-bar.jspf");
-        String barSource = stripComments(read(headerBar));
-        int barLocale = barSource.indexOf("<fmt:setLocale value=\"<%= LocaleUtils.resolveBundleLocale(request) %>\"/>");
-        int barBundle = barSource.indexOf("<fmt:setBundle");
+        String headerBarSource = stripComments(read(headerBar));
+        int barLocale = headerBarSource.indexOf("<fmt:setLocale value=\"${encounterBundleLocale}\"/>");
+        int barBundle = headerBarSource.indexOf("<fmt:setBundle");
         assertThat(barLocale).as("negotiated locale in %s", headerBar).isGreaterThanOrEqualTo(0);
         assertThat(barBundle).as("bundle must load after the locale in %s", headerBar).isGreaterThan(barLocale);
     }

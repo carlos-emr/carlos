@@ -28,46 +28,35 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgSelectMeasurementGroup"/></title>
-
-        <script type="text/javascript">
-            function confirmDelete() {
-                var selected = document.getElementById("selectedGroupName").value;
-                return selected !== "" && confirm("Are you sure you want to delete " + selected + " group?");
-            }
-
-        </script>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/measurements/carlosMeasurementGroups.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
+    <body class="BodyStyle">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupTypes" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
-                <td class="MainTableTopRowRightColumn" width="400">
-                    <table class="TopStatusBar">
+                <td class="MainTableTopRowRightColumn" style="width:400px;">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgSelectMeasurementGroup"/></td>
                         </tr>
@@ -77,54 +66,52 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
-                                <table>
+                                <table role="presentation">
                                     <tr>
-                                        <td>
-                                    <tr>
-                                        <td align="left"><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.selectGroup"/>
+                                        <td align="left"><label for="selectedGroupName"><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.selectGroup"/></label>
                                             <select name="selectedGroupName" id="selectedGroupName">
-                                                <c:forEach var="group" items="${groups}">
-                                                    <option value="<carlos:encode value='${group}' context="htmlAttribute"/>">
-                                                            <carlos:encode value='${group}'/>
+                                                <c:forEach var="group" items="${page.groups}">
+                                                    <option value="${carlos:forHtmlAttribute(group)}">
+                                                        <carlos:encode value="${group}"/>
                                                     </option>
                                                 </c:forEach>
                                             </select></td>
                                     </tr>
                                     <tr>
                                         <td>
-                                            <table>
+                                            <table role="presentation">
                                                 <tr>
                                                     <td><input type="button" name="Button"
-                                                               value="<fmt:message key="global.btnClose"/>"
-                                                               onClick="window.close()"></td>
+                                                               value="<fmt:message key='global.btnClose'/>"
+                                                               data-on-click="close-window"></td>
                                                     <td><input type="submit"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementTypeBtn"/>"/></td>
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementTypeBtn'/>"/></td>
                                                     <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupStyle"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementStyleBtn"/>"/></td>
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementStyleBtn'/>"/></td>
                                                     <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupDecisionSupport"
                                                                value="Modify Decision Support for Group"/></td>
                                                     <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteMeasurementGroup"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"
-                                                               onclick="return confirmDelete();"/></td>
+                                                               value="<fmt:message key='encounter.oscarMeasurements.MeasurementsAction.deleteBtn'/>"
+                                                               data-on-click="measurements.group.confirmDelete"
+                                                               data-confirm-prefix="Are you sure you want to delete "
+                                                               data-confirm-suffix=" group?"/></td>
                                                 </tr>
                                             </table>
                                         </td>
                                     </tr>
+                                </table>
                             </td>
                         </tr>
                     </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
     </body>

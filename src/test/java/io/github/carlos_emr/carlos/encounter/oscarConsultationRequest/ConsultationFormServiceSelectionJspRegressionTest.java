@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the client-side service-selection contract on the consultation request form.
+ * Pins the client-side service-selection and fax-gating contracts on the consultation request form.
  *
  * <p>The posted service is the hidden {@code #service} input, not the visible
  * {@code #serviceInput} autocomplete the clinician actually reads. Keeping those two in step is
@@ -39,52 +39,65 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConsultationFormServiceSelectionJspRegressionTest {
 
     private static final int MAX_PARENT_SEARCH_DEPTH = 5;
-    private static final Path CONSULT_JSP_RELATIVE = Path.of(
-            "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
-    private static final Path CONSULT_JSP = resolveProjectPath(CONSULT_JSP_RELATIVE);
+    private static final Path CONSULT_JSP = resolveProjectPath(Path.of(
+            "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
+    private static final Path SPECIALISTS_JS = resolveProjectPath(Path.of(
+            "src/main/webapp/js/encounter/carlosConsultationFormSpecialists.js"));
+    private static final Path REQUEST_JS = resolveProjectPath(Path.of(
+            "src/main/webapp/js/encounter/carlosConsultationFormRequest.js"));
+    private static final Path ASSEMBLER_JAVA = resolveProjectPath(Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java"));
+    private static final Path LIST_ASSEMBLER_JAVA = resolveProjectPath(Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationListViewModelAssembler.java"));
 
     @Test
     @DisplayName("should gate overdue Add Tickler patients on a valid patient after site visibility filtering")
     void shouldGateBulkTicklers_whenConsultationPatientsAreMissing() throws Exception {
+        String assembler = Files.readString(LIST_ASSEMBLER_JAVA, StandardCharsets.UTF_8);
         String jsp = Files.readString(resolveProjectPath(Path.of(
                 "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp")), StandardCharsets.UTF_8);
-        int siteFilter = jsp.indexOf("if (!mgrSite.contains(siteName)) continue;");
-        int patientGate = jsp.indexOf("if (EctViewConsultationRequestsUtil.isTicklerDemographic(demo)");
+        int siteFilter = assembler.indexOf("if (multisites && restrictToSiteOrTeam && !mgrSite.contains(siteName)) {");
+        int patientGate = assembler.indexOf("if (EctViewConsultationRequestsUtil.isTicklerDemographic(demoStr)");
         // The collection that feeds the per-patient Add Tickler links (#4999); it used to be a bulk list.
-        int addPatient = jsp.indexOf("overdueTicklerPatients.putIfAbsent(demo,");
+        int addPatient = assembler.indexOf("overdueTicklerPatients.putIfAbsent(demoStr,");
         assertThat(siteFilter).isGreaterThanOrEqualTo(0);
         assertThat(patientGate).isGreaterThan(siteFilter);
         assertThat(addPatient).isGreaterThan(patientGate);
-        assertThat(jsp.substring(patientGate, addPatient)).contains("dateGreaterThan(date, Calendar.WEEK_OF_YEAR, -1)");
+        assertThat(assembler.substring(patientGate, addPatient)).contains("dateGreaterThan(refDate, Calendar.WEEK_OF_YEAR, -1)");
+        assertThat(jsp).contains("items=\"${page.overdueTicklers}\"");
     }
 
     @Test
     @DisplayName("should require consultation write and fax read/write for both fax buttons")
     void shouldGateBothFaxButtons_whenConsultWriteAndFaxReadWriteAreRequired() throws Exception {
+        String assembler = Files.readString(ASSEMBLER_JAVA, StandardCharsets.UTF_8);
         String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
-        assertThat(jsp).contains("boolean canFaxConsult = canWriteConsult && CarlosProperties.getInstance().isConsultationFaxEnabled()")
-                .contains("consultPatientId = Integer.valueOf(consultSecurityTarget)")
-                .contains("catch (NumberFormatException invalidPatientId)")
-                .contains("response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST)")
-                .contains("isAllowedAccessToPatientRecord(loggedInInfo, consultPatientId)")
+        assertThat(assembler)
+                .contains("boolean canFaxConsult = canWriteConsult")
+                .contains("props.isConsultationFaxEnabled()")
+                .contains("parsePositivePatientId(consultSecurityTarget)")
+                .contains("catch (NumberFormatException invalid)")
+                .contains("HttpStatus.BAD_REQUEST")
+                .contains("securityInfoManager.isAllowedAccessToPatientRecord(user, consultPatientId)")
                 .contains("List<FaxConfig> faxConfigs = canFaxConsult")
-                .contains(".filter(account -> account.isActive() && account.getFaxNumber() != null).toList()")
-                .contains("for (FaxConfig faxConfig : faxConfigs)")
-                .contains("hasPrivilege(loggedInInfo, \"_fax\", SecurityInfoManager.WRITE, null)")
-                .contains("hasPrivilege(loggedInInfo, \"_fax\", SecurityInfoManager.READ, null)");
-        assertThat(jsp).doesNotContain("props.isConsultationFaxEnabled()")
-                .contains("<% if (canFaxConsult) { %>\n                        <div class=\"consult-section-heading\">Fax Account</div>");
+                .contains(".filter(account -> account.isActive() && account.getFaxNumber() != null)")
+                .contains("securityInfoManager.hasPrivilege(user, \"_fax\", SecurityInfoManager.WRITE, null)")
+                .contains("securityInfoManager.hasPrivilege(user, \"_fax\", SecurityInfoManager.READ, null)");
+        assertThat(jsp)
+                .doesNotContain("props.isConsultationFaxEnabled()")
+                .contains("<c:if test=\"${page.canFaxConsult}\">")
+                .contains("<div class=\"consult-section-heading\">Fax Account</div>");
     }
 
     @Test
     @DisplayName("Editing the visible service text should re-resolve the hidden service id")
     void shouldResyncHiddenServiceId_whenVisibleServiceTextChanges() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(SPECIALISTS_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("jQuery('#serviceInput').on('input', function() {")
-                .contains("var typed = jQuery(this).val().trim().toLowerCase();")
-                .contains("var description = (allServicesData[i].serviceDesc || '').trim().toLowerCase();")
+        assertThat(js)
+                .contains("serviceInput.on('input', function () {")
+                .contains("const typed = jQuery(this).val().trim().toLowerCase();")
+                .contains("const description = (allServicesData[i].serviceDesc || '').trim().toLowerCase();")
                 .contains("if (description === typed) {")
                 .contains("matchedId = allServicesData[i].serviceId;")
                 .contains("jQuery('#service').val(matchedId);");
@@ -93,10 +106,10 @@ class ConsultationFormServiceSelectionJspRegressionTest {
     @Test
     @DisplayName("The normal interactive form should block a blank posted service value")
     void shouldBlockSubmission_whenPostedServiceValueIsBlank() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(REQUEST_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("var serviceElement = document.EctConsultationFormRequest2Form.service;")
+        assertThat(js)
+                .contains("const serviceElement = formEl.elements.service;")
                 .contains("if (serviceElement && !isEReferral) {")
                 .contains("if (serviceValue === '') {")
                 .doesNotContain("if (serviceOptionsElement && serviceOptionsElement.selectedIndex == 0) {");
@@ -105,23 +118,23 @@ class ConsultationFormServiceSelectionJspRegressionTest {
     @Test
     @DisplayName("An eReferral should allow its service metadata to be blank")
     void shouldAllowBlankService_whenConsultationIsEReferral() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(REQUEST_JS, StandardCharsets.UTF_8);
 
-        assertThat(jsp)
-                .contains("var isEReferral = document.getElementById('isOceanEReferral') !== null;")
-                .contains("if (!isEReferral && typeof checkFormHCT === \"function\") {")
+        assertThat(js)
+                .contains("const isEReferral = document.getElementById('isOceanEReferral') !== null;")
+                .contains("if (!isEReferral && settings.healthCareTeamEnabled) {")
                 .contains("if (serviceElement && !isEReferral) {");
     }
 
     @Test
     @DisplayName("Service text entered while lookups load should be resolved before saved state is restored")
     void shouldResolveServiceText_whenEnteredBeforeAutocompleteInitialization() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(SPECIALISTS_JS, StandardCharsets.UTF_8);
 
-        int wiringStart = jsp.indexOf("// Load services and all-specialists data, then wire autocompletes");
+        int wiringStart = js.indexOf("loadServicesAndSpecialists().then(() => {");
         assertThat(wiringStart).as("the autocomplete wiring block must exist").isGreaterThan(-1);
 
-        String wiring = jsp.substring(wiringStart, jsp.indexOf("//-->", wiringStart));
+        String wiring = js.substring(wiringStart, js.indexOf("});", wiringStart));
         int autocompleteInitialization = wiring.indexOf("initServiceAutocomplete();");
         // A handler answers trigger() only through the copy of jQuery it was bound with, and Ocean's
         // toolbar may have replaced the global one by the time the lookups are answered.
@@ -136,23 +149,21 @@ class ConsultationFormServiceSelectionJspRegressionTest {
     @Test
     @DisplayName("Typing a different exact service should clear consultant-dependent fields")
     void shouldClearSpecialistFields_whenTypedServiceResolvesToDifferentId() throws Exception {
-        String jsp = Files.readString(CONSULT_JSP, StandardCharsets.UTF_8);
+        String js = Files.readString(SPECIALISTS_JS, StandardCharsets.UTF_8);
 
-        int handlerStart = jsp.indexOf("jQuery('#serviceInput').on('input', function() {");
+        int handlerStart = js.indexOf("serviceInput.on('input', function () {");
         assertThat(handlerStart).as("the input handler must exist").isGreaterThan(-1);
 
-        String handlerBody = jsp.substring(handlerStart, jsp.indexOf("});", handlerStart));
+        String handlerBody = js.substring(handlerStart, js.indexOf("});", handlerStart));
 
-        // Partial/unknown text leaves matchedId blank, so dependent fields survive intermediate
-        // keystrokes. A different exact service is a real selection change and must clear them.
         assertThat(handlerBody)
-                .contains("var previousServiceId = lastResolvedServiceId;")
+                .contains("const previousServiceId = lastResolvedServiceId;")
                 .contains("if (matchedId !== '') {")
                 .contains("if (String(matchedId) !== String(previousServiceId || '')) {")
                 .contains("onServiceSelected(matchedId);")
                 .doesNotContain("lastResolvedServiceId = String(matchedId);");
 
-        assertThat(jsp)
+        assertThat(js)
                 .contains("function onServiceSelected(serviceId) {")
                 .contains("lastResolvedServiceId = String(serviceId || '');");
     }

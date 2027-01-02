@@ -30,10 +30,11 @@ function professionalControls(contactType) {
 async function checkCoverValidation(browser, readerLoaded) {
     const web = path.join(__dirname, '../src/main/webapp');
     const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
-    const headScript = jsp.match(/function removeRecipient\(element\)[\s\S]*?(?=<\/script>)/);
     const formTag = jsp.match(/<form id="coverPageForm"[^>]*>/);
-    const handlers = jsp.match(/\$\("#additionalRecipient_fax_btn"\)\.click\([\s\S]*?(?=\n    \}\)\s*<\/script>)/);
-    assert.ok(headScript && formTag && handlers);
+    assert.ok(formTag, 'expected #coverPageForm in CoverPage.jsp');
+    assert.ok(jsp.includes('data-start="fax.cover-page"'), 'expected data-start="fax.cover-page" in CoverPage.jsp');
+    assert.ok(jsp.includes('<carlos:script src="/js/carlosPage.js"'), 'expected carlosPage.js in CoverPage.jsp');
+    assert.ok(jsp.includes('<carlos:script src="/js/fax/coverPage.js"'), 'expected coverPage.js in CoverPage.jsp');
     // The waiting overlay as the page includes it, without its server parts.
     const spinnerJspf = fs.readFileSync(path.join(web, 'WEB-INF/jsp/includes/spinner.jspf'), 'utf8');
     const styleStart = spinnerJspf.indexOf('<style>');
@@ -42,7 +43,9 @@ async function checkCoverValidation(browser, readerLoaded) {
     assert.ok(styleStart >= 0 && styleEnd > styleStart && markupStart > styleEnd,
         'expected <style> and #oscar-spinner-screen in spinner.jspf');
     const overlay = (spinnerJspf.slice(styleStart, styleEnd + '</style>'.length)
-        + '\n' + spinnerJspf.slice(markupStart)).replace(/<%=[\s\S]*?%>/g, '');
+        + '\n' + spinnerJspf.slice(markupStart))
+        .replace(/<%=[\s\S]*?%>/g, '')
+        .replace(/\$\{pageContext\.request\.contextPath\}/g, '');
     const page = await browser.newPage();
     const posts = [];
     await page.route('**/*', async route => {
@@ -51,7 +54,8 @@ async function checkCoverValidation(browser, readerLoaded) {
     });
     await page.goto('http://phone.test/cover');
     await page.setContent(`<div id="carlosPhoneMessages" data-area-code-needed="Include the area code."></div>${overlay}
-        ${formTag[0].replace(/action='[^']*'/, 'action="/save" target="receipt"')}
+        <div id="bodyrow" data-start="fax.cover-page" data-context-path="" data-slide-up="false">
+        ${formTag[0].replace(/action=(["'])[^"']*\1/, 'action="/save" target="receipt"')}
         <input name="recipient" value="Test Clinic" required>
         <input name="recipientFaxNumber" data-carlos-phone="fax" id="primary" required>
         <input name="additionalRecipient_name" id="additionalRecipient_name">
@@ -59,12 +63,12 @@ async function checkCoverValidation(browser, readerLoaded) {
         <button type="button" id="additionalRecipient_fax_btn">Add</button>
         <div id="fax-additional-recipients"></div><button type="submit" id="btnSend" name="method" value="queue">Send</button>
         <button type="submit" id="btnCancel" name="method" value="cancel" formnovalidate>Cancel</button>
-        </form><iframe name="receipt"></iframe>`); // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection -- static synthetic controls
-    for (const script of ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery.validate-1.21.0.min.js', 'js/spinner.js']) {
+        </form></div><iframe name="receipt"></iframe>`); // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection -- static synthetic controls
+    for (const script of ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery.validate-1.21.0.min.js', 'js/spinner.js', 'js/carlosPage.js']) {
         await page.addScriptTag({path: path.join(web, script)});
     }
     if (readerLoaded) await page.addScriptTag({path: path.join(web, 'share/javascript/carlosPhoneInput.js')});
-    await page.addScriptTag({content: headScript[0] + handlers[0]});
+    await page.addScriptTag({path: path.join(web, 'js/fax/coverPage.js')});
     const primary = page.locator('#primary'), copy = page.locator('#additionalRecipient_fax');
     const send = page.locator('#btnSend'), add = page.locator('#additionalRecipient_fax_btn');
     const waiting = page.locator('#oscar-spinner-screen'), copyName = page.locator('#additionalRecipient_name');

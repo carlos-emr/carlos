@@ -28,50 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-<%@ page
-        import="java.util.List, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
-<%
-
-    MeasurementMapConfig mmc = new MeasurementMapConfig();
-    String id = request.getParameter("id");
-    String identifier = request.getParameter("identifier");
-    String name = request.getParameter("name");
-    String type = request.getParameter("type");
-
-    if (identifier == null) identifier = "";
-    if (name == null) name = "";
-    if (type == null) type = "";
-
-%>
-
-<link rel="stylesheet" type="text/css"
-      href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarMDS/encounterStyles.css">
-
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
     <title>Measurement Mapping Configuration</title>
-
-    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-l+9vAF+/9ZyvraebrCzNEZXL15pU6HG8i7C6l/kEaTRQoQGmzPxkat9WMmMAzAJl"></script>
-    <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/oscarMDS/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/measurementMapPopup.js" defer="defer"/>
 </head>
 
 <body>
-<form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(outcome)}"
-      method="post" name="CONFIG" action="RemapMeasurementMap">
-    <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"> <input
-        type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"> <input
-        type="hidden" name="name" value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"> <input
-        type="hidden" name="type" value="<carlos:encode value='<%= type %>' context="htmlAttribute"/>">
+<form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(page.outcome)}"
+      method="post" name="CONFIG"
+      action="${pageContext.request.contextPath}/encounter/oscarMeasurements/RemapMeasurementMap">
+    <input type="hidden" name="id" value="${carlos:forHtmlAttribute(page.mappingId)}">
+    <input type="hidden" name="identifier" value="${carlos:forHtmlAttribute(page.identifier)}">
+    <input type="hidden" name="name" value="${carlos:forHtmlAttribute(page.name)}">
+    <input type="hidden" name="type" value="${carlos:forHtmlAttribute(page.labType)}">
     <table width="100%" height="100%" border="0">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRow" colspan="9" align="left">
@@ -81,8 +62,8 @@
                                                 value=" <fmt:message key="global.btnClose"/> "
                                                 id="closeMapping"></td>
                         <td align="right"><a
-                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                     </tr>
                 </table>
             </td>
@@ -98,41 +79,33 @@
                         </tr>
                         <tr>
                             <td class="Cell" width="20%">Identifier:</td>
-                            <td class="Cell" width="80%"><carlos:encode value='<%= identifier %>' context="html"/>
+                            <td class="Cell" width="80%"><carlos:encode value="${page.identifier}"/>
                             </td>
                         </tr>
                         <tr>
                             <td class="Cell" width="20%">Name:</td>
-                            <td class="Cell" width="80%"><carlos:encode value='<%= name %>' context="html"/>
+                            <td class="Cell" width="80%"><carlos:encode value="${page.name}"/>
                             </td>
                         </tr>
                         <tr>
                             <td class="Cell" width="20%">Lab Type:</td>
-                            <td class="Cell" width="80%"><carlos:encode value='<%= type %>' context="html"/>
+                            <td class="Cell" width="80%"><carlos:encode value="${page.labType}"/>
                             </td>
                         </tr>
                         <tr>
                             <td class="Cell" width="20%">Search codes by name:</td>
                             <td class="Cell" width="80%">
-                                <%
-                                    String searchstring = request.getParameter("searchstring");
-                                    if (searchstring == null)
-                                        searchstring = "";
-                                %>
                                 <input type="text" size="30" name="searchstring"
-                                       value="<carlos:encode value='<%= searchstring %>' context="htmlAttribute"/>"/> <input type="submit" value="Search" id="searchCodes"/></td>
+                                       value="${carlos:forHtmlAttribute(page.searchString)}"/>
+                                <input type="submit" value="Search" id="searchCodes"/></td>
+                        </tr>
                         <tr>
                             <td class="Cell" width="20%">Select code to map to:</td>
                             <td class="Cell" width="80%"><select name="loinc_code">
                                 <option value="0">None Selected</option>
-                                <%
-                                    List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
-                                    for (MeasurementMap loincCode : loincCodes) {
-                                        String loincDisplay = loincCode.getLoincCode() + " - " + loincCode.getName();
-                                %>
-                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
-                                </option>
-                                <% }%>
+                                <c:forEach var="option" items="${page.loincOptions}">
+                                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                                </c:forEach>
                             </select></td>
                         </tr>
                         <tr>

@@ -28,81 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
 
-
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
-<%
-
-    MeasurementMapConfig mmc = new MeasurementMapConfig();
-%>
-
-<link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/oscarMDS/encounterStyles.css">
-
-<html>
+<html lang="${pageContext.request.locale.language}">
 <head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>Measurement Mapping Configuration</title>
-
-    <script type="text/javascript" language=javascript>
-
-        function popupStart(vheight, vwidth, varpage, windowname) {
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-            var popup = window.open(varpage, windowname, windowprops);
-        }
-
-        function newWindow(varpage, windowname) {
-            var page = varpage;
-            windowprops = "fullscreen=yes,toolbar=yes,directories=no,resizable=yes,dependent=yes,scrollbars=yes,location=yes,status=yes,menubar=yes";
-            var popup = window.open(varpage, windowname, windowprops);
-        }
-
-        // Search only reads: it reloads this page by GET, carrying just the search fields, so the
-        // action renders it instead of writing (a write needs the form's POST). Re-submitting the
-        // mapping form used to POST to a GET-only view gate (HTTP 405), and the form's CSRF token
-        // must not end up in a URL (issue #3335).
-        function reloadPage() {
-            var form = document.CONFIG;
-            window.location.href = '<%= request.getContextPath() %>/encounter/oscarMeasurements/AddMeasurementMap'
-                + '?searchstring=' + encodeURIComponent(form.elements['searchstring'].value)
-                + '&identifier=' + encodeURIComponent(form.elements['identifier'].value);
-            return false;
-        }
-
-
-        <%String outcome = (String) request.getAttribute("outcome");
-        if (outcome != null){
-            if (outcome.equals("success")){
-                %>
-        alert("Successfully updated the measurement mappings");
-        <%
-    }else if (outcome.equals("failedcheck")){
-        %>
-        alert("Unable to update measurement mappings: A measurement is already mapped to the specified code for that measurement type");
-        <%
-    }else{
-        %>
-        alert("Failed to update the measurement mappings");
-        <%
-    }
-}%>
-
-    </script>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/oscarMDS/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/measurements/carlosMeasurementMaps.js" defer="defer"/>
 </head>
 
 <body>
-<form method="post" name="CONFIG" action="AddMeasurementMap">
+<form method="post" name="CONFIG"
+      action="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementMap"
+      data-search-url="${pageContext.request.contextPath}/encounter/oscarMeasurements/AddMeasurementMap"
+      data-start="measurement.map.outcome"
+      data-outcome-kind="add"
+      data-outcome="${carlos:forHtmlAttribute(page.outcome)}">
     <table width="100%" height="100%" border="0">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRow" colspan="9" align="left">
@@ -110,10 +60,10 @@
                     <tr>
                         <td align="left"><input type="button"
                                                 value=" <fmt:message key="global.btnClose"/> "
-                                                onClick="window.close()"></td>
+                                                data-on-click="close-window"></td>
                         <td align="right"><a
-                                href="<%= request.getContextPath() %>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%= request.getContextPath() %>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                href="${pageContext.request.contextPath}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                href="${pageContext.request.contextPath}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                     </tr>
                 </table>
             </td>
@@ -129,48 +79,33 @@
                             <td class="Cell" width="20%">Select unmapped code:</td>
                             <td class="Cell" width="80%"><select name="identifier">
                                 <option value="0">None Selected</option>
-                                <%
-                                    String identifier = request.getParameter("identifier");
-                                    if (identifier == null) identifier = "";
-                                    for (MeasurementMapConfig.UnmappedLabCode code : mmc.getUnmappedMeasurements()) {
-                                        String value = code.identifier() + "," + code.type() + "," + code.name();
-                                        String display = "(" + code.type() + ") " + code.identifier() + " - " + code.name();
-                                %>
-                                <option value="<carlos:encode value='<%= value %>' context="htmlAttribute"/>"
-                                        <%= value.equals(identifier) ? "selected" : "" %>><carlos:encode value='<%= display %>' context="html"/>
-                                </option>
-                                <% }%>
+                                <c:forEach var="option" items="${page.unmappedOptions}">
+                                    <option value="${carlos:forHtmlAttribute(option.value)}"<c:if test="${option.selected}"> selected</c:if>><carlos:encode value="${option.label}"/></option>
+                                </c:forEach>
                             </select></td>
                         </tr>
                         <tr>
                             <td class="Cell" width="20%">Search codes by name:</td>
                             <td class="Cell" width="80%">
-                                <%
-                                    String searchstring = request.getParameter("searchstring");
-                                    if (searchstring == null)
-                                        searchstring = "";
-                                %>
                                 <input type="text" size="30" name="searchstring"
-                                       value="<carlos:encode value='<%= searchstring %>' context="htmlAttribute"/>"/> <input type="submit" value="Search"
-                                                                            onclick="return reloadPage()"/></td>
+                                       value="${carlos:forHtmlAttribute(page.searchString)}"/>
+                                <input type="submit" value="Search" data-on-click="measurement.map.searchAdd"/></td>
+                        </tr>
                         <tr>
                             <td class="Cell" width="20%">Select code to map to:</td>
                             <td class="Cell" width="80%"><select name="loinc_code">
                                 <option value="0">None Selected</option>
-                                <% List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
-                                    for (MeasurementMap loincCode : loincCodes) {
-                                        String loincDisplay = loincCode.getLoincCode() + " - " + (loincCode.getName() != null ? loincCode.getName().trim() : "");
-                                %>
-                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
-                                </option>
-                                <% }%>
+                                <c:forEach var="option" items="${page.loincOptions}">
+                                    <option value="${carlos:forHtmlAttribute(option.value)}"><carlos:encode value="${option.label}"/></option>
+                                </c:forEach>
                             </select></td>
                         </tr>
                         <tr>
                             <td colspan="2" class="Cell" align="center"><input
                                     type="submit" value=" Update Measurement Mapping "> <input
                                     type="button" value=" Add New Loinc Code "
-                                    onclick="javascript:popupStart('300','600','<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewNewMeasurementMap','Add_New_Loinc_Code')">
+                                    data-on-click="measurement.map.openNewLoinc"
+                                    data-popup-url="${pageContext.request.contextPath}/encounter/oscarMeasurements/ViewNewMeasurementMap">
                             </td>
                         </tr>
                         <tr>
@@ -178,7 +113,7 @@
                                 is suggested that you refer to approrpiate referece material to determine
                                 correct loinc codes.
                                 <span class="HelpAboutLogout">
-				</span>
+                                </span>
                             </td>
                         </tr>
                     </table>

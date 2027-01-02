@@ -18,7 +18,7 @@
         "scripts/dependency-tables-playwright-checks.js"
       ],
       "source": "scripts/dependency-tables-playwright-checks.js",
-      "sourceSha256": "95494770d31d7a35d3d6bf35bc1bfb6cd04c3c1397a56f809ade3bb91b81bc58",
+      "sourceSha256": "cc8d583cff145396c13e076c851f0bd6c86ea19faf25fa2c5791a95a7b93638e",
       "minimumAssertions": 76
     },
     {
@@ -57,7 +57,7 @@
         "scripts/measurement-whtr-browser-check.js"
       ],
       "source": "scripts/measurement-whtr-browser-check.js",
-      "sourceSha256": "9f56497855564e75ca9efb98931e99aebb46dcd15526bf6479b16e0416052953",
+      "sourceSha256": "8f31720cefea81fe02e85e9eecc92da6707a568e1013dabdeab03ea7b859f5c5",
       "minimumAssertions": 31
     },
     {
@@ -107,7 +107,7 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "d40818ee5f7aaad1d3d4c5a4ca1c367ad2aa7f842edb7c5e47050ba5690f6478",
+      "sourceSha256": "63fa1b1be662ade43f16e70081db3f1ead8d0644f38624e54827673c4a1cde84",
       "minimumAssertions": 180
     },
     {
@@ -127,7 +127,7 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "28cf28c148a0beec3331ac171ce8f0df951d23ea8e03a2e6b56978f886fefef7",
+      "sourceSha256": "07ae4906f54cef2fa48de3a5109978ad6235ed16e75e116ece14dffc66b778c7",
       "minimumAssertions": 456
     },
     {
@@ -177,7 +177,7 @@
         "scripts/messenger-reply-form-browser-check.js"
       ],
       "source": "scripts/messenger-reply-form-browser-check.js",
-      "sourceSha256": "1728619c2b2c768ef6f8c86c85fd33de4e09248e7753c85f05b0ea052134f8b4",
+      "sourceSha256": "fb3d08d2f7b6f7d438c633912718980107987595021eb1378fe769e5368dc756",
       "minimumAssertions": 12
     },
     {
@@ -197,7 +197,7 @@
         "scripts/tickler-crud-browser-check.js"
       ],
       "source": "scripts/tickler-crud-browser-check.js",
-      "sourceSha256": "bc30e2f68b1045fa149e8058e10ec0f9c5e652a04b19d22a624590f97128eeae",
+      "sourceSha256": "cb0c344df2659411c717edbc2c67df70764b653239269d0c8301845311d02250",
       "minimumAssertions": 44
     },
     {
@@ -207,7 +207,7 @@
         "scripts/ui-scroll-quick-pick-browser-check.js"
       ],
       "source": "scripts/ui-scroll-quick-pick-browser-check.js",
-      "sourceSha256": "77e0b31c5360510deefc85efe4dc7d5edf4887ebdd92d069dfe88bc98f5dcef8",
+      "sourceSha256": "c8a2faa3f55b7b798f5158c85de6b0fa724b918c11b8dc9255b95973d2910b76",
       "minimumAssertions": 61
     },
     {
@@ -273,7 +273,7 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "cfccbbf2797667ae48a9d981b5b2c6fdf3b994f72898b819b5f6d0f3a7a98dbe",
+      "sourceSha256": "b5554f9955d4bd46ce2977ed037d4a20a45a3658d5761d05a29dae8184631db1",
       "minimumAssertions": 177
     },
     {
@@ -283,7 +283,7 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "5c0d5622ea0685c0b13a9c9d53d9346892d4c455eb00fa06367e19fd046dba1d",
+      "sourceSha256": "77849e567b836df17e37c9453242ae7f6373ba0838480883a30b5fe9c30dafb0",
       "minimumAssertions": 57
     },
     {
@@ -293,7 +293,7 @@
         "scripts/inboxhub-sort-browser-check.js"
       ],
       "source": "scripts/inboxhub-sort-browser-check.js",
-      "sourceSha256": "e037dc3cba7a44bbd90b79d7b0bfb83131538dbdc0d357a018889cf94c5b10f5",
+      "sourceSha256": "e8724e157d14dc8ed97e0c3d5c077c84b16ae41f868eabe1c15473c908ee74fa",
       "minimumAssertions": 8
     },
     {
@@ -360,7 +360,7 @@
         "scripts/document-split-keyboard-browser-checks.js"
       ],
       "source": "scripts/document-split-keyboard-browser-checks.js",
-      "sourceSha256": "3742f6aca15946e44370cefe2d034576ddb0b91c5d4cb69d7e86479898ccf04e",
+      "sourceSha256": "29144c8fd7b85b5a5af929a8eb9447105190de9168125d8344f5a005fbf9d8ad",
       "minimumAssertions": 292,
       "requiredCases": [
         "shouldChooseAndAddPages_withEnter",

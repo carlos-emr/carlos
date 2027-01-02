@@ -5,13 +5,41 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
+import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,7 +51,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Renders the fax label of the consultation form, taken from {@code ConsultationFormRequest.jsp} as
- * it stands. That page needs the whole application, so only this one table cell is rendered.
+ * it stands and populated by {@link CarlosConsultationFormRequestViewModelAssembler}.
  */
 @Tag("integration")
 @Tag("consultation")
@@ -31,6 +59,8 @@ class ConsultationSpecialistFaxStatusJspIntegrationTest {
     private static final Path FORM = Path.of(
             "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp");
     private static final String PAGE = "/WEB-INF/jsp/test/specialistFaxStatus.jsp";
+    private static final int PATIENT = 42;
+    private static final String SIGNED_IN = "999998";
     private static final Pattern FAX_LABEL = Pattern.compile(
             "<td class=\"consult-form-label\">\\s*<fmt:message key=\"encounter\\.oscarConsultationRequest"
                     + "\\.ConsultationFormRequest\\.formFax\"/>\\s*<c:if.*?</td>", Pattern.DOTALL);
@@ -62,9 +92,61 @@ class ConsultationSpecialistFaxStatusJspIntegrationTest {
         }
     }
 
+    private static CarlosConsultationFormRequestViewModelAssembler assemblerFor(FaxRecipient specialistFax) {
+        ConsultationEditSnapshotLoader snapshots = mock(ConsultationEditSnapshotLoader.class);
+        EctConsultationFormRequestUtil details = mock(EctConsultationFormRequestUtil.class);
+        when(details.getSpecialistFaxLog()).thenReturn(specialistFax);
+        EctConsultationFormRequest2Form form = new EctConsultationFormRequest2Form();
+        form.setFollowUpDate("");
+        when(snapshots.load(any(), eq("9"), eq(Integer.toString(PATIENT)), any(), any()))
+                .thenReturn(new ConsultationEditSnapshotLoader.Snapshot(PATIENT, details, form,
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), "",
+                        Map.of(), Map.of()));
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        ClinicDAO clinics = mock(ClinicDAO.class);
+        when(clinics.getClinic()).thenReturn(new Clinic());
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getActiveProviders()).thenReturn(List.of());
+        DemographicManager demographics = mock(DemographicManager.class);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
+        return new CarlosConsultationFormRequestViewModelAssembler(
+                snapshots,
+                mock(ConsultationRequestDao.class),
+                security,
+                demographics,
+                mock(SiteDao.class),
+                providers,
+                mock(UserPropertyDAO.class),
+                clinics,
+                mock(ConsultationServiceDao.class),
+                mock(ContactSpecialtyDao.class),
+                mock(CarlosConsultationHealthCareTeamLinker.class),
+                mock(ProgramDao.class),
+                mock(LookupListManager.class),
+                mock(FaxConfigDao.class),
+                mock(ConsultationSignatureService.class),
+                mock(CaseManagementManager.class),
+                mock(AllergyDao.class),
+                mock(RxManager.class));
+    }
+
     private static String label(FaxRecipient specialistFax) throws Exception {
-        return server.render(PAGE, request -> request.setAttribute("consultUtil",
-                        specialistFax == null ? Map.of() : Map.of("specialistFaxLog", specialistFax)))
+        CarlosConsultationFormRequestViewModelAssembler assembler = assemblerFor(specialistFax);
+        Provider provider = new Provider();
+        provider.setProviderNo(SIGNED_IN);
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(provider);
+        return server.request(PAGE)
+                .parameter("de", Integer.toString(PATIENT))
+                .parameter("requestId", "9")
+                .render(request -> {
+                    request.getSession().setAttribute("user", SIGNED_IN);
+                    request.setAttribute("page", assembler.assemble(request, user, "9"));
+                })
                 .assertOk().document().selectFirst("td").text();
     }
 

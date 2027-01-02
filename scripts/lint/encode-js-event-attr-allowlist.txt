@@ -4,5 +4,3 @@
 # Pre-existing legacy JSPs outside PMmodule that still use forJavaScript
 # inside double-quoted HTML event attributes (Class E, #6878 / #6644).
 # Remove entries as files are migrated to forJavaScriptAttribute; never add new entries.
-
-src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp

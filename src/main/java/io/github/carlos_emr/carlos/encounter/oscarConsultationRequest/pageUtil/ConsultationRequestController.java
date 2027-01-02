@@ -104,6 +104,7 @@ public class ConsultationRequestController {
     private final ConsultationWriteTargetResolver targets;
     private final ConsultationRequestPersister requests;
     private final ConsultationPreviewComposer previews;
+    private final CarlosConfirmConsultationViewModelAssembler confirmConsultation;
 
     /** What the user wants to see once the request is stored. */
     private enum FollowUp { CONFIRMATION, PRINT_PREVIEW, FAX }
@@ -116,7 +117,8 @@ public class ConsultationRequestController {
                                          FaxManager faxManager,
                                          ConsultationFaxCoverAttachmentsLoader faxCoverAttachments,
                                          ConsultationWriteTargetResolver targets, ConsultationRequestPersister requests,
-                                         ConsultationPreviewComposer previews) {
+                                         ConsultationPreviewComposer previews,
+                                         CarlosConfirmConsultationViewModelAssembler confirmConsultation) {
         this.securityInfoManager = securityInfoManager;
         this.consultationSignatureService = consultationSignatureService;
         this.documentAttachmentManager = documentAttachmentManager;
@@ -128,6 +130,7 @@ public class ConsultationRequestController {
         this.targets = targets;
         this.requests = requests;
         this.previews = previews;
+        this.confirmConsultation = confirmConsultation;
     }
 
     @PostMapping("/encounter/RequestConsultationCreate")
@@ -378,6 +381,7 @@ public class ConsultationRequestController {
                 request.setAttribute("consultPDFName", preview.fileName());
                 request.setAttribute("consultPDF", preview.pdf());
                 request.setAttribute("isPreviewReady", "true");
+                request.setAttribute("page", confirmConsultation.assemble(request));
                 yield "encounter/oscarConsultationRequest/ConfirmConsultationRequest";
             }
             case FAX -> {

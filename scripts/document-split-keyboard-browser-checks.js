@@ -23,13 +23,16 @@ const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.png': 'ima
 const PAGE_IMAGE = fs.readFileSync(path.join(WEBAPP, 'images/notepad.gif'));
 
 let browser;
-before(async () => { browser = await chromium.launch({headless: true,
-    ...(process.env.PLAYWRIGHT_BROWSER_PATH ? {executablePath: process.env.PLAYWRIGHT_BROWSER_PATH} : {})}); });
+before(async () => {
+    const executablePath = process.env.PLAYWRIGHT_BROWSER_PATH || process.env.CHROME_PATH;
+    browser = await chromium.launch({headless: true,
+        ...(executablePath ? {executablePath} : {})});
+});
 after(async () => { if (browser) await browser.close(); });
 
 function splitHtml() {
     const values = {
-        'pageContext.request.locale.language': 'en', 'pageContext.request.contextPath': '', 'splitViewModel.documentId()': '77',
+        'pageContext.response.locale.language': 'en', 'pageContext.request.contextPath': '', 'splitViewModel.documentId()': '77',
         'splitViewModel.queueID()': '1', 'splitViewModel.demoName()': 'FAKE-Pat, FAKE-Sample',
         'selectPageLabel': LABELS['oscarMDS.split.selectPage'], 'unsavedPagesLabel': LABELS['oscarMDS.split.unsavedPages'],
         'splitViewModel.splitSourceRevision()': 'a'.repeat(64), 'carlos:forUriComponent(splitViewModel.documentId())': '77'
@@ -38,6 +41,10 @@ function splitHtml() {
         .replace(/<%--[\s\S]*?--%>/g, '')
         .replace(/<%@ include file="[^"]*documentMutationScripts\.jspf" %>/, '<script src="/js/documentMutation.js"></script>')
         .replace(/<%@[\s\S]*?%>/g, '')
+        .replace(/<carlos:scriptPolicy\s*\/>/g, '')
+        .replace(/<carlos:stylesheet\s+href="([^"]+)"\s*\/>/g, '<link rel="stylesheet" href="$1"/>')
+        .replace(/<carlos:script\s+src="([^"]+)"([^>]*)\/>/g, (_, src, attrs) =>
+            `<script src="${src}"${/\bdefer=/.test(attrs) ? ' defer' : ''}></script>`)
         .replace(/<csrf:tokenname\/>/g, 'CSRF-TOKEN').replace(/<csrf:tokenvalue\/>/g, 'FAKE-TOKEN')
         .replace(/<fmt:message key="[^"]+" var="[^"]+"\/>/g, '')
         .replace(/<fmt:message\s+key=(["'])([^"']+)\1\s*\/>/g, (_, quote, key) => {
@@ -45,7 +52,8 @@ function splitHtml() {
             return LABELS[key];
         })
         .replace(/<c:if test="\$\{empty splitViewModel[\s\S]*?<\/c:if>/, '')
-        .replace(/<c:forEach var="pageIdx"[^>]*>([\s\S]*?)<\/c:forEach>/, (_, item) => [1, 2, 3].map(n => item.replace(/\$\{pageIdx\}/g, n)).join(''))
+        .replace(/<c:forEach begin="1" end="\$\{splitViewModel\.pageCount\(\)\}" varStatus="pageStatus">([\s\S]*?)<\/c:forEach>/,
+            (_, item) => [1, 2, 3].map(n => item.replace(/\$\{pageStatus\.index\}/g, n)).join(''))
         .replace(/<\/?c:if[^>]*>|<fmt:setBundle [^>]*\/>/g, '')
         .replace(/\$\{([^{}]*)\}/g, (_, expression) => {
             const inner = (/^carlos:\w+\((.*)\)$/.exec(expression.trim()) || [null, expression.trim()])[1];

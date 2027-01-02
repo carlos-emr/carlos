@@ -12,10 +12,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-// MEASUREMENTS_JSP only points the test at another checked-in revision of the same page, to show
+// MEASUREMENTS_JSP only points the test at another checked-in revision of the same page/script, to show
 // which cases an older version fails.
 const JSP = process.env.MEASUREMENTS_JSP || path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp');
+  '../src/main/webapp/js/encounter/measurements/carlosMeasurementEntry.js');
 const source = fs.readFileSync(JSP, 'utf8');
 
 // The code Add Measurement Type stores for a clinic's WHtR type: it upper-cases every code.
@@ -30,12 +30,12 @@ function enclosingBlock(text, index, openTag, closeTag) {
   return text.slice(open + openTag.length, close);
 }
 
-/** The page's closing script block: the one that defines calcWHtR. */
+/** The measurement-entry script: the standalone JS module, or the JSP's inline script for older revisions. */
 function calculationScript() {
   const definition = source.indexOf('function calcWHtR(');
-  assert.ok(definition >= 0, 'Measurements.jsp does not define calcWHtR');
+  assert.ok(definition >= 0, `${path.basename(JSP)} does not define calcWHtR`);
   // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- Extracts executable test code only from the fixed, checked-in JSP above; no external data or HTML response is accepted or rendered.
-  const script = enclosingBlock(source, definition, '<script>', '</script>');
+  const script = source.includes('</script>') ? enclosingBlock(source, definition, '<script>', '</script>') : source;
   assert.ok(!/<%|\$\{/.test(script),
     'the calculation script must stay free of JSP scriptlets and EL, or this test can no longer run it as written');
   return script;
@@ -69,13 +69,14 @@ function row(type) {
 }
 
 /**
- * Loads the page script for a group with the given measurement type codes and fires
- * DOMContentLoaded. `confirmAnswer` answers every conversion prompt; the prompts are returned.
+ * Loads the page script for a group with the given measurement type codes and initializes it.
+ * `confirmAnswer` answers every conversion prompt; the prompts are returned.
  */
 function renderGroup(types, { confirmAnswer = true } = {}) {
   const rows = types.map(row);
   const loaded = [];
   const prompts = [];
+  const form = { dataset: {}, querySelector: () => null };
   const document = {
     getElementById(id) {
       return rows.find((candidate) => candidate.id === id) || null;
@@ -97,7 +98,14 @@ function renderGroup(types, { confirmAnswer = true } = {}) {
     prompts.push(String(message));
     return confirmAnswer;
   };
-  const context = vm.createContext({ document, confirm });
+  const carlosPage = {
+    start(name, fn) {
+      if (name === 'measurements.entry') loaded.push(() => fn(form));
+    },
+    on() {},
+    clean: (html) => html,
+  };
+  const context = vm.createContext({ document, confirm, window: { confirm, focus() {} }, carlosPage });
   vm.runInContext(calculationScript(), context);
   for (const fn of loaded) fn();
   const value = (type) => rows.find((candidate) => candidate.id === `row-${type}`).value;

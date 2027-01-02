@@ -71,20 +71,22 @@ public class ConsultationInstitutionController {
     private final DepartmentDao departmentDao;
     private final ConsultationDirectoryPersister directory;
     private final InstitutionDepartmentPersister institutionDepartments;
+    private final CarlosConsultationConfigViewModelAssembler config;
 
     public ConsultationInstitutionController(InstitutionDao institutionDao, DepartmentDao departmentDao,
-            ConsultationDirectoryPersister directory, InstitutionDepartmentPersister institutionDepartments) {
+            ConsultationDirectoryPersister directory, InstitutionDepartmentPersister institutionDepartments,
+            CarlosConsultationConfigViewModelAssembler config) {
         this.institutionDao = institutionDao;
         this.departmentDao = departmentDao;
         this.directory = directory;
         this.institutionDepartments = institutionDepartments;
+        this.config = config;
     }
 
     @GetMapping("/encounter/ShowAllInstitutions")
     @RequiresPrivilege({"_admin", "_admin.consult"})
-    public String showDepartments(Model model, @RequestParam int id) {
-        model.addAttribute("id", id);
-        model.addAttribute("name", found(institutionDao.find(id)).getName());
+    public String showDepartments(HttpServletRequest request, Model model, @RequestParam int id) {
+        model.addAttribute("page", config.assembleDisplayInstitution(request, id, found(institutionDao.find(id)).getName()));
         return "encounter/oscarConsultationRequest/config/DisplayInstitution";
     }
 
@@ -94,19 +96,20 @@ public class ConsultationInstitutionController {
      */
     @PostMapping("/encounter/UpdateInstitutionDepartment")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String updateDepartments(@RequestParam int id,
+    public String updateDepartments(HttpServletRequest request, Model model, @RequestParam int id,
                                     @RequestParam("specialists") List<Integer> departments) {
         if (!institutionDepartments.replace(id, departments.stream().filter(Objects::nonNull).toList())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        model.addAttribute("page", config.assembleShowAllInstitutions(request));
         return "encounter/oscarConsultationRequest/config/ShowAllInstitutions";
     }
 
     @GetMapping(path = "/encounter/EditInstitutions", params = "!delete")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String open(Model model, @RequestParam int id) {
-        model.addAttribute("id", id);
-        model.addAttribute("institution", ConsultationInstitutionForm.of(found(institutionDao.find(id))));
+    public String open(HttpServletRequest request, Model model, @RequestParam int id) {
+        model.addAttribute("page", config.assembleAddInstitution(request, id,
+                ConsultationInstitutionForm.of(found(institutionDao.find(id))), null));
         return INSTITUTION;
     }
 
@@ -117,7 +120,7 @@ public class ConsultationInstitutionController {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_INSTITUTION_ADD, claim -> {
                     if (!accepts(form, messages)) {
-                        model.addAttribute("institution", form);
+                        model.addAttribute("page", config.assembleAddInstitution(request, null, form, null));
                         return INSTITUTION;
                     }
                     Institution institution = new Institution();
@@ -126,16 +129,15 @@ public class ConsultationInstitutionController {
                         return "common/phoneFormError";
                     }
                     ConsultationDirectorySubmission.saved(request, claim, institution.getId());
-                    return confirm(model, institution, form);
-                }, id -> confirm(model, institutionDao.find(id), form));
+                    return confirm(request, model, institution, form);
+                }, id -> confirm(request, model, institutionDao.find(id), form));
     }
 
-    private static String confirm(Model model, Institution added, ConsultationInstitutionForm form) {
+    private String confirm(HttpServletRequest request, Model model, Institution added, ConsultationInstitutionForm form) {
         if (added == null) {
             return null;
         }
-        model.addAttribute("Added", added.getName());
-        model.addAttribute("institution", form.forTheNextOne());
+        model.addAttribute("page", config.assembleAddInstitution(request, null, form.forTheNextOne(), added.getName()));
         return INSTITUTION;
     }
 
@@ -145,30 +147,33 @@ public class ConsultationInstitutionController {
                          @ModelAttribute ConsultationInstitutionForm form, @RequestParam int id) {
         Institution institution = found(institutionDao.find(id));
         if (!accepts(form, messages)) {
-            model.addAttribute("id", id);
-            model.addAttribute("institution", form);
+            model.addAttribute("page", config.assembleAddInstitution(request, id, form, null));
             return INSTITUTION;
         }
-        return save(request, response, institution,
-                (phones, checked) -> directory.updateInstitution(form, institution, phones, checked))
-                ? INSTITUTIONS : "common/phoneFormError";
+        if (!save(request, response, institution,
+                (phones, checked) -> directory.updateInstitution(form, institution, phones, checked))) {
+            return "common/phoneFormError";
+        }
+        model.addAttribute("page", config.assembleEditInstitutions(request));
+        return INSTITUTIONS;
     }
 
     /** @param institutions the ticked ones, null if there is none */
     @PostMapping("/encounter/DeleteInstitutions")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String delete(LoggedInInfo user, @RequestParam(required = false) List<Integer> institutions) {
+    public String delete(HttpServletRequest request, LoggedInInfo user, Model model,
+                         @RequestParam(required = false) List<Integer> institutions) {
         directory.deleteInstitutions(user, ListUtils.emptyIfNull(institutions));
+        model.addAttribute("page", config.assembleEditInstitutions(request));
         return INSTITUTIONS;
     }
 
     @GetMapping(path = "/encounter/EditDepartments", params = "!delete")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String openDepartment(Model model, @RequestParam int id) {
+    public String openDepartment(HttpServletRequest request, Model model, @RequestParam int id) {
         Department department = found(departmentDao.find(id));
-        model.addAttribute("id", id);
-        model.addAttribute("name", department.getName());
-        model.addAttribute("annotation", department.getAnnotation());
+        model.addAttribute("page", config.assembleAddDepartment(request, id, department.getName(),
+                department.getAnnotation(), null));
         return DEPARTMENT;
     }
 
@@ -179,9 +184,8 @@ public class ConsultationInstitutionController {
                                 @RequestParam(required = false) String annotation) {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_DEPARTMENT_ADD, claim -> {
-                    model.addAttribute("annotation", annotation);
                     if (!accepts(name, messages)) {
-                        model.addAttribute("name", name);
+                        model.addAttribute("page", config.assembleAddDepartment(request, null, name, annotation, null));
                         return DEPARTMENT;
                     }
                     Department department = new Department();
@@ -189,45 +193,42 @@ public class ConsultationInstitutionController {
                     department.setAnnotation(annotation);
                     directory.add(department, claim);
                     ConsultationDirectorySubmission.saved(request, claim, department.getId());
-                    return confirm(model, department);
-                }, id -> {
-                    model.addAttribute("annotation", annotation);
-                    return confirm(model, departmentDao.find(id));
-                });
+                    return confirm(request, model, department, annotation);
+                }, id -> confirm(request, model, departmentDao.find(id), annotation));
     }
 
-    private static String confirm(Model model, Department added) {
+    private String confirm(HttpServletRequest request, Model model, Department added, String annotation) {
         if (added == null) {
             return null;
         }
-        model.addAttribute("Added", added.getName());
+        model.addAttribute("page", config.assembleAddDepartment(request, null, null, annotation, added.getName()));
         return DEPARTMENT;
     }
 
     @PostMapping("/encounter/UpdateDepartment")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String updateDepartment(Model model, PageMessages messages, @RequestParam int id,
+    public String updateDepartment(HttpServletRequest request, Model model, PageMessages messages, @RequestParam int id,
                                    @RequestParam(required = false) String name,
                                    @RequestParam(required = false) String annotation) {
         Department department = found(departmentDao.find(id));
         if (!accepts(name, messages)) {
-            model.addAttribute("id", id);
-            model.addAttribute("name", name);
-            model.addAttribute("annotation", annotation);
+            model.addAttribute("page", config.assembleAddDepartment(request, id, name, annotation, null));
             return DEPARTMENT;
         }
         department.setName(name);
         department.setAnnotation(annotation);
         directory.change(department);
+        model.addAttribute("page", config.assembleEditDepartments(request));
         return DEPARTMENTS;
     }
 
     /** @param departments the ticked ones, null if there is none */
     @PostMapping("/encounter/DeleteDepartments")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String deleteDepartments(LoggedInInfo user,
+    public String deleteDepartments(HttpServletRequest request, LoggedInInfo user, Model model,
                                     @RequestParam(name = "specialists", required = false) List<Integer> departments) {
         directory.deleteDepartments(user, ListUtils.emptyIfNull(departments));
+        model.addAttribute("page", config.assembleEditDepartments(request));
         return DEPARTMENTS;
     }
 

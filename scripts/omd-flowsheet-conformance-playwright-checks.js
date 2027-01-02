@@ -60,7 +60,7 @@ const FTLS_LABEL = 'Neurological exam: 10g monofilament';
  * pick it instead.
  */
 function rowAddLink(flowsheet, type) {
-  return flowsheet.locator(`a.noborder[onclick*="ViewAddMeasurementData?measurement=${type}"]`).first();
+  return flowsheet.locator(`a.noborder[href*="ViewAddMeasurementData?measurement=${type}"]`).first();
 }
 
 async function selectOptions(page, selector) {
@@ -79,7 +79,7 @@ async function workflow(session) {
     const query = new URLSearchParams({ demographic_no: patient, template: 'diab3' });
     await h.gotoApp(page, session.config.baseUrl, `/encounter/oscarMeasurements/ViewTemplateFlowSheet?${query}`);
     await h.assertNotErrorPage(page, 'Queens CDM flowsheet');
-    await page.locator('a[onclick*="recomList"]').click();
+    await page.locator('a[data-target-id="recomList"]').click();
     h.assert((await page.locator('body').innerText()).includes('A 128Hz tuning fork exam has not been recorded'),
       'Queens CDM flowsheet has no warning for a missing tuning-fork exam');
     sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction,
@@ -87,7 +87,7 @@ async function workflow(session) {
       '', NOW() - INTERVAL 13 MONTH - INTERVAL 1 DAY, NOW() - INTERVAL 13 MONTH - INTERVAL 1 DAY)`);
     await page.reload();
     await h.assertNotErrorPage(page, 'Queens overdue tuning-fork reminder');
-    await page.locator('a[onclick*="recomList"]').click();
+    await page.locator('a[data-target-id="recomList"]').click();
     h.assert((await page.locator('body').innerText()).includes("A 128Hz tuning fork exam hasn't been recorded in 13 months"),
       'Queens CDM flowsheet has no warning for an overdue tuning-fork exam');
     sql.execute(`DELETE FROM measurements WHERE demographicNo=${patient} AND type='NRTF'`);
@@ -190,7 +190,7 @@ async function workflow(session) {
     const note = chart.locator('#encMainDiv textarea[name="caseNote_note"]');
     const before = await note.inputValue();
     const day = sql.value('SELECT CURDATE()');
-    const dose = await session.popup(sheet, sheet.locator('.headPrevention a[onclick*="ViewAddPreventionData"]')
+    const dose = await session.popup(sheet, sheet.locator('.headPrevention a[href*="ViewAddPreventionData"]')
       .filter({hasText: 'Flu Vaccine'}), 'flu-vaccine');
     await dose.locator('[name="given"][value="given"]').check();
     await dose.locator('#prevDate').fill(day);

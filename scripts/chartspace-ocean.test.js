@@ -464,6 +464,10 @@ test('a form stored on an existing Ocean referral does not stop its other attach
 
 const CONSULTATION_FORM = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
+const CONSULTATION_SPECIALISTS_JS = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/encounter/carlosConsultationFormSpecialists.js'), 'utf8');
+const CONSULTATION_ASSEMBLER = fs.readFileSync(path.join(__dirname,
+  '../src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java'), 'utf8');
 
 /** One loaded copy of jQuery: it knows only the widgets and data that were set through itself. */
 function jQueryCopy(fields, hasWidgets) {
@@ -473,6 +477,7 @@ function jQueryCopy(fields, hasWidgets) {
     const node = fields[target] || (typeof target === 'string' ? { handlers: {} } : target);
     const set = {
       0: node,
+      length: 1,
       append: () => set,
       appendTo: () => set,
       val(value) { if (value === undefined) return node.value; node.value = value; return set; },
@@ -492,17 +497,22 @@ function jQueryCopy(fields, hasWidgets) {
 }
 
 test('the Service and Specialist lists keep working when the toolbar replaces the page\'s jQuery', () => {
-  const lists = CONSULTATION_FORM.slice(CONSULTATION_FORM.indexOf('const pageJQuery'), CONSULTATION_FORM.indexOf('function onServiceSelected('));
+  const lists = CONSULTATION_SPECIALISTS_JS.slice(
+    CONSULTATION_SPECIALISTS_JS.indexOf('const pageJQuery'),
+    CONSULTATION_SPECIALISTS_JS.indexOf('function initContactSearchAutocomplete(')
+  );
   // The directory may be answered before the toolbar's own jQuery arrives, or after it and before its widgets.
   for (const toolbarFirst of [false, true]) {
     const fields = Object.fromEntries(['#serviceInput', '#service', '#specialistInput', '#specialist'].map((id) => [id, { value: '', handlers: {} }]));
     const pageCopy = jQueryCopy(fields, true);
-    const page = vm.createContext({ jQuery: pageCopy, allServicesData: [], allSpecialistsData: [] });
+    const fakeElement = () => ({ className: '', textContent: '', children: [], appendChild(child) { this.children.push(child); return child; } });
+    const win = { jQuery: pageCopy };
+    const page = vm.createContext({ window: win, document: { createElement: fakeElement } });
     vm.runInContext(lists, page);
-    if (toolbarFirst) page.jQuery = jQueryCopy(fields, false);
+    if (toolbarFirst) win.jQuery = jQueryCopy(fields, false);
     page.initServiceAutocomplete();
     page.initSpecialistAutocomplete();
-    page.jQuery = jQueryCopy(fields, true);
+    win.jQuery = jQueryCopy(fields, true);
     for (const id of ['#serviceInput', '#specialistInput']) {
       fields[id].handlers.click();
       assert.deepEqual(pageCopy(fields[id]).data('ui-autocomplete').searches, [''], id + ' opens its whole list on a click');
@@ -516,9 +526,11 @@ test('the Service and Specialist lists keep working when the toolbar replaces th
 });
 
 test('the consultation form loads the shared Ocean functions before its loader, only for an Ocean clinic', () => {
-  const block = /<% if \("ocean"\.equals\(props\.get\("cme_js"\)\)\) \{\s*int randomNo[\s\S]*?<% \} %>/.exec(CONSULTATION_FORM)[0];
+  assert.match(CONSULTATION_ASSEMBLER, /boolean oceanEnabled = "ocean"\.equals\(props\.get\("cme_js"\)\);/);
+  const block = /<c:if test="\$\{page\.oceanEnabled\}">[\s\S]*?<\/c:if>/.exec(CONSULTATION_FORM)[0];
   assert.deepEqual(Array.from(block.matchAll(/js\/custom\/ocean\/(\w+\.js)/g), (m) => m[1]), ['global.js', 'conreq.js']);
   assert.equal(CONSULTATION_FORM.match(/js\/custom\/ocean\/global\.js/g).length, 1);
-  assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-failed="\$\{carlos:forHtmlAttribute\(oceanAttachmentsFailed\)\}"/);
-  assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-waiting="\$\{carlos:forHtmlAttribute\(oceanAttachmentsWaiting\)\}"/);
+  const oceanSpan = /<span id="ocean"[\s\S]*?>/.exec(CONSULTATION_FORM)[0];
+  assert.match(oceanSpan, /data-attachments-failed="\$\{carlos:forHtmlAttribute\(oceanAttachmentsFailed\)\}"/);
+  assert.match(oceanSpan, /data-attachments-waiting="\$\{carlos:forHtmlAttribute\(oceanAttachmentsWaiting\)\}"/);
 });

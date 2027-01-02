@@ -28,6 +28,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Simple Calculator</title>
+    <script defer src="../../js/encounter/carlosCalculatorRedirect.js" integrity="sha384-ZEIDEwd3sS12al78pjCENuC8Jco/bLcrABn3021/NmHO7oVkk6DZEBxjf1fpjdCZ"></script>
 </head>
 <body>
     <!--
@@ -36,11 +37,6 @@
       drifted static code still carried the unguarded age ladder fixed in the
       maintained pages; this one is kept as a redirect for the same reason.
     -->
-    <p><a id="calculatorLink" href="ViewSimpleCalculator">Open Simple Calculator</a></p>
-    <script>
-        var link = document.getElementById('calculatorLink');
-        link.href = 'ViewSimpleCalculator' + window.location.search + window.location.hash;
-        window.location.replace(link.href);
-    </script>
+    <p><a id="calculatorLink" href="ViewSimpleCalculator" data-target="ViewSimpleCalculator" data-include-search="true">Open Simple Calculator</a></p>
 </body>
 </html>

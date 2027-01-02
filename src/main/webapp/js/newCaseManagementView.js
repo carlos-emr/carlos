@@ -1558,7 +1558,12 @@
                         try {
                             // Preferences may have intentionally removed the module.
                             var element = $(div);
-                            if (element) element.update(request.responseText);
+                            if (element) {
+                                element.update(request.responseText);
+                                if (window.carlosPage && typeof window.carlosPage.begin === 'function') {
+                                    window.carlosPage.begin(element);
+                                }
+                            }
                             module.status = "loaded";
                             module.recovered = retry;
                             updateNavbarLoadState(state);
@@ -2104,8 +2109,12 @@ function updateCPPNote() {
                     onSuccess: function (request) {
                         if (!navCurrent()) return;
                         try {
-                            $(div).update(request.responseText);
-                            if (typeof notifyDivLoaded === 'function') notifyDivLoaded($(div).id);
+                            var target = $(div);
+                            target.update(request.responseText);
+                            if (window.carlosPage && typeof window.carlosPage.begin === 'function') {
+                                window.carlosPage.begin(target);
+                            }
+                            if (typeof notifyDivLoaded === 'function') notifyDivLoaded(target.id);
                             refreshed = true;
                             settleNav('loaded');
                         } catch (error) {

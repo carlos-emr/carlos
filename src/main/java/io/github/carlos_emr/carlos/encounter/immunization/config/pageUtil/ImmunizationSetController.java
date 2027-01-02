@@ -30,17 +30,13 @@ package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
-import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSetGrid;
 import io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSetPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.UtilXML;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.apache.commons.collections4.ListUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -48,7 +44,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -58,46 +53,56 @@ public class ImmunizationSetController {
 
     private static final String TO_LIST = "redirect:/encounter/immunization/config/initConfig";
 
-    private final ConfigImmunizationDao sets;
+    private final SecurityInfoManager security;
     private final ImmunizationSetPersister persister;
+    private final ImmunizationSetViewModelAssembler viewModels;
 
-    public ImmunizationSetController(ConfigImmunizationDao sets, ImmunizationSetPersister persister) {
-        this.sets = sets;
+    /**
+     * Creates the controller with privilege checks, set persistence, and view-model assembly.
+     *
+     * @param security   SecurityInfoManager privilege checks
+     * @param persister  ImmunizationSetPersister set mutation service
+     * @param viewModels ImmunizationSetViewModelAssembler builds list, display, and grid view models
+     */
+    public ImmunizationSetController(
+            SecurityInfoManager security,
+            ImmunizationSetPersister persister,
+            ImmunizationSetViewModelAssembler viewModels) {
+        this.security = security;
         this.persister = persister;
+        this.viewModels = viewModels;
     }
 
     /** @param stat 0 for the sets in use, 2 for the deleted ones */
     @GetMapping("/encounter/immunization/config/initConfig")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String list(Model model, @RequestParam(defaultValue = "0") int stat) {
-        model.addAttribute("immunizationSets", sets.findByArchived(stat, true));
-        model.addAttribute("deletedList", stat != 0);
+    public String list(HttpServletRequest request, LoggedInInfo user, Model model,
+            @RequestParam(defaultValue = "0") int stat) {
+        requireChartRead(user);
+        model.addAttribute("page", viewModels.assembleList(stat, request.getContextPath()));
         return "encounter/immunization/config/AdministrateImmunizationSets";
     }
 
     @GetMapping("/encounter/immunization/config/ImmunizationSetDisplay")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String show(Model model, @RequestParam int setId) {
-        ConfigImmunization set = sets.find(setId);
-        if (set == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        model.addAttribute("immunizationSet", UtilXML.parseXML(set.getXmlDoc()));
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model, @RequestParam int setId) {
+        requireChartRead(user);
+        model.addAttribute("page", viewModels.assembleDisplay(setId, request.getContextPath()));
         return "encounter/immunization/config/ImmunizationSetDisplay";
     }
 
     /** Shows the empty grid of a new set, or the form for its name and size again with what is wrong. */
     @PostMapping("/encounter/immunization/config/CreateInitImmunization")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String showGrid(@Valid @ModelAttribute NewImmunizationSetForm form, BindingResult problems, PageMessages messages,
-            Model model) {
+    public String showGrid(LoggedInInfo user, @Valid @ModelAttribute NewImmunizationSetForm form,
+            BindingResult problems, PageMessages messages, Model model) {
+        requireChartRead(user);
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return "encounter/immunization/config/CreateImmunizationSetInit";
         }
-        model.addAttribute("name", form.setName());
-        model.addAttribute("rows", Integer.parseInt(form.numRows()));
-        model.addAttribute("cols", Integer.parseInt(form.numCols()));
+        model.addAttribute("page", viewModels.assembleConfig(
+                form.setName(), Integer.parseInt(form.numRows()), Integer.parseInt(form.numCols())));
         return "encounter/immunization/config/CreateImmunizationSetConfig";
     }
 
@@ -123,5 +128,11 @@ public class ImmunizationSetController {
     public String restore(@RequestParam(required = false) List<Integer> chkSetId) {
         persister.setDeleted(ListUtils.emptyIfNull(chkSetId), false);
         return TO_LIST + "?stat=" + ImmunizationSetPersister.DELETED;
+    }
+
+    private void requireChartRead(LoggedInInfo user) {
+        if (!security.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, (String) null)) {
+            throw new SecurityException("missing required sec object (_eChart)");
+        }
     }
 }

@@ -222,12 +222,14 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementEntr
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphController	drug:String[] identifier:String labType:String testName:String timeline:String type2:String type:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGroupController	groupName:String htmlName:String selectedAddTypes:List selectedDeleteTypes:List selectedGroupName:String styleSheet:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementHistoryController	deleteCheckbox:List historyPage:int type:String	-
-io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:Integer identifier:String loincCode:String name:String type:String	-
+io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:Integer identifier:String loincCode:String name:String searchstring:String type:String	-
+io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementSettingsController	id:String identifier:String loinc:String mType:String name:String searchstring:String type:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementStyleSheetController	deleteCheckbox:List file:MultipartFile groupName:String styleSheet:Integer	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementTypeController	deleteCheckbox:List measuringInstrc:String type:String typeDesc:String typeDisplayName:String validation:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.CalculatorController	age:String demo:String sex:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController	templateName:String version:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController	appointment_no:String btnPressed:String eChartId:String	-
+io.github.carlos_emr.carlos.encounter.pageUtil.EncounterWindowController	demographic_no:String echartid:String limit1:String limit2:String provider_no:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController	appointmentNo:Integer formname:String	-
 io.github.carlos_emr.carlos.fax.action.FaxController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String pageNumber:int recipient:String recipientFaxNumber:String renderApproval:String senderFaxNumber:String transactionId:Integer transactionType:TransactionType	-
 io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController	term:String	-

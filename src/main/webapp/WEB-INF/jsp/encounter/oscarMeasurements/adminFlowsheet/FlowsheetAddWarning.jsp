@@ -28,76 +28,26 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
 <%-- This JSP is the first page you see when you enter 'report by template' --%>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Provider provider = loggedInInfo.getLoggedInProvider();
-%>
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>Flowsheet Editor</title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script src="<%=request.getContextPath() %>/js/global.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath() %>/share/javascript/Oscar.js"></script>
-
-
-        <%
-            String flowsheetId = request.getParameter("flowsheetId");
-            // The kind of the item, because a measurement and a prevention can have the same name.
-            String kind = request.getParameter("kind");
-            String measurementType = request.getParameter("measurementType");
-        %>
-        <script>
-            document.addEventListener('DOMContentLoaded', function () {
-
-            });
-
-            function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemWarningSave',
-                    jQuery('#theForm').serialize(),
-                    function (data) {
-                        <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                        <c:set var="__enc_2"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_2}' context="javaScript"/>';
-                    }).fail(function () {
-                        document.getElementById('rule-save-error').hidden = false;
-                    });
-            }
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/flowsheet/carlosFlowsheetAddWarning.js" defer="defer"/>
     </head>
 
     <!--
@@ -106,14 +56,14 @@
     </recommendation>
 
     -->
-    <body>
+    <body data-start="encounter.flowsheetAddWarning" data-settings="${carlos:forJsonAttribute(page.settings())}">
     <h2>Flowsheet Item Editor</h2>
     <br/>
     <p id="rule-save-error" role="alert" hidden><fmt:message key="flowsheet.ruleSaveError"/></p>
     <form name="theForm" id="theForm">
-        <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="kind" value="<carlos:encode value='<%= kind %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="flowsheetId" value="${carlos:forHtmlAttribute(page.flowsheetId())}"/>
+        <input type="hidden" name="kind" value="${carlos:forHtmlAttribute(page.kind())}"/>
+        <input type="hidden" name="measurementType" value="${carlos:forHtmlAttribute(page.measurementType())}"/>
 
         <table style="width:20%">
             <tr>
@@ -150,7 +100,7 @@
             </tr>
             <tr>
                 <td colspan="2">
-                    <input type="button" class="btn btn-primary" value="Save" onClick="saveItem()"/>
+                    <input type="button" class="btn btn-primary" value="Save" data-on-click="encounter.flowsheetAddWarning.save"/>
                 </td>
             </tr>
         </table>

@@ -49,9 +49,10 @@ class NewImmunizationSetJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        ConfigImmunizationDao sets = mock(ConfigImmunizationDao.class);
         server = JspRenderServer.builder(directory)
                 .controller(ImmunizationSetController.class, () -> new ImmunizationSetController(
-                        mock(ConfigImmunizationDao.class), mock(ImmunizationSetPersister.class)))
+                        SECURITY, mock(ImmunizationSetPersister.class), new ImmunizationSetViewModelAssembler(sets)))
                 .grantRole("doctor", "x", SECURITY)
                 .start();
     }
@@ -65,6 +66,7 @@ class NewImmunizationSetJspIntegrationTest {
 
     @BeforeEach
     void allowChanges() {
+        when(SECURITY.hasPrivilege(any(), eq("_eChart"), eq("r"), isNull())).thenReturn(true);
         allowChanges(true);
     }
 

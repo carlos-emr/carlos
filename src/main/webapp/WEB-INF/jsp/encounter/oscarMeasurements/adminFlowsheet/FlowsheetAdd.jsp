@@ -28,148 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<!DOCTYPE html>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated" %>
-
-
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-
-
-
-
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    Provider provider = loggedInInfo.getLoggedInProvider();
-%>
-<html>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title>CARLOS Jobs</title>
-
-        <script src="<%=request.getContextPath()%>/js/global.js"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
-        <script src="<%=request.getContextPath()%>/share/javascript/Oscar.js"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-        <script src="<%=request.getContextPath()%>/js/demographicProviderAutocomplete.js"></script>
-        <script src="<%=request.getContextPath()%>/js/carlosAutocomplete.js"></script>
-
-        <link href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-        <link href="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.css" rel="stylesheet">
-        <link href="<%=request.getContextPath()%>/share/css/demographicProviderAutocomplete.css" media="all"
-              rel="stylesheet">
-
-
-        <style>
-            .red {
-                color: red
-            }
-
-        </style>
-        <%
-            String scope = request.getParameter("scope");
-        %>
-        <script>
-
-            function updateScope() {
-                var scopeVal = document.getElementById('scope').value;
-                if (scopeVal == "clinic" || scopeVal == "") {
-                    document.getElementById('providerTR').style.display = 'none';
-                    document.getElementById('patientTR').style.display = 'none';
-                }
-                if (scopeVal == "provider") {
-                    document.getElementById('providerTR').style.display = '';
-                    document.getElementById('patientTR').style.display = 'none';
-                }
-                if (scopeVal == "patient") {
-                    document.getElementById('providerTR').style.display = 'none';
-                    document.getElementById('patientTR').style.display = '';
-                }
-            }
-
-            document.addEventListener('DOMContentLoaded', function () {
-                updateScope();
-                getSystemFlowsheets();
-            });
-
-            function getSystemFlowsheets() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetListSystem", {},
-                    function (xml) {
-                        var arr = [];
-                        if (Array.isArray(xml.results)) {
-                            arr = xml.results;
-                        } else if (xml.results) {
-                            arr = [xml.results];
-                        }
-
-                        var $template = $("#template");
-                        $template.empty();
-                        $template.append($('<option>').val('').text('Select Below'));
-
-                        for (var i = 0; i < arr.length; i++) {
-                            var fs = arr[i];
-                            if (!fs) {
-                                continue;
-                            }
-                            $template.append($('<option>')
-                                .val(fs.name != null ? fs.name : '')
-                                .text(fs.displayName != null ? fs.displayName : ''));
-                        }
-                    });
-            }
-
-            function saveFlowsheet() {
-                if (!document.getElementById('theForm').reportValidity()) {
-                    return;
-                }
-                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetAdd',
-                    jQuery('#theForm').serialize(),
-                    function (data) {
-                        const pending = data.refreshPending ? '?refreshPending=1' : '';
-                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager' + pending;
-                    }).fail(function () {
-                        document.getElementById('save-error').hidden = false;
-                    });
-            }
-
-            function updateDetails() {
-                var template = document.getElementById('template').value;
-
-                if (template != '') {
-                    jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetTemplateDetails?template=" + encodeURIComponent(template), {},
-                        function (xml) {
-                            document.getElementById('recommendationColour').value = xml.recommendationColour;
-                            document.getElementById('warningColour').value = xml.warningColour;
-                            document.getElementById('triggers').value = xml.dxTriggers;
-                        });
-                }
-            }
-        </script>
+        <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+        <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
+        <carlos:stylesheet href="/share/css/demographicProviderAutocomplete.css" media="all"/>
+        <carlos:script src="/js/global.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
+        <carlos:script src="/share/javascript/Oscar.js" defer="defer"/>
+        <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+        <carlos:script src="/js/demographicProviderAutocomplete.js" defer="defer"/>
+        <carlos:script src="/js/carlosAutocomplete.js" defer="defer"/>
+        <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/flowsheet/carlosFlowsheetAdd.js" defer="defer"/>
     </head>
 
-    <body>
+    <body data-start="encounter.flowsheetAdd" data-settings="${carlos:forJsonAttribute(page.settings())}">
     <h2>Add New Custom Flowsheet</h2>
     <br/>
     <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.addError"/></p>
@@ -184,7 +69,7 @@
             <tr>
                 <td><b>Template:</b></td>
                 <td>
-                    <select name="template" id="template" onChange="updateDetails()">
+                    <select name="template" id="template" data-on-change="encounter.flowsheetAdd.templateChange">
                         <option value="">Select Below</option>
                     </select>
                 </td>
@@ -192,15 +77,15 @@
             <tr>
                 <td><b>Scope:</b></td>
                 <td>
-                    <select name="scope" id="scope" required onChange="updateScope()">
+                    <select name="scope" id="scope" required data-on-change="encounter.flowsheetAdd.scopeChange">
                         <option value="">Select Below</option>
-                        <option value="<%=FlowSheetUserCreated.SCOPE_CLINIC %>" <%="clinic".equals(scope) ? "selected=\"selected\" " : "" %>>
+                        <option value="${carlos:forHtmlAttribute(page.clinicScope())}" ${page.clinicSelected() ? 'selected="selected"' : ''}>
                             Clinic
                         </option>
-                        <option value="<%=FlowSheetUserCreated.SCOPE_PROVIDER %>" <%=FlowSheetUserCreated.isProviderScope(scope) ? "selected=\"selected\" " : "" %>>
+                        <option value="${carlos:forHtmlAttribute(page.providerScope())}" ${page.providerSelected() ? 'selected="selected"' : ''}>
                             Provider
                         </option>
-                        <option value="<%=FlowSheetUserCreated.SCOPE_PATIENT %>" <%="patient".equals(scope) ? "selected=\"selected\" " : "" %>>
+                        <option value="${carlos:forHtmlAttribute(page.patientScope())}" ${page.patientSelected() ? 'selected="selected"' : ''}>
                             Patient
                         </option>
                     </select>
@@ -235,26 +120,12 @@
             </tr>
             <tr>
                 <td colspan="2">
-                    <input type="button" class="btn btn-primary" value="Save" onClick="saveFlowsheet();"/>
+                    <input type="button" class="btn btn-primary" value="Save" data-on-click="encounter.flowsheetAdd.save"/>
                 </td>
             </tr>
         </table>
         <input type="hidden" name="providerNo" id="providerNo" value=""/>
         <input type="hidden" name="demographicNo" id="demographicNo" value=""/>
     </form>
-
-    <script>
-        initDemographicAutocomplete("#demographicAC", "<%= request.getContextPath() %>",
-            function (demographicNo, formattedName) {
-                document.getElementById('demographicNo').value = demographicNo;
-                document.getElementById('demographicAC').value = formattedName;
-            });
-
-        initProviderAutocomplete("#providerAC", "<%= request.getContextPath() %>",
-            function (providerNo, firstName, lastName) {
-                document.getElementById('providerNo').value = providerNo;
-                document.getElementById('providerAC').value = lastName + "," + firstName;
-            });
-    </script>
     </body>
 </html>

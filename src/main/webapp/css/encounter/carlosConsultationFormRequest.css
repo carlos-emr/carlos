@@ -1,0 +1,304 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* Ocean refer style */
+span.oceanRefer {
+    display: flex;
+    align-items: center;
+    padding-top: 10px;
+}
+
+span.oceanRefer a {
+    margin-right: 5px;
+}
+
+/* Attachment tables */
+.consult-attachments {
+    border: 1px solid var(--carlos-border);
+    border-radius: 4px;
+    background-color: var(--carlos-bg-light);
+    padding: 0.5rem;
+}
+
+.consult-attachments h3 {
+    margin: 0 !important;
+    padding: 0.25rem 0 !important;
+    border-bottom: 1px solid var(--carlos-border);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+#attachedDocumentsTable, #attachedLabsTable, #attachedFormsTable,
+#attachedEFormsTable, #attachedHRMDocumentsTable {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+#attachedDocumentTable {
+    border: 1px solid var(--carlos-border);
+    border-collapse: collapse;
+    width: 100%;
+    background-color: var(--carlos-bg-light);
+}
+
+#attachedDocumentTable tr td {
+    padding: 5px;
+}
+
+/* jQuery UI overrides */
+.ui-dialog {
+    font-size: small !important;
+}
+
+.ui-autocomplete {
+    font-size: 0.82rem !important;
+    max-height: 320px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    z-index: 9999 !important;
+}
+
+.ui-autocomplete .ui-menu-item {
+    border-bottom: 1px solid #eee;
+}
+
+.ui-autocomplete .ui-menu-item:nth-child(even) {
+    background-color: rgba(0, 0, 0, 0.04);
+}
+
+.ui-autocomplete .ui-menu-item-wrapper {
+    padding: 0.3rem 0.5rem;
+}
+
+.specialist-ac-name {
+    font-weight: 600;
+}
+
+.specialist-ac-details {
+    font-size: 0.72rem;
+    color: #6c757d;
+    margin-top: 0.1rem;
+}
+
+.specialist-service-badge {
+    font-size: 0.65rem;
+}
+
+.save-and-close-button {
+    width: auto !important;
+    height: auto !important;
+    background-color: var(--carlos-primary) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 4px !important;
+    padding: 0.35rem 0.75rem !important;
+    font-size: 0.8rem !important;
+    font-weight: 500 !important;
+    line-height: 1.2 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+}
+
+.save-and-close-button:hover {
+    opacity: 0.85 !important;
+}
+
+/* Consultation form layout */
+.consult-form-label {
+    background-color: var(--carlos-bg-light);
+    color: var(--bs-body-color);
+    font-size: 0.85rem;
+    font-weight: 500;
+    padding: 0.4rem 0.75rem;
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+.consult-form-value {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+    vertical-align: top;
+}
+
+.consult-form-value input[type="text"],
+.consult-form-value input[type="date"],
+.consult-form-value select,
+.consult-form-value textarea {
+    width: 100% !important;
+    box-sizing: border-box;
+}
+
+.consult-section-heading {
+    font-weight: 600;
+    font-size: 0.9rem;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--carlos-bg-light);
+    border-top: 1px solid var(--carlos-border);
+}
+
+/* Control panel (action buttons) */
+.consult-control-panel {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--carlos-primary);
+    border-radius: 4px;
+    background-color: var(--carlos-bg-light);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.consult-control-panel-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* Patient info card */
+.consult-patient-card td {
+    vertical-align: top;
+}
+
+/* Status sidebar */
+.consult-sidebar .form-check {
+    margin-bottom: 0.15rem;
+}
+
+/* Textarea sizing */
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Clinical data import buttons - dropdown style */
+.consult-import-btn-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0.25rem 0;
+}
+
+.consult-import-btn-bar .btn {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+}
+
+.consult-import-dropdown .dropdown-item {
+    font-size: 0.8rem;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+}
+
+/* Collapsible sections */
+.consult-collapse-heading {
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.consult-collapse-heading .collapse-icon {
+    transition: transform 0.2s;
+    font-size: 0.75rem;
+}
+
+.consult-collapse-heading[aria-expanded="false"] .collapse-icon {
+    transform: rotate(-90deg);
+}
+
+/* Annotation textarea */
+#annotation {
+    color: var(--carlos-primary);
+}
+
+/* Radio/checkbox CARLOS blue */
+.form-check-input:checked {
+    background-color: var(--carlos-primary);
+    border-color: var(--carlos-primary);
+}
+
+/* Specialist disclaimer indicator — shown when saved consultant is no longer in the directory */
+.consult-disclaimer-indicator {
+    display: none;
+    font-size: 24px;
+}
+
+.consult-signature-frame {
+    width: 500px;
+    height: 132px;
+}
+
+.consult-signature-img {
+    max-height: 120px;
+}
+
+.consult-hidden {
+    display: none;
+}
+
+.consult-block {
+    display: block;
+}
+
+.consult-text-sm {
+    font-size: 0.85rem;
+}
+
+.consult-btn-xs {
+    font-size: 0.75rem;
+}
+
+.consult-fax-status {
+    font-size: 80%;
+    color: red;
+}
+
+.consult-w-30 {
+    width: 30%;
+}
+
+.consult-w-70 {
+    width: 70%;
+}
+
+.consult-max-w-220 {
+    max-width: 220px;
+}
+
+.consult-max-w-180 {
+    max-width: 180px;
+}
+
+.consult-border-collapse {
+    border-collapse: collapse;
+}

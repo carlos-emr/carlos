@@ -64,40 +64,59 @@ public class ConsultationController {
 
     private final ConsultationListFilterResolver listFilters;
     private final ConsultationPacketAssemblerService packets;
+    private final CarlosConsultationListViewModelAssembler consultationList;
+    private final CarlosConsultationFormRequestViewModelAssembler formAssembler;
 
-    public ConsultationController(ConsultationListFilterResolver listFilters, ConsultationPacketAssemblerService packets) {
+    public ConsultationController(ConsultationListFilterResolver listFilters,
+                                  ConsultationPacketAssemblerService packets,
+                                  CarlosConsultationListViewModelAssembler consultationList,
+                                  CarlosConsultationFormRequestViewModelAssembler formAssembler) {
         this.listFilters = listFilters;
         this.packets = packets;
+        this.consultationList = consultationList;
+        this.formAssembler = formAssembler;
     }
 
     /** The list as the schedule opens it, without a limit. */
     @GetOrPostMapping("/encounter/IncomingConsultation")
     @RequiresPrivilege(value = "_con", level = SecurityInfoManager.WRITE)
-    public String showIncoming(Model model, LoggedInInfo user) {
-        addFilters(model, listFilters.resolve(user, null, null));
+    public String showIncoming(HttpServletRequest request, Model model, LoggedInInfo user) {
+        ConsultationListFilterResolver.Filters filters = listFilters.resolve(user, null, null);
+        addFilters(model, filters);
+        model.addAttribute("page", consultationList.assemble(
+                request, user, "", false, null, null, null, null, "0", filters));
         return LIST;
     }
 
     @GetOrPostMapping("/encounter/ViewConsultation")
     @RequiresPrivilege("_con")
-    public String showList(@ModelAttribute ConsultationListForm form, Model model, LoggedInInfo user,
-                           PageMessages messages) {
-        model.addAttribute("startDate", readDate(form.startDate(), "msgStart", messages));
-        model.addAttribute("endDate", readDate(form.endDate(), "msgEnd", messages));
-        // The page only asks whether this is present and reads the tick box from the request itself.
+    public String showList(@ModelAttribute ConsultationListForm form, HttpServletRequest request, Model model,
+                           LoggedInInfo user, PageMessages messages) {
+        Date startDate = readDate(form.startDate(), "msgStart", messages);
+        Date endDate = readDate(form.endDate(), "msgEnd", messages);
+        model.addAttribute("startDate", startDate);
+        model.addAttribute("endDate", endDate);
+        // Retained so callers see the list route marker while the assembler reads the checkbox parameter.
         model.addAttribute("includeCompleted", Boolean.FALSE);
         model.addAttribute("teamVar", form.sendTo());
         model.addAttribute("orderby", form.orderby());
         model.addAttribute("desc", form.desc());
         model.addAttribute("searchDate", form.searchDate());
-        addFilters(model, listFilters.resolve(user, form.consultantId(), form.filterProviderNo()));
+        ConsultationListFilterResolver.Filters filters = listFilters.resolve(
+                user, form.consultantId(), form.filterProviderNo());
+        addFilters(model, filters);
+        model.addAttribute("page", consultationList.assemble(
+                request, user, form.sendTo(), true, startDate, endDate,
+                form.orderby(), form.desc(), form.searchDate(), filters));
         return LIST;
     }
 
     @GetOrPostMapping("/encounter/ViewRequest")
     @RequiresPrivilege("_con")
-    public String show(@RequestParam(defaultValue = "") String requestId, Model model) {
+    public String show(@RequestParam(defaultValue = "") String requestId, HttpServletRequest request,
+                       LoggedInInfo user, Model model) {
         model.addAttribute("id", requestId);
+        model.addAttribute("page", formAssembler.assemble(request, user, requestId));
         return "encounter/oscarConsultationRequest/ConsultationFormRequest";
     }
 

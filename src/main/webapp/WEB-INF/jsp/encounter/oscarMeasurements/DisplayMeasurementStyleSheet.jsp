@@ -28,38 +28,34 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgDisplayMeasurementStyleSheets"/></title>
-
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
+    <body class="BodyStyle">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteMeasurementStyleSheet" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgDisplayMeasurementStyleSheets"/></td>
                         </tr>
@@ -69,48 +65,44 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=700>
+                    <table role="presentation" style="border-spacing:4px; width:700px;">
                         <tr>
                             <td>
                                 <table>
                                     <tr>
-                                        <td>
-                                    <tr>
-                                        <td align="left" class="Header" width="300"><fmt:message key="encounter.oscarMeasurements.Measurements.headingStyleSheetName"/>
-                                        </td>
-                                        <td align="left" class="Header" width="10"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
-                                        </td>
+                                        <th scope="col" align="left" class="Header" style="width:300px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingStyleSheetName"/>
+                                        </th>
+                                        <th scope="col" align="left" class="Header" style="width:10px;"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
+                                        </th>
                                     </tr>
                                     <c:forEach var="styleSheet" items="${page.styleSheets}">
-                                    <tr class="data">
-                                        <td width="300">${carlos:forHtml(styleSheet.styleSheetName)}</td>
-                                        <td width="10">
-                                            <input type="checkbox" name="deleteCheckbox" value="${styleSheet.cssId}"/>
-                                        </td>
-                                    </tr>
+                                        <tr class="data">
+                                            <td style="width:300px;"><carlos:encode value="${styleSheet.styleSheetName}"/></td>
+                                            <td style="width:10px;">
+                                                <input type="checkbox" name="deleteCheckbox" value="${carlos:forHtmlAttribute(styleSheet.cssId)}"
+                                                       aria-label="${carlos:forHtmlAttribute(styleSheet.styleSheetName)}"/>
+                                            </td>
+                                        </tr>
                                     </c:forEach>
+                                </table>
+                                <table role="presentation">
+                                    <tr>
+                                        <td><input type="button" name="Button"
+                                                   value="<fmt:message key='global.btnClose'/>"
+                                                   data-on-click="close-window"></td>
+                                        <td><input type="submit" name="Button"
+                                                   value="<fmt:message key='encounter.oscarMeasurements.displayHistory.headingDelete'/>"/></td>
+                                    </tr>
+                                </table>
                             </td>
-                        </tr>
-                    </table>
-                    <table>
-                        <tr>
-                            <td><input type="button" name="Button"
-                                       value="<fmt:message key="global.btnClose"/>"
-                                       onClick="window.close()"></td>
-                            <td><input type="button" name="Button"
-                                       value="<fmt:message key="encounter.oscarMeasurements.displayHistory.headingDelete"/>"
-                                       onclick="submit();"/></td>
                         </tr>
                     </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
     </body>

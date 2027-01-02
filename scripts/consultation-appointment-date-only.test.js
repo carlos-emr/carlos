@@ -8,21 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const page = fs.readFileSync(path.join(__dirname, '..',
-  'src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp'), 'utf8');
-
-/** One function of the page, cut out by its braces. */
-function pageFunction(name) {
-  const start = page.indexOf(`function ${name}(`);
-  assert.ok(start > 0, `Missing page function ${name}`);
-  let cursor = page.indexOf('{', start);
-  let depth = 0;
-  do {
-    if (page[cursor] === '{') depth++;
-    if (page[cursor] === '}') depth--;
-    cursor++;
-  } while (depth > 0);
-  return page.slice(start, cursor).replace('<fmt:message key="Errors.service.noServiceSelected"/>', 'Select a service');
-}
+  'src/main/webapp/js/encounter/carlosConsultationFormRequest.js'), 'utf8');
 
 function openForm({date, hour, minute, pm}) {
   const field = value => ({value, defaultValue: value, focus() {}});
@@ -30,16 +16,42 @@ function openForm({date, hour, minute, pm}) {
     appointmentPm: field(pm), appointmentTimeDisplay: field(''), specialist: field('7'), service: field('13'),
     fax: field('5550100'), saved: field('')};
   const alerts = [];
-  const form = {...fields, submitted: 0, submit() { this.submitted++; }};
-  const context = vm.createContext({alert: text => alerts.push(text), ShowSpin() {}, HideSpin() {},
-    consultDateMessage: '__FIELD__ is not a date', consultDateLabels: {appointmentDate: 'Appointment Date'},
-    document: {EctConsultationFormRequest2Form: form, forms: {EctConsultationFormRequest2Form: form},
-      getElementById: id => fields[id] || null}});
-  const declared = page.match(/^\s*var dateStoredWithoutTime = null;$/m);
-  vm.runInContext([declared ? declared[0] : '', pageFunction('initAppointmentTimeDisplay'), pageFunction('checkForm')].join('\n'), context);
-  context.initAppointmentTimeDisplay();
-  return {fields, alerts, form, press: (address, options) => context.checkForm(address, options),
-    save: () => context.checkForm('/encounter/RequestConsultationUpdate')};
+  const form = {elements: fields, submitted: 0, addEventListener() {}, submit() { this.submitted++; }};
+  const settings = {
+    healthCareTeamEnabled: false,
+    patientWillBookEnabled: false,
+    disableFields: false,
+    autoImportSections: [],
+    messages: {
+      refDateLabel: 'Referral Date',
+      apptDateLabel: 'Appointment Date',
+      followUpDateLabel: 'Follow-up Date',
+      invalidDateMessage: '__FIELD__ is not a date',
+      noServiceSelected: 'Select a service',
+      activeConsultantRequired: 'Select an active consultant',
+      appointmentTimeRequired: 'Appointment time required',
+      validFaxRequired: 'Valid fax required'
+    }
+  };
+  let startFn;
+  const carlosPage = {
+    start(name, fn) { if (name === 'consultation.form') startFn = fn; },
+    on() {}
+  };
+  const window = {alert: text => alerts.push(text), focus() {}, ShowSpin() {}, HideSpin() {}};
+  const context = vm.createContext({
+    window,
+    carlosPage,
+    document: {
+      getElementById: id => (id === 'EctConsultationFormRequest2Form' ? form : fields[id] || null),
+      querySelectorAll: () => []
+    }
+  });
+  const instrumented = page.replace(/\}\(\)\);\s*$/, 'globalThis.__consult = { checkForm };\n}());');
+  vm.runInContext(instrumented, context);
+  startFn({dataset: {settings: JSON.stringify(settings)}});
+  return {fields, alerts, form, press: (address, options) => context.__consult.checkForm(address, options),
+    save: () => context.__consult.checkForm('/encounter/RequestConsultationUpdate')};
 }
 
 test('a stored date without a time can be saved again unchanged', () => {

@@ -39,9 +39,9 @@ async function openFlowsheet(session, chart) {
   return session.popup(chart, link, 'diabetes-flowsheet');
 }
 
-/** The flowsheet's cell for one saved reading; its onclick carries &id=<measurement id>. */
+/** The flowsheet's cell for one saved reading; its data-popup-url carries &id=<measurement id>. */
 function readingCell(flowsheet, id) {
-  return flowsheet.locator(`.preventionProcedure[onclick*="measurement=${MEASUREMENT}"][onclick*="&id=${id}&"]`);
+  return flowsheet.locator(`.preventionProcedure[data-popup-url*="measurement=${MEASUREMENT}"][data-popup-url*="&id=${id}&"]`);
 }
 
 // close.jsp refreshes the chart behind the flowsheet (the flowsheet's refreshEncounter) as well as the

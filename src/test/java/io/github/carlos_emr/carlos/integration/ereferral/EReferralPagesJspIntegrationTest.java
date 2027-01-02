@@ -385,13 +385,19 @@ class EReferralPagesJspIntegrationTest {
     @Test
     @DisplayName("should lead from the consultation list to the queue on an Ontario install")
     void shouldLinkQueue_fromConsultationList() throws Exception {
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/"
+                        + "CarlosConsultationListViewModelAssembler.java"));
         String page = Files.readString(CONSULTATION_LIST);
 
-        int ontario = page.indexOf("<% if (CarlosProperties.getInstance().isOntarioBillingRegion()) { %>");
-        int link = page.indexOf("/ereferral/viewWorkqueue\"");
+        assertThat(assembler)
+                .contains("CarlosProperties.getInstance().isOntarioBillingRegion()")
+                .contains("contextPath + \"/ereferral/viewWorkqueue\"");
+        int ontario = page.indexOf("<c:if test=\"${page.ontarioBillingRegion}\">");
+        int link = page.indexOf("href=\"${carlos:forHtmlAttribute(page.ereferralWorkqueueUrl)}\"");
         assertThat(ontario).isPositive();
         assertThat(link).isGreaterThan(ontario);
-        assertThat(page.substring(ontario, link)).doesNotContain("<% } %>");
+        assertThat(page.substring(ontario, link)).doesNotContain("</c:if>");
     }
 
     @ParameterizedTest(name = "{0}")

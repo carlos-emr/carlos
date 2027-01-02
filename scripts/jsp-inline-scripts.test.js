@@ -26,9 +26,7 @@ const WEBAPP = path.join(ROOT, 'src/main/webapp');
 
 // Files whose inline scripts the neutraliser cannot turn into valid JavaScript. These are not
 // known defects; each needs a human (or a smarter model of its scriptlets) to judge.
-const UNMODELLED = new Set([
-  'WEB-INF/jsp/encounter/includes/encounter-head.jspf',
-]);
+const UNMODELLED = new Set([]);
 
 function listJsps(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

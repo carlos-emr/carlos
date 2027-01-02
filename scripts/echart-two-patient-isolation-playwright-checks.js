@@ -585,7 +585,7 @@ async function run(s) {
 
   // ---- Page helpers ----------------------------------------------------------------------------
   const moduleText = async (chart, id) => norm(await chart.locator(`#${id}`).innerText());
-  const weightLink = chart => chart.locator('#measurements a[onclick*="SetupDisplayHistory?type=WT"]').first();
+  const weightLink = chart => chart.locator('#measurements a[data-nav-action*="SetupDisplayHistory?type=WT"]').first();
   const ownerLabel = owner => (owner === String(A) ? 'A' : owner === String(B) ? 'B' : 'another patient');
   const idsLabel = ids => ids.map(id => (id === weight.a ? 'A' : id === weight.b ? 'B' : 'another patient')).join('+');
 
@@ -606,7 +606,7 @@ async function run(s) {
       timeout: TIMEOUT,
     });
     rendered.catch(() => {});
-    await history.locator('input[onclick*="GraphMeasurements"]').click();
+    await history.locator('input[data-popup-url*="GraphMeasurements"]').click();
     const response = await rendered;
     h.assert(new URL(response.url()).searchParams.get('demographic_no') === expectedPatient,
       'The Plot control requested another patient');
@@ -668,8 +668,12 @@ async function run(s) {
 
   /** The Add Form links of the Forms module: the demographic number each carries. */
   async function formLinkOwners(chart) {
-    const handlers = await chart.locator(FORM_MENU_ITEMS).evaluateAll(els => els.map(e => e.getAttribute('onclick') || ''));
-    return handlers.map(onclick => (onclick.match(/demographic(?:_no|No)=(\d+)/) || [])[1]);
+    const urls = await chart.locator(FORM_MENU_ITEMS).evaluateAll(els => els.map(e => {
+      const formUrl = e.getAttribute('data-encounter-form-url');
+      if (formUrl) return formUrl;
+      try { return JSON.parse(e.getAttribute('data-nav-action') || '{}').url || ''; } catch { return ''; }
+    }));
+    return urls.map(url => (url.match(/demographic(?:_no|No)=(\d+)/) || [])[1]);
   }
 
   /**
@@ -931,7 +935,7 @@ async function run(s) {
       const patientField = group.locator('input[name="demographicNo"]');
       await patientField.waitFor({state: 'attached'});
       h.assert(await patientField.inputValue() === d.patient, 'Vitals More opened from another patient\'s entry form');
-      const more = group.locator('[onclick*="SetupDisplayHistory?type=BP"]');
+      const more = group.locator('[data-popup-url*="SetupDisplayHistory?type=BP"]');
       await more.waitFor({state: 'visible', timeout: TIMEOUT});
       h.assert(await more.count() === 1, 'Vitals must offer exactly one BP history control');
       await activateOther(d.otherChart);
@@ -951,8 +955,9 @@ async function run(s) {
     await isolatedWrite(d, 'Dx Add', async () => {
       try {
         const code = d.label === 'A' ? '250' : '401';
-        const plus = d.chart.locator('#Dx a[onclick*="setupDxResearch"]').filter({hasText: '+'}).first();
-        const popupProvider = ((await plus.getAttribute('onclick')) || '').match(/providerNo=([0-9]+)/)?.[1];
+        const plus = d.chart.locator('#Dx a[data-nav-action*="setupDxResearch"]').filter({hasText: '+'}).first();
+        const navAction = JSON.parse((await plus.getAttribute('data-nav-action')) || '{}');
+        const popupProvider = (navAction.url || '').match(/providerNo=([0-9]+)/)?.[1];
         h.assert(popupProvider === provider, 'The native Dx link does not match its preference fixture provider');
         const registry = await s.popup(d.chart, plus, `${d.label}-dx`);
         const form = registry.locator('form[action$="/oscarResearch/oscarDxResearch/dxResearch"]');
@@ -998,7 +1003,7 @@ async function run(s) {
 
     await isolatedWrite(d, 'prevention entry', async () => {
       const date = d.label === 'A' ? '2026-01-05' : '2026-01-06';
-      const plus = () => d.chart.locator('#preventions a[onclick*="ViewPreventionIndex"]').filter({hasText: '+'}).first();
+      const plus = () => d.chart.locator('#preventions a[data-nav-action*="ViewPreventionIndex"]').filter({hasText: '+'}).first();
       const initial = await s.popup(d.chart, plus(), `${d.label}-prevention-reload`);
       await activateOther(d.otherChart);
       await closeAndAwaitModuleReload(d.chart, initial, 'preventions');
@@ -1082,7 +1087,7 @@ async function run(s) {
       h.assert(await checkbox.count() === 1 && history.ids.join() === d.weightId, 'Delete history contains another patient\'s rows');
       await checkbox.check();
       await activateOther(d.otherChart);
-      await clickAndAwaitReload(history.popup, history.popup.locator('input[onclick="submit();"]'), {label: 'history Delete'});
+      await clickAndAwaitReload(history.popup, history.popup.locator('input[type="submit"][value="Delete"]'), {label: 'history Delete'});
       await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE id=${d.weightId}`, '0', 'The selected reading was not deleted');
       h.assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=${d.weightId} AND demographicNo=${d.patient}
         AND dataField=${q(d.ownWeight)}`) === '1', 'Delete did not archive the selected patient\'s reading intact');
@@ -1435,12 +1440,12 @@ async function run(s) {
       const doseText = norm(await dose.locator('body').innerText());
       h.assert(d.ownName(doseText) && !d.otherName(doseText),
         `${d.label}'s dose window names ${d.otherName(doseText) ? 'the other patient' : 'no patient'}`);
-      await dose.locator('input[name="chkStatus"][onclick*="changeStatus(1)"]').check();
+      await dose.locator('input[name="chkStatus"][data-status="1"]').check();
       h.assert(await dose.locator('#provider').inputValue() === provider,
         `${d.label}'s dose window does not offer the logged-in provider as the giver`);
       await dose.close();
       await activateOther(d.otherChart);
-      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'/encounter/immunization/deleteScheduleSet\', 0)"]');
+      const deletion = page.locator('a[data-on-click="encounter.immunization.mutateSet"][data-mutation-kind="delete"][data-set-index="0"]');
       h.assert(await deletion.count() === 1, `${d.label}'s schedule does not offer exactly one set to delete`);
       const dialogs = await h.withExpectedDialogs(page, () => clickAndAwaitReload(page, deletion,
         {label: `${d.label} delete immunization set`}));
@@ -1603,7 +1608,7 @@ async function run(s) {
   }
 
   async function reopenVascularTracker(chart, label, expectedId) {
-    const item = chart.locator('#forms a[onclick*="forwardshortcutname"]').filter({hasText: 'Vascular Tracker'}).first();
+    const item = chart.locator('#forms a[data-nav-action*="forwardshortcutname"]').filter({hasText: 'Vascular Tracker'}).first();
     await item.waitFor({state: 'visible', timeout: TIMEOUT});
     const popup = await s.popup(chart, item, label);
     const form = popup.locator('form[action$="/form/SubmitForm"]');

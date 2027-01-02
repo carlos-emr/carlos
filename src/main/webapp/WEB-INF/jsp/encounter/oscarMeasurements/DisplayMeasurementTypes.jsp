@@ -28,43 +28,34 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-<html>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <meta charset="UTF-8"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Measurements.msgDisplayMeasurementTypes"/></title>
-
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
+        <carlos:stylesheet href="/css/encounterStyles.css"/>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
     </head>
 
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
+    <body class="BodyStyle">
     <c:if test="${not empty actionErrors}">
         <div class="action-errors">
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
     <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteMeasurementTypes" method="post">
-        <table class="MainTable" id="scrollNumber1" name="encounterTable">
+        <table class="MainTable" id="scrollNumber1" role="presentation">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
                 <td class="MainTableTopRowRightColumn">
-                    <table class="TopStatusBar">
+                    <table class="TopStatusBar" role="presentation">
                         <tr>
                             <td><fmt:message key="encounter.Measurements.msgDisplayMeasurementTypes"/></td>
                         </tr>
@@ -74,66 +65,61 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800 role="presentation">
+                    <table role="presentation" style="border-spacing:4px; width:800px;">
                         <tr>
                             <td>
                                 <table>
                                     <tr>
-                                        <td>
-                                    <tr>
-                                        <th align="left" class="Header" width="5"><fmt:message key="encounter.oscarMeasurements.Measurements.headingType"/>
+                                        <th scope="col" align="left" class="Header" style="width:5px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingType"/>
                                         </th>
-                                        <th align="left" class="Header" width="20"><fmt:message key="encounter.oscarMeasurements.Measurements.headingDisplayName"/>
+                                        <th scope="col" align="left" class="Header" style="width:20px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingDisplayName"/>
                                         </th>
-                                        <th align="left" class="Header" width="10"><fmt:message key="encounter.oscarMeasurements.Measurements.headingTypeDesc"/>
+                                        <th scope="col" align="left" class="Header" style="width:10px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingTypeDesc"/>
                                         </th>
-                                        <th align="left" class="Header" width="300"><fmt:message key="encounter.oscarMeasurements.Measurements.headingMeasuringInstrc"/>
+                                        <th scope="col" align="left" class="Header" style="width:300px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingMeasuringInstrc"/>
                                         </th>
-                                        <th align="left" class="Header" width="300"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/>
+                                        <th scope="col" align="left" class="Header" style="width:300px;"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/>
                                         </th>
-                                        <th align="left" class="Header" width="10"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
+                                        <th scope="col" align="left" class="Header" style="width:10px;"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
                                         </th>
                                     </tr>
                                     <c:forEach var="measurementType" items="${page.types}">
-                                    <tr class="data">
-                                        <td width="5">
-                                            <c:url var="exportMeasurementUrl" value="/encounter/oscarMeasurements/ViewExportMeasurement">
-                                                <c:param name="mType" value="${measurementType.type}"/>
-                                            </c:url>
-                                            <a href="${carlos:forHtmlAttribute(exportMeasurementUrl)}" target="_blank">
-                                                ${carlos:forHtml(measurementType.type)}
-                                            </a>
-                                        </td>
-                                        <td width="20">${carlos:forHtml(measurementType.typeDisplayName)}</td>
-                                        <td width="10">${carlos:forHtml(measurementType.typeDesc)}</td>
-                                        <td width="300">${carlos:forHtml(measurementType.measuringInstrc)}</td>
-                                        <td width="300">${carlos:forHtml(measurementType.validation)}</td>
-                                        <td width="10">
-                                            <input type="checkbox" name="deleteCheckbox" value="${measurementType.id}"/>
-                                        </td>
-                                    </tr>
+                                        <tr class="data">
+                                            <td style="width:5px;">
+                                                <c:url var="exportMeasurementUrl" value="/encounter/oscarMeasurements/ViewExportMeasurement">
+                                                    <c:param name="mType" value="${measurementType.type}"/>
+                                                </c:url>
+                                                <a href="${carlos:forHtmlAttribute(exportMeasurementUrl)}" target="_blank" rel="noopener">
+                                                    <carlos:encode value="${measurementType.type}"/>
+                                                </a>
+                                            </td>
+                                            <td style="width:20px;"><carlos:encode value="${measurementType.typeDisplayName}"/></td>
+                                            <td style="width:10px;"><carlos:encode value="${measurementType.typeDesc}"/></td>
+                                            <td style="width:300px;"><carlos:encode value="${measurementType.measuringInstrc}"/></td>
+                                            <td style="width:300px;"><carlos:encode value="${measurementType.validation}"/></td>
+                                            <td style="width:10px;">
+                                                <input type="checkbox" name="deleteCheckbox" value="${carlos:forHtmlAttribute(measurementType.id)}"
+                                                       aria-label="${carlos:forHtmlAttribute(measurementType.typeDisplayName)}"/>
+                                            </td>
+                                        </tr>
                                     </c:forEach>
                                     <tr>
                                         <td><input type="button" name="Button"
-                                                   value="<fmt:message key="global.btnClose"/>"
-                                                   onClick="window.close()"></td>
-                                        <td><input type="button" name="Button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.displayHistory.headingDelete"/>"
-                                                   onclick="submit();"/></td>
+                                                   value="<fmt:message key='global.btnClose'/>"
+                                                   data-on-click="close-window"></td>
+                                        <td><input type="submit" name="Button"
+                                                   value="<fmt:message key='encounter.oscarMeasurements.displayHistory.headingDelete'/>"/></td>
                                     </tr>
-
+                                </table>
                             </td>
                         </tr>
                     </table>
                 </td>
             </tr>
-        </table>
-        </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
+            <tr>
+                <td class="MainTableBottomRowLeftColumn"></td>
+                <td class="MainTableBottomRowRightColumn"></td>
+            </tr>
         </table>
     </form>
     </body>

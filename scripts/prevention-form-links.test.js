@@ -17,6 +17,10 @@ const test = require('node:test');
 
 const WEBAPP = path.join(__dirname, '..', 'src', 'main', 'webapp');
 const MEASUREMENTS = path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'oscarMeasurements');
+const ASSEMBLERS = path.join(
+  __dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'encounter', 'oscarMeasurements', 'pageUtil',
+);
 const SAVE_ROUTE = '/prevention/AddPrevention';
 const WRITE_ROUTES = [SAVE_ROUTE, '/prevention/AddPreventionAndSubmit', '/prevention/DeletePrevention'];
 const VIEW_ROUTE = '/prevention/ViewAddPreventionData';
@@ -34,15 +38,47 @@ function webSources(dir = WEBAPP, found = []) {
 }
 
 test('shouldOpenTheImmunizationForm_atItsViewRoute', () => {
-  for (const [file, links] of [['HealthTrackerPage.jspf', 2], ['TemplateFlowSheetPage.jspf', 2]]) {
-    const source = fs.readFileSync(path.join(MEASUREMENTS, file), 'utf8');
-    const popups = [...source.matchAll(/\/prevention\/(\w+)\?(id|prevention)=/g)];
-    assert.equal(popups.length, links, `${file}: expected ${links} links to the immunization form`);
-    for (const popup of popups) {
-      assert.equal(`/prevention/${popup[1]}`, VIEW_ROUTE, `${file}: the ${popup[2]} link opens a route that refuses GET`);
+  const pages = [
+    ['HealthTrackerPage.jspf', 'CarlosHealthTrackerViewModelAssembler.java', 'card.addPreventionUrl', 'entry.popupUrl', 'card.preventionEntries'],
+    ['TemplateFlowSheetPage.jspf', 'CarlosTemplateFlowsheetViewModelAssembler.java', 'row.addUrl', 'entry.popupUrl', 'data-prevention-type='],
+  ];
+  for (const [jspfFile, assemblerFile, addBinding, editBinding, preventionMarker] of pages) {
+    const assembler = fs.readFileSync(path.join(ASSEMBLERS, assemblerFile), 'utf8');
+    const builders = [...assembler.matchAll(/String\s+(addPreventionUrl|popupUrl)\s*=\s*LocalAddress\.of\("\/prevention\/(\w+)"\)([\s\S]*?);/g)];
+    assert.equal(builders.length, 2, `${assemblerFile}: expected 2 links to the immunization form`);
+    const seenParams = [];
+    for (const [, varName, route, chain] of builders) {
+      assert.equal(`/prevention/${route}`, VIEW_ROUTE, `${assemblerFile}: ${varName} opens a route that refuses GET`);
+      const param = chain.match(/\.with\("(id|prevention)",/);
+      assert.ok(param, `${assemblerFile}: ${varName} must pass id or prevention`);
+      assert.equal(param[1], varName === 'addPreventionUrl' ? 'prevention' : 'id',
+        `${assemblerFile}: ${varName} must pass the matching parameter`);
+      seenParams.push(param[1]);
     }
     // One link adds a new immunization of a type, the other opens a recorded one.
-    assert.deepEqual(popups.map((popup) => popup[2]).sort(), ['id', 'prevention']);
+    assert.deepEqual(seenParams.sort(), ['id', 'prevention']);
+
+    // Ensure no additional /prevention/ URL builder or literal query string bypasses the view route.
+    const allPreventionRoutes = [
+      ...[...assembler.matchAll(/\/prevention\/(\w+)\?(id|prevention)=/g)].map((match) => match[1]),
+      ...[...assembler.matchAll(/LocalAddress\.of\("\/prevention\/(\w+)"\)/g)].map((match) => match[1]),
+    ];
+    assert.equal(allPreventionRoutes.length, 2, `${assemblerFile}: unexpected additional /prevention/ links`);
+    for (const route of allPreventionRoutes) {
+      assert.equal(`/prevention/${route}`, VIEW_ROUTE, `${assemblerFile}: /prevention/${route} refuses GET`);
+    }
+
+    const source = fs.readFileSync(path.join(MEASUREMENTS, jspfFile), 'utf8');
+    const markerIndex = source.indexOf(preventionMarker);
+    assert.ok(markerIndex >= 0, `${jspfFile}: expected prevention section marker ${preventionMarker}`);
+    const preventionSection = source.slice(markerIndex);
+    const renderedAdd = new RegExp(`(?:href|data-popup-url)="\\$\\{pageContext\\.request\\.contextPath\\}\\$\\{carlos:forHtmlAttribute\\(${addBinding.replace('.', '\\.')}\\)\\}"`);
+    const renderedEdit = new RegExp(`(?:href|data-popup-url)="\\$\\{pageContext\\.request\\.contextPath\\}\\$\\{carlos:forHtmlAttribute\\(${editBinding.replace('.', '\\.')}\\)\\}"`);
+    assert.match(source, renderedAdd, `${jspfFile}: must render ${addBinding}`);
+    assert.match(preventionSection, renderedEdit, `${jspfFile}: must render ${editBinding} in the prevention section`);
+    const directPopups = [...source.matchAll(/\/prevention\/(\w+)\?(id|prevention)=/g)];
+    assert.deepEqual(directPopups.map((popup) => popup[0]), [],
+      `${jspfFile}: expected prevention URLs to come from ${assemblerFile}`);
   }
 });
 

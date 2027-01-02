@@ -26,7 +26,7 @@
 <fmt:message key="encounter.hiddenDraftWarning.msg" var="hiddenDraftWarningLabel"/>
 <fmt:message key="oscarEncounter.measurements.confirmDraft" var="measurementUnconfirmedLabel"/>
 <fmt:message key="encounter.Index.btnRetryLoadNotes" var="measurementRetryLabel"/>
-<script src="${pageContext.request.contextPath}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-uhVU1WfxcvudIiZX66mFEGkDbwGUDP5NIAE/95TsPBc+Mb2/Zj9Ce2ptINYHZYB6"
+<script src="${pageContext.request.contextPath}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-lIfuK//tuzQy3eflDGL3xrB9Wv6LSfzNnbn0cNx+zee/i8Dj+6bYPJKP8siV6mix"
         data-show-family-doctor="${chartScriptPrefs.showFamilyDoctor ? 'true' : 'false'}"
         data-show-referring-doctor="${chartScriptPrefs.showReferringDoctor ? 'true' : 'false'}"
         data-session-ended-not-saved-text="${carlos:forHtmlAttribute(sessionEndedNotSavedText)}"

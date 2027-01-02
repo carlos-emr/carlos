@@ -37,379 +37,215 @@
   @since 2026-09-17
 --%>
 
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.calculators.GeneralCalculators.btnCalibrate" var="btnCalibrate"/>
+<fmt:message key="encounter.calculators.GeneralCalculators.btnCalculate" var="btnCalculate"/>
 
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
 
-<html>
-
-
-    <head>
+<head>
+    <meta charset="UTF-8">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="encounter.calculators.GeneralCalculators.title"/></title>
-        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
+    <title><fmt:message key="encounter.calculators.GeneralCalculators.title"/></title>
+    <carlos:stylesheet href="/encounter/encounterStyles.css"/>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosGeneralCalculators.js" defer="defer"/>
+</head>
 
-        <SCRIPT LANGUAGE="JavaScript">
-
-            // Generic Unit Conversion Program
-
-            // Author    : Jonathan Weesner (jweesner@cyberstation.net)  21 Nov 95
-
-            // Copyright : You want it? Take it! ... but leave the Author line intact please!
-
-            function convertform(form) {
-                var source;
-                for (var i = 1; i <= form.count; i++) {
-                    if (form.elements[i].value.trim() !== "") {
-                        source = form.elements[i];
-                        break;
-                    }
-                }
-                if (!source) return false;
-                var value = Number(source.value);
-                var firstvalue = value / source.factor;
-                source.setCustomValidity(Number.isFinite(value) && Number.isFinite(firstvalue)
-                    ? "" : "Enter a finite number.");
-                if (!source.reportValidity()) return false;
-                for (var i = 1; i <= form.count; i++) {
-                    var converted = firstvalue * form.elements[i].factor;
-                    if (!Number.isFinite(converted)) {
-                        source.setCustomValidity("The value is too large to convert.");
-                        source.reportValidity();
-                        return false;
-                    }
-                }
-                for (var i = 1; i <= form.count; i++) {
-                    form.elements[i].value = formatvalue(firstvalue * form.elements[i].factor, form.rsize);
-                }
-                return true;
-            }
-
-            function formatvalue(input, rsize) {
-                // Significant figures preserve very small values and scientific notation.
-                return String(Number(input.toPrecision(rsize)));
-            }
-
-            function convertTemperature(input, outputName, toCelsius) {
-                var output = input.form.elements[outputName];
-                output.setCustomValidity("");
-                if (input.value.trim() === "") {
-                    input.setCustomValidity("");
-                    output.value = "";
-                    return;
-                }
-                var value = Number(input.value);
-                var converted = toCelsius ? (value - 32) * 5 / 9 : value * 9 / 5 + 32;
-                var valid = Number.isFinite(value) && Number.isFinite(converted);
-                input.setCustomValidity(valid ? "" : "Enter a finite number.");
-                output.value = valid ? formatvalue(converted, 10) : "";
-                input.reportValidity();
-            }
-
-            function resetform(form) {
-
-                clearform(form);
-
-                form.elements[1].value = 1;
-
-                convertform(form);
-
-                return true;
-
-            }
-
-            function clearform(form) {
-
-                for (var i = 1; i <= form.count; i++) {
-                    form.elements[i].value = "";
-                    form.elements[i].setCustomValidity("");
-                }
-
-                return true;
-
-            }
-
-            function conversionInputChanged(input) {
-                // Editing selects the source unit. Merely focusing a field
-                // (including reportValidity focusing an error) must preserve it.
-                for (var i = 1; i <= input.form.count; i++) {
-                    var field = input.form.elements[i];
-                    if (field !== input) field.value = "";
-                    field.setCustomValidity("");
-                }
-            }
-
-            // End conversion helpers.
-
-        </SCRIPT>
-
-
-        <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    </head>
-
-    <body class="BodyStyle" vlink="#0000FF">
-    <!--  -->
-    <table class="MainTable" id="scrollNumber1" name="encounterTable">
-        <tr class="MainTableTopRow">
-            <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.calculators.GeneralCalculators.msgCalculators"/>
-            </td>
-            <td class="MainTableTopRowRightColumn">
-                <table class="TopStatusBar">
-                    <tr>
-                        <td><fmt:message key="encounter.calculators.GeneralCalculators.msgTitle"/></td>
-                        <td>&nbsp;</td>
-                        <td style="text-align: right"><a
-                                href="javascript:popupPage(300,400,'<%=request.getContextPath()%>/encounter/ViewAbout')"><fmt:message key="global.about"/></a> | <a
-                                href="javascript:popupPage(300,400,'<%=request.getContextPath()%>/encounter/ViewLicense')"><fmt:message key="global.license"/></a></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableLeftColumn" valign="top"><a href="#distance"><fmt:message key="encounter.calculators.GeneralCalculators.msgDistance"/></A> <a
-                    href="#weight"><fmt:message key="encounter.calculators.GeneralCalculators.msgWeight"/></A> <a
-                    href="#volume"><fmt:message key="encounter.calculators.GeneralCalculators.msgVolume"/></A> <a
-                    href="#temps"><fmt:message key="encounter.calculators.GeneralCalculators.msgTemperatures"/></A>
-
-
-            </td>
-            <td class="MainTableRightColumn">
-                <table>
-                    <tr>
-                        <td style="text-align: center">
-                            <FORM method="post">
-                                <TABLE BORDER=2 cellpadding=3 cellspacing=0>
-                                    <TR class="Header">
-                                        <TD COLSPAN=7 ALIGN=CENTER VALIGN=MIDDLE><A NAME="distance"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgDistanceConversion"/></b></A>
-                                        </TD>
-                                    </TR>
-                                    <TR>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgMeters"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgInches"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgFeet"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgYards"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgMiles"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgNauticalMiles"/></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalibrate"/>"
-                                                   onclick="resetform(this.form)"></TD>
-                                    </TR>
-                                    <TR>
-                                        <TD><INPUT TYPE=TEXT NAME=val1 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val2 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val3 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val4 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val5 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val6 SIZE=7
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalculate"/>"
-                                                   onclick="convertform(this.form)"></TD>
-                                    </TR>
-                                </TABLE>
-                            </FORM>
-                            <FORM method="post">
-                                <TABLE BORDER=2 cellpadding=3 cellspacing=0>
-                                    <TR class="Header">
-                                        <TD COLSPAN=8 ALIGN=CENTER VALIGN=MIDDLE style="font-weight: bold">
-                                            <A NAME="weight"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgWightConversion"/></b></A>
-                                        </TD>
-                                    </TR>
-                                    <TR>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgKilograms"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgOunces"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgPounds"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgTroyPounds"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgStones"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgShortTons"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgLongTons"/></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalibrate"/>"
-                                                   onClick="resetform(this.form)"></TD>
-                                    </TR>
-                                    <TR>
-                                        <TD><INPUT TYPE=TEXT NAME=val1 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val2 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val3 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val4 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val5 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val6 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val7 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalculate"/>"
-                                                   onclick="convertform(this.form)"></TD>
-                                    </TR>
-                                </TABLE>
-                            </FORM>
-                            <FORM method="post">
-                                <TABLE border=2 cellpadding=3 cellspacing=0>
-                                    <TR class="Header">
-                                        <TD COLSPAN=7 ALIGN=CENTER VALIGN=MIDDLE><A NAME="volume"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgVolumeConversion"/></b></A>
-                                        </TD>
-                                    </TR>
-                                    <TR>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgLitres"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgFluid"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgQuarts"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgGallons"/></TD>
-                                        <TD ALIGN=CENTER><fmt:message key="encounter.calculators.GeneralCalculators.msgImperialGallons"/></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalibrate"/>"
-                                                   onclick="resetform(this.form)"></TD>
-                                    </TR>
-                                    <TR>
-                                        <TD><INPUT TYPE=TEXT NAME=val1 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val2 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val3 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val4 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE=TEXT NAME=val5 SIZE=6
-                                                   oninput="conversionInputChanged(this)"></TD>
-                                        <TD><INPUT TYPE="button"
-                                                   VALUE="<fmt:message key="encounter.calculators.GeneralCalculators.btnCalculate"/>"
-                                                   onclick="convertform(this.form)"></TD>
-                                    </TR>
-                                </TABLE>
-                            </FORM>
-                            <TABLE border=2 cellpadding=3 cellspacing=0>
-                                <TR class="Header">
-                                    <TD COLSPAN=3 ALIGN=CENTER VALIGN=MIDDLE><A NAME="temps"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgTemperaturesConversion"/></b></A>
-                                    </TD>
-                                </TR>
-                                <TR>
-                                    <TD><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions1"/></TD>
-                                    <TD><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions2"/></TD>
-                                    <TD><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions3"/></TD>
-                                </TR>
+<body class="BodyStyle" vlink="#0000FF" data-start="encounter.generalCalculators">
+<table class="MainTable" id="scrollNumber1" name="encounterTable">
+    <tr class="MainTableTopRow">
+        <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.calculators.GeneralCalculators.msgCalculators"/>
+        </td>
+        <td class="MainTableTopRowRightColumn">
+            <table class="TopStatusBar">
+                <tr>
+                    <td><fmt:message key="encounter.calculators.GeneralCalculators.msgTitle"/></td>
+                    <td>&nbsp;</td>
+                    <td style="text-align: right"><a
+                            href="${pageContext.request.contextPath}/encounter/ViewAbout"
+                            rel="noopener"
+                            data-on-click="open-window"
+                            data-window="attachment"
+                            data-window-size="400x300"><fmt:message key="global.about"/></a> | <a
+                            href="${pageContext.request.contextPath}/encounter/ViewLicense"
+                            rel="noopener"
+                            data-on-click="open-window"
+                            data-window="attachment"
+                            data-window-size="400x300"><fmt:message key="global.license"/></a></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableLeftColumn" valign="top"><a href="#distance"><fmt:message key="encounter.calculators.GeneralCalculators.msgDistance"/></a> <a
+                href="#weight"><fmt:message key="encounter.calculators.GeneralCalculators.msgWeight"/></a> <a
+                href="#volume"><fmt:message key="encounter.calculators.GeneralCalculators.msgVolume"/></a> <a
+                href="#temps"><fmt:message key="encounter.calculators.GeneralCalculators.msgTemperatures"/></a>
+        </td>
+        <td class="MainTableRightColumn">
+            <table>
+                <tr>
+                    <td style="text-align: center">
+                        <form method="post">
+                            <table border="2" cellpadding="3" cellspacing="0">
+                                <tr class="Header">
+                                    <td colspan="7" align="center" valign="middle"><a name="distance"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgDistanceConversion"/></b></a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgMeters"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgInches"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgFeet"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgYards"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgMiles"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgNauticalMiles"/></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalibrate)}"
+                                               data-on-click="encounter.generalCalculators.reset"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="text" name="val1" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val2" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val3" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val4" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val5" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val6" size="7"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalculate)}"
+                                               data-on-click="encounter.generalCalculators.convert"></td>
+                                </tr>
                             </table>
+                        </form>
+                        <form method="post">
+                            <table border="2" cellpadding="3" cellspacing="0">
+                                <tr class="Header">
+                                    <td colspan="8" align="center" valign="middle" style="font-weight: bold">
+                                        <a name="weight"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgWightConversion"/></b></a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgKilograms"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgOunces"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgPounds"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgTroyPounds"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgStones"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgShortTons"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgLongTons"/></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalibrate)}"
+                                               data-on-click="encounter.generalCalculators.reset"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="text" name="val1" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val2" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val3" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val4" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val5" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val6" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val7" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalculate)}"
+                                               data-on-click="encounter.generalCalculators.convert"></td>
+                                </tr>
+                            </table>
+                        </form>
+                        <form method="post">
+                            <table border="2" cellpadding="3" cellspacing="0">
+                                <tr class="Header">
+                                    <td colspan="7" align="center" valign="middle"><a name="volume"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgVolumeConversion"/></b></a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgLitres"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgFluid"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgQuarts"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgGallons"/></td>
+                                    <td align="center"><fmt:message key="encounter.calculators.GeneralCalculators.msgImperialGallons"/></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalibrate)}"
+                                               data-on-click="encounter.generalCalculators.reset"></td>
+                                </tr>
+                                <tr>
+                                    <td><input type="text" name="val1" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val2" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val3" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val4" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="text" name="val5" size="6"
+                                               data-on-input="encounter.generalCalculators.clearOthers"></td>
+                                    <td><input type="button"
+                                               value="${carlos:forHtmlAttribute(btnCalculate)}"
+                                               data-on-click="encounter.generalCalculators.convert"></td>
+                                </tr>
+                            </table>
+                        </form>
+                        <table border="2" cellpadding="3" cellspacing="0">
+                            <tr class="Header">
+                                <td colspan="3" align="center" valign="middle"><a name="temps"><b><fmt:message key="encounter.calculators.GeneralCalculators.msgTemperaturesConversion"/></b></a>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions1"/></td>
+                                <td><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions2"/></td>
+                                <td><fmt:message key="encounter.calculators.GeneralCalculators.msgInstructions3"/></td>
+                            </tr>
+                        </table>
 
-                            <form method="post">
-                                <table border=2 cellpadding=3 cellspacing=0 width="100%"
-                                       height="100%">
-                                    <tr>
-                                        <td width="50%" style="text-align: center;" nowrap><fmt:message key="encounter.calculators.GeneralCalculators.msgFahrenheit"/>
-                                            <input type="text" name="F" value="32"
-                                                   onChange="convertTemperature(this, 'C', true)"></td>
-                                        <td width="50%" style="text-align: center;" nowrap><fmt:message key="encounter.calculators.GeneralCalculators.msgCelsius"/>
-                                            <input type="text" name="C" value="0"
-                                                   onChange="convertTemperature(this, 'F', false)"></td>
-                                    </tr>
-                                </table>
-                            </form>
+                        <form method="post">
+                            <table border="2" cellpadding="3" cellspacing="0" width="100%" height="100%">
+                                <tr>
+                                    <td width="50%" style="text-align: center;" nowrap><fmt:message key="encounter.calculators.GeneralCalculators.msgFahrenheit"/>
+                                        <input type="text" name="F" value="32"
+                                               data-on-change="encounter.generalCalculators.convertTemp"
+                                               data-output="C"
+                                               data-to-celsius="true"></td>
+                                    <td width="50%" style="text-align: center;" nowrap><fmt:message key="encounter.calculators.GeneralCalculators.msgCelsius"/>
+                                        <input type="text" name="C" value="0"
+                                               data-on-change="encounter.generalCalculators.convertTemp"
+                                               data-output="F"
+                                               data-to-celsius="false"></td>
+                                </tr>
+                            </table>
+                        </form>
 
-                        </td>
-                    </tr>
-                    <tr>
-                        <td style="text-align: center">&nbsp;</td>
-                    </tr>
-                    <tr>
-                        <td style="text-align: center">&nbsp;</td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-        <tr>
-            <td class="MainTableBottomRowLeftColumn"></td>
-            <td class="MainTableBottomRowRightColumn"></td>
-        </tr>
-    </table>
-    </body>
-    <SCRIPT LANGUAGE="JavaScript">
-
-        // Set conversion factors for each distance unit.
-
-        // Factors convert the base SI unit to the labelled unit, using exact definitions.
-        // Volume columns use U.S. liquid units except the explicitly Imperial gallon.
-        // Source: NIST SP 811, Appendix B.8 (conversion factors by unit name).
-        // https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8
-
-        // Be sure to use the correct form index. The first form is
-
-        // always index "0" and remaining forms are numbered in the
-
-        // order they appear in the document.
-
-        document.forms[0].count = 6;  // number of unit types
-
-        document.forms[0].rsize = 7;  // Rounding size, use same as SIZE
-
-        document.forms[0].val1.factor = 1;            // m to m.
-
-        document.forms[0].val2.factor = 1 / 0.0254;  // m to in.
-
-        document.forms[0].val3.factor = 1 / 0.3048;  // m to ft.
-
-        document.forms[0].val4.factor = 1 / 0.9144;  // m to yards.
-
-        document.forms[0].val5.factor = 1 / 1609.344; // m to mi.
-
-        document.forms[0].val6.factor = 1 / 1852; // m to international nautical miles (NIST SP 811).
-
-        // End conversion helpers.
-
-    </SCRIPT>
-
-    <SCRIPT LANGUAGE="JavaScript">
-
-        // Set conversion factors for each weight unit.
-        document.forms[1].count = 7;
-
-        document.forms[1].rsize = 6;
-
-        document.forms[1].val1.factor = 1;
-
-        document.forms[1].val2.factor = 16 / 0.45359237;
-
-        document.forms[1].val3.factor = 1 / 0.45359237;
-
-        document.forms[1].val4.factor = 1 / 0.3732417216;
-
-        document.forms[1].val5.factor = 1 / (14 * 0.45359237);
-
-        document.forms[1].val6.factor = 1 / (2000 * 0.45359237);
-
-        document.forms[1].val7.factor = 1 / (2240 * 0.45359237); // kg to long tons, not metric tonnes.
-
-        // End conversion helpers.
-
-    </SCRIPT>
-
-
-    <SCRIPT LANGUAGE="JavaScript">
-
-        // Set conversion factors for each item in form.
-
-        document.forms[2].count = 5;
-
-        document.forms[2].rsize = 6;
-
-        document.forms[2].val1.factor = 1;
-
-        document.forms[2].val2.factor = 1 / 0.0295735295625;
-
-        document.forms[2].val3.factor = 1 / 0.946352946;
-
-        document.forms[2].val4.factor = 1 / 3.785411784;
-
-        document.forms[2].val5.factor = 1 / 4.54609;
-
-    </SCRIPT>
-
-
+                    </td>
+                </tr>
+                <tr>
+                    <td style="text-align: center">&nbsp;</td>
+                </tr>
+                <tr>
+                    <td style="text-align: center">&nbsp;</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="MainTableBottomRowLeftColumn"></td>
+        <td class="MainTableBottomRowRightColumn"></td>
+    </tr>
+</table>
+</body>
 </html>

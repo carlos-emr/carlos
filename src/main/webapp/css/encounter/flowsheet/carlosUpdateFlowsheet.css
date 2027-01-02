@@ -1,0 +1,46 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#scrollToTop {
+    position: fixed;
+    display: none;
+    bottom: 30px;
+    right: 15px;
+}
+
+.mtype-details {
+    display: inline-block;
+}
+
+.errorRuleValue {
+    color: #E11640;
+}
+
+.patient-header-spacer {
+    height: 60px;
+}
+
+.graphable-select {
+    width: 80px;
+}
+
+.colour-list {
+    display: inline;
+    list-style-type: none;
+}
+
+.colour-list-item {
+    display: inline;
+}
+
+.form-actions {
+    width: 100%;
+    text-align: right;
+}
+
+@media print {
+    .DoNotPrint {
+        display: none;
+    }
+}

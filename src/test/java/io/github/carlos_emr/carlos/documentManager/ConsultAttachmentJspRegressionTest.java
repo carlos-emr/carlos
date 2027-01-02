@@ -34,6 +34,13 @@ class ConsultAttachmentJspRegressionTest {
                     "AttachmentPickerController.java");
     private static final Path CONSULT_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "encounter", "oscarConsultationRequest", "ConsultationFormRequest.jsp");
+    private static final Path CONSULT_ASSEMBLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+            "carlos", "encounter", "oscarConsultationRequest", "pageUtil",
+            "CarlosConsultationFormRequestViewModelAssembler.java");
+    private static final Path CONSULT_REQUEST_JS =
+            Path.of("src", "main", "webapp", "js", "encounter", "carlosConsultationFormRequest.js");
+    private static final Path CONSULT_ATTACHMENTS_JS =
+            Path.of("src", "main", "webapp", "js", "encounter", "carlosConsultationFormAttachments.js");
     private static final Path EFORM_FLOATING_TOOLBAR_JS =
             Path.of("src", "main", "webapp", "eform", "eformFloatingToolbar", "eform_floating_toolbar.js");
 
@@ -92,42 +99,51 @@ class ConsultAttachmentJspRegressionTest {
     @Test
     @DisplayName("Attachment preview URLs should encode dynamic form parameters")
     void shouldEncodeDynamicParameters_inFormPreviewUrls() throws Exception {
-        String consultJsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        String attachmentsJs = normalizeWhitespace(Files.readString(CONSULT_ATTACHMENTS_JS, StandardCharsets.UTF_8));
         String floatingToolbarJs = normalizeWhitespace(Files.readString(EFORM_FLOATING_TOOLBAR_JS, StandardCharsets.UTF_8));
 
         String preview = "'previewEncounterForm?formId=' + encodeURIComponent(formValue)"
                 + " + '&formName=' + encodeURIComponent(formName)"
                 + " + '&demographicNo=' + encodeURIComponent(demographicNo)";
-        assertThat(consultJsp).contains(preview);
+        assertThat(attachmentsJs).contains(preview);
         assertThat(floatingToolbarJs).contains(preview);
     }
 
     @Test
     @DisplayName("Consult page should expose attachment panel without gating it on consult write")
     void shouldExposeAttachmentPanel_withConsultReadAccess() throws Exception {
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
         String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        int panelStart = jsp.indexOf("id=\"attachedDocumentTable\"");
+        int panelEnd = jsp.indexOf("id=\"attachedEFormsTable\"", panelStart);
 
-        assertThat(jsp)
+        assertThat(assembler)
                 .contains("String consultSecurityTarget = StringUtils.isNullOrEmpty(demo) ? null : demo;")
-                .contains("hasPrivilege(loggedInInfo, \"_con\", SecurityInfoManager.READ, consultSecurityTarget)")
-                .contains("if (thisForm.iseReferral())")
+                .contains("securityInfoManager.hasPrivilege(user, \"_con\", SecurityInfoManager.READ, consultSecurityTarget)")
+                .contains("thisForm.iseReferral()");
+        assertThat(panelStart).isPositive();
+        assertThat(panelEnd).isGreaterThan(panelStart);
+        assertThat(jsp.substring(panelStart, panelEnd))
                 .contains("id=\"attachDocumentPanelBtn\"")
-                .doesNotContain("if (canWriteConsult) { if (thisForm.iseReferral())")
-                .doesNotContain("<security:oscarSec roleName");
+                .contains("<c:if test=\"${page.eReferral}\">")
+                .contains("id=\"isOceanEReferral\"")
+                .doesNotContain("canWriteConsult");
+        assertThat(jsp).doesNotContain("<security:oscarSec roleName");
     }
 
     @Test
     @DisplayName("Consult page should authorize the resolved request demographic before loading patient data")
     void shouldAuthorizeResolvedRequestDemographic_beforeLoadingPatientData() throws Exception {
-        String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
-        int open = jsp.indexOf("editSnapshot = SpringUtils.getBean(ConsultationEditSnapshotLoader.class).load(");
-        int authorizedPatient = jsp.indexOf("verifiedConsultPatient = editSnapshot.patient();");
-        int demographic = jsp.indexOf("demographic = demoData.getDemographic(loggedInInfo, demo);");
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
+        int open = assembler.indexOf("editSnapshot = editSnapshotLoader.load(");
+        int authorizedPatient = assembler.indexOf("verifiedConsultPatient = editSnapshot.patient();");
+        int demographic = assembler.indexOf("Demographic demographic = demographicManager.getDemographic(user, verifiedConsultPatient);");
         assertThat(open).isGreaterThanOrEqualTo(0);
         assertThat(authorizedPatient).isGreaterThan(open);
         assertThat(demographic).isGreaterThan(authorizedPatient);
-        assertThat(jsp).contains("String demo = verifiedConsultPatient == null ? null : verifiedConsultPatient.toString();")
-                .contains("List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();")
+        assertThat(assembler)
+                .contains("String demo = verifiedConsultPatient == null ? null : verifiedConsultPatient.toString();")
+                .contains("editSnapshot.storedHrms()")
                 .contains("thisForm = editSnapshot.form();")
                 .doesNotContain("consultUtil.estRequestFromId(", ".fillFormValues(LoggedInInfo");
     }
@@ -135,26 +151,40 @@ class ConsultAttachmentJspRegressionTest {
     @Test
     @DisplayName("Consult page should not expose write-only actions in read-only mode")
     void shouldGateWriteOnlyConsultActions_withConsultWriteAccess() throws Exception {
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
         String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        String attachmentsJs = normalizeWhitespace(Files.readString(CONSULT_ATTACHMENTS_JS, StandardCharsets.UTF_8));
 
+        assertThat(assembler)
+                .contains("canWriteConsult && thisForm.geteReferralId() == null");
         assertThat(jsp)
-                .contains("if (canWriteConsult && thisForm.geteReferralId() == null)")
-                .contains("if (<%= canWriteConsult ? \"true\" : \"false\" %> && isOceanEReferral !== null")
-                .contains("attachOceanAttachments();");
+                .contains("<c:if test=\"${page.showActionButtons}\">")
+                .contains("<c:if test=\"${page.showEditControls}\">");
+        assertThat(attachmentsJs)
+                .contains("if (settings.canWriteConsult && isOceanEReferral !== null"
+                        + " && isOceanEReferral.value.toLowerCase() === 'true'"
+                        + " && typeof window.attachOceanAttachments === 'function')")
+                .contains("window.attachOceanAttachments();");
     }
 
     @Test
     @DisplayName("Consult page should disable editable fields without consult write access")
     void shouldDisableEditableConsultFields_withoutConsultWriteAccess() throws Exception {
-        String jsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
+        String assembler = normalizeWhitespace(Files.readString(CONSULT_ASSEMBLER, StandardCharsets.UTF_8));
+        String requestJs = normalizeWhitespace(Files.readString(CONSULT_REQUEST_JS, StandardCharsets.UTF_8));
+        String attachmentsJs = normalizeWhitespace(Files.readString(CONSULT_ATTACHMENTS_JS, StandardCharsets.UTF_8));
 
-        assertThat(jsp)
-                .contains("var readOnlyConsult = <%= canWriteConsult ? \"false\" : \"true\" %>;")
-                .contains("var disableFields = readOnlyConsult;")
-                .contains("if (readOnlyConsult) { return; }")
-                .contains("if (canWriteConsult && requestId == null && demo != null")
-                .contains("if (!readOnlyConsult && form.providerNo)")
-                .contains("disableIfExists(document.getElementById('providerNoSelect'), disableFields);");
+        assertThat(assembler)
+                .contains("boolean readOnlyConsult = !canWriteConsult;")
+                .contains("boolean disableFields = readOnlyConsult || thisForm.iseReferral();")
+                .contains("if (canWriteConsult && effectiveRequestId == null && demo != null");
+        assertThat(requestJs)
+                .contains("if (!settings.disableFields || !formEl) return;")
+                .contains("if (settings.readOnlyConsult) return;")
+                .contains("if (!settings.readOnlyConsult && formEl.elements.providerNo)")
+                .contains("disableIfExists(document.getElementById('providerNoSelect'), disabled);");
+        assertThat(attachmentsJs)
+                .contains("if (settings.disableFields === true) { jQuery(\"#formList input[type='checkbox']\").prop('disabled', true); }");
     }
 
     private static String normalizeWhitespace(String value) {

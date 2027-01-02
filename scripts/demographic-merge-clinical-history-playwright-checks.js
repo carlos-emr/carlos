@@ -99,7 +99,7 @@ async function workflow(s){
       });
       await concern(phase+' '+patient.tag+' measurements',async()=>{
         const index=await s.popup(chart,chart.getByRole('link',{name:'Measurements',exact:true}).first(),'merge-clinical-measurements');labels.add('merge-clinical-measurements');
-        const history=await s.popup(index,index.locator('a[onclick*="SetupDisplayHistory?type=WT"]').first(),'merge-clinical-measurement-history');labels.add('merge-clinical-measurement-history');
+        const history=await s.popup(index,index.locator('a[href*="SetupDisplayHistory?type=WT"]').first(),'merge-clinical-measurement-history');labels.add('merge-clinical-measurement-history');
         h.assert(new URL(history.url()).searchParams.get('demographicNo')===patient.patient,'Measurement history selected another source patient');
         const ids=s.sql.rows('SELECT id FROM measurements WHERE demographicNo=? ORDER BY id',[patient.patient]).flat();
         assertExclusiveRows(await history.locator('input[name="deleteCheckbox"]').evaluateAll(inputs=>inputs.map(input=>input.value)),ids,'Source WT history');

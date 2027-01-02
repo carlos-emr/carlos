@@ -18,6 +18,30 @@ const styles = [
   'WEB-INF/jsp/rx/Preview2.jsp', 'WEB-INF/jsp/scratch/index.jsp', 'WEB-INF/jsp/scratch/version.jsp',
 ];
 
+const hostPages = {
+  'WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPage.jspf':
+    'WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheet.jsp',
+};
+
+/** Collect inline and linked overscroll stylesheets for a CSS, JSP, or JSPF entry. */
+function readScrollStyles(file) {
+  const source = fs.readFileSync(path.join(web, file), 'utf8');
+  if (file.endsWith('.css')) return source;
+  const sources = [source];
+  if (Object.hasOwn(hostPages, file)) {
+    const host = hostPages[file];
+    const hostSource = fs.readFileSync(path.join(web, host), 'utf8');
+    assert.ok(hostSource.includes(path.basename(file)), `${host} no longer includes ${file}`);
+    sources.push(hostSource);
+  }
+  const inlineCss = sources.flatMap(text =>
+    [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(match => match[1]));
+  const linkedCss = sources.flatMap(text =>
+    [...text.matchAll(/<carlos:stylesheet\b[^>]*\bhref=(["'])\/([^"']+)\1/gi)]
+      .map(match => fs.readFileSync(path.join(web, match[2]), 'utf8')));
+  return [...inlineCss, ...linkedCss].filter(style => style.includes('overscroll-behavior')).join('\n');
+}
+
 /** Exercise the production eChart flex layout and its actual scroll parent. */
 async function checkEchartScrollParent(page) {
   await page.goto('http://127.0.0.1/fixture');
@@ -60,9 +84,7 @@ async function main() {
     }));
     for (const file of styles) {
       await page.goto('http://127.0.0.1/fixture');
-      const source = fs.readFileSync(path.join(web, file), 'utf8');
-      const css = file.endsWith('.css') ? source : [...source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)]
-        .map(match => match[1]).filter(style => style.includes('overscroll-behavior')).join('\n');
+      const css = readScrollStyles(file);
       assert.ok(css.includes('overscroll-behavior'), `Missing shipping scroll styles: ${file}`);
       await page.addStyleTag({ content: css });
       await page.addStyleTag({ content: `html, body { height: auto !important; overflow: visible !important; }
@@ -94,16 +116,17 @@ async function main() {
     }
     await checkEchartScrollParent(page);
     await page.goto('http://127.0.0.1/fixture');
-    await page.setContent('<form name="serviceform"><input name="xml_appointment_date"></form>' +
-      '<div style="height:800px"></div><div id="quickPickDateOptions"></div><div style="height:1000px"></div>');
-    const tickler = fs.readFileSync(path.join(web, 'WEB-INF/jsp/tickler/ticklerEdit.jsp'), 'utf8');
-    const start = tickler.indexOf('function addQuickPick(');
-    const end = tickler.indexOf('function DateAdd(', start);
-    assert.ok(start >= 0 && end > start, 'Missing shipping quick-pick/date functions');
+    await page.setContent('<div data-start="tickler.edit">' +
+      '<form name="serviceform"><input name="xml_appointment_date"></form>' +
+      '<div style="height:800px"></div><div id="quickPickDateOptions"></div><div style="height:1000px"></div>' +
+      '</div>');
+    const ticklerJsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/tickler/ticklerEdit.jsp'), 'utf8');
+    assert.ok(ticklerJsp.includes('data-start="tickler.edit"'), 'Missing tickler.edit start hook');
+    assert.ok(ticklerJsp.includes('<carlos:script src="/js/tickler/ticklerEdit.js"'), 'Missing ticklerEdit.js link');
     await page.clock.install({ time: new Date('2026-06-15T12:00:00Z') });
-    await page.addScriptTag({ path: path.join(web, 'share/javascript/tickler-calendar.js') });
-    await page.addScriptTag({ content: tickler.slice(start, end) });
-    await page.evaluate(() => addQuickPick());
+    for (const script of ['share/javascript/tickler-calendar.js', 'js/carlosPage.js', 'js/tickler/ticklerEdit.js']) {
+      await page.addScriptTag({ path: path.join(web, script) });
+    }
     assert.equal(await page.locator('#quickPickDateOptions a').count(), 40);
     for (const [label, expected] of [['1d', '2026-06-16'], ['10w', '2026-08-24'],
       ['2m', '2026-08-15'], ['3y', '2029-06-15']]) {

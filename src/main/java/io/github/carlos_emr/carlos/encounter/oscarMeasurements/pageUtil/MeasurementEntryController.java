@@ -76,7 +76,6 @@ import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.Entry;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister.Reading;
@@ -110,28 +109,28 @@ public class MeasurementEntryController {
     private final FlowSheetCustomizationDao flowSheetCustomizationDao;
     private final SecRoleDao secRoleDao;
     private final EncounterDraftService encounterDrafts;
+    private final CarlosMeasurementEntryViewModelAssembler viewModels;
 
     public MeasurementEntryController(SecurityInfoManager securityInfoManager,
             MeasurementEntryPersister persister,
             CaseManagementManager caseManagementManager, FlowSheetCustomizationDao flowSheetCustomizationDao,
-            SecRoleDao secRoleDao, EncounterDraftService encounterDrafts) {
+            SecRoleDao secRoleDao, EncounterDraftService encounterDrafts,
+            CarlosMeasurementEntryViewModelAssembler viewModels) {
         this.securityInfoManager = securityInfoManager;
         this.persister = persister;
         this.caseManagementManager = caseManagementManager;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.secRoleDao = secRoleDao;
         this.encounterDrafts = encounterDrafts;
+        this.viewModels = viewModels;
     }
 
     @GetMapping("/encounter/oscarMeasurements/SetupMeasurements")
     @RequiresSignIn("checks _measurement for the patient")
-    public String showForm(HttpServletRequest request, LoggedInInfo user, Model model,
+    public String showForm(HttpServletRequest request, LoggedInInfo user, Locale locale, Model model,
                            @RequestParam(required = false) String groupName) {
         String patient = patient(request, user, "r");
-        model.addAttribute("demographicNo", patient);
-        model.addAttribute("groupName", groupName);
-        model.addAttribute("css", new EctValidation().getCssPath(groupName));
-        model.addAttribute("measurementTypes", new EctMeasurementTypesBeanHandler(groupName, patient));
+        model.addAttribute("page", viewModels.assemble(request.getSession(false), user, patient, groupName, locale));
         return "encounter/oscarMeasurements/Measurements";
     }
 

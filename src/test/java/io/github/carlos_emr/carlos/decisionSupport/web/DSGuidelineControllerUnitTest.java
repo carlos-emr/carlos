@@ -37,6 +37,8 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final GuidelineConditionLoader conditions = spy(new GuidelineConditionLoader());
+    private final CarlosGuidelineListViewModelAssembler listViewModel = new CarlosGuidelineListViewModelAssembler();
+    private final CarlosGuidelineDetailViewModelAssembler detailViewModel = new CarlosGuidelineDetailViewModelAssembler();
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
@@ -48,7 +50,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         }
         when(security.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
         pages = PageServletFixture.with(security, DSGuidelineController.class,
-                () -> new DSGuidelineController(security, service, patients, conditions));
+                () -> new DSGuidelineController(security, service, patients, conditions, listViewModel, detailViewModel));
         open("guidelineList");
         request.setParameter("provider_no", "42");
     }
@@ -82,6 +84,15 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
 
         assertSame(guidelines, request.getAttribute("guidelines"));
         assertEquals(Map.of(7, true, 8, false), request.getAttribute("guidelineResults"));
+        var page = (CarlosGuidelineListViewModel) request.getAttribute("page");
+        assertNotNull(page);
+        assertEquals("101", page.demographicNo());
+        assertTrue(page.showEvaluation());
+        assertEquals(2, page.rows().size());
+        assertTrue(page.rows().get(0).passed());
+        assertEquals("/encounter/decisionSupport/guidelineDetail?guidelineId=7&provider_no=42&demographic_no=101",
+                page.rows().get(0).detailUrl());
+        assertFalse(page.rows().get(1).passed());
         verify(passed).evaluateBoolean(argThat(user -> "999998".equals(user.getLoggedInProviderNo())), eq("101"));
         verify(failed).evaluateBoolean(argThat(user -> "999998".equals(user.getLoggedInProviderNo())), eq("101"));
     }
@@ -97,7 +108,14 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         assertEquals(PAGES + "guidelineList.jsp", send().getForwardedUrl());
 
         assertEquals(Map.of(), request.getAttribute("guidelineResults"));
-        verifyNoInteractions(guideline);
+        var page = (CarlosGuidelineListViewModel) request.getAttribute("page");
+        assertNotNull(page);
+        assertNull(page.demographicNo());
+        assertFalse(page.showEvaluation());
+        verify(guideline, never()).evaluate(any(), any());
+        verify(guideline, never()).evaluate(any(), any(), any());
+        verify(guideline, never()).evaluate(any(), any(), any(), any());
+        verify(guideline, never()).evaluateBoolean(any(), any());
     }
 
     @Test
@@ -109,6 +127,9 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
 
         assertEquals(List.of(), request.getAttribute("guidelines"));
         assertEquals(Map.of(), request.getAttribute("guidelineResults"));
+        var page = (CarlosGuidelineListViewModel) request.getAttribute("page");
+        assertNotNull(page);
+        assertEquals(List.of(), page.rows());
         verifyNoInteractions(service);
     }
 
@@ -158,6 +179,11 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         assertEquals(List.of(new GuidelineCondition(condition, null, null, module.displaysPatientValues())),
                 request.getAttribute("conditionResults"));
         assertNull(request.getAttribute("patientName"));
+        var page = (CarlosGuidelineDetailViewModel) request.getAttribute("page");
+        assertNotNull(page);
+        assertEquals(List.of(new CarlosGuidelineDetailViewModel.ConditionRow(
+                module.toString(), "", "", module.displaysPatientValues(), null, false, "even")),
+                page.conditionRows());
         verifyNoInteractions(patients);
     }
 
@@ -170,7 +196,9 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowWhatTheGuidelineSays_aboutThePatient() throws Exception {
         DSCondition condition = new DSCondition();
         var guideline = guidelineWith(condition);
-        var consequences = List.of(new DSConsequence());
+        var consequence = new DSConsequence();
+        consequence.setText("FAKE recommendation");
+        var consequences = List.of(consequence);
         when(guideline.evaluate(any(), eq("101"))).thenReturn(consequences);
         var rows = List.of(new GuidelineCondition(condition, true, "FAKE value"));
         doReturn(rows).when(conditions).evaluate(eq(guideline), any(), eq("101"));
@@ -181,12 +209,19 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         open("guidelineDetail");
         request.setParameter("guidelineId", "5");
         request.setParameter("demographic_no", "101");
+        request.setParameter("provider_no", "42");
 
         assertEquals(PAGES + "guidelineDetail.jsp", send().getForwardedUrl());
 
         assertEquals("FAKE-Given FAKE-Family", request.getAttribute("patientName"));
         assertSame(consequences, request.getAttribute("consequences"));
         assertSame(rows, request.getAttribute("conditionResults"));
+        var page = (CarlosGuidelineDetailViewModel) request.getAttribute("page");
+        assertNotNull(page);
+        assertEquals("FAKE-Given FAKE-Family", page.patientName());
+        assertEquals(List.of("FAKE recommendation"), page.consequenceTexts());
+        assertEquals("/encounter/decisionSupport/guidelineList?demographic_no=101&provider_no=42",
+                page.guidelineListUrl());
     }
 
     @ParameterizedTest

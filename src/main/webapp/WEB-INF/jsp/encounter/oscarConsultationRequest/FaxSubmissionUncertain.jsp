@@ -14,6 +14,7 @@
 <c:url var="consultationListUrl" value="/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests">
     <c:param name="de" value="${demographicId}"/>
 </c:url>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
 <html lang="<carlos:encode value='${pageContext.request.locale.toLanguageTag()}' context="htmlAttribute"/>">
 <head>

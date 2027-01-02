@@ -1,19 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -42,6 +42,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,7 +74,21 @@ class ImmunizationScheduleControllerUnitTest {
     private static final String SCHEDULE_OF_A = "/carlos/encounter/immunization/loadSchedule?demographic_no=" + A;
 
     private final ImmunizationSchedulePersister schedules = mock(ImmunizationSchedulePersister.class);
+    private final ImmunizationScheduleViewModelAssembler viewModels = mock(ImmunizationScheduleViewModelAssembler.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final CarlosImmunizationScheduleViewModel scheduleVm = new CarlosImmunizationScheduleViewModel(
+            String.valueOf(A), "FAKE-Last", "Test", "F", "40", 5, false,
+            "/carlos/encounter/immunization/loadConfig?demographic_no=" + A,
+            "/carlos/encounter/immunization/showAllSets?demographic_no=" + A,
+            "/carlos/encounter/immunization/ViewScheduleEdit",
+            "/carlos/encounter/immunization/deleteScheduleSet",
+            "/carlos/encounter/immunization/restoreScheduleSet",
+            List.of());
+    private final CarlosImmunizationScheduleConfigViewModel configVm = new CarlosImmunizationScheduleConfigViewModel(
+            String.valueOf(A), "FAKE-Last", "Test", "F", "40",
+            "/carlos/encounter/immunization/loadSchedule?demographic_no=" + A,
+            "/carlos/encounter/immunization/config/initConfig",
+            List.of());
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
@@ -81,9 +96,13 @@ class ImmunizationScheduleControllerUnitTest {
     void open() {
         when(rights.hasPrivilege(any(), anyString(), anyString(), ArgumentMatchers.<String>any())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(viewModels.assembleSchedule(any(), eq(String.valueOf(A)), anyString(), anyBoolean()))
+                .thenReturn(Optional.of(scheduleVm));
+        when(viewModels.assembleScheduleConfig(any(), eq(String.valueOf(A)), anyString()))
+                .thenReturn(configVm);
         answerWith(Outcome.STORED);
         pages = PageServletFixture.with(rights, ImmunizationScheduleController.class,
-                () -> new ImmunizationScheduleController(rights, schedules));
+                () -> new ImmunizationScheduleController(rights, schedules, viewModels));
     }
 
     private void answerWith(Outcome outcome) {
@@ -113,12 +132,47 @@ class ImmunizationScheduleControllerUnitTest {
     // The pages
 
     @ParameterizedTest
-    @CsvSource({"loadSchedule,Schedule", "showAllSets,Schedule", "loadConfig,ScheduleConfig"})
-    void shouldShowThePage_whichChecksThePatientItself(String address, String page) throws Exception {
+    @CsvSource({"loadSchedule,Schedule,false", "showAllSets,Schedule,true", "loadConfig,ScheduleConfig,false"})
+    void shouldShowThePage_withItsAssembledViewModel(String address, String page, boolean showDeleted) throws Exception {
         assertThat(send("GET", address, "demographic_no", A).getForwardedUrl())
                 .isEqualTo("/WEB-INF/jsp/encounter/immunization/" + page + ".jsp");
-        assertThat(request.getAttribute("showDeleted")).isEqualTo(address.equals("showAllSets") ? "true" : null);
+        if (address.equals("loadConfig")) {
+            assertThat(request.getAttribute("page")).isSameAs(configVm);
+            verify(viewModels).assembleScheduleConfig(any(), eq(String.valueOf(A)), anyString());
+        } else {
+            assertThat(request.getAttribute("page")).isSameAs(scheduleVm);
+            verify(viewModels).assembleSchedule(any(), eq(String.valueOf(A)), anyString(), eq(showDeleted));
+        }
         assertThat(send("POST", address, "demographic_no", A).getStatus()).isEqualTo(405);
+    }
+
+    @Test
+    void shouldRedirectToLoadConfig_whenPatientHasNoSchedule() throws Exception {
+        when(viewModels.assembleSchedule(any(), eq(String.valueOf(A)), anyString(), eq(false)))
+                .thenReturn(Optional.empty());
+
+        MockHttpServletResponse response = send("GET", "loadSchedule", "demographic_no", A);
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/encounter/immunization/loadConfig?demographic_no=" + A);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"loadSchedule", "showAllSets", "loadConfig"})
+    void shouldRefuseThePage_withoutChartReadRight(String address) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_eChart"), eq("r"), isNull())).thenReturn(false);
+
+        assertThat(send("GET", address, "demographic_no", A).getStatus()).isEqualTo(403);
+        verifyNoInteractions(viewModels);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"loadSchedule", "showAllSets", "loadConfig"})
+    void shouldRefuseThePage_withoutExactlyOnePatient(String address) throws Exception {
+        assertThat(send("GET", address).getStatus()).isEqualTo(400);
+        assertThat(send("GET", address, "demographic_no", "x").getStatus()).isEqualTo(400);
+        assertThat(send("GET", address, "demographic_no", A, "demographicNo", B).getStatus()).isEqualTo(400);
+        verifyNoInteractions(viewModels);
     }
 
     // Rights and methods

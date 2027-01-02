@@ -106,9 +106,13 @@ class EctConsultationFormRequest2FormHealthCardUnitTest {
         String jsp = Files.readString(Path.of(
                 "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"),
                 StandardCharsets.UTF_8);
+        String assembler = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java"),
+                StandardCharsets.UTF_8);
 
         assertThat(jsp).contains(
-                "<carlos:encode value='<%= thisForm.getFormattedHealthCard() %>' context=\"html\"/>");
-        assertThat(jsp.split("getFormattedHealthCard\\(\\)", -1)).hasSize(2);
+                "<carlos:encode value=\"${page.formattedHealthCard}\" context=\"html\"/>");
+        assertThat(jsp.split("formattedHealthCard", -1)).hasSize(2);
+        assertThat(assembler).contains("thisForm.getFormattedHealthCard()");
     }
 }

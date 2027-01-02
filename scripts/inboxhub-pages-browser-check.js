@@ -12,8 +12,11 @@ const {listScript, loadInboxhubAssets} = require('./lib/inboxhub-browser');
 const jsp = name => fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/web/inboxhub', name), 'utf8');
 const form = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/js/inboxhub/inboxhubForm.js'), 'utf8');
 const list = jsp('InboxhubListMode.jsp');
-const display = jsp('../../lab/CA/ALL/labDisplay.jsp');
-const macro = display.slice(display.indexOf('    function notifyInboxhubAfterMacro('), display.indexOf('    // Fetch CSRF token', display.indexOf('    function dropFromInboxhubDirectly(')));
+const display = fs.readFileSync(path.resolve(__dirname, '../src/main/webapp/js/lab/labDisplay.js'), 'utf8');
+const macroStart = display.indexOf('    function dropFromInboxhubDirectly(');
+const macroEnd = display.indexOf('    function closeLabAfterMacro(');
+assert(macroStart >= 0 && macroEnd > macroStart, 'labDisplay.js macro notification helpers not found');
+const macro = display.slice(macroStart, macroEnd);
 const functions = form.slice(form.indexOf('    var page = 1;'));
 const toolbar = list.slice(list.indexOf('<span class="ms-2 me-2" role="status">'), list.indexOf('<div class="inbox-table-responsive">'))
     .replace(/<fmt:message[^>]*\/>/g, 'label');
@@ -35,6 +38,8 @@ async function check() {
         await loadInboxhubAssets(tab);
         await tab.evaluate(({toolbar, listScript}) => {
             window.inboxContextPath = '/carlos';
+            window.listModeLabel = 'List Mode';
+            window.previewModeLabel = 'Preview Mode';
             window.ShowSpin = window.HideSpin = () => {};
             window.bootstrap = {Toast: {getInstance() {}, getOrCreateInstance() { return {hide() {}, show() {}}; }}};
             window.BroadcastChannel = class {

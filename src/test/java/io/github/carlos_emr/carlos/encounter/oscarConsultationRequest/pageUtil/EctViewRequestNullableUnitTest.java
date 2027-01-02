@@ -125,15 +125,15 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("O'Brien & Co, 5 Queen's Quay\nSt. John's, NL\nA1C 5M2");
         // What ConsultationFormRequest.jsp writes for it: encoded once, lines broken (#6946).
         assertThat(renderedAsTheFormDoes(form.getPatientAddress()))
-                .isEqualTo("O&#39;Brien &amp; Co, 5 Queen&#39;s Quay<br>St. John&#39;s, NL<br>A1C 5M2");
+                .isEqualTo("O'Brien &amp; Co, 5 Queen's Quay<br/>St. John's, NL<br/>A1C 5M2");
     }
 
     @Test
     void shouldShowMarkupInAnAddressAsText_whenTheFormBreaksItsLines() {
         // A literal "<br />" or a tag typed into the address is text: only the address's own line breaks
-        // become <br> on the page.
+        // become <br/> on the page.
         assertThat(renderedAsTheFormDoes("1 Main St <br /><script>alert(1)</script>\r\nToronto, ON"))
-                .isEqualTo("1 Main St &lt;br /&gt;&lt;script&gt;alert(1)&lt;/script&gt;<br>Toronto, ON");
+                .isEqualTo("1 Main St &lt;br /&gt;&lt;script&gt;alert(1)&lt;/script&gt;<br/>Toronto, ON");
     }
 
     @Test
@@ -141,13 +141,14 @@ class EctViewRequestNullableUnitTest extends CarlosUnitTestBase {
         // Keeps renderedAsTheFormDoes in step with the page.
         String page = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
-        assertThat(page).contains("<%= SafeEncode.forHtml(thisForm.getPatientAddress())"
-                + ".replaceAll(\"\\r\\n|\\r|\\n\", \"<br>\") %>");
+        String assembler = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/CarlosConsultationFormRequestViewModelAssembler.java"));
+        assertThat(page).contains("${carlos:forHtmlContentWithBreaks(page.patientAddress)}");
+        assertThat(assembler).contains("thisForm.getPatientAddress()");
     }
 
     /** The address cell's expression in ConsultationFormRequest.jsp. */
     private static String renderedAsTheFormDoes(String address) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(address)
-                .replaceAll("\r\n|\r|\n", "<br>");
+        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContentWithBreaks(address);
     }
 }

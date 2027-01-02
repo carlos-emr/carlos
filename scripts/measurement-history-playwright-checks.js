@@ -19,7 +19,7 @@ async function workflow(s) {
   const index = await s.popup(chart, chart.getByRole('link', { name: 'Measurements', exact: true }).first(), 'measurement-history-index');
   let history;
   await s.step('history displays both dated values', async () => {
-    history = await s.popup(index, index.locator('a[onclick*="SetupDisplayHistory?type=WT"]').first(), 'measurement-history');
+    history = await s.popup(index, index.locator('a[href*="SetupDisplayHistory?type=WT"]').first(), 'measurement-history');
     for (const [index, id] of ids.entries()) {
       const [date, value] = observations[index];
       const row = history.locator('tr.data').filter({ has: history.locator(`input[name="deleteCheckbox"][value="${id}"]`) });
@@ -30,7 +30,7 @@ async function workflow(s) {
   });
   await s.step('delete removes only the selected measurement and refreshes history', async () => {
     await history.locator(`input[name="deleteCheckbox"][value="${ids[0]}"]`).check();
-    await clickAndAwaitReload(history, history.locator('input[onclick="submit();"]'));
+    await clickAndAwaitReload(history, history.locator('input[type="submit"][value="Delete"]'));
     await expectValue(sql, `SELECT COUNT(*) FROM measurements WHERE id=${ids[0]} AND demographicNo=${patient}`, '0',
       'Selected measurement was not deleted');
     assert(sql.value(`SELECT COUNT(*) FROM measurementsDeleted WHERE originalId=${ids[0]}
@@ -47,7 +47,7 @@ async function workflow(s) {
     // measurements page. Observe the actual UI-generated image response rather
     // than assuming a new popup or navigating to a guessed endpoint.
     const response = await nativeGraphResponse(s,
-      () => history.locator('input[onclick*="GraphMeasurements"]').click(), { type: 'WT' });
+      () => history.locator('input[data-popup-url*="GraphMeasurements"]').click(), { type: 'WT' });
     const url = new URL(response.url);
     assert(url.origin === new URL(s.config.baseUrl).origin, 'Measurement graph points outside the application');
     assert(response.status === 200, 'Graph image request failed');

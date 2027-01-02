@@ -18,19 +18,25 @@ const vm = require('node:vm');
 
 const PAGE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'encounter',
   'oscarConsultationRequest', 'ConsultationFormRequest.jsp');
+const SPECIALISTS_JS = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'encounter',
+  'carlosConsultationFormSpecialists.js');
+const ASSEMBLER = path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos',
+  'encounter', 'oscarConsultationRequest', 'pageUtil', 'CarlosConsultationFormRequestViewModelAssembler.java');
 const page = fs.readFileSync(PAGE, 'utf8');
+const specialistsJs = fs.readFileSync(SPECIALISTS_JS, 'utf8');
+const assembler = fs.readFileSync(ASSEMBLER, 'utf8');
 
 function sliceFunction(name, nextMarker) {
-  const start = page.indexOf(`function ${name}(`);
-  const end = page.indexOf(nextMarker, start);
-  assert.ok(start >= 0 && end > start, `${name} must be present in the consultation form`);
-  const source = page.slice(start, end);
+  const start = specialistsJs.indexOf(`function ${name}(`);
+  const end = specialistsJs.indexOf(nextMarker, start);
+  assert.ok(start >= 0 && end > start, `${name} must be present in carlosConsultationFormSpecialists.js`);
+  const source = specialistsJs.slice(start, end);
   assert.doesNotMatch(source, /<%|\$\{/, `${name} must stay free of JSP so it can be tested here`);
   return source;
 }
 
 const resolveLaunchReferral = vm.runInNewContext(
-  `${sliceFunction('resolveLaunchReferral', '/** Applies resolveLaunchReferral')}; resolveLaunchReferral`);
+  `${sliceFunction('resolveLaunchReferral', 'function preselectLaunchReferral(')}; resolveLaunchReferral`);
 
 // The shapes that ConsultationLookupServices and ConsultationLookupAllSpecialists answer.
 const services = [
@@ -120,27 +126,28 @@ test('empty directories select nothing', () => {
 });
 
 test('the page applies the launch values only to a new consultation opened by GET', () => {
-  const call = page.indexOf('preselectLaunchReferral({');
-  assert.ok(call > 0, 'the consultation form must call preselectLaunchReferral');
-  const guard = page.lastIndexOf('<% if (', call);
-  const condition = page.slice(guard, call);
-  assert.match(condition, /requestId == null/);
-  assert.match(condition, /canWriteConsult/);
-  assert.match(condition, /"GET"\.equals\(request\.getMethod\(\)\)/);
-  // Each value reaches the script through the JavaScript-block encoder, never raw.
-  const block = page.slice(call, page.indexOf('});', call));
+  const start = assembler.indexOf('LaunchReferral launchReferral = null;');
+  const end = assembler.indexOf('RetryLetterhead retryLetterhead', start);
+  assert.ok(start > 0 && end > start, 'the assembler must build launchReferral');
+  const block = assembler.slice(start, end);
+  assert.match(block, /effectiveRequestId == null/);
+  assert.match(block, /canWriteConsult/);
+  assert.match(block, /"GET"\.equals\(request\.getMethod\(\)\)/);
   for (const parameter of ['serviceId', 'service', 'specialist']) {
-    assert.match(block, new RegExp(
-      `'<carlos:encode value='<%= request\\.getParameter\\("${parameter}"\\) %>' context="javaScriptBlock"/>'`));
+    assert.match(block, new RegExp(`StringUtils\\.noNull\\(request\\.getParameter\\("${parameter}"\\)\\)`));
   }
   assert.equal((block.match(/request\.getParameter/g) || []).length, 3);
+  assert.match(page, /data-settings="\$\{carlos:forJsonAttribute\(page\.settings\)\}"/,
+    'launchReferral reaches the script through JSON attribute encoding, never raw');
+  assert.match(specialistsJs, /if \(settings\.launchReferral\) \{\s*preselectLaunchReferral\(settings\.launchReferral\);\s*\}/,
+    'the consultation script must apply launchReferral when present');
 });
 
-// applySpecialistDetails with stand-ins for the page's jQuery, document and updateEFormLink.
+// applySpecialistDetails with stand-ins for the page's pageJQuery, document and updateEFormLink.
 function specialistDetailsPage(selectedSpecId) {
   const state = { selected: selectedSpecId, annotation: 'unchanged', eformLinks: [] };
   const context = {
-    jQuery: (selector) => {
+    pageJQuery: (selector) => {
       assert.equal(selector, '#specialist');
       return { val: () => state.selected };
     },
@@ -153,7 +160,7 @@ function specialistDetailsPage(selectedSpecId) {
     updateEFormLink: (eformId) => state.eformLinks.push(eformId),
   };
   const apply = vm.runInNewContext(
-    `${sliceFunction('applySpecialistDetails', '</script>')}; applySpecialistDetails`, context);
+    `${sliceFunction('applySpecialistDetails', 'function fetchSpecialistDetails(')}; applySpecialistDetails`, context);
   return { state, apply };
 }
 
@@ -174,10 +181,12 @@ test('a late answer for a specialist no longer chosen changes nothing', () => {
 });
 
 test('the specialist detail request applies its answer through the selection check', () => {
-  const start = page.indexOf('function onSpecialistSelected(');
-  const body = page.slice(start, page.indexOf('function applySpecialistDetails(', start));
-  assert.match(body, /getProfessionalSpecialist', \{ id: specData\.specId \}, function\(xml\) \{\s*applySpecialistDetails\(specData\.specId, xml\);\s*\}\);/);
-  assert.doesNotMatch(body, /getElementById\('annotation'\)/);
+  const fetchBody = sliceFunction('fetchSpecialistDetails', 'function onServiceSelected(');
+  assert.match(fetchBody, /carlosPage\.send\(settings\.specialistDetailsUrl,\s*\{\s*id:\s*specId\s*\}\)[\s\S]*\.then\(\(xml\)\s*=>\s*applySpecialistDetails\(specId,\s*xml\)\)/);
+  assert.doesNotMatch(fetchBody, /getElementById\('annotation'\)/);
+  const selectedBody = sliceFunction('onSpecialistSelected', 'function resolveLaunchReferral(');
+  assert.match(selectedBody, /fetchSpecialistDetails\(specData\.specId\);/);
+  assert.doesNotMatch(selectedBody, /getElementById\('annotation'\)/);
 });
 
 test('a conflict restores the draft consultant and clears stale recipient details when unavailable', () => {
@@ -185,7 +194,7 @@ test('a conflict restores the draft consultant and clears stale recipient detail
   const fields = {};
   const form = {
     allSpecialistsData: [{specId: 9012, name: 'Draft consultant', phone: 'phone B', fax: 'fax B', address: 'address B'}],
-    jQuery: key => ({val(value) { if (value !== undefined) values[key] = value; return values[key]; }}),
+    pageJQuery: key => ({val(value) { if (value !== undefined) values[key] = value; return values[key]; }}),
     onServiceSelected() {
       for (const name of ['phone', 'fax', 'address']) fields[name] = '';
       values['#specialist'] = ''; values['#specialistInput'] = '';

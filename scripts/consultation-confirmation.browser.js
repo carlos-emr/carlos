@@ -8,20 +8,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp'), 'utf8');
+const carlosPageScript = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/carlosPage.js'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/encounter/carlosConfirmConsultation.js'), 'utf8');
 const base = 'https://consult.example.test/clinic';
 const list = base + '/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests';
 const listOfAllPatients = base + '/encounter/ViewConsultation';
-const script = jsp.match(/<script>([\s\S]*?function closeOrReturn[\s\S]*?)<\/script>/)[1];
 // ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest checks the real JSP's
 // parameter validation. These two fixed server responses exercise navigation only.
 function render(url) {
   const target = url.searchParams.has('warning') ? listOfAllPatients : list + '?de=123';
-  const js = script.replace(/<carlos:encode value='<%= fallbackUrl %>' context="javaScriptBlock"\/>/, target)
-    .replace(/<carlos:encode [^\n]+?\/>/g, 'null');
   const warning = url.searchParams.has('warning') ? '<div id="consultAttachmentsNotIncluded"></div>' : '';
-  return warning + '<button id="closeButton">Close</button><span id="countdown">5</span><script>' + js + '</script>';
+  return '<div data-start="encounter.confirmConsultation" data-fallback-url="' + target
+    + '" data-download-preview="false">' + warning
+    + '<button type="button" id="closeButton" data-on-click="encounter.confirmConsultation.close">Close</button>'
+    + '<span id="countdown">5</span></div><script>' + carlosPageScript + '\n' + script + '</script>';
 }
 
 let browser;

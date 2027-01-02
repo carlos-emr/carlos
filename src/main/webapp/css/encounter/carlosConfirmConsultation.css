@@ -1,0 +1,33 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+.consult-confirm-body {
+    min-height: 100vh;
+    background-color: var(--carlos-bg-light);
+}
+
+.consult-confirm-card {
+    max-width: 420px;
+}
+
+.consult-confirm-icon {
+    font-size: 3rem;
+    color: var(--carlos-primary);
+}
+
+.consult-confirm-warning {
+    font-size: 0.85rem;
+}
+
+.consult-confirm-preview {
+    font-size: 0.9rem;
+}
+
+.consult-confirm-countdown {
+    font-size: 0.85rem;
+}
+
+.consult-confirm-info-messages {
+    color: #009900;
+}

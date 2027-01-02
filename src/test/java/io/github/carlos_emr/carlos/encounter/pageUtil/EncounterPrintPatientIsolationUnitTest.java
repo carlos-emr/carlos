@@ -203,6 +203,7 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         private static final Path ENCOUNTER = Path.of(System.getProperty("basedir", ""))
                 .toAbsolutePath().resolve("src/main/webapp/WEB-INF/jsp/encounter");
         private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
+        private static final Pattern JSP_DIRECTIVE = Pattern.compile("<%@.*?%>", Pattern.DOTALL);
         private static final Pattern JAVA_LINE_COMMENT = Pattern.compile("(?m)^\\s*//.*$");
 
         private String source(String page) throws IOException {
@@ -222,24 +223,67 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
                     .doesNotContain("encounter.historicalChart.title");
         }
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"encounterPrint.jsp", "echarthistoryprint.jsp"})
-        @DisplayName("should load a request-owned bean for the request's own, authorized patient")
-        void shouldLoadRequestOwnedBean_forTheRequestPatient(String page) throws IOException {
-            String source = source(page);
+        @Test
+        @DisplayName("should load a request-owned model for the request's own, authorized patient")
+        void shouldLoadRequestOwnedModel_forTheRequestPatient() throws IOException {
+            String controller = Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterWindowController.java"),
+                    StandardCharsets.UTF_8);
+            String historyAssembler = Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/CarlosEchartHistoryPrintViewModelAssembler.java"),
+                    StandardCharsets.UTF_8);
+            String encounterAssembler = Files.readString(Path.of(
+                    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/CarlosEncounterPrintViewModelAssembler.java"),
+                    StandardCharsets.UTF_8);
 
-            assertThat(source)
+            assertThat(controller)
                     .doesNotContain("getAttribute(\"EctSessionBean\")")
                     .doesNotContain("setAttribute(\"EctSessionBean\"")
-                    .contains("printedPatient = EncounterPatientContext.requireDemographicNo(request);")
-                    .contains("response.sendError(HttpServletResponse.SC_BAD_REQUEST")
-                    .contains("securityInfoManager.hasPrivilege(loggedInInfo, \"_eChart\", \"r\", printedPatient)")
-                    .contains("securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(printedPatient))")
-                    .contains("EctSessionBean bean = new EctSessionBean();")
-                    .contains("bean.setUpEncounterPage(loggedInInfo, request.getParameter(\"echartid\"), printedPatient);");
-            // Access is checked before the patient's record or chart is loaded.
-            assertThat(source.indexOf("isAllowedAccessToPatientRecord("))
-                    .isLessThan(source.indexOf("bean.setUpEncounterPage("));
+                    .contains("EncounterPatientContext.requireDemographicNo(request)")
+                    .contains("HttpStatus.BAD_REQUEST")
+                    .contains("securityInfoManager.hasPrivilege(user, \"_eChart\", SecurityInfoManager.READ, printedPatient)")
+                    .contains("securityInfoManager.isAllowedAccessToPatientRecord(user, Integer.valueOf(printedPatient))")
+                    .contains("echartHistoryPrintAssembler.assemble(user, printedPatient, echartid)")
+                    .contains("encounterPrintAssembler.assemble(user, printedPatient, echartid)");
+            assertThat(historyAssembler)
+                    .doesNotContain("getAttribute(\"EctSessionBean\")")
+                    .doesNotContain("setAttribute(\"EctSessionBean\"")
+                    .contains("securityInfoManager.isAllowedAccessToPatientRecord(user, patientId)")
+                    .contains("ec.getDemographicNo() == patientId");
+            assertThat(historyAssembler.indexOf("isAllowedAccessToPatientRecord("))
+                    .isLessThan(historyAssembler.indexOf("eChartDao.find("));
+            assertThat(encounterAssembler).contains("historyPrintAssembler.assemble(user, printedPatient, echartid)");
+
+            // Behavioral verification of the assembler itself: record exclusions, own revision, cross-patient revision.
+            io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao providers =
+                    mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+            CarlosEchartHistoryPrintViewModelAssembler assembler =
+                    new CarlosEchartHistoryPrintViewModelAssembler(charts, demographics, providers, security);
+            when(security.isAllowedAccessToPatientRecord(login, Integer.valueOf(A))).thenReturn(false);
+            assertThatThrownBy(() -> assembler.assemble(login, A, "41"))
+                    .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+            verifyNoInteractions(charts, demographics, providers);
+
+            when(security.isAllowedAccessToPatientRecord(login, Integer.valueOf(A))).thenReturn(true);
+            EChart otherPatient = new EChart();
+            otherPatient.setId(42);
+            otherPatient.setDemographicNo(B);
+            otherPatient.setEncounter("Beta encounter");
+            when(charts.find(42)).thenReturn(otherPatient);
+            CarlosEchartHistoryPrintViewModel crossPatient = assembler.assemble(login, A, "42");
+            assertThat(crossPatient.encounterText()).isEmpty();
+            assertThat(crossPatient.patientLastName()).isEqualTo("FAKE-Alpha");
+
+            EChart own = new EChart();
+            own.setId(41);
+            own.setDemographicNo(Integer.parseInt(A));
+            own.setSocialHistory("Alpha history");
+            own.setEncounter("Alpha encounter");
+            when(charts.find(41)).thenReturn(own);
+            CarlosEchartHistoryPrintViewModel printed = assembler.assemble(login, A, "41");
+            assertThat(printed.socialHistory()).isEqualTo("Alpha history");
+            assertThat(printed.encounterText()).isEqualTo("Alpha encounter");
+            assertThat(printed.patientLastName()).isEqualTo("FAKE-Alpha");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -248,11 +292,14 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         void shouldEncodePrintedFields_forEachPrintPage(String page) throws IOException {
             String source = source(page);
 
-            // No raw expression output of a bean field; encoded tag values are written value='<%= ... %>'.
-            assertThat(source).doesNotContainPattern("(?<!value=')<%=\\s*bean\\.");
+            assertThat(source)
+                    .doesNotContain("getAttribute(\"EctSessionBean\")")
+                    .doesNotContain("setAttribute(\"EctSessionBean\"")
+                    .doesNotContain("<c:out");
+            assertThat(JSP_DIRECTIVE.matcher(source).replaceAll("")).doesNotContain("<%");
             for (String field : new String[]{"patientLastName", "patientFirstName", "socialHistory", "familyHistory",
-                    "medicalHistory", "ongoingConcerns", "reminders", "encounter"}) {
-                assertThat(source).as(field).contains("<carlos:encode value='<%= bean." + field + " %>'");
+                    "medicalHistory", "ongoingConcerns", "reminders", "encounterText"}) {
+                assertThat(source).as(field).contains("<carlos:encode value=\"${page." + field + "}\"");
             }
         }
 
@@ -260,8 +307,8 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         @DisplayName("should print the revision the legacy editor window shows")
         void shouldPassWindowRevision_fromLegacyPrintButton() throws IOException {
             assertThat(source("includes/encounter-row-three.jspf"))
-                    .contains("/encounter/ViewEncounterPrint?demographicNo=${carlos:forJavaScriptAttribute(carlos:forUriComponent(bean.demographicNo))}"
-                            + "&amp;echartid=${carlos:forJavaScriptAttribute(carlos:forUriComponent(bean.EChartId))}");
+                    .contains("data-print-url=\"${carlos:forHtmlAttribute(ctx)}/encounter/ViewEncounterPrint?demographicNo=${carlos:forUriComponent(bean.demographicNo)}"
+                            + "&amp;echartid=${carlos:forUriComponent(bean.EChartId)}\"");
         }
 
         @Test

@@ -367,7 +367,11 @@ function loadDiv(div, url) {
         postBody: 'demographicNo=' + encodeURIComponent(encounterConfig.demographicNo)
             + '&appointmentNo=' + encodeURIComponent(encounterConfig.appointmentNo || '0'),
         onSuccess: function (request) {
-            carlosExtractAndExecScripts(document.getElementById(div), request.responseText);
+            var target = document.getElementById(div);
+            carlosExtractAndExecScripts(target, request.responseText);
+            if (target && window.carlosPage && typeof window.carlosPage.begin === 'function') {
+                window.carlosPage.begin(target);
+            }
         },
         onFailure: function (request) {
             setTrustedHtml(document.getElementById(div), "<h3>" + div + "<\/h3>Error: " + request.status);
@@ -387,6 +391,9 @@ function popLeftColumn(url, div, params) {
             while (el.firstChild)
                 el.removeChild(el.firstChild);
             carlosExtractAndExecScripts(el, request.responseText);
+            if (window.carlosPage && typeof window.carlosPage.begin === 'function') {
+                window.carlosPage.begin(el);
+            }
             listDisplay(params);
         },
         onFailure: function (request) {

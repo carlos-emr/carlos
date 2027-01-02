@@ -132,8 +132,10 @@ class ErrorListPagesJspIntegrationTest {
     }
 
     /** The page ends when it has sent the user away. */
+    // AddMeasurementStyleSheet.jsp (MeasurementStyleSheetController) and oscarReport/obec.jsp (ObecController)
+    // are pure views guarded by @RequiresPrivilege on their controllers.
     @ParameterizedTest
-    @ValueSource(strings = {"encounter/oscarMeasurements/AddMeasurementStyleSheet", "form/formXmlUpload", "oscarReport/obec"})
+    @ValueSource(strings = {"form/formXmlUpload"})
     @DisplayName("should end the page when it has sent somebody to the login page")
     void shouldEndPage_whenNobodyIsSignedIn(String page) throws Exception {
         AtomicBoolean drawn = new AtomicBoolean();

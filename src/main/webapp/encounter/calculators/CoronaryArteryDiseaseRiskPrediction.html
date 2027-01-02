@@ -28,6 +28,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Coronary Artery Disease Risk Prediction</title>
+    <script defer src="../../js/encounter/carlosCalculatorRedirect.js" integrity="sha384-ZEIDEwd3sS12al78pjCENuC8Jco/bLcrABn3021/NmHO7oVkk6DZEBxjf1fpjdCZ"></script>
 </head>
 <body>
     <!--
@@ -37,11 +38,6 @@
       answered for the youngest band, a typo for the oldest). The query string carries
       the legacy sex/age prefill through to the maintained page.
     -->
-    <p><a id="calculatorLink" href="ViewCoronaryArteryDiseaseRiskPrediction">Open Coronary Artery Disease Risk Prediction</a></p>
-    <script>
-        var link = document.getElementById('calculatorLink');
-        link.href = 'ViewCoronaryArteryDiseaseRiskPrediction' + window.location.search + window.location.hash;
-        window.location.replace(link.href);
-    </script>
+    <p><a id="calculatorLink" href="ViewCoronaryArteryDiseaseRiskPrediction" data-target="ViewCoronaryArteryDiseaseRiskPrediction" data-include-search="true">Open Coronary Artery Disease Risk Prediction</a></p>
 </body>
 </html>

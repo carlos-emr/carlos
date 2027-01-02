@@ -28,28 +28,19 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<html>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>close</title>
-    <script LANGUAGE="JavaScript">
-        function closeWin() {
-            if (typeof opener.refreshEncounter === "function") {
-                opener.refreshEncounter();
-            }
-
-            self.opener.location.reload();
-            self.close();
-        }
-    </script>
-
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/measurements/carlosMeasurementClose.js" defer="defer"/>
 </head>
-<body onload="closeWin();">
-
+<body>
+<div data-start="measurements.close"></div>
 </body>
 </html>

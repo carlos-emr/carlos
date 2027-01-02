@@ -29,12 +29,27 @@ for (const [jsp, action] of forms) {
   });
 }
 
-for (const [editor, parameter] of [['Specialists', 'specId'], ['Institutions', 'id'], ['Departments', 'id']]) {
+const configJavaRoot = 'src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/';
+const writePrivilege = /@RequiresPrivilege\(value\s*=\s*\{"_admin",\s*"_admin\.consult"\},\s*level\s*=\s*SecurityInfoManager\.WRITE\)/;
+for (const [editor, parameter, rowVar, editController, classLevelPrivilege] of [
+  ['Specialists', 'specId', 'specialist', 'ConsultationSpecialistController', true],
+  ['Institutions', 'id', 'institution', 'ConsultationInstitutionController', false],
+  ['Departments', 'id', 'department', 'ConsultationInstitutionController', false],
+]) {
   test(`the ${editor} editor keeps its native GET prefill link`, () => {
     const source = read(`${jspRoot}Edit${editor}.jsp`);
-    assert.ok(source.includes(`"/encounter/Edit${editor}?${parameter}="`));
-    assert.match(source, /<a\s+href="<%=\s*url\s*%>"/);
-    assert.match(source, /objectName="_admin,_admin\.consult"\s+rights="w"/);
+    assert.match(source, new RegExp(`<a\\s+href="\\$\\{carlos:forHtmlAttribute\\(${rowVar}\\.editUrl\\)\\}">`));
+    const assembler = read(`${configJavaRoot}CarlosConsultationConfigViewModelAssembler.java`);
+    assert.match(assembler, new RegExp(`LocalAddress\\.of\\(contextPath \\+ "/encounter/Edit${editor}"\\)\\s*\\.with\\("${parameter}",`));
+    const directory = read(`${configJavaRoot}ConsultationDirectoryController.java`);
+    assert.match(directory, new RegExp(`@GetMapping\\("/encounter/oscarConsultationRequest/config/ViewEdit${editor}"\\)\\s*${writePrivilege.source}`));
+    const controller = read(`${configJavaRoot}${editController}.java`);
+    if (classLevelPrivilege) {
+      assert.match(controller, new RegExp(`${writePrivilege.source}\\s*public class ${editController}\\b`));
+      assert.match(controller, new RegExp(`@GetMapping\\(path = "/encounter/Edit${editor}", params = "!delete"\\)`));
+    } else {
+      assert.match(controller, new RegExp(`@GetMapping\\(path = "/encounter/Edit${editor}", params = "!delete"\\)\\s*${writePrivilege.source}`));
+    }
   });
 }
 

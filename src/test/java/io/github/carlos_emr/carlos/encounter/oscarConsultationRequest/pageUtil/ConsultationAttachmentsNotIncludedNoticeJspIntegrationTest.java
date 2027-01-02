@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -127,8 +126,8 @@ class ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest {
                 .render(request -> confirmWithOmissions(request, false, false))
                 .assertOk().document();
         String target = JspRenderServer.CONTEXT_PATH + "/encounter/" + list;
-        assertThat(html.data())
-                .contains("window.location.href = '" + SafeEncode.forJavaScriptBlock(target) + "';");
+        assertThat(html.selectFirst("[data-start=encounter.confirmConsultation]").attr("data-fallback-url"))
+                .isEqualTo(target);
     }
 
     @Test
@@ -158,5 +157,6 @@ class ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest {
         request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE,
                 ConsultationAttachmentsNotIncluded.describe(stored, List.of(), List.of(), NO_VISIBLE_FORMS,
                         NO_VISIBLE_HRMS, LocaleUtils.resolveBundleLocale(request)));
+        request.setAttribute("page", new CarlosConfirmConsultationViewModelAssembler().assemble(request));
     }
 }

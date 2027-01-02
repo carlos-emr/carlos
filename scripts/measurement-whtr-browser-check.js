@@ -6,20 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { launchBrowser } = require('./lib/playwright-harness');
 
-const source = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp'), 'utf8');
-// The inline script that defines the calculation, located by index search on a lower-cased copy
-// (so <SCRIPT> would match too) instead of a tag pattern; it must sit in exactly one block.
-const lower = source.toLowerCase();
+const script = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/js/encounter/measurements/carlosMeasurementEntry.js'), 'utf8');
+const lower = script.toLowerCase();
 const marker = 'function calcwhtr(';
 const first = lower.indexOf(marker);
-assert.ok(first >= 0 && lower.indexOf(marker, first + 1) < 0, 'The page must define calcWHtR exactly once');
-const open = lower.lastIndexOf('<script', first); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- offline test: indexes a checked-in JSP, builds no markup from external input
-const close = lower.indexOf('</script', first); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- offline test: indexes a checked-in JSP, builds no markup from external input
-assert.ok(open >= 0 && close > first, 'calcWHtR must sit inside an inline script block');
-assert.ok(lower.indexOf('</script', open) === close, 'calcWHtR must sit inside a single script block');
-const calculationBlocks = [source.slice(source.indexOf('>', open) + 1, close)];
-const script = calculationBlocks[0];
+assert.ok(first >= 0 && lower.indexOf(marker, first + 1) < 0, 'carlosMeasurementEntry.js must define calcWHtR exactly once');
 assert.ok(!/<%|\$\{/.test(script), 'The browser fixture must run the page script without rewriting JSP expressions');
 
 async function run() {
@@ -37,12 +29,14 @@ async function run() {
           return route.fulfill({ contentType: 'text/javascript', body: script });
         }
         // Representative rendered rows: value is in the third cell, as Measurements.jsp emits it. The
-        // row types are this fixture's own constants; the script tag loads the block read above.
-        let html = '<!doctype html><html><body><table>';
+        // row types are this fixture's own constants; the script tag loads carlosMeasurementEntry.js above.
+        let html = '<!doctype html><html><body><form id="theForm" data-start="measurements.entry"><table>';
         for (const type of ['HT', 'WAIS', code]) {
           html += `<tr id="row-${type}"><td>${type}</td><td></td><td><input aria-label="${type}"></td><td></td><td></td></tr>`;
         }
-        html += '</table><script src="/calculation.js"></script></body></html>';
+        html += '</table></form>';
+        html += '<script>window.carlosPage={start(n,f){document.addEventListener("DOMContentLoaded",()=>f(document.querySelector(\'[data-start="\'+n+\'"]\')))},on(){},clean(s){return s}};</script>';
+        html += '<script src="/calculation.js"></script></body></html>';
         return route.fulfill({ contentType: 'text/html', body: html });
       });
       await page.goto('http://127.0.0.1/measurement-fixture');

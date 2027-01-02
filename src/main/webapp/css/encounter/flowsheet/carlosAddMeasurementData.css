@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+div.ImmSet {
+    background-color: #ffffff;
+}
+
+div.ImmSet li a {
+    text-decoration: none;
+    color: blue;
+}
+
+div.ImmSet li a:hover {
+    text-decoration: none;
+    color: red;
+}
+
+div.ImmSet li a:visited {
+    text-decoration: none;
+    color: blue;
+}
+
+div.prevention fieldset {
+    width: 35em;
+    font-weight: bold;
+}
+
+div.prevention legend {
+    font-weight: bold;
+}
+
+body {
+    background-color: #fff;
+}
+
+table.outline {
+    margin-top: 50px;
+    border: 1pt solid #888888;
+}
+
+table.grid {
+    border: 1pt solid #888888;
+}
+
+td.gridTitles {
+    border-bottom: 2pt solid #888888;
+    font-weight: bold;
+    text-align: center;
+}
+
+td.gridTitlesWOBottom {
+    font-weight: bold;
+    text-align: center;
+}
+
+td.middleGrid {
+    border-left: 1pt solid #888888;
+    border-right: 1pt solid #888888;
+    text-align: center;
+}
+
+label {
+    float: left;
+    width: 120px;
+    font-weight: bold;
+}
+
+label.checkbox {
+    float: left;
+    width: 116px;
+    font-weight: bold;
+}
+
+label.fields {
+    float: left;
+    width: 125px;
+    font-weight: bold;
+}
+
+span.labelLook {
+    font-weight: bold;
+}
+
+textarea {
+    width: 450px;
+    height: 100px;
+}
+
+.boxes {
+    width: 1em;
+}
+
+#submitbutton {
+    margin-left: 120px;
+    margin-top: 5px;
+    width: 90px;
+}
+
+br {
+    clear: left;
+}
+
+.bmi-autocalc-note {
+    width: 100%;
+    padding: 10px 0 10px 20px;
+    font-size: 16px;
+}

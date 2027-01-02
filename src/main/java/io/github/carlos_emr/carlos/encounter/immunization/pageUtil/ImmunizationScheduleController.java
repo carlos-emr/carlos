@@ -46,13 +46,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The immunization schedule of a patient that is kept beside the preventions: sets of immunizations with their doses.
  *
- * <p>The pages take the patient from the request, ask for access to the record and refuse a request without one
- * patient, so the handlers that only show a page leave that to them. Never the chart that was opened last: it can be
- * the one of another patient.</p>
+ * <p>All handlers resolve the patient from the request and enforce role privileges and record access before reading
+ * or changing data. Never the chart that was opened last: it can be the one of another patient.</p>
  */
 @Controller
 public class ImmunizationScheduleController {
@@ -61,31 +61,45 @@ public class ImmunizationScheduleController {
 
     private final SecurityInfoManager security;
     private final ImmunizationSchedulePersister schedules;
+    private final ImmunizationScheduleViewModelAssembler viewModels;
 
-    public ImmunizationScheduleController(SecurityInfoManager security, ImmunizationSchedulePersister schedules) {
+    /**
+     * Creates the controller with security checks, schedule persistence, and view-model assembly.
+     *
+     * @param security   SecurityInfoManager privilege and patient record access checks
+     * @param schedules  ImmunizationSchedulePersister schedule mutation service
+     * @param viewModels ImmunizationScheduleViewModelAssembler builds schedule and config view models
+     */
+    public ImmunizationScheduleController(
+            SecurityInfoManager security,
+            ImmunizationSchedulePersister schedules,
+            ImmunizationScheduleViewModelAssembler viewModels) {
         this.security = security;
         this.schedules = schedules;
+        this.viewModels = viewModels;
     }
 
-    /** Shows the schedule. The page goes on to the choice of sets for a patient who has none. */
+    /** Shows the schedule. Redirects to the choice of sets for a patient who has none. */
     @GetMapping("/encounter/immunization/loadSchedule")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String show() {
-        return SCHEDULE;
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        return renderSchedule(request, user, model, false);
     }
 
     /** Shows the schedule together with its deleted sets. */
     @GetMapping("/encounter/immunization/showAllSets")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    public String showAllSets(Model model) {
-        model.addAttribute("showDeleted", "true");
-        return SCHEDULE;
+    public String showAllSets(HttpServletRequest request, LoggedInInfo user, Model model) {
+        return renderSchedule(request, user, model, true);
     }
 
     /** Shows the sets of the clinic that can be added to the schedule. */
     @GetMapping("/encounter/immunization/loadConfig")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String showSetChoice() {
+    public String showSetChoice(HttpServletRequest request, LoggedInInfo user, Model model) {
+        requireChartRead(user);
+        String demoNo = requireRequestPatient(request);
+        model.addAttribute("page", viewModels.assembleScheduleConfig(user, demoNo, request.getContextPath()));
         return "encounter/immunization/ScheduleConfig";
     }
 
@@ -131,6 +145,33 @@ public class ImmunizationScheduleController {
         int patient = patient(request, user, "_prevention");
         return answer(patient, schedules.markSet(
                 patient, user.getLoggedInProviderNo(), scheduleVersion, tblSet, false));
+    }
+
+    /** Renders the schedule view for the requested patient, or redirects to set configuration when none exists. */
+    private String renderSchedule(HttpServletRequest request, LoggedInInfo user, Model model, boolean showDeleted) {
+        requireChartRead(user);
+        String demoNo = requireRequestPatient(request);
+        Optional<CarlosImmunizationScheduleViewModel> vm = viewModels.assembleSchedule(
+                user, demoNo, request.getContextPath(), showDeleted);
+        if (vm.isEmpty()) {
+            return "redirect:" + LocalAddress.of("/encounter/immunization/loadConfig").with("demographic_no", demoNo);
+        }
+        model.addAttribute("page", vm.get());
+        return SCHEDULE;
+    }
+
+    private void requireChartRead(LoggedInInfo user) {
+        if (!security.hasPrivilege(user, "_eChart", SecurityInfoManager.READ, (String) null)) {
+            throw new SecurityException("missing required sec object (_eChart)");
+        }
+    }
+
+    private static String requireRequestPatient(HttpServletRequest request) {
+        try {
+            return EncounterPatientContext.requireDemographicNo(request);
+        } catch (IllegalArgumentException invalidPatient) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidPatient.getMessage(), invalidPatient);
+        }
     }
 
     /** A change is answered with the schedule. Who may not see it is refused before anything is stored. */

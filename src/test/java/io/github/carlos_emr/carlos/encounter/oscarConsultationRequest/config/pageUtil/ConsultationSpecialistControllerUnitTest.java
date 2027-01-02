@@ -34,10 +34,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
+import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.AddSpecialistPage;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CarlosConsultationConfigViewModel.EditSpecialistsPage;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
@@ -69,12 +74,19 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         when(directory.findForUpdate(7)).thenReturn(stored);
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        ConsultationServiceDao services = mock(ConsultationServiceDao.class);
+        ServiceSpecialistsDao serviceSpecialists = mock(ServiceSpecialistsDao.class);
+        InstitutionDao institutions = mock(InstitutionDao.class);
+        DepartmentDao departments = mock(DepartmentDao.class);
+        CarlosConsultationConfigViewModelAssembler config = new CarlosConsultationConfigViewModelAssembler(
+                institutions, departments, mock(InstitutitionDepartmentDao.class), services, directory,
+                serviceSpecialists, mock(EFormDao.class), mock(PropertyDao.class));
         pages = PageServletFixture.with(rights, ConsultationSpecialistController.class,
                 () -> new ConsultationSpecialistController(directory, new ConsultationDirectoryPersister(
-                        mock(ConsultationServiceDao.class), mock(ServiceSpecialistsDao.class), directory, writer,
-                        mock(InstitutionDao.class), mock(DepartmentDao.class),
+                        services, serviceSpecialists, directory, writer,
+                        institutions, departments,
                         mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class),
-                        mock(org.springframework.transaction.PlatformTransactionManager.class))));
+                        mock(org.springframework.transaction.PlatformTransactionManager.class)), config));
     }
 
     @AfterEach
@@ -92,7 +104,7 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(shown(request, "lastName")).isEqualTo("FAKE-Last7");
         assertThat(shown(request, "phone")).isEqualTo("555-0150");
-        assertThat(request.getAttribute("specId")).isEqualTo(7);
+        assertThat(formPage(request).specId()).isEqualTo(7);
     }
 
     @ParameterizedTest
@@ -128,8 +140,8 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(FORM);
 
-        assertThat(request.getAttribute("Added")).isEqualTo("FAKE-First FAKE-Last");
-        assertThat(request.getAttribute("specialist")).as("another one of the same clinic").isEqualTo(NEXT);
+        assertThat(added(request)).isEqualTo("FAKE-First FAKE-Last");
+        assertThat(formPage(request).specialist()).as("another one of the same clinic").isEqualTo(NEXT);
         assertThat(saved().getFirstName()).isEqualTo("FAKE-First");
     }
 
@@ -152,8 +164,8 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(again).getForwardedUrl()).isEqualTo(FORM);
 
         verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
-        assertThat(again.getAttribute("Added")).as("the specialist that was stored").isEqualTo("FAKE-Last7");
-        assertThat(again.getAttribute("specialist")).isEqualTo(NEXT);
+        assertThat(added(again)).as("the specialist that was stored").isEqualTo("FAKE-Last7");
+        assertThat(formPage(again).specialist()).isEqualTo(NEXT);
     }
 
     /** Corrected and sent again before the first answer came: the page must not confirm what was never stored. */
@@ -169,7 +181,7 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(answer.getStatus()).isEqualTo(409);
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
-        assertThat(corrected.getAttribute("Added")).isNull();
+        assertThat(added(corrected)).isNull();
         verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
     }
 
@@ -197,7 +209,7 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(LIST);
 
-        assertThat(request.getAttribute("Added")).isEqualTo("FAKE-Last");
+        assertThat(added(request)).isEqualTo("FAKE-Last");
         assertThat(saved()).isSameAs(stored);
     }
 
@@ -251,7 +263,7 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
                     .containsExactly(label + " exceeds the maximum length of " + width
                             + " characters. Your entries have been kept; shorten the field and save again.");
             assertThat(shown(request, field)).isEqualTo("1".repeat(width + 1));
-            assertThat(request.getAttribute("Added")).isNull();
+            assertThat(added(request)).isNull();
         }
         verifyNoInteractions(writer);
     }
@@ -297,9 +309,10 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(FORM);
 
-        assertThat(request.getAttribute(reason)).isEqualTo(true);
+        assertThat("referralNoInvalid".equals(reason)
+                ? formPage(request).referralNoInvalid() : formPage(request).referralNoInUse()).isTrue();
         assertThat(shown(request, "lastName")).isEqualTo("FAKE-Last");
-        assertThat(request.getAttribute("specId")).isEqualTo(address.equals(UPDATE) ? 7 : null);
+        assertThat(formPage(request).specId()).isEqualTo(address.equals(UPDATE) ? 7 : null);
         verifyNoInteractions(writer);
     }
 
@@ -382,7 +395,8 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(LIST);
 
-        verifyNoInteractions(directory);
+        verify(directory).findListRows();
+        org.mockito.Mockito.verifyNoMoreInteractions(directory);
     }
 
     private static ProfessionalSpecialist specialist(int id) {
@@ -410,8 +424,23 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
+    private static AddSpecialistPage formPage(MockHttpServletRequest request) {
+        return (AddSpecialistPage) request.getAttribute("page");
+    }
+
+    private static String added(MockHttpServletRequest request) {
+        Object page = request.getAttribute("page");
+        if (page instanceof AddSpecialistPage form) {
+            return form.added();
+        }
+        if (page instanceof EditSpecialistsPage list) {
+            return list.added();
+        }
+        return null;
+    }
+
     private static Object shown(MockHttpServletRequest request, String field) {
-        return ReflectionTestUtils.invokeMethod(request.getAttribute("specialist"), field);
+        return ReflectionTestUtils.invokeMethod(formPage(request).specialist(), field);
     }
 
     private ProfessionalSpecialist saved() {

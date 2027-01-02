@@ -28,173 +28,129 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    CreateImmunizationSetConfig.jsp - Configure New Immunization Set Grid
 
+    Model: page (CarlosImmunizationSetConfigViewModel), assembled by
+    ImmunizationSetViewModelAssembler via ImmunizationSetController.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_eChart" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_eChart");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    // One column more for the names of the immunizations, and one row more for the headings.
-    int cols = (Integer) request.getAttribute("cols") + 1;
-    int rows = (Integer) request.getAttribute("rows") + 1;
-    String setName = (String) request.getAttribute("name");
-%>
-
-
-<html>
-
-
-    <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="encounter.immunization.config.createImmunizationSetConfig.title"/>
-        </title>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-
-    </head>
-    <script language="javascript">
-        function BackToOscar() {
-            window.close();
-        }
-
-        function switchColor(val) {
-            var value = val
-            var td = val.parentNode;
-            td.bgcolor = "#ffffff";
-        }
-    </script>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
-    <body topmargin="0" leftmargin="0" vlink="#0000FF"
-          onload="window.focus();">
-    <table border="0" cellpadding="0" cellspacing="0"
-           style="border-collapse: collapse" bordercolor="#111111" width="100%"
-           id="AutoNumber1" height="100%">
-        <tr>
-            <td width="100%"
-                style="padding-left: 3; padding-right: 3; padding-top: 2; padding-bottom: 2"
-                height="0%" colspan="2">
-
-            </td>
-        </tr>
-        <tr>
-            <td width="10%" height="37" bgcolor="#000000">&nbsp;</td>
-            <td width="100%" bgcolor="#000000"
-                style="border-left: 2px solid #A9A9A9; padding-left: 5" height="0%">
-                <p class="ScreenTitle"><fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgCreateNew"/></p>
-            </td>
-        </tr>
-        <tr>
-            <td></td>
-            <td width="100%" style="border-left: 2px solid #A9A9A9;" height="100%"
-                valign="top">
-                <table cellpadding="0" cellspacing="2"
-                       style="border-collapse: collapse" bordercolor="#111111" width="100%"
-                       height="100%">
-
-                    <!----Start new rows here-->
-                    <tr>
-                        <td>
-                            <div class="DivContentTitle"><br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep4"/>
-                                <br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep5"/>
-                                <br>
-                                <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep6"/>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td><fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgSetName"/>:
-                            <carlos:encode value='<%= setName %>' context="html"/>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td><form action="${pageContext.request.contextPath}/encounter/immunization/config/CreateImmunizationSetConfig" method="post">
-
-                            <input type="hidden" name="name" id="setName" value="<carlos:encode value='<%= setName %>' context="htmlAttribute"/>"/>
-                            <table border=1>
-                                <%for (int i = 0; i < rows; i++) { %>
+<carlos:scriptPolicy/>
+<fmt:message key="encounter.immunization.config.createImmunizationSetConfig.btnRender" var="btnRenderLabel"/>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
+    <title><fmt:message key="encounter.immunization.config.createImmunizationSetConfig.title"/></title>
+    <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+    <carlos:stylesheet href="/css/encounterStyles.css"/>
+    <carlos:stylesheet href="/css/encounter/immunization.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/encounter/carlosImmunizationSet.js" defer="defer"/>
+</head>
+<body data-start="encounter.immunization.set.focusWindow">
+<table border="0" cellpadding="0" cellspacing="0" class="imm-config-shell" id="AutoNumber1">
+    <tr>
+        <td class="imm-full-width imm-config-pad" colspan="2"></td>
+    </tr>
+    <tr>
+        <td class="imm-config-bar-left">&nbsp;</td>
+        <td class="imm-config-bar-right">
+            <p class="ScreenTitle"><fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgCreateNew"/></p>
+        </td>
+    </tr>
+    <tr>
+        <td></td>
+        <td class="imm-config-main">
+            <table cellpadding="0" cellspacing="2" class="imm-config-shell">
+                <tr>
+                    <td>
+                        <div class="DivContentTitle"><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep4"/><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep5"/><br/>
+                            <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgStep6"/>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <fmt:message key="encounter.immunization.config.createImmunizationSetConfig.msgSetName"/>:
+                        ${carlos:forHtmlContent(page.setName())}
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/immunization/config/CreateImmunizationSetConfig" method="post">
+                            <input type="hidden" name="name" id="setName" value="${carlos:forHtmlAttribute(page.setName())}"/>
+                            <table border="1">
+                                <c:forEach var="rowIdx" items="${page.rowIndices()}">
+                                    <tr>
+                                        <c:choose>
+                                            <c:when test="${rowIdx == 0}">
+                                                <c:forEach var="colIdx" items="${page.colIndices()}">
+                                                    <c:choose>
+                                                        <c:when test="${colIdx == 0}">
+                                                            <th class="head">&nbsp;</th>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <th class="head">
+                                                                <textarea name="heading0D${carlos:forHtmlAttribute(colIdx)}" rows="2"></textarea>
+                                                            </th>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                </c:forEach>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <c:forEach var="colIdx" items="${page.colIndices()}">
+                                                    <c:choose>
+                                                        <c:when test="${colIdx == 0}">
+                                                            <td class="head">
+                                                                <textarea name="immunization${carlos:forHtmlAttribute(rowIdx)}D0" rows="2"></textarea>
+                                                            </td>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <td class="grey imm-grid-cell">
+                                                                <input type="checkbox"
+                                                                       name="yearAge${carlos:forHtmlAttribute(rowIdx)}D${carlos:forHtmlAttribute(colIdx)}"
+                                                                       data-on-change="encounter.immunization.set.switchColor"/>
+                                                            </td>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                </c:forEach>
+                                            </c:otherwise>
+                                        </c:choose>
+                                    </tr>
+                                </c:forEach>
                                 <tr>
-                                    <% if (i == 0) {
-                                        for (int j = 0; j < cols; j++) {
-                                            if (j == 0) {%>
-                                    <th class=head>&nbsp;</th>
-                                    <%} else {%>
-                                    <th class=head><textarea name="heading<%=i+"D"+j%>" rows="2"></textarea>
-                                    </th>
-                                    <%}%>
-                                    <% }
-
-                                    } else {
-
-                                        for (int j = 0; j < cols; j++) {
-                                            if (j == 0) {%>
-                                    <td class=head><textarea name="immunization<%=i+"D"+j%>"
-                                                             rows="2"></textarea></td>
-
-                                    <%} else {%>
-                                    <td class=grey valign=middle align=center><input
-                                            type="checkbox" name="yearAge<%=i+"D"+j%>"
-                                            onclick="switchColor(this)"></td>
-                                    <%}%>
-                                    <%
-                                            }
-                                        }
-                                    %>
-
-                                </tr>
-                                <%}%>
-                                <tr>
-                                    <td colspan=<%=cols%>><input type="submit"
-                                                                 value="<fmt:message key="encounter.immunization.config.createImmunizationSetConfig.btnRender"/>"/>
+                                    <td colspan="${carlos:forHtmlAttribute(page.cols())}">
+                                        <input type="submit" value="${carlos:forHtmlAttribute(btnRenderLabel)}"/>
                                     </td>
                                 </tr>
                             </table>
-                        </form></td>
-
-                    </tr>
-
-
-                    <!----End new rows here-->
-
-                    <tr height="100%">
-                        <td></td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-
-        <tr>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-            <td height="0%"
-                style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>
-        </tr>
-        <tr>
-            <td width="100%" height="0%" colspan="2">&nbsp;</td>
-        </tr>
-        <tr>
-            <td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC"
-                colspan="2"></td>
-        </tr>
-    </table>
-    </body>
+                        </form>
+                    </td>
+                </tr>
+                <tr>
+                    <td></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+    <tr>
+        <td class="imm-config-divider"></td>
+        <td class="imm-config-divider"></td>
+    </tr>
+    <tr>
+        <td class="imm-full-width" colspan="2">&nbsp;</td>
+    </tr>
+    <tr>
+        <td class="imm-config-footer" colspan="2"></td>
+    </tr>
+</table>
+</body>
 </html>

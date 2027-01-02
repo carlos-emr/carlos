@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -40,17 +41,29 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class ImmunizationWindowController {
 
     private final NamedPatientAccess patients;
+    private final ImmunizationScheduleViewModelAssembler viewModels;
 
-    public ImmunizationWindowController(NamedPatientAccess patients) {
+    /**
+     * Creates the controller with patient access checking and dose-editor view-model assembly.
+     *
+     * @param patients   NamedPatientAccess validates optional patient parameters and chart locks
+     * @param viewModels ImmunizationScheduleViewModelAssembler builds {@code ScheduleEdit.jsp} data
+     */
+    public ImmunizationWindowController(
+            NamedPatientAccess patients,
+            ImmunizationScheduleViewModelAssembler viewModels) {
         this.patients = patients;
+        this.viewModels = viewModels;
     }
 
     @GetMapping("/encounter/immunization/ViewScheduleEdit")
-    public String dose(HttpServletRequest request, LoggedInInfo user) {
-        if (request.getParameter("node") == null) {
+    public String dose(HttpServletRequest request, LoggedInInfo user, Model model) {
+        String node = request.getParameter("node");
+        if (node == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        patients.require(request, user);
+        Integer patient = patients.require(request, user);
+        model.addAttribute("page", viewModels.assembleScheduleEdit(user, patient, node, request.getParameter("name")));
         return "encounter/immunization/ScheduleEdit";
     }
 

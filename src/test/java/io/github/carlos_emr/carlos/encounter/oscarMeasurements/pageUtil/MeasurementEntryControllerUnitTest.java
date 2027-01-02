@@ -443,7 +443,7 @@ class MeasurementEntryControllerUnitTest extends CarlosUnitTestBase {
         var persister = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementEntryPersister(
                 transactions, measurements, notes);
         var controller = new MeasurementEntryController(rights, persister, notes, customizations,
-                roles, drafts);
+                roles, drafts, mock(CarlosMeasurementEntryViewModelAssembler.class));
         return controller.save(request, response, user, messages, Integer.parseInt(request.getParameter("numType")),
                 Boolean.parseBoolean(request.getParameter("ajax")), request.getParameter("note"),
                 Boolean.parseBoolean(request.getParameter("skipCreateNote")));

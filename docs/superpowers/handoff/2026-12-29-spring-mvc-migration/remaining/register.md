@@ -504,3 +504,14 @@ One sentence each, with the proposal. The number leads to the entry above.
 - `ReportTemplateLibraryController#editor`: gated template metadata/XML reads on `user != null && (access.canAuthor() || access.canRun() || readsReports(user))`.
 - `RxSearchDrugViewModelAssembler.java:98-106`: verified matching production HEAD (`SecurityInfoManagerImpl` already returns `false` for `_rx$<demoNo>:o`, keeping role-based access intact).
 - `scripts/lib/csrf-bootstrap-audit.js`: `rx/SearchDrug3.jsp` emits `<form method="post">` only under `hasRxWriteAccess`; `carlosrx/SearchDrug.jsp` restored its `hasRxUpdateAccess` hidden CSRF token.
+
+
+## `w7-encounter` merge notes (pre-existing non-blocking quirks, unchanged from `c592998cf`)
+
+- `encounterPrintStyles.css` lines 78/162/170 invalid/unitless CSS 2.1 declarations.
+- `CarlosConsultationFormRequestViewModelAssembler`: `hctEnabled` vs `hctFlagExact` flag check and `demographic.getFamilyDoctor()` passed as `mrp`.
+- `CarlosLeftNavBarViewModelAssembler`: group-local `j` in `controlTitle`.
+- `CarlosTemplateFlowsheetPrintViewModelAssembler`: `DateRange` limit reset only on measurements.
+- `scripts/echart-two-patient-isolation-playwright-checks.js`: 3 unrelated `onclick` selectors at lines 979, 1055, and 1629.
+- `scripts/prevention-form-links.test.js`: `shouldNeverPutParametersOnTheSaveRoute_inAnyPage` scans `src/main/webapp` only (Java assemblers checked cleanly).
+- `scripts/native-form-browser/native-form-browser-checks.js`: calls bare `chromium.launch()` expecting Playwright's chromium-1228 (not present on VM with chromium-1255).

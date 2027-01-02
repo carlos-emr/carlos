@@ -292,6 +292,8 @@
                 data-episodes-display="${carlos:forHtmlAttribute(page.cppPreferences.episodesDisplay)}"></script>
         <script src="${pageContext.request.contextPath}/js/encounterControls.js" integrity="sha384-L9CunA9CJuLKaXcYGpuV4TDeKqEaKalr6CIHt+e+Fi98P6RY3+m7ushZ23JdXFy8"></script>
         <script src="${pageContext.request.contextPath}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
+        <carlos:script src="/js/carlosPage.js" defer="defer"/>
+        <carlos:script src="/js/encounter/carlosLeftNavBarDisplay.js" defer="defer"/>
         <c:if test="${page.notesOnly}">
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
