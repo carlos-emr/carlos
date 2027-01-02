@@ -151,6 +151,8 @@ if (require.main === module && process.env.CARLOS_DISPOSABLE_HOST === 'true'
     context.on('page', page => wireStrictPage(page, 'error-sanitization-page', recorder, { baseline: [] }));
     const loginPage = await login(context, config, recorder);
     cancellation?.throwIfCancelled();
+    const token = await loginPage.locator('input[name="CSRF-TOKEN"]').first().inputValue();
+    assert(token, 'Prescription refusal checks require a CSRF token');
     await loginPage.close();
     cancellation?.throwIfCancelled();
 
@@ -160,6 +162,11 @@ if (require.main === module && process.env.CARLOS_DISPOSABLE_HOST === 'true'
 
     // Authenticated API requests bypass browser-error collection, so assert each
     // intentional refusal explicitly; ordinary browser failures remain fatal.
+    const target = config.baseUrl.href + '/form/createcustomedpdf';
+    const getResponse = await page.request.get(target, { failOnStatusCode: false, maxRedirects: 0 });
+    assert(getResponse.status() === 405 && getResponse.headers().allow === 'POST',
+      'Prescription PDF rendering must require POST');
+    await getResponse.dispose();
     const satelliteCases = [
       { useSC: 'true' },
       { useSC: 'true', scAddress: '' },
@@ -167,8 +174,9 @@ if (require.main === module && process.env.CARLOS_DISPOSABLE_HOST === 'true'
       { useSC: 'true', scAddress: '<b>Dr A</b><br>Clinic<br>Street' },
     ];
     for (const parameters of satelliteCases) {
-      const target = `${config.baseUrl.href}/form/createcustomedpdf?${new URLSearchParams(parameters)}`;
-      const response = await page.request.get(target, { failOnStatusCode: false, maxRedirects: 0 });
+      const response = await page.request.post(target, {
+        form: { ...parameters, 'CSRF-TOKEN': token }, failOnStatusCode: false, maxRedirects: 0,
+      });
       cancellation?.throwIfCancelled();
       const body = await response.text();
       cancellation?.throwIfCancelled();

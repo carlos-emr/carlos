@@ -52,7 +52,7 @@ MOBILE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-mobi
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
 CAMERA_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-camera-http.conf"
 PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
+HTTP_FILES = (LIMITS, APPLICATION_HTTP, SITE_HTTP, ONEID_HTTP, SMART_HTTP, MOBILE_HTTP, STATIC_HTTP, CAMERA_HTTP)
 
 
 def http_text():

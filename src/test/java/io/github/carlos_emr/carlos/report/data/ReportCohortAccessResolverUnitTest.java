@@ -547,7 +547,12 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
 
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
+            List<Connection> connections = new java.util.ArrayList<>();
+            RptByExampleData data = new RptByExampleData(props -> {
+                Connection connection = org.mockito.Mockito.spy(DriverManager.getConnection(url, "sa", ""));
+                connections.add(connection);
+                return connection;
+            });
             data.setLoggedInInfo(loggedInInfo);
             data.setCohortAccessResolver(resolver);
 
@@ -559,6 +564,11 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
                     .extracting("reason").isEqualTo(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
             org.mockito.Mockito.verify(resolver, org.mockito.Mockito.never())
                     .filterAllowedDemographics(eq(loggedInInfo), any());
+
+            assertThat(connections).hasSize(1);
+            verify(connections.get(0), never()).prepareStatement(
+                    org.mockito.ArgumentMatchers.anyString(), eq(java.sql.ResultSet.TYPE_FORWARD_ONLY),
+                    eq(java.sql.ResultSet.CONCUR_READ_ONLY));
 
             // Synthetic literal alias bypass attempt must be rejected
             assertThatThrownBy(() -> data.execute(

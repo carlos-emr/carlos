@@ -385,7 +385,14 @@ public class RptDemographicQuery2Builder {
 
         if (orderBy != null && orderBy.length() != 0) {
             if (!orderBy.equals("0")) {
-                stringBuffer.append(" order by " + demoCols.getColumnName(orderBy) + " ");
+                String column = demoCols.getColumnName(orderBy);
+                if ("rand()".equalsIgnoreCase(column)) {
+                    // Each page must see the same permutation even when the query plan changes.
+                    params.put("sampleSeed", java.util.concurrent.ThreadLocalRandom.current().nextLong());
+                    stringBuffer.append(" order by crc32(concat(:sampleSeed, '-', d.demographic_no)) ");
+                } else {
+                    stringBuffer.append(" order by ").append(column).append(' ');
+                }
             }
         }
 

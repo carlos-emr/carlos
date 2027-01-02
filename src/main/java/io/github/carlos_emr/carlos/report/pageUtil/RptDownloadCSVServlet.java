@@ -479,7 +479,9 @@ public class RptDownloadCSVServlet extends HttpServlet {
         private void queryAntenatal() throws java.sql.SQLException {
             if ((demographicColumns.selected && antenatalColumns.selected && !extensionColumns.selected && !extensionColumns.filtered)
                     || (!extensionColumns.selected && antenatalColumns.filtered && !extensionColumns.filtered)) {
+                fieldNames.add(DEMOGRAPHIC_NUMBER);
                 queryAntenatalRows(null);
+                fieldNames.remove(0);
             }
         }
 

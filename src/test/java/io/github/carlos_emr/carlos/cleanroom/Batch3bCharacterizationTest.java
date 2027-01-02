@@ -308,6 +308,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
@@ -400,6 +401,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
@@ -573,6 +575,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), nullable(String.class))).thenReturn(true);
             registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
             registerMock(InboxDateSearchTypeResolver.class,
                     new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));

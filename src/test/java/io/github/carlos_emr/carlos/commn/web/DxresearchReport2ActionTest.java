@@ -88,6 +88,11 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(CodingSystemManager.class, codingSystemManager);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(mockSecurityInfoManager.readOnlySnapshot(org.mockito.ArgumentMatchers.eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(org.mockito.ArgumentMatchers.eq("_demographic"),
+                org.mockito.ArgumentMatchers.eq("r"), anyString())).thenReturn(true);
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
@@ -249,6 +254,8 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
                 "CohortBeta", "Synthetic", "M", "1985-05-05", "555-0101", "9000000002",
                 "icd9", "401", "2026-02-01", "2026-08-06", "A");
 
+        cohortA.setDemographicNo(41);
+        cohortB.setDemographicNo(42);
         // Tab 1 runs Cohort A
         addRequestParameter("method", "patientRegistedAll");
         addRequestParameter("provider_no", TEST_PROVIDER);
@@ -474,8 +481,10 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             List<List<String>> asked = new ArrayList<>();
             Answer<List<DxRegistedPTInfo>> cohort = call -> {
                 asked.add(call.getArgument(1));
-                return List.of(new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
-                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A"));
+                var patient = new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
+                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A");
+                patient.setDemographicNo(41);
+                return List.of(patient);
             };
             when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenAnswer(cohort);
             when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenAnswer(cohort);

@@ -187,7 +187,7 @@ public class ProviderLoginCreationService {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
-        targetValidator.inheritSitePrivacy(loggedInInfo, login.getProviderNo());
+        boolean scoped = targetValidator.inheritSitePrivacy(loggedInInfo, login.getProviderNo());
         securityDao.persist(login);
 
         Secuserrole assignment = existingAssignment(login.getProviderNo(), role.getName());
@@ -198,6 +198,7 @@ public class ProviderLoginCreationService {
         }
         assignment.setActiveyn(1);
         secuserroleDao.save(assignment);
+        if (scoped) targetValidator.requireEffectiveSitePrivacy(login.getProviderNo());
 
         Long programId = caseManagementProgramId();
         if (programId != null) {

@@ -147,6 +147,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        lenient().when(securityInfoManager.hasPrivilegeReadOnly(any(), eq("_hrm"), eq("r"), any())).thenReturn(true);
         registerMock(ProviderInboxRoutingDao.class, providerInboxRoutingDao);
         registerMock(QueueDocumentLinkDao.class, queueDocumentLinkDao);
         registerMock(SecObjectNameDao.class, secObjectNameDao);

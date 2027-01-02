@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -99,10 +100,16 @@ class HrmRoutingAndDisplayUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"invalid", " 42a ", "2147483648"})
     void shouldReturnNoReportsWithoutQueryingTheInbox_whenPatientNumberIsInvalid(String patientNumber) {
-        HRMResultsData inbox = new HRMResultsData();
-        assertThat(inbox.populateHRMdocumentsResultsData(mock(LoggedInInfo.class), "999998",
-                null, null, null, patientNumber, "N", null, null, true, 0, 20)).isEmpty();
-        assertThat(inbox.isPageOccupied()).isFalse();
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, null)).thenReturn(true);
+        try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            HRMResultsData inbox = new HRMResultsData();
+            assertThat(inbox.populateHRMdocumentsResultsData(info, "999998",
+                    null, null, null, patientNumber, "N", null, null, true, 0, 20)).isEmpty();
+            assertThat(inbox.isPageOccupied()).isFalse();
+        }
     }
 
     @Test
@@ -113,6 +120,9 @@ class HrmRoutingAndDisplayUnitTest {
         when(versions.inboxVersions("999998", 0)).thenReturn(new HrmVersionService.InboxVersions(Map.of(), Set.of()));
 
         try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
+            var security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilegeReadOnly(info, "_hrm", "r", null)).thenReturn(true);
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
             spring.when(() -> SpringUtils.getBean(HrmVersionService.class)).thenReturn(versions);
 
@@ -120,9 +130,10 @@ class HrmRoutingAndDisplayUnitTest {
                     null, null, null, " 42 ", "N", null, null, true, 0, 20);
 
             verify(routes).findForInbox(org.mockito.ArgumentMatchers.eq("999998"),
-                    org.mockito.ArgumentMatchers.eq(List.of(42)), any(), any(), any(), org.mockito.ArgumentMatchers.eq(2),
+                    org.mockito.ArgumentMatchers.eq(List.of(42)), isNull(), isNull(), isNull(), org.mockito.ArgumentMatchers.eq(2),
                     org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.eq(0),
-                    org.mockito.ArgumentMatchers.eq(20), any(), org.mockito.ArgumentMatchers.eq(Set.of()), any());
+                    org.mockito.ArgumentMatchers.eq(20), isNull(), org.mockito.ArgumentMatchers.eq(Set.of()),
+                    org.mockito.ArgumentMatchers.eq(List.of()));
         }
     }
 
@@ -136,6 +147,9 @@ class HrmRoutingAndDisplayUnitTest {
 
         try (MockedStatic<SpringUtils> spring = Mockito.mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
+            var security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilegeReadOnly(info, "_hrm", "r", null)).thenReturn(true);
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
 
             assertThatThrownBy(() -> new HRMResultsData().populateHRMdocumentsResultsData(info, "999998",
@@ -340,6 +354,7 @@ class HrmRoutingAndDisplayUnitTest {
         when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, null)).thenReturn(true);
         when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, null)).thenReturn(true);
         when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.hasPrivilegeReadOnly(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(info, 4242)).thenReturn(true);
@@ -442,6 +457,7 @@ class HrmRoutingAndDisplayUnitTest {
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(sec.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
+        when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, null)).thenReturn(true);
         when(sec.hasPrivilegeReadOnly(info, "_hrm", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.hasPrivilegeReadOnly(info, "_demographic", SecurityInfoManager.READ, "4242")).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(info, 4242)).thenReturn(true);

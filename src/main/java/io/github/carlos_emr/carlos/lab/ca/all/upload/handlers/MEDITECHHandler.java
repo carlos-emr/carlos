@@ -37,8 +37,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -47,9 +45,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 
@@ -59,7 +54,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MEDITECHHandler implements MessageHandler {
 
-    private static Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final int MAX_BATCH_BYTES = 20 * 1024 * 1024;
+    private static final int MAX_REPORTS = 1_000;
+    private static final int MAX_ENVELOPE_DEPTH = 64;
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
@@ -124,22 +122,55 @@ public class MEDITECHHandler implements MessageHandler {
 
     private List<String> parseXml(String hl7Body) throws ParserConfigurationException, SAXException, IOException {
 
-        DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
-        DocumentBuilder builder = factory.newDocumentBuilder();
-        Document doc = builder.parse(new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)));
-        NodeList messages = doc.getElementsByTagName("message");
-        // Older envelopes use an unnamed collection of payload elements.
-        if (messages.getLength() == 0) messages = doc.getDocumentElement().getChildNodes();
-        List<String> reports = new ArrayList<>();
-        for (int i = 0; i < messages.getLength(); i++) {
-            Node node = messages.item(i);
-            if (node.getNodeType() != Node.ELEMENT_NODE) continue;
-            String report = node.getTextContent().strip();
+        ReportCollector collector = new ReportCollector();
+        XmlUtils.createSecureSAXParserFactory().newSAXParser().parse(
+                new org.xml.sax.InputSource(new java.io.StringReader(hl7Body)), collector);
+        if (collector.reports.isEmpty()) throw new SAXException("Missing MEDITECH report");
+        return collector.reports;
+    }
+
+    /** Collect message elements or, for legacy envelopes, their unnamed top-level payloads.
+     * The caller routes only after the entire bounded batch has been accepted. */
+    private static final class ReportCollector extends org.xml.sax.helpers.DefaultHandler {
+        private final List<String> reports = new ArrayList<>();
+        private final StringBuilder text = new StringBuilder();
+        private int depth;
+        private int payloadDepth;
+        private boolean named;
+
+        @Override
+        public void startElement(String uri, String local, String name, org.xml.sax.Attributes attributes)
+                throws SAXException {
+            if (++depth > MAX_ENVELOPE_DEPTH) throw new SAXException("MEDITECH envelope too deep");
+            if ("message".equals(name) || "message".equals(local)) {
+                if (named && payloadDepth != 0) throw new SAXException("Nested MEDITECH message");
+                if (!named) {
+                    reports.clear();
+                    named = true;
+                }
+            } else if (named || depth != 2) {
+                return;
+            }
+            if (reports.size() >= MAX_REPORTS) throw new SAXException("Too many MEDITECH reports");
+            payloadDepth = depth;
+            text.setLength(0);
+        }
+
+        @Override
+        public void characters(char[] characters, int start, int length) throws SAXException {
+            if (payloadDepth == 0) return;
+            if (length > MAX_BATCH_BYTES - text.length()) throw new SAXException("MEDITECH report too large");
+            text.append(characters, start, length);
+        }
+
+        @Override
+        public void endElement(String uri, String local, String name) throws SAXException {
+            if (depth-- != payloadDepth) return;
+            String report = text.toString().strip();
             if (report.isEmpty()) throw new SAXException("Empty MEDITECH report");
             reports.add(report);
+            payloadDepth = 0;
         }
-        if (reports.isEmpty()) throw new SAXException("Missing MEDITECH report");
-        return reports;
     }
 
     private List<String> parseText(String hl7Body) {
@@ -152,7 +183,9 @@ public class MEDITECHHandler implements MessageHandler {
 
     private String getString(InputStream is) throws IOException {
         try (is) {
-            return LabFileText.decode(is.readAllBytes());
+            byte[] bytes = is.readNBytes(MAX_BATCH_BYTES + 1);
+            if (bytes.length > MAX_BATCH_BYTES) throw new IOException("MEDITECH batch too large");
+            return LabFileText.decode(bytes);
         }
     }
     

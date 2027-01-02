@@ -147,7 +147,11 @@ public class DocumentUndelete2Action extends ActionSupport {
         for (int i = 0; i < s.length(); i++) {
             if (!Character.isDigit(s.charAt(i))) return false;
         }
-        return true;
+        try {
+            return Integer.parseInt(s) > 0;
+        } catch (NumberFormatException outOfRange) {
+            return false;
+        }
     }
 
     public String getUndelDocumentNo() { return undelDocumentNo; }

@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -49,6 +50,7 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private TestDocumentUndelete2Action action;
+    private PatientLabRoutingDao patientRoutes;
 
     /** Subclass that overrides EDocUtil seams. */
     static class TestDocumentUndelete2Action extends DocumentUndelete2Action {
@@ -75,7 +77,7 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         createAndRegisterMock(CtlDocumentDao.class);
-        createAndRegisterMock(PatientLabRoutingDao.class);
+        patientRoutes = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         var documents = createAndRegisterMock(DocumentDao.class);
         when(documents.find(anyInt())).thenReturn(new Document());
@@ -122,10 +124,28 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
         assertThat(action.undeleted).isEmpty();
     }
 
+    private void routeDocumentToPatient() {
+        PatientLabRouting route = new PatientLabRouting();
+        route.setDemographicNo(17);
+        when(patientRoutes.findByLabNoAndLabType(42, "DOC")).thenReturn(List.of(route));
+    }
+
+    @Test
+    void shouldRefuseRestore_whenAdminCannotAccessLinkedPatient() {
+        grantAdmin(true);
+        routeDocumentToPatient();
+        action.setUndelDocumentNo("42");
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 17);
+        assertThat(action.undeleted).isEmpty();
+    }
+
     @Test
     @DisplayName("should allow an admin to restore a document within scope")
     void shouldAllowAdmin_toUndeleteAccessibleDocument() throws Exception {
         grantAdmin(true);
+        routeDocumentToPatient();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 17)).thenReturn(true);
         grantEdocWrite(false);
         action.setUndelDocumentNo("42");
         action.execute();
@@ -188,11 +208,11 @@ class DocumentUndelete2ActionTest extends CarlosUnitTestBase {
         assertThat(action.undeleted).isEmpty();
     }
 
-    @Test
-    @DisplayName("should reject non-numeric undelDocumentNo with 400")
-    void shouldReject_whenDocNoNotNumeric() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"junk", "0", "2147483648"})
+    void shouldRejectInvalidDocumentNumber(String number) throws Exception {
         grantAdmin(true);
-        action.setUndelDocumentNo("junk");
+        action.setUndelDocumentNo(number);
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }

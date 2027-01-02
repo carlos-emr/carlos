@@ -305,6 +305,19 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
         assertThat(new ArrayList<Object>((List<?>) result.get(0))).containsExactly("11");
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldBindAStablePatientOrderingForRandomSamples() {
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
+        RptDemographicReport2Form frm = form();
+        frm.setOrderBy("Random");
+        frm.setResultNum("5");
+        new RptDemographicQuery2Builder().buildQuery(mock(LoggedInInfo.class), frm, null);
+
+        assertThat(capturedSql()).contains("crc32(concat(:sampleSeed, '-', d.demographic_no))")
+                .contains("limit :pageSize offset :pageOffset").doesNotContain("rand()");
+        assertThat(capturedParams()).containsKey("sampleSeed");
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("builders")
     @DisplayName("should bound database reads when the report has a result limit")

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONProcDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONProc;
@@ -127,8 +128,12 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("isNewONbilling", "")).thenReturn("false");
 
-        try (var singleton = mockStatic(CarlosProperties.class)) {
+        try (var singleton = mockStatic(CarlosProperties.class);
+             var spring = mockStatic(SpringUtils.class)) {
             singleton.when(CarlosProperties::getInstance).thenReturn(properties);
+            spring.when(() -> SpringUtils.getBean(BillingONCHeader1Dao.class)).thenReturn(headerDao);
+            var access = mock(BillingCorrectionAccessService.class);
+            spring.when(() -> SpringUtils.getBean(BillingCorrectionAccessService.class)).thenReturn(access);
             assertThat(BillingDeleteWithBillNo2Action.deleteBillingByBillNo(request, user, security, billingDao, service))
                     .isEqualTo(ActionSupport.SUCCESS);
         }

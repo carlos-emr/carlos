@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import java.util.ArrayList;
@@ -501,13 +502,15 @@ public class UserAdminTargetValidator {
             }
             formerRole = current.getRoleName();
         }
-        inheritSitePrivacy(actor, providerNo);
-        return save.apply(formerRole);
+        boolean scoped = inheritSitePrivacy(actor, providerNo);
+        String result = save.apply(formerRole);
+        if (scoped) requireEffectiveSitePrivacy(providerNo);
+        return result;
     }
 
     /** Pin site privacy independently of role changes inside the staff write transaction. */
-    void inheritSitePrivacy(LoggedInInfo actor, String providerNo) {
-        if (!isSiteScoped(actor)) return;
+    boolean inheritSitePrivacy(LoggedInInfo actor, String providerNo) {
+        if (!isSiteScoped(actor)) return false;
         String principal = asciiLower(providerNo.trim());
         for (SecRole role : secRoleDao.findAllOrderByRole()) {
             if (role != null && role.getName() != null && principal.equals(asciiLower(role.getName().trim()))) {
@@ -521,7 +524,7 @@ public class UserAdminTargetValidator {
                     existing.getPrivilege(), existing.getPriority());
             if (!OscarRoleObjectPrivilege.evaluateRows(List.of(row), SITE_ACCESS_PRIVACY,
                     providerNo, List.of(), false, "r")) throw new SecurityException(OUT_OF_SCOPE);
-            return;
+            return true;
         }
         SecObjPrivilege privacy = new SecObjPrivilege();
         privacy.setId(id);
@@ -529,6 +532,22 @@ public class UserAdminTargetValidator {
         privacy.setPriority(1);
         privacy.setProviderNo(actor.getLoggedInProviderNo());
         secObjPrivilegeDao.persist(privacy);
+        return true;
+    }
+
+    /** Evaluate the saved roles before commit. A higher priority role may override the direct grant. */
+    void requireEffectiveSitePrivacy(String providerNo) {
+        try (var ignored = DaoCacheSupport.bypassAuthorizationCaches()) {
+            List<String> roles = secUserRoleDao.getUserRoles(providerNo).stream()
+                    .map(SecUserRole::getRoleName).toList();
+            var rows = secObjPrivilegeDao.findByObjectNames(List.of(SITE_ACCESS_PRIVACY)).stream()
+                    .map(row -> new OscarRoleObjectPrivilege.PrivilegeRow(row.getId().getObjectName(),
+                            row.getId().getRoleUserGroup(), row.getPrivilege(), row.getPriority()))
+                    .toList();
+            if (!OscarRoleObjectPrivilege.evaluateRows(rows, SITE_ACCESS_PRIVACY, providerNo, roles, false, "r")) {
+                throw new SecurityException(OUT_OF_SCOPE);
+            }
+        }
     }
 
     /**
