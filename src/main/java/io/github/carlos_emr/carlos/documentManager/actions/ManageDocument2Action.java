@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import org.springframework.web.context.WebApplicationContext;
@@ -240,7 +241,7 @@ public class ManageDocument2Action extends ActionSupport {
      * "method" request parameter using the static {@code ACTIONS} map. Falls back to
      * {@link #documentUpdate()} if no method is specified and document parameters are present.
      *
-     * @return String the Struts2 result name, or "error" if no valid handler is found
+     * @return String the Struts2 result name, or NONE after rejecting an incomplete request
      */
     public String execute() {
         String method = request.getParameter("method");
@@ -279,6 +280,18 @@ public class ManageDocument2Action extends ActionSupport {
             if (documentId != null || documentDescription != null) {
                 return documentUpdate();
             }
+
+            LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (info == null || !securityInfoManager.hasPrivilege(info, "_edoc", "r", null)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
+            try {
+                ScreenInput.badRequest(response, "Choose a document operation (method).");
+            } catch (IOException failure) {
+                log.warn("Could not write document request refusal", failure);
+            }
+            return NONE;
         }
 
         log.error("No valid method found and insufficient parameters for documentUpdate. Method: {}", LogSafe.sanitize(method)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs // NOSONAR javasecurity:S5145 — sanitized with LogSafe

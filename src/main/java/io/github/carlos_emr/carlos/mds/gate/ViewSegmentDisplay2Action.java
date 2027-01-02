@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -20,6 +22,7 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -44,7 +47,7 @@ public final class ViewSegmentDisplay2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
-    public String execute() {
+    public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -55,7 +58,7 @@ public final class ViewSegmentDisplay2Action extends ActionSupport {
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);
         if (labNo == null) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            ScreenInput.badRequest(ServletActionContext.getResponse(), "A valid lab segmentID is required.");
             return NONE;
         }
         PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);

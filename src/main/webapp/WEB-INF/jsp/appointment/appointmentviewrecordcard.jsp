@@ -28,6 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -39,6 +40,11 @@
 </security:oscarSec>
 <%
     if (!authed2) {
+        return;
+    }
+    Integer appointmentNo = ScreenInput.positiveId(request.getParameter("appointment_no"));
+    if (appointmentNo == null) {
+        ScreenInput.badRequest(response, out, "A positive appointment_no is required.");
         return;
     }
 %>
@@ -86,7 +92,6 @@
             <%
                 UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
 
-                String strAppointmentNo = request.getParameter("appointment_no");
                 SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy-MM-dd");
                 SimpleDateFormat timeFormatter = new SimpleDateFormat("hh:mm aaa");
 
@@ -95,8 +100,12 @@
                 SimpleDateFormat timeFormatter2 = new SimpleDateFormat("h:mm aaa");
 
                 OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-                Appointment appt = appointmentDao.find(Integer.parseInt(strAppointmentNo));
+                Appointment appt = appointmentDao.find(appointmentNo.intValue());
 
+                if (appt == null) {
+                    ScreenInput.badRequest(response, out, "Select an existing appointment.");
+                    return;
+                }
                 ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
                 //get clinic info for address

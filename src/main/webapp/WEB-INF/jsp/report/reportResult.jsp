@@ -19,6 +19,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%
@@ -36,6 +37,11 @@
 %>
 
 <%
+    String reportId = request.getParameter("id");
+    if (ScreenInput.positiveId(reportId) == null) {
+        ScreenInput.badRequest(response, out, "A positive report id is required.");
+        return;
+    }
     if (request.getParameter("submit") != null && request.getParameter("submit").equals("Report in CSV")) {
         if (true) {
             out.clearBuffer();
@@ -60,9 +66,12 @@
     String VALUE = "value_";
     String DATE_FORMAT = "dateFormat_";
     String SAVE_AS = "default";
-    String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
 // get form name
     String reportName = (new RptReportItem()).getReportName(reportId);
+    if (reportName == null) {
+        ScreenInput.badRequest(response, out, "Select an existing report.");
+        return;
+    }
     ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
 
     // Security note (CodeQL java/Sqli #6469 false positive):

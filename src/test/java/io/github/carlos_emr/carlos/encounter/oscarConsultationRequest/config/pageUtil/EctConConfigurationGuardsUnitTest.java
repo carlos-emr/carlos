@@ -349,4 +349,35 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             assertThat(postAction.execute()).isEqualTo(ActionSupport.SUCCESS);
         }
     }
+
+    @Test
+    void shouldRefuseMissingSelectionBeforeLookup_whenOpeningEditors() throws Exception {
+        request.setMethod("GET");
+        for (var editor : List.of(new EctConEditDepartments2Action(), new EctConEditInstitutions2Action(),
+                new EctConEditSpecialists2Action())) {
+            response.reset();
+            assertThat(editor.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+        assertNoStoredDataAccess();
+    }
+
+    @Test
+    void shouldReturnNotFound_whenSelectedRecordNoLongerExists() throws Exception {
+        request.setMethod("GET");
+        var department = new EctConEditDepartments2Action();
+        department.setId("41");
+        var institution = new EctConEditInstitutions2Action();
+        institution.setId("42");
+        var specialist = new EctConEditSpecialists2Action();
+        specialist.setSpecId("43");
+        for (var editor : List.of(department, institution, specialist)) {
+            response.reset();
+            assertThat(editor.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(404);
+        }
+        verify(departments).find(41);
+        verify(institutions).find(42);
+        verify(specialists).find(43);
+    }
 }

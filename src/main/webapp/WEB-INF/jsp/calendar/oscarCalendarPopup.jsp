@@ -27,6 +27,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -41,10 +42,23 @@
 <%
     //to prepare calendar display
     String type = request.getParameter("type");
-    int year = Integer.parseInt(request.getParameter("year"));
-    int month = Integer.parseInt(request.getParameter("month"));
-    //int day = now.get(Calendar.DATE);
-    int delta = request.getParameter("delta") == null ? 0 : Integer.parseInt(request.getParameter("delta")); //add or minus month
+    if (type == null || type.isBlank()) {
+        ScreenInput.badRequest(response, out, "A calendar type is required.");
+        return;
+    }
+    int year, month, delta;
+    try {
+        year = Integer.parseInt(request.getParameter("year"));
+        month = Integer.parseInt(request.getParameter("month"));
+        delta = request.getParameter("delta") == null ? 0 : Integer.parseInt(request.getParameter("delta"));
+    } catch (NumberFormatException invalid) {
+        ScreenInput.badRequest(response, out, "Supply a numeric year and month and, optionally, a numeric delta.");
+        return;
+    }
+    if (month < 1 || month > 12) {
+        ScreenInput.badRequest(response, out, "Calendar month must be between 1 and 12.");
+        return;
+    }
     GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
     String openerForm = request.getParameter("openerForm");
     String openerElement = request.getParameter("openerElement");

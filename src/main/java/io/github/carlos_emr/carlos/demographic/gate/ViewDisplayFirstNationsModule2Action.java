@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.ScreenInput;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -39,8 +40,15 @@ public final class ViewDisplayFirstNationsModule2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter("demo"),
-                "_demographic", "r");
+        String patient = request.getParameter("demo");
+        if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+            if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            ScreenInput.badRequest(ServletActionContext.getResponse(), "A valid demo patient number is required.");
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_demographic", "r");
         return SUCCESS;
     }
 }

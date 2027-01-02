@@ -39,6 +39,7 @@
     @since 2026-10-14 (issue-heading reset behavior)
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -76,6 +77,10 @@
 <%
     long startTime = System.currentTimeMillis();
     NavBarDisplayDAO dao = (NavBarDisplayDAO) request.getAttribute("DAO");
+    if (dao == null) {
+        ScreenInput.badRequest(response, out, "Open the navigation panel from the chart.");
+        return;
+    }
     int maxColumnHeight = 40;  //break into columns after maxColumnHeight items reached
     int menuWidth = 125;
 

@@ -30,6 +30,7 @@
 --%>
 
 
+<%@ page import="io.github.carlos_emr.carlos.utility.ScreenInput" %>
 <%@ page
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -62,23 +63,24 @@
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
           rightmargin="0">
     <%
-        int left = Integer.parseInt(request.getParameter("left"));
-        int top = Integer.parseInt(request.getParameter("top"));
-        int height = Integer.parseInt(request.getParameter("height"));
-        int gap = Integer.parseInt(request.getParameter("gap"));
-        int b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0;
-        if (request.getParameter("label1checkbox") != null && request.getParameter("label1checkbox").compareTo("checked") == 0)
-            b1 = Integer.parseInt(request.getParameter("label1no"));
-        if (request.getParameter("label2checkbox") != null && request.getParameter("label2checkbox").compareTo("checked") == 0)
-            b2 = Integer.parseInt(request.getParameter("label2no"));
-        if (request.getParameter("label3checkbox") != null && request.getParameter("label3checkbox").compareTo("checked") == 0)
-            b3 = Integer.parseInt(request.getParameter("label3no"));
-        if (request.getParameter("label4checkbox") != null && request.getParameter("label4checkbox").compareTo("checked") == 0)
-            b4 = Integer.parseInt(request.getParameter("label4no"));
-        if (request.getParameter("label5checkbox") != null && request.getParameter("label5checkbox").compareTo("checked") == 0)
-            b5 = Integer.parseInt(request.getParameter("label5no"));
+        int left, top, height, gap;
+        int[] copies = new int[5];
+        try {
+            left = Integer.parseInt(request.getParameter("left"));
+            top = Integer.parseInt(request.getParameter("top"));
+            height = Integer.parseInt(request.getParameter("height"));
+            gap = Integer.parseInt(request.getParameter("gap"));
+            for (int label = 1; label <= copies.length; label++) {
+                if ("checked".equals(request.getParameter("label" + label + "checkbox"))) {
+                    copies[label - 1] = Integer.parseInt(request.getParameter("label" + label + "no"));
+                }
+            }
+        } catch (NumberFormatException invalid) {
+            ScreenInput.badRequest(response, out, "Supply numeric left, top, height, gap and selected label counts.");
+            return;
+        }
 
-        for (int i = 0; i < b1; i++) {
+        for (int i = 0; i < copies[0]; i++) {
     %>
     <div class="label-block"
          STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+i*(height+gap)%>px; width:400px; height:100px;">
@@ -101,11 +103,11 @@
 
     <%
         }
-        for (int i = 0; i < b2; i++) {
+        for (int i = 0; i < copies[1]; i++) {
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+b1*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+copies[0]*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono" size="2"><b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
@@ -123,11 +125,11 @@
     </div>
     <%
         }
-        for (int i = 0; i < b3; i++) {
+        for (int i = 0; i < copies[2]; i++) {
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(copies[0]+copies[1])*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono" size="2"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
@@ -140,11 +142,11 @@
     </div>
     <%
         }
-        for (int i = 0; i < b4; i++) {
+        for (int i = 0; i < copies[3]; i++) {
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(copies[0]+copies[1]+copies[2])*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono"
@@ -157,10 +159,10 @@
     </div>
     <%
         }
-        for (int i = 0; i < b5; i++) {
+        for (int i = 0; i < copies[4]; i++) {
     %>
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3+b4)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(copies[0]+copies[1]+copies[2]+copies[3])*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono"
