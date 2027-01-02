@@ -213,7 +213,8 @@ final class ImpliedPartResolver {
         List<StepDraft.TimedDose> doses = steps.stream().flatMap(step -> step.doses.stream()).toList();
         Site firstNamed = doses.stream().map(dose -> dose.site).filter(Objects::nonNull).findFirst().orElse(null);
         boolean contradicted = excluded.stream().anyMatch(place -> doses.stream()
-                .anyMatch(dose -> dose.site != null && isExcluded(dose.site.side(), place.side())));
+                .anyMatch(dose -> dose.site != null && dose.site.organ() == place.organ()
+                        && isExcluded(dose.site.side(), place.side())));
         // "1 drop BID. Do not use in the left eye." leaves one eye, so the count is that of a dose without a place.
         if (contradicted) {
             doubts.accept(SigDoubt.SITES_DIFFER);

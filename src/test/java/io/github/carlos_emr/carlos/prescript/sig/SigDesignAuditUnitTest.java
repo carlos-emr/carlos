@@ -30,7 +30,7 @@ class SigDesignAuditUnitTest {
         assertThat(audit.keySet()).containsAll(review.keySet());
         Set<String> additional = new HashSet<>(audit.keySet());
         additional.removeAll(review.keySet());
-        assertThat(additional).hasSize(47);
+        assertThat(additional).hasSize(53);
         audit.forEach((id, cells) -> {
             String[] input = review.getOrDefault(id, cells);
             String text = input[1].strip();

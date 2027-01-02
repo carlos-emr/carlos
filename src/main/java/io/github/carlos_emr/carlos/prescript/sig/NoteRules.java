@@ -50,6 +50,8 @@ final class NoteRules {
     private static final Set<String> PURPOSE_WORDS = Set.of("increase", "decrease", "reduce", "adjust");
     private static final Set<String> PROHIBITION_WORDS = Set.of("do", "don't", "dont", "never", "avoid", "no", "not",
             "cannot", "can't", "without");
+    private static final Set<String> SITE_EXCLUSIONS = Set.of("skip", "omit", "exclude", "excluding", "except",
+            "avoid", "éviter", "évitez", "eviter", "evitez");
     private static final Set<String> CONDITION_WORDS = Set.of("if", "unless", "when", "should", "while");
 
     static final Spec PURPOSE_SPEC = PhraseRuleTable.specWords("NoteRules.purpose", NoteRules::purpose, PURPOSE_WORDS);
@@ -78,6 +80,7 @@ final class NoteRules {
     static final Spec CHANGE_INSIDE_NOTE_SPEC = PhraseRuleTable.specAny("NoteRules.changeInsideNote",
             NoteRules::changeInsideNote);
     static final Spec EXCLUDED_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.excludedSite", NoteRules::excludedSite);
+    static final Spec DIRECT_SITE_EXCLUSION_SPEC = EXCLUDED_SITE_SPEC.onlyWords(SITE_EXCLUSIONS);
     static final Spec LATE_SITE_SPEC = PhraseRuleTable.specAny("NoteRules.lateSite", NoteRules::lateSite);
     static final Spec LATE_LENGTH_SPEC = PhraseRuleTable.specWords("NoteRules.lateLength",
             NoteRules::lateLength, "x", "for");
@@ -180,14 +183,22 @@ final class NoteRules {
         return i + 1;
     }
 
-    /** {@code not in the left eye}. */
+    /** {@code not in the left eye}, {@code omit left eye}, {@code sauf l’œil gauche}. */
     static int excludedSite(SigPhraseScan scan, int i) {
-        PhraseMatch<Site> site = scan.hasStarted() && scan.isNegated() && scan.conditions.isDenied(i)
-                ? scan.sites.site(i) : null;
+        PhraseMatch<Site> site;
+        if (scan.tokens.in(i, SITE_EXCLUSIONS) && !scan.isInName()) {
+            site = scan.sites.site(i + 1);
+            if (site == null || !site.phrase().isDropOrSpraySite()) {
+                return NOT_MINE;
+            }
+        } else {
+            site = scan.hasStarted() && scan.isNegated() && scan.conditions.isDenied(i)
+                    ? scan.sites.site(i) : null;
+        }
         if (site == null || !site.phrase().side().isCertain() && !site.phrase().side().isPair()) {
             return NOT_MINE;
         }
-        scan.add(new SigPhrase.ExcludedSite(site.phrase()));
+        scan.add(new SigPhrase.ExcludedSite(site.phrase(), scan.tokens.span(i, site.next())));
         return site.next();
     }
 

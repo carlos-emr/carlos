@@ -121,8 +121,8 @@ final class SupplyParser {
     /** Consume both denominators here so neither becomes a site or schedule of the prescribed dose. */
     private PhraseMatch<SigPhrase.Maximum> scopedMaximum(int start, int next, ExactAmount amount, DoseUnit unit,
                                                          boolean daily) {
-        Site.Organ site = siteAt(next);
-        int at = site == null ? next : next + 2;
+        SiteLimit site = siteAt(next);
+        int at = site == null ? next : site.next();
         boolean phase = phaseAt(at);
         PhraseMatch<SigPhrase.Maximum> window = phase
                 ? new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, 0), at + 2)
@@ -131,26 +131,35 @@ final class SupplyParser {
         if (site == null) {
             site = siteAt(end);
             if (site != null) {
-                end += 2;
+                end = site.next();
             }
         }
         if (site == null && !phase) {
             return window;
         }
         SigPhrase.Maximum max = window.phrase();
-        var scope = new SigPhrase.Maximum.Scope(site, phase, tokens.span(start, end));
+        var scope = new SigPhrase.Maximum.Scope(site == null ? null : site.organ(), phase, tokens.span(start, end));
         return new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, max.days(), max.perCourse(),
                 max.rolling24Hours(), scope), end);
     }
 
-    private Site.Organ siteAt(int at) {
-        if (!tokens.is(at, "per", "each", "/")) {
+    private record SiteLimit(Site.Organ organ, int next) {
+    }
+
+    boolean sitePreposition(int at) {
+        return tokens.is(at, "in", "into", "to", "for", "at", "on", "inside");
+    }
+
+    /** Only an explicit denominator such as “per eye” or “dans chaque œil” allocates a limit to each site. */
+    private SiteLimit siteAt(int at) {
+        int denominator = sitePreposition(at) && tokens.is(at + 1, "each") ? at + 1 : at;
+        if (!tokens.is(denominator, "per", "each", "/")) {
             return null;
         }
-        return switch (tokens.at(at + 1).word()) {
-            case "eye" -> Site.Organ.EYE;
-            case "ear" -> Site.Organ.EAR;
-            case "nostril" -> Site.Organ.NOSTRIL;
+        return switch (tokens.at(denominator + 1).word()) {
+            case "eye" -> new SiteLimit(Site.Organ.EYE, denominator + 2);
+            case "ear" -> new SiteLimit(Site.Organ.EAR, denominator + 2);
+            case "nostril" -> new SiteLimit(Site.Organ.NOSTRIL, denominator + 2);
             default -> null;
         };
     }

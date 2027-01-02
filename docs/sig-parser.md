@@ -171,6 +171,9 @@ A calendar day ends at midnight. A rolling 24-hour limit includes doses from the
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |
 | 1 drop in the right eye BID x 7 days | eye drops | 14 | one eye |
+| 1 drop per eye BID x 1 day. Maximum 2 drops in each eye per day | eye drops | 4 | each eye receives two drops |
+| 1 drop per eye BID x 1 day. Maximum 2 drops per day | eye drops | none | the shared limit conflicts with the four scheduled drops |
+| 1 drop per eye BID x 1 day. Exclude left eye | eye drops | none | the prescribed sites conflict |
 | 1 drop in both eyes BID x 7 days | eye drops | 28 | one drop in each eye |
 | 1 drop OU BID x 7 days | eye drops | 28 | `OU` is both eyes |
 | 2 drops split between both eyes BID x 7 days | eye drops | 28 | a shared amount, counted once |
