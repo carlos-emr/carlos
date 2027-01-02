@@ -652,6 +652,9 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         }
 
         DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
+        if (demographicNo == null || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("Attachment patient access denied");
+        }
         documentAttach.attachToEForm(attachments, documentType, providerNo, fdid);
     }
 

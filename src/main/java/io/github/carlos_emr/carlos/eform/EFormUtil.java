@@ -967,7 +967,7 @@ public class EFormUtil {
     }
 
     public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
-        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, false);
+        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, true);
     }
 
     /**
@@ -1046,7 +1046,7 @@ public class EFormUtil {
                 String resolved = binder.bind(template, true);
                 if (StringUtils.isBlank(resolved)) continue;
 
-                saveCMNote(eForm, fdid, programNo, code[i], resolved);
+                saveCMNote(loggedInInfo, eForm, fdid, programNo, code[i], resolved);
             }
         }
 
@@ -1834,10 +1834,10 @@ public class EFormUtil {
         return document.outerHtml();
     }
 
-    private static void saveCMNote(EForm eForm, String fdid, String programNo, String code, String note) {
+    private static void saveCMNote(LoggedInInfo login, EForm eForm, String fdid, String programNo, String code, String note) {
         if (StringUtils.isBlank(note)) return;
 
-        CaseManagementNote cNote = createCMNote(eForm.getDemographicNo(), eForm.getProviderNo(), programNo, note);
+        CaseManagementNote cNote = createCMNote(login, eForm.getDemographicNo(), login.getLoggedInProviderNo(), programNo, note);
         if (!StringUtils.isBlank(code)) {
             Set<CaseManagementIssue> scmi = createCMIssue(eForm.getDemographicNo(), code);
             cNote.setIssues(scmi);
@@ -1847,22 +1847,21 @@ public class EFormUtil {
         cmDao().save(cmLink);
     }
 
-    private static CaseManagementNote createCMNote(String demographicNo, String providerNo, String programNo, String note) {
+    private static CaseManagementNote createCMNote(LoggedInInfo login, String demographicNo, String providerNo, String programNo, String note) {
         CaseManagementNote cmNote = new CaseManagementNote();
         cmNote.setUpdate_date(new Date());
         cmNote.setObservation_date(new Date());
         cmNote.setDemographic_no(demographicNo);
         cmNote.setProviderNo(providerNo);
-        cmNote.setSigning_provider_no(providerNo);
-        cmNote.setSigned(true);
+        var roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(SpringUtils.getBean(SecurityInfoManager.class), login);
+        String reporter = roles.stream().filter("doctor"::equalsIgnoreCase).findFirst()
+                .orElse(roles.isEmpty() ? null : roles.getFirst());
+        SecRole role = reporter == null ? null : SpringUtils.getBean(SecRoleDao.class).findByName(reporter);
+        boolean signed = role != null && "doctor".equalsIgnoreCase(role.getName());
+        cmNote.setSigning_provider_no(signed ? providerNo : "");
+        cmNote.setSigned(signed);
         cmNote.setHistory("");
-
-        SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
-        SecRole doctorRole = secRoleDao.findByName("doctor");
-        // A clinic can rename or remove the role. The note is still filed, without a role.
-        cmNote.setReporter_caisi_role(
-                doctorRole == null || doctorRole.getId() == null ? "0" : doctorRole.getId().toString());
-
+        cmNote.setReporter_caisi_role(role == null || role.getId() == null ? "0" : role.getId().toString());
         cmNote.setReporter_program_team("0");
         cmNote.setProgram_no(programNo);
         cmNote.setUuid(UUID.randomUUID().toString());

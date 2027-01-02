@@ -174,10 +174,15 @@ public final class BillingUpdateBilling2Action
         // The receipt posts no provider. Change the payee only when one is sent, so updating an
         // invoice's recipient or note never blanks it (issue #4717).
         String payee = request.getParameter("billingProvider");
+        if (StringUtils.isNotBlank(payee) && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
+            throw new SecurityException("Billing administration required to change payee");
+        }
         for (Integer number : numbers) {
             if (StringUtils.isNotBlank(payee)) {
                 // Managed rows: BillingmasterDAO.update commits by itself and could not be rolled back here.
                 SpringUtils.getBean(BillingmasterDAO.class).lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
+                io.github.carlos_emr.carlos.log.LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), "update",
+                        "billing", number.toString(), request.getRemoteAddr(), patient.toString(), "Changed payee");
             }
             msprec.saveOrUpdateBillRecipient(recipientOf(number));
         }

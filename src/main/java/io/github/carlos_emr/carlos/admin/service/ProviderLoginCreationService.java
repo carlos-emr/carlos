@@ -187,6 +187,7 @@ public class ProviderLoginCreationService {
             throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
 
+        targetValidator.inheritSitePrivacy(loggedInInfo, login.getProviderNo());
         securityDao.persist(login);
 
         Secuserrole assignment = existingAssignment(login.getProviderNo(), role.getName());

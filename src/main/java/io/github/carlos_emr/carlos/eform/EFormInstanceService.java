@@ -643,6 +643,11 @@ public class EFormInstanceService {
         return saved;
     }
 
+    /** Apply the same module checks to chart entries filed by the browser. */
+    public void requireBrowserChartAccess(LoggedInInfo caller, String template, String patient) {
+        requireChartAccess(caller, template, patient, null);
+    }
+
     private void requireChartAccess(LoggedInInfo caller, String template, String patient,
                                     Set<String> grantedChartWriteScopes) {
         if (StringUtils.isBlank(template)) return;

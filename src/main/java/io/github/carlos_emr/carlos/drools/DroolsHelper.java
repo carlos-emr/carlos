@@ -334,6 +334,7 @@ public final class DroolsHelper {
             String drl = null;
 
             // Priority 1: Try loading from the external MEASUREMENT_DS_DIRECTORY
+            PathValidationUtils.validatePathComponent(drlFilename, "measurement resource");
             String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_DIRECTORY");
 
             if (measurementDirPath != null) {

@@ -56,8 +56,8 @@ if(request.getParameter("demographic_no")!=null){
 	d = request.getParameter("demographic");
 }
 
-DemographicDao demographicDao_header = SpringUtils.getBean(DemographicDao.class);
-Demographic demographic_header=demographicDao_header.getDemographic(d);
+Demographic demographic_header = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class)
+        .getDemographic(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request), Integer.valueOf(d));
 
 DemographicCust demographicCust = null;
 if (demographic_header != null) {

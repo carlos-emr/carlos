@@ -226,6 +226,8 @@ public class ReceivePayment2Action
         if (!String.valueOf(line.getBillingNo()).equals(getBillNo())) {
             return "That billing line does not belong to the invoice.";
         }
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(securityInfoManager,
+                LoggedInInfo.getLoggedInInfoFromSession(request), String.valueOf(bill.getDemographicNo()), "_billing", "w");
         if (!MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype())) {
             return NOT_PRIVATE;
         }

@@ -162,8 +162,13 @@
 
         try {
             ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
-            for (DemographicDao.LabPatientChoice patient : SpringUtils.getBean(DemographicDao.class)
-                    .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2)) {
+            var choices = SpringUtils.getBean(DemographicDao.class)
+                    .findLabPatientChoices(p_searchMode, p_keyword, safeOrderby.substring("order by ".length()), parsedLimit1, parsedLimit2);
+            var readablePatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                    .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                            choices.stream().map(choice -> Integer.valueOf(choice.id())).toList());
+            for (DemographicDao.LabPatientChoice patient : choices) {
+                    if (!readablePatients.contains(Integer.valueOf(patient.id()))) continue;
                     nItems++;
                     int age = 0;
                     String monthStr = patient.month();

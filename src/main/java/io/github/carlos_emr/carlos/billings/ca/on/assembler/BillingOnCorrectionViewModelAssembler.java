@@ -364,6 +364,8 @@ public class BillingOnCorrectionViewModelAssembler {
                     }
                     demoRosterStatus = sdemo.getRosterStatus() == null ? "" : sdemo.getRosterStatus();
                 }
+            } catch (SecurityException denied) {
+                throw denied;
             } catch (RuntimeException e) {
                 // Empty patient context renders without a banner today; surface
                 // a flag so the JSP shows ops "demographic load failed" rather

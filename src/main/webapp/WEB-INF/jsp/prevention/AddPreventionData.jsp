@@ -159,6 +159,11 @@
         String recordUnavailableKey = null;
         try {
             existingPrevention = PreventionData.getPreventionById(id);
+            if (existingPrevention != null && (demographic_no == null
+                    || !demographic_no.equals(existingPrevention.get("demographic_no")))) {
+                response.sendError(403);
+                return;
+            }
             if (existingPrevention == null) {
                 // No record has this id (or the id is not a number). The page used to fail on a
                 // null here; the record may have been removed or replaced by a newer version.

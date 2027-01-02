@@ -135,6 +135,13 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
 
         HttpServletRequest upload = ServletActionContext.getRequest();
         String fileType = getFileType(upload);
+        // Integration handlers mutate non-lab records and cannot be selected by this UI.
+        if (fileType != null && java.util.Set.of("PHS", "PDFDOC", "FHIR_COMMUNICATION_REQUEST")
+                .contains(fileType.trim().toUpperCase(java.util.Locale.ROOT))) {
+            addActionError(ResourceBundle.getBundle("oscarResources", upload.getLocale())
+                    .getString("lab.ca.all.testUploader.unknownOtherLabType"));
+            return INPUT;
+        }
         if (isTypedByHand(upload)) {
             Optional<String> known = findKnownType(fileType);
             if (known.isEmpty()) {

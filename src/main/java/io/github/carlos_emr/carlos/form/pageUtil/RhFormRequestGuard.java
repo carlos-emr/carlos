@@ -36,9 +36,14 @@ final class RhFormRequestGuard {
         }
         String patient = request.getParameter("demographic_no");
         if (patient == null) patient = (String) request.getAttribute("demographic_no");
-        if (patient == null || !patient.matches("[1-9][0-9]*")) {
+        if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
             reject(response, HttpServletResponse.SC_BAD_REQUEST, PATIENT_REQUIRED);
             return null;
+        }
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(security, login, patient, "_form", "w");
+        if (!security.hasPrivilege(login, "_measurement", "w", patient)) {
+            throw new SecurityException("missing required sec object (_measurement)");
         }
         return patient;
     }

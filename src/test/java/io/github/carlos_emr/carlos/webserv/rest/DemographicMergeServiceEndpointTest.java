@@ -79,7 +79,8 @@ class DemographicMergeServiceEndpointTest extends CarlosRestTestBase {
         var security = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+                org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "demographicManager", mockDemographicManager);
         return service;

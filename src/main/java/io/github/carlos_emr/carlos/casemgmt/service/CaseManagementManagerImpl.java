@@ -1429,7 +1429,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         // Get Role - if no ProgramProvider record found, show no issues.
         @SuppressWarnings("unchecked")
-        List ppList = programProviderDao.getProgramProviderByProviderProgramId(providerNo, Long.valueOf(programId));
+        List ppList = programProviderDao.getProgramProviderByProviderProgramId(
+                loggedInInfo.getLoggedInProviderNo(), Long.valueOf(programId));
         if (ppList == null || ppList.isEmpty()) {
             return new ArrayList<CaseManagementNote>();
         }

@@ -508,6 +508,7 @@
 
             if (bEdit) {
                 Appointment appt = appointmentDao.find(Integer.parseInt(request.getParameter("appointment_no")));
+                if (appt != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, appt.getDemographicNo());
                 if (appt != null) {
                     eApptDate = ConversionUtils.toDateString(appt.getAppointmentDate());
                     eStartTime = ConversionUtils.toTimeStringNoSeconds(appt.getStartTime());
@@ -529,6 +530,7 @@
                     ConversionUtils.fromTimeStringNoSeconds(eEndTime));
 
             for (Appointment other : otherAppts) {
+                if (other != null) io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWrite2Action.requirePatient(request, other.getDemographicNo());
                 bOne = false;
                 bTwo = false;
 

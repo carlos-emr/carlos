@@ -70,6 +70,12 @@ public class NoteManager {
     private CaseManagementManager caseManagementManager;
 
     @Autowired
+    private ProgramManager2 programManager2;
+
+    @Autowired
+    private io.github.carlos_emr.carlos.PMmodule.service.ProgramManager programManager;
+
+    @Autowired
     private CaseManagementNoteDAO caseManagementNoteDAO;
 
     @Autowired
@@ -86,7 +92,7 @@ public class NoteManager {
     public List<NoteTo1> getCppNotes(LoggedInInfo loggedInInfo, Integer demographicNo) {
         Collection<CaseManagementNote> notes =
                 caseManagementNoteDAO.findNotesByDemographicAndIssueCode(demographicNo, CppCode.toArray());
-        return convertNoteCollection(loggedInInfo, notes);
+        return visibleCppNotes(loggedInInfo, demographicNo, notes);
     }
 
     /**
@@ -113,7 +119,7 @@ public class NoteManager {
         String[] issueIds = getIssueIds(newCppCodes);
         List<CaseManagementNote> notes =
                 caseManagementNoteDAO.getActiveNotesByDemographic(String.valueOf(demographicNo), issueIds);
-        return convertNoteCollection(loggedInInfo, notes);
+        return visibleCppNotes(loggedInInfo, demographicNo, notes);
     }
 
     /**
@@ -189,6 +195,24 @@ public class NoteManager {
             }
         }
         return resolvedIds.toArray(new String[0]);
+    }
+
+    private List<NoteTo1> visibleCppNotes(LoggedInInfo login, Integer patient, Collection<CaseManagementNote> notes) {
+        if (notes == null || notes.isEmpty()) return List.of();
+        String provider = login.getLoggedInProviderNo();
+        String program = "0";
+        if (io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+            if (!caseManagementManager.isClientInProgramDomain(provider, patient.toString())) return List.of();
+            var current = programManager2.getCurrentProgramInDomain(login, provider);
+            if (current != null && current.getProgramId() != null && current.getProgramId() > 0) {
+                program = current.getProgramId().toString();
+            } else {
+                Integer fallback = programManager.getProgramIdByProgramName(io.github.carlos_emr.CarlosProperties.DEFAULT_PROGRAM_NAME);
+                if (fallback != null && fallback > 0) program = fallback.toString();
+            }
+        }
+        var unlocked = notes.stream().filter(note -> note != null && !note.isLocked()).toList();
+        return convertNoteCollection(login, caseManagementManager.filterNotes(login, provider, unlocked, program));
     }
 
     private List<NoteTo1> convertNoteCollection(LoggedInInfo loggedInInfo, Collection<CaseManagementNote> notes) {

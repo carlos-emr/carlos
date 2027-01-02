@@ -73,6 +73,18 @@ public final class ViewDocumentBrowserRead2Action extends ViewDocumentRead2Actio
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "missing categorykey");
             return NONE;
         }
+        String function = request.getParameter("function");
+        String owner = request.getParameter("functionid");
+        if (function == null) {
+            function = (String) request.getAttribute("function");
+            owner = (String) request.getAttribute("functionid");
+        }
+        if ("demographic".equalsIgnoreCase(function)
+                && (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(owner) == null
+                || !io.github.carlos_emr.carlos.documentManager.DocumentListAccess.mayReadPatient(loggedInInfo, sim, owner))) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
         return SUCCESS;
     }
 }

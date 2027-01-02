@@ -93,7 +93,8 @@ final class EFormPdfHtmlPipeline {
             String effectiveContextPath = EFormRenderLoopbackSupport.resolveEffectiveContextPath(rawContextPath);
 
             // Stage 1: Rich Text Letter whole-document replacement & hardening
-            EFormValue letterValue = findFirstValueByName(values, LETTER_VAR_NAME);
+            String authored = EFormLegacyLayout.templateHtml(eForm.getFid());
+            EFormValue letterValue = isLetterTemplate(authored) ? findFirstValueByName(values, LETTER_VAR_NAME) : null;
             if (letterValue != null) {
                 String letterHtml = EFormRichTextLetterSanitizer.buildLetterDocument(
                         letterValue.getVarValue(), effectiveContextPath);
@@ -107,7 +108,7 @@ final class EFormPdfHtmlPipeline {
             }
             // Reuse the same blank row for field layout and input asset matching. A replacement
             // letter is a standalone document, independent of the editor template.
-            String template = letterValue == null ? EFormLegacyLayout.templateHtml(eForm.getFid()) : null;
+            String template = letterValue == null ? authored : null;
 
             // Stage 3: Saved-view context & normalization strictly after Letter replacement
             eForm.setContextPath(effectiveContextPath);
@@ -146,7 +147,7 @@ final class EFormPdfHtmlPipeline {
                     html, eForm, grant != null && grant.allowsMeasurementHistory());
 
             // Stage 8: Render grant population (assets, provider stamps, APCache keys)
-            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, renderToken);
+            html = EFormPdfRenderGrantScanner.populateRenderGrants(html, eForm, values, inputFiles, template, renderToken);
 
             // Stage 9: Finalization
             eForm.setFormHtml(html);
@@ -193,5 +194,14 @@ final class EFormPdfHtmlPipeline {
         for (org.jsoup.nodes.Node node : toRemove) {
             node.remove();
         }
+    }
+
+    // The editor declares a Letter carrier in the blank form. A stored value alone
+    // cannot replace an unrelated chart document with an entirely different page.
+    static boolean isLetterTemplate(String template) {
+        if (template == null || !template.contains("Letter")) return false;
+        var document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(template);
+        return document.selectFirst("textarea[name=Letter], input[type=hidden][name=Letter]") != null
+                && (document.selectFirst("form[name=RichTextLetter]") != null || template.contains("saveRTL("));
     }
 }

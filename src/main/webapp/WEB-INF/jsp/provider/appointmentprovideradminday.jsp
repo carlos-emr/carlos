@@ -2547,10 +2547,10 @@
                         popupOscarRx('800', '1200', '<%= request.getContextPath() %>/documentManager/ViewDocumentReport?function=providers&functionid=<%=SafeEncode.forUriComponent(loggedInInfo1.getLoggedInProviderNo())%>', 'edocView');
                         return false;  //run code for e'D'oc
                     case <fmt:message key="global.resourcesShortcut"/> :
-                        popupOscarRx(550, 687, '<%=resourcebaseurl%>');
+                        popupOscarRx(550, 687, '${carlos:forJavaScript(scheduleResourceBaseUrl)}');
                         return false; // code for R'e'sources
                     case <fmt:message key="global.helpShortcut"/> :
-                        popupOscarRx(600, 750, '<%=resourcebaseurl%>');
+                        popupOscarRx(600, 750, '${carlos:forJavaScript(scheduleResourceBaseUrl)}');
                         return false;  //run code for 'H'elp
                     case <fmt:message key="global.ticklerShortcut"/> : {
                         popupOscarRx(800, 1200, '<%= request.getContextPath() %>/tickler/ViewTicklerMain', '${carlos:forJavaScript(ticklerTitle)}'); //run code for t'I'ckler

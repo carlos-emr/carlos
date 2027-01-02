@@ -26,6 +26,7 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
@@ -1116,7 +1117,25 @@ public class FaxManagerImpl implements FaxManager {
             throw new RuntimeException("missing required sec object (_fax)");
         }
 
-        return faxJobDao.find(jobId);
+        FaxJob job = faxJobDao.find(jobId);
+        if (job != null) requireFaxAccess(loggedInInfo, job, SecurityInfoManager.READ);
+        return job;
+    }
+
+    private void requireFaxAccess(LoggedInInfo login, FaxJob job, String right) {
+        // Incoming jobs belong to the shared inbox. Outgoing jobs belong to their sender.
+        if (job.getDirection() != FaxJob.Direction.IN
+                && (job.getOscarUser() == null || !job.getOscarUser().equals(login.getLoggedInProviderNo()))
+                && !securityInfoManager.hasPrivilege(login, "_admin.fax", right, null)
+                && !securityInfoManager.hasPrivilege(login, "_admin", right, null)) {
+            throw new SecurityException("Fax access denied");
+        }
+        Integer patient = job.getDemographicNo();
+        if (patient != null && patient > 0
+                && !ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                        .filterAllowedDemographics(login, List.of(patient), "_fax", right).contains(patient)) {
+            throw new SecurityException("Fax patient access denied");
+        }
     }
 
     /**
@@ -1160,6 +1179,7 @@ public class FaxManagerImpl implements FaxManager {
         }
 
         if (faxJob != null) {
+            requireFaxAccess(loggedInInfo, faxJob, SecurityInfoManager.WRITE);
             Integer patient = faxJob.getDemographicNo();
             if (patient != null && patient > 0
                     && (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)

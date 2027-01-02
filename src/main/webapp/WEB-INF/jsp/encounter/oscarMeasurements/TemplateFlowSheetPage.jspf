@@ -703,10 +703,10 @@ div.recommendations ul{
     <a href="javascript:void(0)" onclick="toggle('recomList'); return false;" style="font-size:x-small;" ><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.templateflowsheet.showhide"/></a>
     <ul id="recomList" style="display:none;">
         <% for (String warn : warnings){ %>
-        <li style="color: red;"><%=warn%></li>
+        <li style="color: red;"><%=SafeEncode.forHtmlContent(warn)%></li>
         <%}%>
         <% for (String warn : recomendations ){%>
-        <li style="color: black;"><%=warn%></li>
+        <li style="color: black;"><%=SafeEncode.forHtmlContent(warn)%></li>
         <%}%>
         <!--li style="color: red;">6 month TD overdue</li>
   <li>12 month MMR due in 2 months</li-->
@@ -748,9 +748,9 @@ div.recommendations ul{
             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
             String extraColour = "";
             if(mi.hasRecommendation(measure)){
-                extraColour = "style=\"background-color: "+mFlowsheet.getRecommendationColour()+"\" ";
+                extraColour = "style=\"background-color: "+io.github.carlos_emr.carlos.commn.SiteChoice.cssColor(mFlowsheet.getRecommendationColour(), "transparent")+"\" ";
             }else if(mi.hasWarning(measure)){
-                extraColour = "style=\"background-color: "+mFlowsheet.getWarningColour()+"\" ";
+                extraColour = "style=\"background-color: "+io.github.carlos_emr.carlos.commn.SiteChoice.cssColor(mFlowsheet.getWarningColour(), "transparent")+"\" ";
             }
 
             if (selectedCodes != null ? !selectedCodes.contains(measure)
@@ -832,7 +832,7 @@ value="<%= SafeEncode.forHtmlAttribute(measure) %>"/>
 
             String indColour = "";
             if ( mdb.getIndicationColour() != null ){
-                indColour = "style=\"background-color:"+mFlowsheet.getIndicatorColour(mdb.getIndicationColour())+"\"";
+                indColour = "style=\"background-color:"+io.github.carlos_emr.carlos.commn.SiteChoice.cssColor(mFlowsheet.getIndicatorColour(mdb.getIndicationColour()), "transparent")+"\"";
             }
 
             if (onlyOutOfRange && indColour.isEmpty()){
@@ -1082,7 +1082,7 @@ if(temp.equals("diab2") || temp.equals("chf")) {
 							}
 						}
 					%>
-					<%=thisDrug.get(0).getBrandName() != null ? thisDrug.get(0).getBrandName() : thisDrug.get(0).getCustomName() %>
+					<%=SafeEncode.forHtmlContent(thisDrug.get(0).getBrandName() != null ? thisDrug.get(0).getBrandName() : thisDrug.get(0).getCustomName()) %>
 					<br/>
 					<ul>
 					<%

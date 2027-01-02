@@ -103,6 +103,7 @@ public class CdsExportAccessService {
                         java.util.List.of(
                                 "_admin",
                                 "_cds_export",
+                                "_site_access_privacy",
                                 "_demographic",
                                 "_lab_sensitive",
                                 PHARMACY_READ,
@@ -1357,6 +1358,8 @@ public class CdsExportAccessService {
     }
 
     private void requireAdministration(LoggedInInfo actor) {
+        if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()
+                && privilege(actor, "_site_access_privacy", "r", null)) deny();
         if (!privilege(actor, "_admin", "w", null)
                 && !privilege(actor, "_cds_export", "w", null)) deny();
     }

@@ -93,6 +93,7 @@ class SaveEFormAsEDoc2ActionUnitTest {
                 .thenReturn(loggedInInfo);
 
         lenient().when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
         EFormData eFormData = new EFormData();
         eFormData.setDemographicId(123);
         lenient().when(eFormDataDao.find(42)).thenReturn(eFormData);

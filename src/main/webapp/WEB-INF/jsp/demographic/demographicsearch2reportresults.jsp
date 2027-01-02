@@ -211,7 +211,11 @@
                 } else {
 
                     ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
+                    var allowedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                            .filterAllowedDemographics(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                                    demoList.stream().map(Demographic::getDemographicNo).toList());
                     for (Demographic demo : demoList) {
+                        if (!allowedPatients.contains(demo.getDemographicNo())) continue;
 
                         toggleLine = !toggleLine;
                         nItems++; //to calculate if it is the end of records

@@ -154,6 +154,18 @@ public class EFormPDFServlet extends HttpServlet {
         PatientRecordAccess.requireCanonicalOrGeneral(
                 securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_eform", "r");
 
+        try {
+            int documents = boundedCount(req.getParameter("multiple"), 20);
+            int pages = 0;
+            for (int i = 0; i < documents; i++) {
+                pages += boundedCount(req.getParameter("__numPages" + (i == 0 ? "" : i)), 100);
+                if (pages > 100) throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException invalid) {
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid PDF page count");
+            return;
+        }
+
         ByteArrayOutputStream baosPDF = null;
         FileInputStream fis = null;
         File tmpFile = null;
@@ -163,7 +175,7 @@ public class EFormPDFServlet extends HttpServlet {
 
             if (req.getParameter("multiple") != null) {
                 ArrayList<Object> files = new ArrayList<Object>();
-                for (int x = 0; x < Integer.parseInt(req.getParameter("multiple")); x++) {
+                for (int x = 0; x < boundedCount(req.getParameter("multiple"), 20); x++) {
                     baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), x);
                     tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
                     try (FileOutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(tmpFile))) {
@@ -348,7 +360,7 @@ public class EFormPDFServlet extends HttpServlet {
             int numPages = 1;
             String pages = req.getParameter("__numPages" + suffix);
             if (pages != null) {
-                numPages = Integer.parseInt(pages);
+                numPages = boundedCount(pages, 100);
             }
 
             //load config files
@@ -656,7 +668,7 @@ public class EFormPDFServlet extends HttpServlet {
         String currentDate = new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date());
         int totalPages = 1;
         if (req.getParameter("multiple") != null)
-            totalPages = Integer.parseInt(req.getParameter("multiple"));
+            totalPages = boundedCount(req.getParameter("multiple"), 20);
         String currentUser = loggedInInfo.getLoggedInProvider().getFormattedName();
         String pg = suffix.length() == 0 || suffix.equals("0") ? "0" : suffix;
         String currentPage = String.valueOf(Integer.parseInt(pg) + 1);
@@ -945,5 +957,11 @@ public class EFormPDFServlet extends HttpServlet {
                 cb.stroke();
             }
         }
+    }
+
+    static int boundedCount(String value, int limit) {
+        int count = value == null ? 1 : Integer.parseInt(value);
+        if (count < 1 || count > limit) throw new IllegalArgumentException("Invalid PDF count");
+        return count;
     }
 }

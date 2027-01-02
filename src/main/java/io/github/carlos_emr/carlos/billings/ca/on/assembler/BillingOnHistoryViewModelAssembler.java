@@ -176,6 +176,8 @@ public class BillingOnHistoryViewModelAssembler {
                         unbillLinkShown,
                         canEdit));
             }
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (RuntimeException e) {
             // Mid-iteration failure leaves rows incomplete; raise the partial
             // flag so the JSP can render a "data may be incomplete" banner.

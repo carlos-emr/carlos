@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -632,6 +633,7 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
 
             LoggedInInfo actor = mock(LoggedInInfo.class);
             try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+                ctx.registerBean(ProgramManager2.class, () -> mock(ProgramManager2.class));
                 ctx.registerBean(CaseManagementManager.class, () -> cmMgr);
                 ctx.registerBean(CaseManagementNoteDAO.class, () -> noteDao);
                 ctx.registerBean(IssueDAO.class, () -> issueDao);

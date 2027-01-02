@@ -85,9 +85,17 @@ public class Utilities {
 
             StringBuilder sb = new StringBuilder();
             String mshSeg = "";
+            long expanded = 0;
 
             while ((line = br.readLine()) != null) {
                 if (line.length() > 3) {
+                    expanded += line.length() + 2L;
+                    boolean nextPatient = line.startsWith("PID") && firstPIDflag;
+                    if (nextPatient) expanded += mshSeg.length() + 2L;
+                    if (expanded > 64L * 1024 * 1024 || (line.startsWith("MSH") && line.length() > 65536)
+                            || (messages.size() >= 9999 && (nextPatient || (line.startsWith("MSH") && firstMSHflag)))) {
+                        throw new java.io.IOException("Lab message batch exceeds import limits");
+                    }
                     if (line.substring(0, 3).equals("MSH")) {
                         if (firstMSHflag) {
                             messages.add(sb.toString());

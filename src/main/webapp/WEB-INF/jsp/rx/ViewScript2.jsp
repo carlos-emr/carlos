@@ -499,10 +499,6 @@
                     };
                     pendingFaxCancellation = cancelDeferred;
                     var stopFaxResultWait = function () {};
-                    // Only the fax waits. A print renders additNotes from the request, which
-                    // addNotes() already updated synchronously, so there is nothing to wait for --
-                    // and deferring a target="_blank" submit out of the click's user-gesture context
-                    // would hand it to the popup blocker.
                     pendingNotesSave.then(function () {
                         if (cancelled) return;
                         // Once transport starts, dismissal cannot establish that a fax
@@ -605,9 +601,15 @@
                         resetFailedFaxSubmission(previousUnloadHandler);
                     });
                 } else {
-                    previewForm.action = action;
-                    previewForm.target = "_blank";
-                    previewForm.submit();
+                    const save = pendingNotesSave;
+                    save.then(function () {
+                        if (save !== pendingNotesSave || notesConflict || !previewForm.isConnected) return;
+                        previewForm.action = action;
+                        previewForm.target = "_blank";
+                        previewForm.submit();
+                    }).catch(function () {
+                        document.getElementById('additionalNotesSaveError').hidden = false;
+                    });
                 }
 
                 return true;

@@ -70,6 +70,23 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
     private Object cachedRequestPath;
     private Map<String, String[]> fallbackParams;
     private byte[] cachedBodyBytes;
+    private static final int MAX_FORM_BYTES = 64 * 1024;
+    private static final int MAX_PARAMETERS = 256;
+
+    /** Check both container-parsed POSTs and raw forms before any MVC argument resolver runs. */
+    public void validateForm() {
+        if (!isFormUrlEncoded(getContentType())) return;
+        if (getContentLengthLong() > MAX_FORM_BYTES) throw new FormLimitExceeded();
+        int remaining = MAX_PARAMETERS;
+        for (String[] values : getParameterMap().values()) {
+            remaining -= values.length;
+            if (remaining < 0) throw new FormLimitExceeded();
+        }
+    }
+
+    public static final class FormLimitExceeded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
 
     private RestDispatchRequestWrapper(HttpServletRequest request,
                                        boolean stripContentType,
@@ -302,7 +319,8 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
                 || AsciiStrings.equalsIgnoreCase("PUT", method)
                 || AsciiStrings.equalsIgnoreCase("PATCH", method))) {
             try {
-                byte[] bodyBytes = super.getInputStream().readAllBytes();
+                byte[] bodyBytes = super.getInputStream().readNBytes(MAX_FORM_BYTES + 1);
+                if (bodyBytes.length > MAX_FORM_BYTES) throw new FormLimitExceeded();
                 if (bodyBytes.length > 0) {
                     cachedBodyBytes = bodyBytes;
                     String formText = new String(bodyBytes, StandardCharsets.UTF_8);
@@ -351,12 +369,14 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
             return params;
         }
         int start = 0;
+        int remaining = MAX_PARAMETERS;
         int len = query.length();
         while (start <= len) {
             int amp = query.indexOf('&', start);
             int end = amp < 0 ? len : amp;
             if (end > start) {
-                int eq = query.indexOf('=', start);
+                if (--remaining < 0) throw new FormLimitExceeded();
+                int eq = query.indexOf('=', start, end);
                 if (eq >= 0 && eq < end) {
                     String key = decodeComponent(query.substring(start, eq));
                     String val = decodeComponent(query.substring(eq + 1, end));

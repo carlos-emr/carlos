@@ -102,7 +102,7 @@ final class EFormPdfRenderGrantScanner {
             EForm eForm,
             List<EFormValue> values,
             EFormRenderTokenService.RenderToken renderToken) {
-        return populateRenderGrants(html, eForm, values, Set.of(), renderToken);
+        return populateRenderGrants(html, eForm, values, Set.of(), EFormLegacyLayout.templateHtml(eForm.getFid()), renderToken);
     }
 
     /**
@@ -114,6 +114,7 @@ final class EFormPdfRenderGrantScanner {
             EForm eForm,
             List<EFormValue> values,
             Set<String> inputFiles,
+            String template,
             EFormRenderTokenService.RenderToken renderToken) {
         Document document = EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(html);
         Set<String> assets = new LinkedHashSet<>();
@@ -124,6 +125,10 @@ final class EFormPdfRenderGrantScanner {
         List<String> programTexts = programTexts(document);
         Set<String> openFolders = foldersOfOpenAddresses(programTexts);
         collectNamesAddedAtRunTime(programTexts, openFolders, assets);
+
+        // Stamp names in submitted fields or script literals cannot grant access.
+        assets.removeIf(name -> EFormAssetResolver.fileNameOf(name).startsWith(CONSULT_SIG_PREFIX));
+        valueAssets.removeIf(name -> EFormAssetResolver.fileNameOf(name).startsWith(CONSULT_SIG_PREFIX));
 
         // A list of doctors' stamps does not show the signer's own, so that one is still looked up.
         // When there is none, the form may show the chosen stamp of the list instead.
@@ -142,8 +147,16 @@ final class EFormPdfRenderGrantScanner {
             EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
             tokenService.authorizeAssets(renderToken, assets);
 
-            Set<String> apKeys = new LinkedHashSet<>(referencedApCacheKeys(resultHtml));
-            scanClinicScriptsForApKeys(clinicScriptFiles, apKeys);
+            // Only authored template code can request AP data. A standalone letter
+            // has neither a template script nor a reason to run an AP query.
+            Set<String> apKeys = new LinkedHashSet<>();
+            if (template != null) {
+                apKeys.addAll(referencedApCacheKeys(template));
+                clinicScriptFiles.clear();
+                extractReferencedAssets(EFormRichTextLetterSanitizer.parseHtmlPreservingStructure(template),
+                        new LinkedHashSet<>(), new LinkedHashSet<>(), clinicScriptFiles);
+                scanClinicScriptsForApKeys(clinicScriptFiles, apKeys);
+            }
             tokenService.authorizeApKeys(renderToken, apKeys);
         }
         return resultHtml;
@@ -320,7 +333,7 @@ final class EFormPdfRenderGrantScanner {
                 if (decoded != null) {
                     try {
                         String validated = EFormAssetResolver.validateName(decoded);
-                        if (!CONSULT_SIG_PREFIX.equals(EFormAssetResolver.fileNameOf(validated))) {
+                        if (!EFormAssetResolver.fileNameOf(validated).startsWith(CONSULT_SIG_PREFIX)) {
                             assets.add(validated);
                             if (scriptFilesOut != null && isScannableClinicScript(validated)) {
                                 scriptFilesOut.add(validated);

@@ -100,8 +100,16 @@
         if (isSiteAccessPrivacy)
             pdList = providerDataDao.findByProviderSite(curProvider_no);
 
-        if (isTeamAccessPrivacy)
-            pdList = providerDataDao.findByProviderTeam(curProvider_no);
+        if (isTeamAccessPrivacy) {
+            List<ProviderData> team = providerDataDao.findByProviderTeam(curProvider_no);
+            if (isSiteAccessPrivacy) {
+                Set<String> teamIds = new java.util.HashSet<>();
+                for (ProviderData member : team) teamIds.add(member.getId());
+                pdList = pdList.stream().filter(provider -> teamIds.contains(provider.getId())).toList();
+            } else {
+                pdList = team;
+            }
+        }
 
         for (ProviderData providerData : pdList) {
             providerMap.put(providerData.getId(), "true");

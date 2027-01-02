@@ -108,6 +108,12 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        String patient = request.getParameter("demographic_no");
+        if (patient != null && !patient.isEmpty() && !"0".equals(patient)) {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, loggedInInfo, patient, "_demographic", "r");
+            requirePatient(request, Integer.parseInt(patient));
+        }
         return afterPrivilegeGranted(request, response);
     }
 
@@ -120,5 +126,17 @@ public class ViewAppointmentWrite2Action extends ActionSupport {
     protected String afterPrivilegeGranted(HttpServletRequest request,
                                            HttpServletResponse response) throws Exception {
         return SUCCESS;
+    }
+
+    /** Check stored appointment patients as well as patients chosen on the booking form. */
+    public static void requirePatient(HttpServletRequest request, int patient) {
+        if (patient <= 0) return;
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.fromSpring()
+                .filterAllowedDemographics(login, java.util.List.of(patient)).contains(patient)) {
+            throw new SecurityException("Appointment patient access denied");
+        }
+        io.github.carlos_emr.carlos.log.LogAction.addLog(login.getLoggedInProviderNo(), "read", "demographic",
+                String.valueOf(patient), request.getRemoteAddr(), String.valueOf(patient), "Appointment");
     }
 }

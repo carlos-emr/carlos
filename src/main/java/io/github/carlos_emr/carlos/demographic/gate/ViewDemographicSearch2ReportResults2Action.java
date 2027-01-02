@@ -43,6 +43,9 @@ public final class ViewDemographicSearch2ReportResults2Action extends ActionSupp
             throw new SecurityException("missing required sec object (_search)");
         }
 
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+            throw new SecurityException("Demographic read access required");
+        }
         return SUCCESS;
     }
 }

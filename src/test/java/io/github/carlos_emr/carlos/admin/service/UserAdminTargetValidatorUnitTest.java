@@ -393,10 +393,10 @@ class UserAdminTargetValidatorUnitTest {
             assertThat(validator.mayAdministerProvider(actor, "210")).isFalse();
             assertThat(validator.mayAdministerProvider(actor, "100")).isFalse();
 
-            // A site-scoped full administrator holds _admin w, so protected sub-object grants do not limit it.
+            // Site-scoped administrators may only delegate protected grants they hold.
             when(secObjPrivilegeDao.findByObjectName("_admin.%"))
                     .thenReturn(List.of(privilege("nurse", "_admin.reporting", "r")));
-            assertThat(validator.mayAssignRole(actor, "nurse")).isTrue();
+            assertThat(validator.mayAssignRole(actor, "nurse")).isFalse();
 
             // Batch filtering hoists actor lookups and matches per-target decisions
             when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));

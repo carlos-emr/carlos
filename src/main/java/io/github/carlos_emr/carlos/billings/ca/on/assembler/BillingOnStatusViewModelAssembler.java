@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.math.BigDecimal;
@@ -171,6 +175,15 @@ public class BillingOnStatusViewModelAssembler {
         if (pList == null) {
             pList = Collections.emptyList();
         }
+        var cohort = ReportCohortAccessResolver.withSecurityManager(securityInfoManager);
+        var cohortProviders = cohort.resolveAllowedProviderNos(loggedInInfo);
+        if (cohortProviders.isPresent()) {
+            pList = pList.stream().filter(p -> cohortProviders.get().contains(p.providerNo())).toList();
+        }
+        var scope = new ClaimScope(teamBillingOnly
+                ? pList.stream().map(p -> p.providerNo()).collect(java.util.stream.Collectors.toSet())
+                : cohortProviders.orElse(null), cohort.resolveAllowedSiteNames(loggedInInfo).orElse(null),
+                PatientReadAccess.deniedPatients(securityInfoManager, loggedInInfo, "_billing", "r"));
         List<BillingOnStatusViewModel.ProviderOption> providers = new ArrayList<>(pList.size());
         for (io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry entry : pList) {
             providers.add(new BillingOnStatusViewModel.ProviderOption(
@@ -282,9 +295,15 @@ public class BillingOnStatusViewModelAssembler {
             serviceCode = effectiveServiceCode;
         }
 
+        // Apply the same restrictions before totals and remittance lookups, including "all" searches.
+        if (bList != null && scope.restricted()) {
+            bList = bList.stream().filter(row -> scope.permits(row.header().getProviderNo(),
+                    row.header().getClinic(), row.header().demographicNo())).toList();
+        }
+
         // ---- rejected-bill rows ("_") ----
         List<BillingOnStatusViewModel.RejectedBillRow> rejectedRows = "_".equals(statusType)
-                ? buildRejectedRows(pList, providerNo, startDate, endDate, filename)
+                ? buildRejectedRows(pList, providerNo, startDate, endDate, filename, scope)
                 : Collections.<BillingOnStatusViewModel.RejectedBillRow>emptyList();
 
         // ---- normal bill rows + aggregate totals ----
@@ -346,10 +365,36 @@ public class BillingOnStatusViewModelAssembler {
                 .build();
     }
 
+    private record ClaimScope(Set<String> providers, Set<String> sites, Set<Integer> denied) {
+        boolean restricted() {
+            return providers != null || sites != null || !denied.isEmpty();
+        }
+
+        boolean permits(String provider, String site, String patient) {
+            try {
+                return (providers == null || (provider != null && providers.contains(provider)))
+                        && (sites == null || (site != null && sites.contains(site)))
+                        && !denied.contains(Integer.valueOf(patient));
+            } catch (NumberFormatException missingPatient) {
+                return false;
+            }
+        }
+
+        boolean permitsRejected(String billingNo) {
+            try {
+                var header = SpringUtils.getBean(BillingONCHeader1Dao.class).find(Integer.valueOf(billingNo));
+                return header != null && permits(header.getProviderNo(), header.getClinic(),
+                        String.valueOf(header.getDemographicNo()));
+            } catch (NumberFormatException missingClaim) {
+                return false;
+            }
+        }
+    }
+
     private List<BillingOnStatusViewModel.RejectedBillRow> buildRejectedRows(
             List<io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry> pList,
             String providerNo, String startDate, String endDate,
-            String filename) {
+            String filename, ClaimScope scope) {
         List<String> aLProviders = new ArrayList<>();
         if (providerNo == null || providerNo.isEmpty()) {
             for (io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry entry : pList) {
@@ -375,6 +420,7 @@ public class BillingOnStatusViewModelAssembler {
             String invoiceNo = "";
             for (Object raw : lPat) {
                 BillingErrorReportDto bObj = (BillingErrorReportDto) raw;
+                if (scope.restricted() && !scope.permitsRejected(bObj.getBilling_no())) continue;
                 if (!safeEquals(invoiceNo, bObj.getBilling_no())) {
                     invoiceNo = bObj.getBilling_no();
                     nC = !nC;

@@ -103,6 +103,8 @@ public class DocumentUndelete2Action extends ActionSupport {
                     throw new SecurityException("only admins or the document creator may undelete");
                 }
             }
+            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .requireStoredDocumentWriteAccess(sim, loggedInInfo, undelDocumentNo);
             undeleteDocument(undelDocumentNo);
         }
 

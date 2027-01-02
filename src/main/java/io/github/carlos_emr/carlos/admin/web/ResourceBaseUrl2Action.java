@@ -83,6 +83,27 @@ public class ResourceBaseUrl2Action extends ActionSupport {
             return NONE;
         }
 
+        if (isMutation && io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()
+                && SpringUtils.getBean(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class)
+                        .isSiteScoped(loggedInInfo)) {
+            throw new SecurityException("Global settings require an unrestricted administrator");
+        }
+        if (request.getParameter("websiteSave") != null && !validWebsite(request.getParameter("resource_baseurl"))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Enter an HTTP or HTTPS URL");
+            return NONE;
+        }
         return SUCCESS;
+    }
+
+    static boolean validWebsite(String value) {
+        if (value == null || value.length() > 2000) return false;
+        if (value.isEmpty()) return true; // clear the configured link
+        try {
+            java.net.URI uri = java.net.URI.create(value);
+            return uri.getHost() != null && uri.getRawUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
     }
 }

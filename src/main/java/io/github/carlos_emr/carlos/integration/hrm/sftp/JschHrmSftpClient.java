@@ -124,7 +124,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
                         baseRepo, spec.getHostKeyFingerprint().trim()));
             }
 
-            newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
+            // Connect to the address we checked, keeping the configured host for known_hosts.
+            String host = spec.getHost().trim();
+            java.net.InetAddress address;
+            try {
+                address = java.net.InetAddress.getByName(host);
+            } catch (java.net.UnknownHostException unknown) {
+                throw new HrmSftpException(Category.CONNECTION_FAILED, "Unable to resolve HRM host", unknown);
+            }
+            if (!allowedAddress(address, io.github.carlos_emr.CarlosProperties.getInstance()
+                    .isPropertyActive("hrm.sftp.allowPrivateAddresses"))) {
+                throw new HrmSftpException(Category.CONNECTION_FAILED, "HRM address is outside the configured network scope");
+            }
+            newSession = jsch.getSession(spec.getUsername().trim(), address.getHostAddress(), spec.getPort());
+            newSession.setHostKeyAlias(host);
             Properties config = new Properties();
             config.put("StrictHostKeyChecking", "yes");
             config.put("PreferredAuthentications", "publickey");
@@ -469,5 +482,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
         public HostKey[] getHostKey(String host, String type) {
             return delegate == null ? new HostKey[0] : delegate.getHostKey(host, type);
         }
+    }
+
+    static boolean allowedAddress(java.net.InetAddress address, boolean allowPrivate) {
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isMulticastAddress()) return false;
+        boolean uniqueLocal = address instanceof java.net.Inet6Address && (address.getAddress()[0] & 0xfe) == 0xfc;
+        return allowPrivate || !(uniqueLocal || address.isSiteLocalAddress());
     }
 }

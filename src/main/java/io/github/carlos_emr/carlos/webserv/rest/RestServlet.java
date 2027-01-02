@@ -94,6 +94,12 @@ public final class RestServlet extends HttpServlet {
         var outgoing = new DispatchResponse(response, incoming, surface.responseFilters());
         var dispatched = RestDispatchRequestWrapper.wrap(incoming, RestApplication.MEDIA_TYPES);
         try {
+            dispatched.validateForm();
+        } catch (RestDispatchRequestWrapper.FormLimitExceeded tooLarge) {
+            response.sendError(413, "Form exceeds the request limits");
+            return;
+        }
+        try {
             RestRequestContext.bind(incoming, outgoing).where(XmlWireProfile.SCOPE, profile).call(() -> {
                 surface.dispatcher().service(dispatched, outgoing);
                 outgoing.applyResponseFiltersIfNeeded();

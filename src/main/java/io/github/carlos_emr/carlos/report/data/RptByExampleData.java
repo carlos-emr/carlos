@@ -316,12 +316,9 @@ public class RptByExampleData {
             Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
                     security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
             if (!deniedPatients.isEmpty()) {
-                if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
-                    throw new QueryByExampleScopeRefusedException(
-                            QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE);
-                }
-                enforcePatientLockouts = true;
-                progress.markPatientRestricted();
+                // A result filter runs after SQL predicates and row limits. Neither
+                // can be made patient-aware for arbitrary caller-supplied expressions.
+                throw new QueryByExampleScopeRefusedException(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
             }
         }
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql.forReport(connection))) {

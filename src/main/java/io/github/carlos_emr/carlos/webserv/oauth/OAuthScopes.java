@@ -76,6 +76,7 @@ public final class OAuthScopes {
     public static final String UNMAPPED_ENDPOINT = "unmapped endpoint";
 
     /** Whether a scoped consultation request may also store a patient document. */
+    public static final String RECORD_READ_SCOPES = OAuthScopes.class.getName() + ".recordReadScopes";
     public static final String DOCUMENT_WRITE_GRANTED = OAuthScopes.class.getName() + ".documentWrite";
 
     /** Request-local decision for a scoped eForm revision that also updates a consultation. */

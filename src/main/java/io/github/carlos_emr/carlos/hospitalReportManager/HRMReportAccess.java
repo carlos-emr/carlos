@@ -279,7 +279,7 @@ public final class HRMReportAccess {
      */
     public static java.util.function.IntPredicate inboxPatientFilter(SecurityInfoManager security, LoggedInInfo user) {
         Map<Integer, Boolean> decided = new HashMap<>();
-        return patient -> decided.computeIfAbsent(patient, id -> decide(security, user, id, false, false));
+        return patient -> decided.computeIfAbsent(patient, id -> decide(security, user, id, false, true));
     }
 
     /** The patients a report is filed to; a link without a patient number names none. */

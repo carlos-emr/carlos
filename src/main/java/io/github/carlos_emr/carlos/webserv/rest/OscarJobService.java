@@ -145,8 +145,12 @@ public class OscarJobService extends AbstractServiceImpl {
             OscarJobTo1 to = jobSummary(result);
 
             if (result.isEnabled() && result.getOscarJobType() != null && result.getCronExpression() != null) {
-                CronTrigger trigger = new CronTrigger(result.getCronExpression());
-                to.setNextPlannedExecutionDate(trigger.nextExecutionTime(new SimpleTriggerContext()));
+                try {
+                    CronTrigger trigger = new CronTrigger(result.getCronExpression());
+                    to.setNextPlannedExecutionDate(trigger.nextExecutionTime(new SimpleTriggerContext()));
+                } catch (IllegalArgumentException invalid) {
+                    logger.warn("Invalid schedule for job {}", result.getId());
+                }
             }
             response.getJobs().add(to);
         }
@@ -327,7 +331,12 @@ public class OscarJobService extends AbstractServiceImpl {
 
     private OscarJobResponse updateStoredCron(Integer jobId, String[] parts) {
         OscarJob job = requireStoredJob(jobId);
-        job.setCronExpression(String.join(" ", parts));
+        String expression = String.join(" ", parts);
+        if (!org.springframework.scheduling.support.CronExpression.isValidExpression(expression)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid job schedule");
+        }
+        job.setCronExpression(expression);
         oscarJobManager.updateJob(getLoggedInInfo(), job);
         return applyStoredSchedule(jobId);
     }

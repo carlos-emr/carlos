@@ -112,16 +112,16 @@
                 style = "color:red;";
             }
         %>
-        <td style="<%=style%>"><%=provider_name %>
+        <td style="<%=style%>"><carlos:encode value='<%= provider_name %>' context="html"/>
         </td>
         <td style="<%=style%>"><fmt:formatDate
                 pattern="MM/dd/yy : hh:mm a" value="${tickler.serviceDate}"/></td>
         <td style="<%=style%>">${carlos:forHtml(tickler.priority)}</td>
-        <td style="<%=style%>"><%=assignee_name %>
+        <td style="<%=style%>"><carlos:encode value='<%= assignee_name %>' context="html"/>
         </td>
-        <td style="<%=style%>"><%=status %>
+        <td style="<%=style%>"><carlos:encode value='<%= status %>' context="html"/>
         </td>
-        <td style="<%=style%>" align="left">${tickler.message}</td>
+        <td style="<%=style%>" align="left">${carlos:forHtml(tickler.message)}</td>
     </tr>
     </c:forEach>
     </tr>

@@ -76,14 +76,15 @@ public class BillingCorrectionAccessService {
                 }
             }
         }
-        if (teamAccessPrivacy && userProvider != null) {
-            for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) {
-                providerAccessList.add(p.getProviderNo());
+        if (teamAccessPrivacy || teamBillingOnly) {
+            Set<String> team = new HashSet<>();
+            if (teamAccessPrivacy && userProvider != null) {
+                for (Provider p : providerDao.getBillableProvidersOnTeam(userProvider)) team.add(p.getProviderNo());
+            } else if (!teamAccessPrivacy) {
+                for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) team.add(p.getProviderNo());
             }
-        } else if (teamBillingOnly && !siteAccessPrivacy) {
-            for (Provider p : providerDao.getCurrentTeamProviders(providerNo)) {
-                providerAccessList.add(p.getProviderNo());
-            }
+            if (siteAccessPrivacy) providerAccessList.retainAll(team);
+            else providerAccessList.addAll(team);
         }
 
         boolean multisites = IsPropertiesOn.isMultisitesEnable();
@@ -100,6 +101,10 @@ public class BillingCorrectionAccessService {
 
     /** Reject an inaccessible invoice or a move outside the operator's permissions. */
     public void require(LoggedInInfo actor, BillingONCHeader1 header, String targetProvider, String targetClinic) {
+        if (header.getDemographicNo() != null && header.getDemographicNo() > 0
+                && !securityInfoManager.isAllowedAccessToPatientRecord(actor, header.getDemographicNo())) {
+            throw new SecurityException("Patient record access denied");
+        }
         Scope scope = resolve(actor);
         if (!scope.permits(header.getProviderNo(), header.getClinic())
                 || !scope.permits(targetProvider, targetClinic)) {

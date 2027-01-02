@@ -99,7 +99,7 @@ public final class ViewClinical2Action extends ActionSupport {
     }
     private static Integer requestedPatient(HttpServletRequest request) {
         Integer selected = null;
-        for (String alias : new String[]{"demographic_no", "demographicNo", "demographicId", "demographicID", "demoNo"}) {
+        for (String alias : new String[]{"demographic_no", "demographicNo", "demographicId", "demographicID", "demoNo", "demographic", "demo"}) {
             String[] values = request.getParameterValues(alias);
             if (values == null) continue;
             for (String value : values) {

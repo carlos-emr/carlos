@@ -680,6 +680,7 @@ public class MeasurementFlowSheet {
         if (topHTMLFileName != null) {
             try {
                 // Priority 1: Check for HTML file on the filesystem (site-specific override)
+                PathValidationUtils.validatePathComponent(topHTMLFileName, "measurement resource");
                 String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_HTML_DIRECTORY");
                 InputStream is = null;
                 if (measurementDirPath != null) {
@@ -730,6 +731,7 @@ public class MeasurementFlowSheet {
         BufferedReader bReader = null;
         try {
             // Priority 1: Check for HTML file on the filesystem (site-specific override)
+            PathValidationUtils.validatePathComponent(dsHTML, "measurement resource");
             String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_HTML_DIRECTORY");
 
             if (measurementDirPath != null) {
@@ -894,6 +896,7 @@ public class MeasurementFlowSheet {
         try {
             String drl = null;
             // Priority 1: Check for DRL file on the filesystem (allows site-specific customization)
+            PathValidationUtils.validatePathComponent(string, "measurement resource");
             String measurementDirPath = CarlosProperties.getInstance().getProperty("MEASUREMENT_DS_DIRECTORY");
 
             if (measurementDirPath != null) {

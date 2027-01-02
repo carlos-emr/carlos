@@ -2502,14 +2502,10 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     public String getProviderNo(HttpServletRequest request) {
-        String providerNo = request.getParameter("providerNo");
-        if (providerNo != null && !providerNo.matches("[a-zA-Z0-9]{1,6}")) {
-            throw new IllegalArgumentException("Invalid providerNo");
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || login.getLoggedInProviderNo() == null) {
+            throw new SecurityException("A signed-in provider is required");
         }
-        if (providerNo == null) {
-            LoggedInInfo li = LoggedInInfo.getLoggedInInfoFromSession(request);
-            providerNo = (li != null) ? li.getLoggedInProviderNo() : null;
-        }
-        return providerNo;
+        return login.getLoggedInProviderNo();
     }
 }

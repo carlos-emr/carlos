@@ -122,7 +122,8 @@ public class FHIRCommunicationRequestHandler implements MessageHandler {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
-        String providerNo = "-1";
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) return null;
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         IParser parser = fhirContext.newJsonParser();
         BufferedReader in = null;
@@ -175,7 +176,13 @@ public class FHIRCommunicationRequestHandler implements MessageHandler {
                 docType = cc.getCodingFirstRep().getCode();
             }
 
+            if (patient == null || patient.getReference() == null || !patient.getReference().startsWith("Patient/")) return null;
+            String owner = patient.getReference().substring("Patient/".length());
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    loggedInInfo, owner, "_edoc", "w");
             byte[] document = attachment.getData();
+            if (document == null || document.length == 0 || document.length > 20 * 1024 * 1024) return null;
 
             ByteArrayInputStream is = new ByteArrayInputStream(document);
             String incomingDocumentFilename = communicationRequest.getIdentifierFirstRep().getValue().replace('/', '-') + "_" + (new Date().getTime()) + ".pdf";
@@ -217,7 +224,7 @@ public class FHIRCommunicationRequestHandler implements MessageHandler {
                 providerInboxRoutingDao.addToProviderInboxStrict(ref.getReference().substring("Practitioner/".length()), Integer.parseInt(doc_no), "DOC");
             }
 
-            LogAction.addLog(providerNo, LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, ipAddr, "", "DocUpload.FHIRCommunicationRequest");
+            LogAction.addLog(providerNo, LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, ipAddr, owner, "DocUpload.FHIRCommunicationRequest");
 
         } catch (Exception e) {
             logger.error("error parsing Document Reference Document: {}", LogSafe.exceptionTrace(e));

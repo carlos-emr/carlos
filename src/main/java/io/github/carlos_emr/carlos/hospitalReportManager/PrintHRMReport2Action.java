@@ -81,13 +81,17 @@ public class PrintHRMReport2Action extends ActionSupport {
         List<Object> pdfDocs = new ArrayList<Object>();
         List<TempPdfFile> tempFiles = new ArrayList<>();
         String[] hrmReportIds = request.getParameterValues("hrmReportId");
-        List<Integer> hrmIds = new ArrayList<>();
+        java.util.Set<Integer> hrmIds = new java.util.LinkedHashSet<>();
 
         try {
             if (hrmReportIds != null) {
                 for (String hrmReportId : hrmReportIds) {
                     try {
                         hrmIds.add(Integer.valueOf(hrmReportId));
+                        if (hrmIds.size() > 100) {
+                            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select at most 100 HRM reports");
+                            return NONE;
+                        }
                     } catch (NumberFormatException e) {
                         logger.warn("Rejected HRM PDF request with invalid hrmReportId={}",
                                 LogSafe.sanitize(hrmReportId));

@@ -83,6 +83,15 @@ final class CourseCalculator {
      * @return Total what it comes to
      */
     Total total() {
+        // Decline to infer a quantity when a course exceeds the validation budget.
+        // Count repetitions before allocating the expanded timeline.
+        long passes = (long) Math.max(1, reading.cycles()) * (reading.again() ? 2 : 1);
+        if (reading.steps().size() > 192 || reading.maxima().size() > 16
+                || reading.steps().stream().anyMatch(step -> step.doses().size() > 32)
+                || (!reading.maxima().isEmpty() && passes * reading.steps().size() > 512)) {
+            doubts.accept(SigDoubt.COURSE_TOO_LONG);
+            return new Total(ExactAmount.ZERO, ExactAmount.ZERO, false, List.of(), "");
+        }
         if (reading.steps().stream().anyMatch(step -> step.relation() == SigReading.Relation.UNRESOLVED)) {
             return new Total(ExactAmount.ZERO, ExactAmount.ZERO, false, List.of(), "");
         }

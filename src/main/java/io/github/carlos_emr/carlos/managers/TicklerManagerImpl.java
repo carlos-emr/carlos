@@ -214,12 +214,12 @@ public class TicklerManagerImpl implements TicklerManager {
 
     private List<Tickler> filterForProvider(LoggedInInfo loggedInInfo, List<Tickler> results,
                                             String providerNo, String programId) {
-        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
+        if (results != null && !results.isEmpty() && CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             // filter based on facility
             results = ticklerFacilityFiltering(loggedInInfo, results);
 
             // filter based on caisi role access
-            results = filterTicklersByAccess(results, providerNo, programId);
+            results = filterTicklersByAccess(results, loggedInInfo.getLoggedInProviderNo(), programId);
         }
         return (results);
     }
@@ -228,14 +228,14 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> getTicklers(LoggedInInfo loggedInInfo, CustomFilter filter) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter);
+        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter), null, null);
     }
 
     @Override
     public List<Tickler> getTicklers(LoggedInInfo loggedInInfo, CustomFilter filter, int offset, int limit) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter, offset, limit);
+        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter, offset, limit), null, null);
     }
 
     @Override
@@ -244,8 +244,8 @@ public class TicklerManagerImpl implements TicklerManager {
                                      boolean includeAssignee) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.getTicklers(filter, offset, limit, includeComments, includeUpdates, includeProvider,
-                includeAssignee);
+        return filterForProvider(loggedInInfo, ticklerDao.getTicklers(filter, offset, limit, includeComments, includeUpdates, includeProvider,
+                includeAssignee), null, null);
     }
 
     @Override
@@ -337,7 +337,16 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public List<Tickler> ticklerFacilityFiltering(LoggedInInfo loggedInInfo, List<Tickler> ticklers) {
-        return new ArrayList<Tickler>(ticklers);
+        // Program domain reflects the facilities available to this provider.
+        java.util.Set<Integer> programs = new java.util.HashSet<>();
+        for (var program : programManager.getProgramDomain(loggedInInfo.getLoggedInProviderNo())) {
+            programs.add(program.getId());
+        }
+        List<Tickler> result = new ArrayList<>();
+        for (Tickler tickler : ticklers) {
+            if (tickler.getProgramId() == null || programs.contains(tickler.getProgramId())) result.add(tickler);
+        }
+        return result;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -380,7 +389,7 @@ public class TicklerManagerImpl implements TicklerManager {
             List<ProgramProvider> ppList2 = new ArrayList<ProgramProvider>();
             ppList2 = this.programProviderDAO.getProgramProviderByProviderProgramId(t.getTaskAssignedTo(),
                     Long.valueOf(t.getProgramId()));
-            if (ppList2 != null && !ppList2.isEmpty()) {
+            if (ppList2 != null && !ppList2.isEmpty() && ppList2.get(0).getRole() != null) {
                 ticklerRole = ppList2.get(0).getRole().getRoleName().toLowerCase();
             }
 
@@ -403,14 +412,14 @@ public class TicklerManagerImpl implements TicklerManager {
                     add = true;
                 }
             } else {
-                if (ticklerRole.equals(role.getRoleName())) {
+                if (ticklerRole != null && role != null && ticklerRole.equals(role.getRoleName())) {
                     add = true;
                 }
             }
             pa = null;
 
             // The creator and providers in the assigned role also have access.
-            if (add || Objects.equals(t.getCreator(), providerNo) || ticklerRole.equals(role.getRoleName())) {
+            if (add || Objects.equals(t.getCreator(), providerNo) || ticklerRole != null && role != null && ticklerRole.equals(role.getRoleName())) {
                 filteredTicklers.add(t);
             }
         }
@@ -801,7 +810,7 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> listTicklers(LoggedInInfo loggedInInfo, Integer demographicNo, Date beginDate, Date endDate) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        List<Tickler> result = ticklerDao.listTicklers(demographicNo, beginDate, endDate);
+        List<Tickler> result = filterForProvider(loggedInInfo, ticklerDao.listTicklers(demographicNo, beginDate, endDate), null, null);
 
         if (result != null && !result.isEmpty()) {
             List<String> auditData = new ArrayList<>(result.size());
@@ -819,7 +828,7 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> findActiveByDemographicNo(LoggedInInfo loggedInInfo, Integer demographicNo) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        List<Tickler> result = ticklerDao.findActiveByDemographicNo(demographicNo);
+        List<Tickler> result = filterForProvider(loggedInInfo, ticklerDao.findActiveByDemographicNo(demographicNo), null, null);
 
         if (result != null && !result.isEmpty()) {
             List<String> auditData = new ArrayList<>(result.size());
@@ -838,7 +847,7 @@ public class TicklerManagerImpl implements TicklerManager {
                                                Date beginDate, Date endDate) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        List<Tickler> result = ticklerDao.search_tickler_bydemo(demographicNo, status, beginDate, endDate);
+        List<Tickler> result = filterForProvider(loggedInInfo, ticklerDao.search_tickler_bydemo(demographicNo, status, beginDate, endDate), null, null);
 
         if (result != null && !result.isEmpty()) {
             List<String> auditData = new ArrayList<>(result.size());
@@ -856,7 +865,7 @@ public class TicklerManagerImpl implements TicklerManager {
     public List<Tickler> search_tickler(LoggedInInfo loggedInInfo, Integer demographicNo, Date endDate) {
         checkPrivilege(loggedInInfo, PRIVILEGE_READ);
 
-        return ticklerDao.search_tickler(demographicNo, endDate);
+        return filterForProvider(loggedInInfo, ticklerDao.search_tickler(demographicNo, endDate), null, null);
 
         // for(Tickler tmp:result) {
         // //--- log action ---

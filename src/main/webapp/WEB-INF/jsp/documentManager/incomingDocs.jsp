@@ -110,7 +110,25 @@
     // add to most recent patient list
     int listsize = LastPatientsBean.size();
     String ptid = request.getParameter("lastdemographic_no") == null ? "" : request.getParameter("lastdemographic_no");
-    if (ptid.length() > 0) {
+    boolean maySearchPatients = queueSecurity.hasPrivilege(queueLogin, "_demographic", "r", null);
+    if (!maySearchPatients && "Fast".equals(entryMode)) {
+        response.sendError(403);
+        return;
+    }
+    var recentPatients = new java.util.LinkedHashSet<Integer>();
+    for (Object recent : LastPatientsBean) {
+        String id = String.valueOf(recent);
+        if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(id) != null) {
+            recentPatients.add(Integer.valueOf(id));
+        }
+    }
+    if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(ptid) != null) {
+        recentPatients.add(Integer.valueOf(ptid));
+    }
+    var permittedPatients = io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver.withSecurityManager(queueSecurity)
+            .filterAllowedDemographics(queueLogin, recentPatients);
+    if (maySearchPatients && io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(ptid) != null
+            && permittedPatients.contains(Integer.valueOf(ptid))) {
         if (LastPatientsBean.contains(ptid) == true) {
             LastPatientsBean.remove(LastPatientsBean.indexOf(ptid));
             LastPatientsBean.add(ptid);
@@ -1244,6 +1262,8 @@
                                     if (!LastPatientsBean.isEmpty()) {
                                         for (int counter = (LastPatientsBean.size() - 1); counter >= 0; counter--) {
                                             valueid = LastPatientsBean.get(counter).toString();
+                                            if (io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(valueid) == null
+                                                    || !permittedPatients.contains(Integer.valueOf(valueid))) continue;
                                             Demographic demo = demographicDao.getDemographic(valueid);
                                             if (demo != null) {
                                                 Provider mrp = demo.getProvider();

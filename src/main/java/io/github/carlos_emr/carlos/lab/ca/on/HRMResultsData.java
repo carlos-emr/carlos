@@ -179,6 +179,10 @@ public class HRMResultsData {
             Integer page,
             Integer pageSize,
             Date signedOffSince) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+            return Collections.emptyList();
+        }
         String normalizedProvider = normalizeProviderNo(providerNo);
         int viewedFilter = 2;
         int signedOffFilter = normalizeSignedOffFilter(status);
@@ -203,7 +207,6 @@ public class HRMResultsData {
         HRMDocumentToProviderDao toProviderDao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
         HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
         HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
         HrmVersionService.InboxVersions versions =
                 inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, status);
@@ -231,7 +234,7 @@ public class HRMResultsData {
 
         // Obtain read-only access filter ONCE before iterating provider routes.
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, false);
+                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
         // Deduplicate routing rows by hrmDocumentId BEFORE loading links or parsing XML.
         Map<Integer, HRMDocumentToProvider> uniqueRoutesByDocId = new LinkedHashMap<>();
@@ -263,6 +266,9 @@ public class HRMResultsData {
         for (Integer docId : uniqueRoutesByDocId.keySet()) {
             List<HRMDocumentToDemographic> links = linksByDocId.getOrDefault(docId, Collections.emptyList());
             // Enforce patient-level access BEFORE document/demographic loading or XML parsing.
+            if (links.isEmpty() && !loggedInInfo.getLoggedInProviderNo().equals(uniqueRoutesByDocId.get(docId).getProviderNo())) {
+                continue;
+            }
             if (accessFilter.test(links)) {
                 authorizedDocIds.add(docId);
             }
@@ -357,15 +363,21 @@ public class HRMResultsData {
      */
     public static int countUnsigned(LoggedInInfo loggedInInfo, String providerNo) {
         HRMDocumentToDemographicDao toDemoDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!security.hasPrivilegeReadOnly(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) return 0;
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
+                HRMReportAccess.listFilter(security, loggedInInfo, true);
         return (int) SpringUtils.getBean(HRMDocumentToProviderDao.class).findForInbox(
                         normalizeProviderNo(providerNo), List.of(), null, null, null, 2, 0, false, null, null, null,
                         inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, "N").superseded())
                 .stream()
+                .filter(route -> {
+                    var links = toDemoDao.findByHrmDocumentId(route.getHrmDocumentId());
+                    return links != null && (!links.isEmpty() || loggedInInfo.getLoggedInProviderNo().equals(route.getProviderNo()))
+                            && accessFilter.test(links);
+                })
                 .map(HRMDocumentToProvider::getHrmDocumentId)
                 .distinct()
-                .filter(report -> accessFilter.test(toDemoDao.findByHrmDocumentId(report)))
                 .count();
     }
 
