@@ -79,9 +79,9 @@ from a different installed form schema.
 ## Jasper label compatibility assessment
 
 The shared `DemographicLabelPdf` serves `label.xml`, `Chartlabel.xml`,
-`SexualHealthClinicLabel.xml`, `Addresslabel.xml` and `ClientLabLabel.xml`.
+`Addresslabel.xml` and `ClientLabLabel.xml`.
 The bundled queries own demographic/provider joins, calculated aliases such as
-`doc_name` and `age`, and, for the sexual-health template, the `program` parameter.
+`doc_name` and `age`. Chart label overrides can also read the `program` parameter.
 Their field classes include both String and Integer. Referral `reflabel.xml`
 owns its `professionalSpecialists` lookup, `billingreferral_no` binding and seven
 String fields. The bundled templates do not remove the compatibility obligation

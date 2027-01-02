@@ -125,7 +125,7 @@ prevention table keeps its original SQL execution boundary; a parser failure log
 diagnostic without the query text and refuses nothing.
 
 Patient-scoped guarded readers include the native prevention report families, the newer
-report builder, ClinicalReports SQL numerators, scoped eForm AP and generated PDF lookups,
+report builder, scoped eForm AP and generated PDF lookups,
 FHIR immunization assembly and the intake prevention projection. Population denominators, dashboard SQL, report templates
 and Query by Example retain their existing authorized SQL execution without a whole-database
 date gate. Imported patient paths expose review state or an explicit refusal; native partial

@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator5.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 84,
-    "lines": 50.0,
-    "instructions": 37.5,
-    "branches": 100.0,
-    "sourceBlob": "ff2685cd55267b1989f98433165d726454dd9760"
-  },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator5.java"
 }

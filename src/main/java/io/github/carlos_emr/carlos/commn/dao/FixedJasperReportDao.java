@@ -28,72 +28,6 @@ public class FixedJasperReportDao {
     private EntityManager entityManager;
 
     /**
-     * Detached appointment projection with defensive copies of mutable JDBC dates and times.
-     *
-     * @param appointmentNo Integer appointment identifier
-     * @param providerNo String provider identifier
-     * @param appointmentDate java.sql.Date appointment day
-     * @param startTime java.sql.Time start time
-     * @param endTime java.sql.Time end time
-     * @param name String appointment name
-     * @param demographicNo Integer patient identifier
-     * @param notes String nullable notes
-     * @param reason String nullable reason
-     * @param location String nullable location
-     * @param resources String nullable resources
-     * @param type String nullable type
-     * @param style String nullable style
-     * @param billing String nullable billing marker
-     * @param status String nullable status, including cancelled appointments
-     * @param createdAt java.sql.Timestamp nullable creation time
-     * @param updatedAt java.sql.Timestamp nullable update time
-     * @param creator String nullable creator identifier
-     * @param remarks String nullable remarks
-     */
-    public record DaySheetRow(Integer appointmentNo,
-                              String providerNo,
-                              java.sql.Date appointmentDate,
-                              java.sql.Time startTime,
-                              java.sql.Time endTime,
-                              String name,
-                              Integer demographicNo,
-                              String notes,
-                              String reason,
-                              String location,
-                              String resources,
-                              String type,
-                              String style,
-                              String billing,
-                              String status,
-                              java.sql.Timestamp createdAt,
-                              java.sql.Timestamp updatedAt,
-                              String creator,
-                              String remarks) {
-        public DaySheetRow {
-            appointmentDate = copy(appointmentDate);
-            startTime = copy(startTime);
-            endTime = copy(endTime);
-            createdAt = copy(createdAt);
-            updatedAt = copy(updatedAt);
-        }
-        @Override public Date appointmentDate() { return copy(appointmentDate); }
-        @Override public java.sql.Time startTime() { return copy(startTime); }
-        @Override public java.sql.Time endTime() { return copy(endTime); }
-        @Override public java.sql.Timestamp createdAt() { return copy(createdAt); }
-        @Override public java.sql.Timestamp updatedAt() { return copy(updatedAt); }
-        private static Date copy(Date value) { return value == null ? null : new Date(value.getTime()); }
-        private static java.sql.Time copy(java.sql.Time value) {
-            return value == null ? null : new java.sql.Time(value.getTime());
-        }
-        private static java.sql.Timestamp copy(java.sql.Timestamp value) {
-            if (value == null) return null;
-            var result = new java.sql.Timestamp(value.getTime());
-            result.setNanos(value.getNanos());
-            return result;
-        }
-    }
-
-    /**
      * Detached statement item; values retain SQL NULLs and legacy fee formatting.
      * @param invoiceId Integer owning invoice identifier
      * @param serviceCode String nullable service code
@@ -119,46 +53,6 @@ public class FixedJasperReportDao {
         @Override public Date billingDate() {
             return billingDate == null ? null : new Date(billingDate.getTime());
         }
-    }
-
-    /**
-     * Retains the legacy date-only selection across all providers and statuses.
-     * @param date java.time.LocalDate appointment date to select
-     * @return List of DaySheetRow detached rows with no guaranteed order
-     * @throws org.springframework.dao.DataAccessException if the database query fails
-     */
-    public List<DaySheetRow> daySheet(java.time.LocalDate date) {
-        NativeQuery<?> query = entityManager.createNativeQuery("""
-                select appointment_no, provider_no, appointment_date, start_time, end_time, name,
-                       demographic_no, notes, reason, location, resources, type, style, billing,
-                       status, createdatetime, updatedatetime, creator, remarks
-                from appointment where appointment_date = :date
-                """)
-                .unwrap(NativeQuery.class);
-        query.addScalar("appointment_no", Integer.class);
-        query.addScalar("provider_no", String.class);
-        query.addScalar("appointment_date", java.sql.Date.class);
-        query.addScalar("start_time", java.sql.Time.class);
-        query.addScalar("end_time", java.sql.Time.class);
-        query.addScalar("name", String.class);
-        query.addScalar("demographic_no", Integer.class);
-        query.addScalar("notes", String.class);
-        query.addScalar("reason", String.class);
-        query.addScalar("location", String.class);
-        query.addScalar("resources", String.class);
-        query.addScalar("type", String.class);
-        query.addScalar("style", String.class);
-        query.addScalar("billing", String.class);
-        query.addScalar("status", String.class);
-        query.addScalar("createdatetime", java.sql.Timestamp.class);
-        query.addScalar("updatedatetime", java.sql.Timestamp.class);
-        query.addScalar("creator", String.class);
-        query.addScalar("remarks", String.class);
-        query.setParameter("date", date);
-        return query.getResultList().stream().map(value -> {
-            Object[] r = (Object[]) value;
-            return new DaySheetRow((Integer) r[0], (String) r[1], (java.sql.Date) r[2], (java.sql.Time) r[3], (java.sql.Time) r[4], (String) r[5], (Integer) r[6], (String) r[7], (String) r[8], (String) r[9], (String) r[10], (String) r[11], (String) r[12], (String) r[13], (String) r[14], (java.sql.Timestamp) r[15], (java.sql.Timestamp) r[16], (String) r[17], (String) r[18]);
-        }).toList();
     }
 
     /**

@@ -41,7 +41,6 @@
       - Prevention Reporting
       - Chronic Disease Management
       - Waiting List
-      - Clinical Reports
 
     Parameters:
       Session: userrole, user, logged-in provider preference

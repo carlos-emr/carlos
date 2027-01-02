@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-14+8a7b6447",
+ "PROPS_MAP_VERSION": "o19map-14+7729f0e5",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -1228,7 +1228,8 @@
    "d": "carry"
   },
   "showSexualHealthLabel": {
-   "d": "carry"
+   "d": "dropped-flag",
+   "advisory": "misc"
   },
   "skip_postal_code_validation": {
    "d": "carry"

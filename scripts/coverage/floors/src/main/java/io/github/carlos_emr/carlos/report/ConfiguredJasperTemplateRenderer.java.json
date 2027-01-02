@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 6,
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "46e792e31df08d68fc76de2d924cf45656b43867"
-  },
-  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java"
 }

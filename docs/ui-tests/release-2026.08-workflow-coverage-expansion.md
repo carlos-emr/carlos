@@ -248,9 +248,9 @@ Per the suite's rule a route with no link gets no check; each is a finding about
 The checks' authors confirmed these by source search and by the absence of an opener on the
 live install:
 
-- **Reports:** `RunClinicalReport` / `RemoveClinicalReport` / `ViewClinicalExport`, the
+- **Reports:** The
   `report/ViewReportForm*` / `ViewReportFilter` / `ViewReportResult` designer chain,
-  `report/ViewGenerateLetters` and the letters chain, `report/printLabDaySheetAction`,
+  `report/ViewGenerateLetters` and the letters chain,
   `ViewReportecharthistory`, `ViewReportedblist`,
   `ViewOscarReportDxReg`, `ViewSelectCDMReport`, `ViewCDMReport`, `ViewEditCodeDesc`,
   `oscarReport/reportByTemplate/ViewListTemplates`, `exportTemplateAction`.

@@ -617,7 +617,7 @@ until the package can be installed with nginx + ModSecurity in CI.
 | `report-index-links` | Schedule ▸ Report: Day Sheet, Demographic Report Tool, Ontario Prevention Report, Generate a billing report; Administration ▸ Reports ▸ every item | Each renders without an error page or new console error (extends `schedule-links`, which only opens the index) |
 | `report-by-template` | Administration ▸ Reports ▸ Report by Template: upload the fixture template, list, group, run with parameters, export | Result table equals SQL; CSV/XLS bytes; delete |
 | `report-query-by-example` | Administration ▸ Reports ▸ Query By Example: save, favourite, run, load favourites | Rows; favourites persisted |
-| `report-daysheet-labs` | Schedule ▸ Report ▸ Day Sheet for a provider/date; lab day sheet print | Seeded appointments listed; print bytes |
+| `report-daysheet-labs` | Schedule ▸ Report ▸ Day Sheet for a provider/date | Seeded appointments listed |
 | `report-clinical-reports` | Administration ▸ Reports ▸ CDS Report, MIS Report, Provider Service Report (+export), PCN Catchment Report, Disease Registry Report, Visit Report, Age-Sex Report, Patient List by Appointment Time (existing), Population Report; Report ▸ Demographic Report Tool ▸ clinical export | Each answers a real report or its documented empty state; download bytes |
 | `report-cdm` | Administration ▸ Reports ▸ Query By Example ▸ CDM report: patients met guideline / abnormal range / frequency of tests over seeded measurements | Rows equal SQL |
 | `dashboard-display` | Schedule ▸ Dashboard (main menu): indicators, drilldown, export, bulk action (assign tickler), shared outcomes dashboard | Indicator counts equal SQL; drilldown lists patients; export bytes; `tickler` rows |
