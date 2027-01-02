@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    Search Lab Reports popup form. Submits to /documentManager/InboxManageIndex.
+    Search Lab Reports popup form. Submits to /web/inboxhub/Inboxhub.
     Model attribute `page` (LabSearchViewModel) is provided by InboxReportController#showSearch.
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -57,7 +57,7 @@
     </style>
 </head>
 <body>
-<form id="searchFrm" method="POST" action="${pageContext.request.contextPath}/documentManager/InboxManageIndex"
+<form id="searchFrm" method="POST" action="${pageContext.request.contextPath}/web/inboxhub/Inboxhub"
       data-start="mds.search"
       data-on-submit="mds.search.check"
       data-provider-search-url="${pageContext.request.contextPath}/provider/SearchProviderForLab">

@@ -42,8 +42,8 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 /**
- * Bills the chosen rows of the INR page, all or none (#7154 A8). What a bill consists of depends on where it goes and is
- * left to a {@link BillWriter}: {@link InrBillPersister} or {@link InrClaimPersister}.
+ * Bills the chosen rows of the INR page, all or none (#7154 A8). What a bill consists of is left to a
+ * {@link BillWriter}, normally {@link InrClaimPersister}.
  *
  * <p>One transaction locks the rows ({@link BillingInrDao#findForUpdate}), refuses the batch if the date is invalid, a
  * row or a chart is gone or a row was already billed on that date, stores for each row that it was billed on the date,

@@ -20,7 +20,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportView
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillingRecordService.Change;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillingRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
@@ -63,7 +62,7 @@ class InrRowPageJspIntegrationTest {
         when(patients.getDemographicById(41)).thenReturn(patient);
         InrBillingController controller = new InrBillingController(mock(BillingInrReportViewModelAssembler.class),
                 new InrBillingUpdateViewModelAssembler(patients), mock(BillingInrCreationService.class),
-                mock(InrBatchBillingService.class), mock(InrBillPersister.class), mock(InrClaimPersister.class), records);
+                mock(InrBatchBillingService.class), mock(InrClaimPersister.class), records);
         server = JspRenderServer.builder(directory).grantRole("doctor", "x", rights)
                 .controller(InrBillingController.class, () -> controller)
                 .jsp("/WEB-INF/jsp/billing/CA/ON/inr/updateINRbilling.jsp",

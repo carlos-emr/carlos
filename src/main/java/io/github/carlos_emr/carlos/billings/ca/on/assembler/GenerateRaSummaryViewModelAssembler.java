@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 
@@ -34,10 +33,11 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaReportService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GenerateRaSummaryViewModel;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.RaHeaderDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
@@ -53,9 +53,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * Both JSPs render the same data shape (RA detail rows classified by
  * Hospital / Local-clinic / Other, with cumulative totals); the only
  * differences in the legacy code were cosmetic. This assembler owns
- * the 5 inline {@code SpringUtils.getBean} lookups each JSP performed
- * (RaHeaderDao, RaDetailDao, ProviderDao, BillingDao + a duplicate
- * BillingDao lookup inside a {@code <%! %>} declaration).
+ * the DAO lookups for RA headers, RA details, providers, and Ontario
+ * billing claims.
  *
  * <p>The controller has the computed totals stored after this assembler has built
  * the read-only model.</p>
@@ -68,16 +67,16 @@ public class GenerateRaSummaryViewModelAssembler {
     private final RaHeaderDao raHeaderDao;
     private final RaDetailDao raDetailDao;
     private final ProviderDao providerDao;
-    private final BillingDao billingDao;
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
 
     public GenerateRaSummaryViewModelAssembler(RaHeaderDao raHeaderDao,
                               RaDetailDao raDetailDao,
                               ProviderDao providerDao,
-                              BillingDao billingDao) {
+                              BillingONCHeader1Dao billingONCHeader1Dao) {
         this.raHeaderDao = raHeaderDao;
         this.raDetailDao = raDetailDao;
         this.providerDao = providerDao;
-        this.billingDao = billingDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
     }
 
     /**
@@ -184,17 +183,17 @@ public class GenerateRaSummaryViewModelAssembler {
         String demoDocName = "";
         String location = "";
         String localServiceDate = "";
-        Billing b = billingDao.find(parseIntOrZero(account));
-        if (b != null) {
-            demoName = nullToEmpty(b.getDemographicName());
-            String billHin = b.getHin();
+        BillingONCHeader1 claim = billingONCHeader1Dao.findWithItems(parseIntOrZero(account));
+        if (claim != null) {
+            demoName = nullToEmpty(claim.getDemographicName());
+            String billHin = claim.getHin();
             if (billHin == null || !billHin.startsWith(demoHin)) {
                 demoHin = "";
                 demoName = "";
             }
-            location = nullToEmpty(b.getVisitType());
-            localServiceDate = ConversionUtils.toDateString(b.getBillingDate()).replaceAll("-*", "");
-            demoDocName = providerNames.getProperty("no_" + b.getProviderNo(), "");
+            location = nullToEmpty(claim.getVisitType());
+            localServiceDate = ConversionUtils.toDateString(claim.getBillingDate()).replaceAll("-*", "");
+            demoDocName = providerNames.getProperty("no_" + claim.getProviderNo(), "");
         }
 
         String providerOhipNo = nullToEmpty(rad.getProviderOhipNo());
@@ -243,7 +242,7 @@ public class GenerateRaSummaryViewModelAssembler {
             if (demoHin.length() > 1 && serviceDate.equals(localServiceDate)) {
                 totals.localHospital = totals.localHospital.add(paid);
             }
-        } else if ("00".equals(location) && wasBilledLocal(account, providerOhipNo, serviceDate, serviceCode)) {
+        } else if ("00".equals(location) && wasBilledLocal(claim, localServiceDate, providerOhipNo, serviceDate, serviceCode)) {
             category = GenerateRaSummaryViewModel.Category.LOCAL_CLINIC;
             totals.clinic = totals.clinic.add(paid);
         } else {
@@ -256,13 +255,20 @@ public class GenerateRaSummaryViewModelAssembler {
                 serviceCode, invoicedAmount, paidAmount, obAmount, errorCode, category);
     }
 
-    private boolean wasBilledLocal(String account, String provider, String billingDate, String code) {
-        Date date = UtilDateUtilities.getDateFromString(billingDate, "yyyyMMdd");
-        if (date == null) {
+    private boolean wasBilledLocal(BillingONCHeader1 claim, String localServiceDate,
+                                   String providerOhipNo, String serviceDate, String serviceCode) {
+        if (claim == null || UtilDateUtilities.getDateFromString(serviceDate, "yyyyMMdd") == null) {
             return false;
         }
-        return billingDao.findBillingsByManyThings(
-                ConversionUtils.fromIntString(account), date, provider, code).size() >= 1;
+        if (!serviceDate.equals(localServiceDate) || !providerOhipNo.equals(claim.getProviderOhipNo())) {
+            return false;
+        }
+        List<BillingONItem> items = claim.getBillingItems();
+        if (items == null) {
+            return false;
+        }
+        return items.stream().anyMatch(item ->
+                item != null && !BillingONItem.DELETED.equals(item.getStatus()) && serviceCode.equals(item.getServiceCode()));
     }
 
     private static Integer parseInt(String s) {

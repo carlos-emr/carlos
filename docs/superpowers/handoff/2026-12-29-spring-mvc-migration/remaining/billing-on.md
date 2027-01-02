@@ -52,7 +52,7 @@ The form rules cover location pairs, style declarations, service codes and order
 - DEF-174 and DEF-175: two questions about rights: [access-findings.md](access-findings.md).
 - An INR row without a provider makes a bill with the provider "null", as on the release. Shall it be refused?
 - `.github/spotbugs/spotbugs-exclude.xml` has three entries for classes that are gone (closed folder; nothing fails).
-- Is `isNewONbilling=false` still wanted at all?
+- `isNewONbilling=false` is **retired** on `claude/fervent-wozniak-c3t9dk` (`478d334fd` merge; `OntarioBillingModeStartupValidator` refuses explicit `false` on Ontario deployments, `ExtractBean` and `InrBillPersister` and `ViewInrGenINRbilling` and `VisitReportData` deleted, `GenerateRaSummaryViewModelAssembler` moved to `BillingONCHeader1Dao.findWithItems(...)`). `POST /billing/CA/ON/ViewGenRASummary` and `ViewGenRASummaryDetail` remain linked only to each other (`onGenRA.jsp` links to `ViewOnGenRASummary`) and may be retired separately.
 
 ## Traps
 

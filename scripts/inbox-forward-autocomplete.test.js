@@ -12,7 +12,7 @@ const {launchTestChromium} = require('./lib/test-chromium');
 const webapp = path.join(__dirname, '../src/main/webapp');
 const jsp = (name) => fs.readFileSync(path.join(webapp, 'WEB-INF/jsp', name), 'utf8');
 const APP = '/carlos';
-const PAGES_WITH_DIALOG = ['web/inboxhub/Inboxhub.jsp', 'oscarMDS/Index.jsp', 'oscarMDS/documentsInQueues.jsp', 'lab/CA/ALL/labDisplay.jsp',
+const PAGES_WITH_DIALOG = ['web/inboxhub/Inboxhub.jsp', 'oscarMDS/documentsInQueues.jsp', 'lab/CA/ALL/labDisplay.jsp',
   'documentManager/MultiPageDocDisplay.jsp', 'documentManager/showDocument.jsp'];
 const linkedScripts = (text) => [...text.matchAll(/<(?:carlos:)?script\b[^>]*?\bsrc="(?:\$\{[^}]*\})?([^"$]+)"/g)].map(([, file]) => file);
 

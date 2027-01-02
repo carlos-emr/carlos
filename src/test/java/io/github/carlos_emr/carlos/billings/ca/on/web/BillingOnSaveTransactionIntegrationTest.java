@@ -1,7 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
@@ -12,7 +11,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -36,11 +34,11 @@ import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** The bill, the appointment and the replaced bill in a real database: all stored or nothing, and once more after a failure. */
+/** The bill, the appointment and the replaced claim in a real database: all stored or nothing, and once more after a failure. */
 @Tag("integration") @Tag("billing")
 class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
     @ParameterizedTest
-    @ValueSource(strings={"appointment-exception","appointment-false","cleanup-exception","cleanup-refused","claim-refused","claim-exception"})
+    @ValueSource(strings={"appointment-exception","appointment-false","claim-refused","claim-exception"})
     void shouldRollbackWholeOperationAndAllowOneSuccessfulRetry_afterDependentWriteFailure(String failure) {
         var dataSource=new JdbcDataSource();dataSource.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
         var jdbc=new JdbcTemplate(dataSource);
@@ -50,7 +48,7 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         jdbc.update("insert into appointment_state values (880,'t')");
         jdbc.update("insert into old_bill_state values (9,'O')");
         var transactions=new DataSourceTransactionManager(dataSource);
-        var bills=mock(BillingDao.class);var service=mock(BillingClaimSubmissionService.class);
+        var service=mock(BillingClaimSubmissionService.class);
         var request=new MockHttpServletRequest("POST","/billing/CA/ON/billingONSave");
         var response=new MockHttpServletResponse();var user=mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
@@ -83,18 +81,15 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             }
             return UnbillOutcome.DELETED;
         });
-        // The replaced bill is a claim with ("claim-") and without ("cleanup-") the Ontario billing.
-        var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn(String.valueOf(failure.startsWith("claim")));
         // With the transaction that Spring puts around it: it has to join the one of the new bill.
-        var proxy=new ProxyFactory(new ReplacedBillRemovalService(bills,claims));proxy.setProxyTargetClass(true);
+        var proxy=new ProxyFactory(new ReplacedBillRemovalService(claims));proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
         var controller=new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
                 mock(BillingEditWithApptNoViewModelAssembler.class),
                 mock(BillingOnReviewDiagPersister.class),mock(BillingOnReviewViewModelAssembler.class),
                 new ReviewedBillService(service,(ReplacedBillRemovalService)proxy.getProxy(),transactions),mock(UserPropertyDAO.class),
                 mock(SecurityInfoManager.class));
-        try(var properties=mockStatic(CarlosProperties.class)) {
-            properties.when(CarlosProperties::getInstance).thenReturn(props);
+        try {
             var failed=new ExtendedModelMap();
             if(failure.endsWith("exception")) assertThatThrownBy(() -> controller.save(request, response, user, failed)).isInstanceOf(IllegalStateException.class);
             else {controller.save(request, response, user, failed);assertThat(failed).containsEntry("billingFailed",true);}

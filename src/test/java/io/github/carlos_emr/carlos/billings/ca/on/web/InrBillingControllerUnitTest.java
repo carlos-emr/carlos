@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -55,13 +54,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationServ
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService.BillWriter;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService.SelectedRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillingRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,7 +68,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -88,11 +84,10 @@ class InrBillingControllerUnitTest {
     private final InrBillingUpdateViewModelAssembler editForm = mock(InrBillingUpdateViewModelAssembler.class);
     private final BillingInrCreationService creation = mock(BillingInrCreationService.class);
     private final InrBatchBillingService batches = mock(InrBatchBillingService.class);
-    private final InrBillPersister bills = mock(InrBillPersister.class);
     private final InrClaimPersister claims = mock(InrClaimPersister.class);
     private final InrBillingRecordService records = mock(InrBillingRecordService.class);
     private final InrBillingController controller =
-            new InrBillingController(report, editForm, creation, batches, bills, claims, records);
+            new InrBillingController(report, editForm, creation, batches, claims, records);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -104,7 +99,7 @@ class InrBillingControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"showReport,r,_billing", "create,w,_admin.billing", "showEditForm,w,_billing", "generate,w,_billing",
+    @CsvSource({"showReport,r,_billing", "create,w,_admin.billing", "showEditForm,w,_billing",
             "generateForOhip,w,_billing", "update,w,_admin.billing", "delete,w,_admin.billing"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level, String object) {
         DeclaredRights.assertNeeds(controller, handler, level, object);
@@ -224,10 +219,6 @@ class InrBillingControllerUnitTest {
             request.setParameter("inrbilling7", "on");
         }
 
-        private String generate(HttpServletResponse answer) {
-            return controller.generate(new InrBatchForm("12", "REF1", "2026/4/27"), user, Locale.CANADA, request, answer, model);
-        }
-
         private String generateForOhip() {
             return controller.generateForOhip(new InrBatchForm("C1", "REF1", null), user, Locale.CANADA, request, response, model);
         }
@@ -237,30 +228,6 @@ class InrBillingControllerUnitTest {
             ArgumentCaptor<BillWriter> writer = ArgumentCaptor.forClass(BillWriter.class);
             verify(batches).bill(any(), eq("2026-04-26"), eq(Locale.CANADA), any(), writer.capture());
             writer.getValue().bill(row, serviceDate);
-        }
-
-        @Test
-        void shouldBillAndCloseTheWindow_whereTheOntarioBillingIsNotUsed() throws Exception {
-            assertThat(generate(response)).isNull();
-
-            assertThat(response.getContentAsString()).isEqualTo("<script>self.close();</script>");
-            assertThat(response.getContentType()).startsWith("text/html");
-            billTheRow();
-            verify(bills).persist(row, serviceDate, "12", "REF1", "999998", "2026/4/27");
-        }
-
-        @Test
-        void shouldReportNoFailure_whenTheBillsAreSavedAndTheWindowCannotBeClosed() throws Exception {
-            HttpServletResponse disconnected = mock(HttpServletResponse.class);
-            when(disconnected.getWriter()).thenThrow(new IOException("FAKE disconnect"));
-
-            try (LogCapture logs = LogCapture.forLogger(InrBillingController.class)) {
-                assertThat(generate(disconnected)).isNull();
-
-                assertThat(logs.messages()).singleElement().asString().startsWith("The bills are saved");
-            }
-            verify(batches).bill(any(), any(), any(), any(), any());
-            verify(disconnected, never()).sendError(anyInt());
         }
 
         @Test
@@ -284,27 +251,24 @@ class InrBillingControllerUnitTest {
         }
 
         @Test
-        void shouldEndAsTheFirstTime_whenThePageIsSentAgain() throws Exception {
-            generate(response);
-            MockHttpServletResponse second = new MockHttpServletResponse();
+        void shouldEndAsTheFirstTime_whenThePageIsSentAgain() {
+            generateForOhip();
 
-            assertThat(generate(second)).isNull();
+            assertThat(generateForOhip()).isEqualTo("redirect:/billing/CA/ON/ViewInrReportINR?provider_no=all");
 
-            assertThat(second.getContentAsString()).isEqualTo("<script>self.close();</script>");
             verify(batches, times(1)).bill(any(), any(), any(), any(), any());
         }
 
         @Test
-        void shouldShowTheReportAndTheReason_whenTheBatchIsRefused() throws Exception {
+        void shouldShowTheReportAndTheReason_whenTheBatchIsRefused() {
             BillingInrReportViewModel shown = BillingInrReportViewModel.builder().build();
             when(batches.bill(any(), any(), any(), any(), any())).thenReturn("Enter a service date");
             when(report.assembleAfterRefusal(request, user, "Enter a service date")).thenReturn(shown);
 
-            assertThat(generate(response)).isEqualTo(REPORT);
+            assertThat(generateForOhip()).isEqualTo(REPORT);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-            assertThat(response.getContentAsString()).isEmpty();
             assertThat(model.getAttribute("reportInrModel")).isSameAs(shown);
         }
 

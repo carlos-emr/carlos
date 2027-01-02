@@ -40,7 +40,7 @@ None of them stops the work. Each has a proposal; until there is an answer, the 
 
 ## Also open
 
-- Is `isNewONbilling=false` still wanted?
+- `isNewONbilling=false` is **retired** on `claude/fervent-wozniak-c3t9dk` (`478d334fd` merge); `OntarioBillingModeStartupValidator` fails fast if an Ontario deployment sets it explicitly. BC `Billing`/`BillingDao` stay intact. Follow-up question: retire orphaned `POST /billing/CA/ON/ViewGenRASummary` and `ViewGenRASummaryDetail` (linked only to each other)?
 - Eight points of the release's own access checks that may be too tight, and what is left as it is: [access-findings.md](access-findings.md), section 2.
 - The names of waiting lists have no unique key, and `demographicPharmacy.demographic_no` has no index. Both need `database/`.
 - REST `removePharmacy` leaves the links of patients to the pharmacy.
@@ -62,4 +62,8 @@ None of them stops the work. Each has a proposal; until there is an answer, the 
   Once that owner patch lands, the **7 kept pure-JPA storage service/type classes** (`BCAR2020FormSaveService`, `Growth0To36FormService`, `Growth0To36FormValues`, `RehabStudyFormService`, `RehabStudyForms`, `RehabStudyFormType`, `RehabStudyFormValues`) can be deleted as well. `FormBPMHDaoPersistenceIntegrationTest` [2] (`.github/workflows/maven-project.yml` lines 555 and 569; `scripts/ci/verify-mariadb-dao-reports.py` lines 62, 499, 556, 574, 614) stays because it tests the kept `FormBPMH` entity and DAO (`FormBPMH`, `FormBPMHDao`, `FormBPMHDaoImpl`).
 - **Other `.github/` form-retirement scan (read-only; `.github/` untouched):** `.github/spotbugs/spotbugs-exclude.xml` (lines 127, 133, 138, 647) references `io.github.carlos_emr.carlos.form.FrmRecordHelp`, which is still kept (not stale yet). No other `.github/` references to the retired form classes, JSPs, or orphaned JS assets were found.
 - **Explicit QA holds kept unchanged:** Classic Chart (`CaseManagementView.jsp`), Legacy Rx (`rx/*`), Legacy Schedule (`provider/*` / `schedule/*`), BC `billing` table (`Billing`/`BillingDao`), InboxHub plus the 13 shared `oscarMDS/` pages and shared `mds/` infrastructure, and `mcedt/mailbox/` remain kept.
+- **Pending `.github/workflows/script-regressions.yml` patch from the owner (classic inbox browser check):** `scripts/inbox-classic-list-browser-checks.js` was repurposed in place so `.github/` stayed untouched and `test_ci_browser_fixtures.py` remains at `30`. If the owner prefers to remove the old fixture slot entirely, apply these 3 changes in lockstep:
+  1. `.github/workflows/script-regressions.yml` lines 186–187: remove `run: node --test scripts/inbox-classic-list-browser-checks.js`.
+  2. `docs/testing/release-2026.08-ci-browser-fixtures.json`: remove the `"id": "inbox-classic-list-browser-checks"` entry (and update `workflowSha256`).
+  3. `scripts/ci/test_ci_browser_fixtures.py` line 182: decrement `30` to `29`.
 

@@ -105,7 +105,6 @@ public final class BillingShortcutPg1ViewModel {
     private final String currentFormName;
     private final String assgProviderDisplay;
     private final boolean assignedProviderUnavailable;
-    private final boolean newOnBilling;
     private final String admissionDate;
 
     // Set true when the billing-history DAO call failed and the lists were
@@ -190,7 +189,6 @@ public final class BillingShortcutPg1ViewModel {
         this.currentFormName = BillingViewStrings.nullToEmpty(b.currentFormName);
         this.assgProviderDisplay = BillingViewStrings.nullToEmpty(b.assgProviderDisplay);
         this.assignedProviderUnavailable = b.assignedProviderUnavailable;
-        this.newOnBilling = b.newOnBilling;
         this.admissionDate = BillingViewStrings.nullToEmpty(b.admissionDate);
         this.historyUnavailable = b.historyUnavailable;
         this.historyPartialRowCount = b.historyPartialRowCount;
@@ -290,8 +288,6 @@ public final class BillingShortcutPg1ViewModel {
     /** Pre-resolved providerBean session-map lookup for the assigned billing physician. */
     public String getAssgProviderDisplay() { return assgProviderDisplay; }
     public boolean isAssignedProviderUnavailable() { return assignedProviderUnavailable; }
-    /** {@code isNewONbilling} property — drives the legacy/new history-table branch. */
-    public boolean isNewOnBilling() { return newOnBilling; }
     /**
      * Pre-computed admission date for the {@code xml_vdate} input — empty
      * unless {@link #getVisitType()} starts with {@code "02"} (hospital) or
@@ -460,7 +456,6 @@ public final class BillingShortcutPg1ViewModel {
         private String currentFormName;
         private String assgProviderDisplay;
         private boolean assignedProviderUnavailable;
-        private boolean newOnBilling;
         private String admissionDate;
 
         public Builder requestParamEchoes(Map<String, String> v) {
@@ -469,7 +464,6 @@ public final class BillingShortcutPg1ViewModel {
         public Builder currentFormName(String v) { this.currentFormName = v; return this; }
         public Builder assgProviderDisplay(String v) { this.assgProviderDisplay = v; return this; }
         public Builder assignedProviderUnavailable(boolean v) { this.assignedProviderUnavailable = v; return this; }
-        public Builder newOnBilling(boolean v) { this.newOnBilling = v; return this; }
         public Builder admissionDate(String v) { this.admissionDate = v; return this; }
 
         private boolean historyUnavailable;

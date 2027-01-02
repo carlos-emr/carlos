@@ -46,7 +46,7 @@ KEYS = {
     "visitlocation": {"d": "carry"},
     "visittype": {"d": "carry"},
     "visit_type": {"d": "carry"},
-    "isNewONbilling": {"d": "carry"},
+    "isNewONbilling": {"d": "dropped-flag", "advisory": "misc"},
     "Support_Contact": {"d": "carry"},
     "BILLING_SUPERUSER": {"d": "carry"},
     "SUPERUSER": {"d": "carry"},

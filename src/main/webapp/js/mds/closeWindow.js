@@ -27,7 +27,7 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
- * Derived from WEB-INF/jsp/oscarMDS/Close.jsp and Splitclose.jsp.
+ * Derived from WEB-INF/jsp/oscarMDS/Close.jsp.
  */
 (function () {
     'use strict';

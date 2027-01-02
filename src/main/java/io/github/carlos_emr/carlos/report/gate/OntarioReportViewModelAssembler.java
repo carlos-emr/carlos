@@ -35,7 +35,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -69,7 +68,6 @@ public class OntarioReportViewModelAssembler {
     private final ReportProviderDao reportProviderDao;
     private final ProviderDao providerDao;
     private final BillingONCHeader1Dao billingONCHeader1Dao;
-    private final BillingDao billingDao;
 
     /**
      * @param demographicDao       DemographicDao source of catchment and flu-report patients
@@ -77,21 +75,18 @@ public class OntarioReportViewModelAssembler {
      * @param reportProviderDao    ReportProviderDao source of visit-report providers
      * @param providerDao          ProviderDao source of provider names and active providers
      * @param billingONCHeader1Dao BillingONCHeader1Dao source of Ontario billing queries
-     * @param billingDao           BillingDao legacy billing visit-count source
      */
     public OntarioReportViewModelAssembler(
             DemographicDao demographicDao,
             ClinicLocationDao clinicLocationDao,
             ReportProviderDao reportProviderDao,
             ProviderDao providerDao,
-            BillingONCHeader1Dao billingONCHeader1Dao,
-            BillingDao billingDao) {
+            BillingONCHeader1Dao billingONCHeader1Dao) {
         this.demographicDao = demographicDao;
         this.clinicLocationDao = clinicLocationDao;
         this.reportProviderDao = reportProviderDao;
         this.providerDao = providerDao;
         this.billingONCHeader1Dao = billingONCHeader1Dao;
-        this.billingDao = billingDao;
     }
 
     /**
@@ -288,7 +283,6 @@ public class OntarioReportViewModelAssembler {
     }
 
     private VisitSummary buildVisitSummary(String providerNo, String dateBegin, String dateEnd) {
-        boolean isNewBilling = CarlosProperties.getInstance().getBooleanProperty("isNewONbilling", "true");
         java.util.Date startDate = ConversionUtils.fromDateString(dateBegin);
         java.util.Date endDate = ConversionUtils.fromDateString(dateEnd);
 
@@ -299,12 +293,8 @@ public class OntarioReportViewModelAssembler {
         List<VisitRow> rows = new ArrayList<>();
 
         for (ReporterRow reporter : reportProviderDao.search_reportprovider("visitreport", providerNo)) {
-            List<Object[]> creatorRows = isNewBilling
-                    ? billingONCHeader1Dao.countBillingVisitsByCreator(reporter.providerNo(), startDate, endDate)
-                    : billingDao.countBillingVisitsByCreator(reporter.providerNo(), startDate, endDate);
-            List<Object[]> apptRows = isNewBilling
-                    ? billingONCHeader1Dao.countBillingVisitsByProvider(reporter.providerNo(), startDate, endDate)
-                    : billingDao.countBillingVisitsByProvider(reporter.providerNo(), startDate, endDate);
+            List<Object[]> creatorRows = billingONCHeader1Dao.countBillingVisitsByCreator(reporter.providerNo(), startDate, endDate);
+            List<Object[]> apptRows = billingONCHeader1Dao.countBillingVisitsByProvider(reporter.providerNo(), startDate, endDate);
 
             String[] creatorCounts = toVisitCounts(creatorRows);
             String[] apptCounts = toVisitCounts(apptRows);

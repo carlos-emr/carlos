@@ -425,4 +425,12 @@ Next: push + DCO + PR draft body update, then immediately launch 12 strictly dis
 - Applied shared follow-ups: removed ModSecurity rule `1107` (`REQUEST-900`, `ClinicalProseWafExclusionRegressionTest`, `waf-exclusion-routes.test.js`), dropped `params = "!parameterValue"` on `RxWriteScriptController.java:102`, refreshed `docs/cds-spec-review.json` (new `RxWriteScriptController.java` SHA-256 + removed retired `scripts/rx-legacy-editor-form.test.js` ref) and regenerated `docs/cds-spec-crosswalk.json` (`--check` OK, `407` fields), dropped `"billingcorrection.jsp"` from `HttpMethodGuardFilter` (keeping `"billingcorrectionsubmit.jsp"` for ON) and `Scope.BILLING_BC_CORRECTION` from `FormSubmissionGuard`, removed 13 retired rows from `moved-operations.tsv` (keeping live `/mcedt/openAddUploadMailbox`), pruned `docs/testing/release-2026.08-verification.json`, and converted the 7 deleted source coverage floors to `kind: "remove"` tombstones (`scripts/coverage` `50/50 OK`).
 - Closed `DEF-206`, `DEF-234`, and `DEF-255` in `owner-decisions.md`, `register.md`, `bc-common.md`, `rx.md`, `integration.md`, and `docs/spring-mvc-migration.md`. Deleted `remaining/handoff-tier1-cleanup.md`.
 
+## 2027-01-02 — Merged Ontario `isNewONbilling=false` and classic-inbox shell retirements (`478d334fd`)
+
+- Merged `claude/fervent-wozniak-c3t9dk-onbilling-inbox` (`478d334fd`; 0 conflicts; kept its 7 `kind: "remove"` coverage floor tombstones; left `scripts/ci/cleanroom/inventory.py` untouched).
+- Removed 2 retired rows from `src/test/resources/mvc/moved-operations.tsv` (`/documentManager/inboxManage` `prepareForContentPage`/`prepareForIndexPage`) and pruned `oscarMDS/Page.jsp` & `oscarMDS/Index.jsp` from `docs/testing/release-2026.08-verification.json`.
+- Repurposed `scripts/inbox-classic-list-browser-checks.js` in place (without editing `.github/workflows/script-regressions.yml` or `test_ci_browser_fixtures.py` count `30`) to verify in Chromium that the retired classic-inbox files stay removed and `oscarMDS/Search.jsp` submits to `/web/inboxhub/Inboxhub` (`2/2 PASS`, `test_ci_browser_fixtures.py` `8/8 OK`, `docs/testing/release-2026.08-ci-browser-fixtures.json` updated).
+- Documented the 3-file lockstep owner `.github/` removal patch in `remaining/owner-decisions.md`, closed `isNewONbilling=false` across `owner-decisions.md`/`billing-on.md`/`documents.md`/`docs/spring-mvc-migration.md`, noted orphaned `ViewGenRASummary`/`ViewGenRASummaryDetail`, and deleted `remaining/handoff-onbilling-inbox.md`.
+
+
 

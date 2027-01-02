@@ -582,93 +582,46 @@
         channel before submitting to avoid duplicate billing.
     </div>
 </c:if>
-<%-- Both branches now iterate the unified billingHistory + billingHistoryDetails
-     that the assembler builds for legacy and new-ON-billing modes alike. --%>
-<c:choose>
-    <c:when test="${!shortcutPg1Model.newOnBilling}">
-        <table border="0" cellpadding="0" cellspacing="2" width="100%"
-               bgcolor="#CCCCFF">
-            <tr>
-                <td colspan="6" class="RowTop">${carlos:forHtmlContent(shortcutPg1Model.demoName)} - <b><fmt:message key="billing.hospitalBilling.frmBillHistory"/>
-                </b> <fmt:message key="billing.hospitalBilling.frmLastFive"/></td>
-            </tr>
-            <tr>
-                <td>
-                    <table border="1" cellspacing="0" cellpadding="0"
-                           bordercolorlight="#99A005" bordercolordark="#FFFFFF" width="100%"
-                           bgcolor="#FFFFFF">
-                        <tr bgcolor="#99CCCC" align="center">
-                            <td nowrap><fmt:message key="billing.hospitalBilling.frmSerial"/></td>
-                            <td nowrap><fmt:message key="billing.billingCorrection.msgBillingDate"/></td>
-                            <td nowrap><fmt:message key="billing.hospitalBilling.frmApptAdmDate"/></td>
-                            <td nowrap><fmt:message key="billing.billingCorrection.formServiceCode"/></td>
-                            <td nowrap><fmt:message key="billing.hospitalBilling.formDx"/></td>
-                            <td><fmt:message key="billing.hospitalBilling.frmCreateDate"/></td>
-                        </tr>
-                        <c:forEach var="__hist" items="${shortcutPg1Model.billingHistory}" varStatus="__histStatus">
-                            <c:set var="__histD" value="${shortcutPg1Model.billingHistoryDetails[__histStatus.index]}"/>
-                            <tr bgcolor="${__histStatus.index % 2 == 0 ? 'ivory' : '#EEEEFF'}" align="center">
-                                <td><c:choose><c:when test="${empty __hist.billing_no}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_no}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.billing_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_date}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.visitdate}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.visitdate}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __histD.service_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.service_code}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __histD.diagnostic_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.diagnostic_code}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.update_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.update_date}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                            </tr>
-                        </c:forEach>
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </c:when>
-    <c:otherwise>
-        <table border="0" cellpadding="1" cellspacing="2" width="100%"
-               class="myIvory">
-            <tr class="myYellow">
-                <td colspan="6">${carlos:forHtmlContent(shortcutPg1Model.demoName)} - <b><fmt:message key="billing.hospitalBilling.frmBillHistory"/></b>
-                    <fmt:message key="billing.hospitalBilling.frmLastFive"/>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <table border="1" cellspacing="0" cellpadding="1"
-                           bordercolorlight="#99A005" bordercolordark="#FFFFFF" width="100%">
-                        <tr class="myYellow" align="center">
-                            <th><fmt:message key="billing.hospitalBilling.frmSerial"/></th>
-                            <th><fmt:message key="billing.billingCorrection.msgBillingDate"/></th>
-                            <th><fmt:message key="billing.hospitalBilling.frmApptAdmDate"/></th>
-                            <th><fmt:message key="billing.billingCorrection.formServiceCode"/></th>
-                            <th><fmt:message key="billing.hospitalBilling.formDx"/></th>
-                            <th><fmt:message key="billing.hospitalBilling.frmCreateDate"/></th>
-                        </tr>
-                        <c:forEach var="__hist" items="${shortcutPg1Model.billingHistory}" varStatus="__histStatus">
-                            <c:set var="__histD" value="${shortcutPg1Model.billingHistoryDetails[__histStatus.index]}"/>
-                            <tr ${__histStatus.index % 2 == 0 ? 'class="myGreen"' : ''} align="center">
-                                <td><c:choose><c:when test="${empty __hist.billing_no}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_no}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.billing_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_date}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.visitdate}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.visitdate}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __histD.service_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.service_code}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __histD.diagnostic_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.diagnostic_code}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                                <td><c:choose><c:when test="${empty __hist.update_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.update_date}" context="html"/></c:otherwise></c:choose>
-                                </td>
-                            </tr>
-                        </c:forEach>
-                    </table>
-                </td>
-            </tr>
-        </table>
-    </c:otherwise>
-</c:choose>
+<%-- Render the Ontario billing claim history unconditionally. --%>
+<table border="0" cellpadding="1" cellspacing="2" width="100%"
+       class="myIvory">
+    <tr class="myYellow">
+        <td colspan="6">${carlos:forHtmlContent(shortcutPg1Model.demoName)} - <b><fmt:message key="billing.hospitalBilling.frmBillHistory"/></b>
+            <fmt:message key="billing.hospitalBilling.frmLastFive"/>
+        </td>
+    </tr>
+    <tr>
+        <td>
+            <table border="1" cellspacing="0" cellpadding="1"
+                   bordercolorlight="#99A005" bordercolordark="#FFFFFF" width="100%">
+                <tr class="myYellow" align="center">
+                    <th><fmt:message key="billing.hospitalBilling.frmSerial"/></th>
+                    <th><fmt:message key="billing.billingCorrection.msgBillingDate"/></th>
+                    <th><fmt:message key="billing.hospitalBilling.frmApptAdmDate"/></th>
+                    <th><fmt:message key="billing.billingCorrection.formServiceCode"/></th>
+                    <th><fmt:message key="billing.hospitalBilling.formDx"/></th>
+                    <th><fmt:message key="billing.hospitalBilling.frmCreateDate"/></th>
+                </tr>
+                <c:forEach var="__hist" items="${shortcutPg1Model.billingHistory}" varStatus="__histStatus">
+                    <c:set var="__histD" value="${shortcutPg1Model.billingHistoryDetails[__histStatus.index]}"/>
+                    <tr ${__histStatus.index % 2 == 0 ? 'class="myGreen"' : ''} align="center">
+                        <td><c:choose><c:when test="${empty __hist.billing_no}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_no}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                        <td><c:choose><c:when test="${empty __hist.billing_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.billing_date}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                        <td><c:choose><c:when test="${empty __hist.visitdate}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.visitdate}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                        <td><c:choose><c:when test="${empty __histD.service_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.service_code}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                        <td><c:choose><c:when test="${empty __histD.diagnostic_code}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__histD.diagnostic_code}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                        <td><c:choose><c:when test="${empty __hist.update_date}">&nbsp;</c:when><c:otherwise><carlos:encode value="${__hist.update_date}" context="html"/></c:otherwise></c:choose>
+                        </td>
+                    </tr>
+                </c:forEach>
+            </table>
+        </td>
+    </tr>
+</table>
 </body>
 </html>

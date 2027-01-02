@@ -16937,20 +16937,6 @@
         "T14"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp": {
-      "reason": "Keep authorized inbox reports readable when a related CML source prevents a verified acknowledgement aggregate; explain the missing history and withhold bulk selection. Preserve unrelated failures, strict mutations and existing wire properties.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/LabResultDataAcknowledgementCountUnitTest.java",
-        "scripts/lab-version-ingestion-playwright-checks.js"
-      ],
-      "checks": [
-        "java-all",
-        "packaged-full"
-      ],
-      "workstreams": [
-        "T14"
-      ]
-    },
     "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePage.java": {
       "reason": "SOAP schedule paging retains published WSDLs and adds explicit timestamp-ID continuation. Real endpoint and three native schemas pin timestamp ties, pagination across restricted charts, transaction isolation, failure propagation and late-write reconciliation.",
       "tests": [
@@ -23294,21 +23280,6 @@
       "workstreams": [
         "T29",
         "T18",
-        "T40"
-      ]
-    },
-    "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp": {
-      "reason": "The classic inbox index renders the documents-incomplete warning once, as a role=alert banner above the inbox in the page's language (English, French), when inboxDocumentsIncomplete is TRUE, and none when it is FALSE or absent. Rendered with the attribute set by the test: prepareForIndexPage, the only route to this page, never sets it.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/inbox/DmsInboxManageViewModelCleanRoomUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java"
-      ],
-      "checks": [
-        "java-all",
-        "jsp-compile"
-      ],
-      "workstreams": [
-        "T14",
         "T40"
       ]
     },

@@ -27,13 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,17 +42,17 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The bill and its appointment change together or not at all, with real commits. */
+/** The Ontario claim and its appointment change together or not at all, with real commits. */
 @Tag("integration")
 @Tag("billing")
-@DisplayName("Taking an Ontario bill back (database)")
+@DisplayName("Taking an Ontario claim back (database)")
 @ContextConfiguration(inheritLocations = false, locations = "classpath:test-bc-billing-context.xml")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER = "999998";
 
-    @Autowired private BillingDao bills;
+    @Autowired private BillingONCHeader1Dao claimHeaders;
     @Autowired private OscarAppointmentDao appointments;
     @Autowired private AppointmentArchiveDao archive;
     @Autowired private PlatformTransactionManager transactions;
@@ -62,14 +61,11 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
 
     private final BillingCorrectionRecordService claims = mock(BillingCorrectionRecordService.class);
     private JdbcTemplate committed;
-    private String configured;
     private int appointment;
-    private int bill;
+    private int claimId;
 
     @BeforeEach
     void storeABilledAppointment() {
-        configured = CarlosProperties.getInstance().getProperty("isNewONbilling");
-        CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
         committed = new JdbcTemplate(dataSource);
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             Appointment visit = new Appointment();
@@ -83,38 +79,47 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
             visit.setLastUpdateUser("previous");
             entityManager.persist(visit);
             appointment = visit.getId();
-            Billing billed = new Billing();
-            billed.setStatus("O");
-            billed.setProviderNo(PROVIDER);
-            billed.setAppointmentNo(appointment);
-            entityManager.persist(billed);
-            bill = billed.getId();
+
+            BillingONCHeader1 claim = new BillingONCHeader1();
+            claim.setHeaderId(0);
+            claim.setDemographicNo(985562);
+            claim.setProviderNo(PROVIDER);
+            claim.setAppointmentNo(appointment);
+            claim.setBillingDate(new Date());
+            claim.setStatus("O");
+            entityManager.persist(claim);
+            claimId = claim.getId();
+        });
+    }
+
+    private void stubClaimDeletion() {
+        when(claims.unbillAppointmentClaims(appointment, PROVIDER)).thenAnswer(call -> {
+            BillingONCHeader1 locked = claimHeaders.findForUpdate(claimId);
+            locked.setStatus("D");
+            claimHeaders.merge(locked);
+            entityManager.flush();
+            return UnbillOutcome.DELETED;
         });
     }
 
     @AfterEach
     void removeThem() {
-        if (configured == null) {
-            CarlosProperties.getInstance().remove("isNewONbilling");
-        } else {
-            CarlosProperties.getInstance().setProperty("isNewONbilling", configured);
-        }
-        committed.update("delete from billing where billing_no=?", bill);
+        committed.update("delete from billing_on_cheader1 where id=?", claimId);
         committed.update("delete from appointmentArchive where appointment_no=?", appointment);
         committed.update("delete from appointment where appointment_no=?", appointment);
     }
 
     /** The service as Spring hands it out, with its transactions. */
     private ClaimUnbillService service(AppointmentArchiveDao appointmentArchive) {
-        ProxyFactory factory = new ProxyFactory(new ClaimUnbillService(claims, bills,
+        ProxyFactory factory = new ProxyFactory(new ClaimUnbillService(claims,
                 appointments, appointmentArchive));
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (ClaimUnbillService) factory.getProxy();
     }
 
-    private String statusOfTheBill() {
-        return committed.queryForObject("select status from billing where billing_no=?", String.class, bill);
+    private String statusOfTheClaim() {
+        return committed.queryForObject("select status from billing_on_cheader1 where id=?", String.class, claimId);
     }
 
     private String statusOfTheAppointment() {
@@ -122,10 +127,11 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldDeleteTheBillAndReopenTheAppointment_whenItWasNotSent() {
+    void shouldDeleteTheClaimAndReopenTheAppointment_whenItWasNotSent() {
+        stubClaimDeletion();
         assertThat(service(archive).unbillAppointment(appointment, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
 
-        assertThat(statusOfTheBill()).isEqualTo("D");
+        assertThat(statusOfTheClaim()).isEqualTo("D");
         assertThat(statusOfTheAppointment()).isEqualTo("PS");
         assertThat(committed.queryForObject("select lastUpdateUser from appointment where appointment_no=?", String.class,
                 appointment)).isEqualTo(PROVIDER);
@@ -134,7 +140,8 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldKeepTheBill_whenTheAppointmentCannotBeReopened() {
+    void shouldKeepTheClaim_whenTheAppointmentCannotBeReopened() {
+        stubClaimDeletion();
         AppointmentArchiveDao failing = mock(AppointmentArchiveDao.class);
         doThrow(new IllegalStateException("FAKE failure")).when(failing).archiveAppointment(any());
         ClaimUnbillService service = service(failing);
@@ -142,18 +149,22 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> service.unbillAppointment(appointment, "B", PROVIDER))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(statusOfTheBill()).isEqualTo("O");
+        assertThat(statusOfTheClaim()).isEqualTo("O");
         assertThat(statusOfTheAppointment()).isEqualTo("BS");
+        assertThat(committed.queryForObject("select count(*) from appointmentArchive where appointment_no=?",
+                Integer.class, appointment)).isZero();
     }
 
     @Test
-    @DisplayName("should leave the older bill of a patient, when the claim of another one with the same number is taken back")
-    void shouldLeaveTheOlderBill_whenTheClaimWithItsNumberIsTakenBack() {
-        when(claims.unbillClaimOfPatient(bill, 985_563, PROVIDER)).thenReturn(UnbillOutcome.DELETED);
+    void shouldLeaveTheAppointmentBilled_whenClaimUnbillIsRefused() {
+        when(claims.unbillAppointmentClaims(appointment, PROVIDER)).thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
 
-        assertThat(service(archive).unbill(bill, 985_563, PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+        assertThat(service(archive).unbillAppointment(appointment, "B", PROVIDER))
+                .isEqualTo(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
 
-        assertThat(statusOfTheBill()).isEqualTo("O");
+        assertThat(statusOfTheClaim()).isEqualTo("O");
         assertThat(statusOfTheAppointment()).isEqualTo("BS");
+        assertThat(committed.queryForObject("select count(*) from appointmentArchive where appointment_no=?",
+                Integer.class, appointment)).isZero();
     }
 }

@@ -168,8 +168,7 @@ public final class FormSubmissionGuard {
          */
         CHART_NOTE_EXIT,
         /**
-         * The INR Batch Billing generate addresses ({@code billing/CA/ON/ViewInrGenINRbilling} and
-         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         * The INR Batch Billing generate address ({@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
          */
         INR_BATCH,
         /** {@code admin/SaveHrmCategory} from the page with the categories of hospital reports. */
