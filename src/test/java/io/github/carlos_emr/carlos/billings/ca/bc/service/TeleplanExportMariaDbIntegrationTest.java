@@ -629,6 +629,20 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepCompanionUnits_whenAnotherClerkEditsTheOtherLineOfTheInvoice() throws Exception {
+        makeWcbSource();
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no, billing_no, demographic_no, billing_unit, billing_code) "
+                + "VALUES (?, ?, 985560, '1', '19937')", MASTER + 10, BILL);
+        String opened = openWcb();
+        jdbc.update("UPDATE billingmaster SET billing_unit='3' WHERE billingmaster_no=?", MASTER + 10);
+
+        assertThat(correctWcb(opened, "19950", "FAKE correction", "1")).isEqualTo(302);
+
+        assertThat(jdbc.queryForList("SELECT billing_unit FROM billingmaster WHERE billing_no=? ORDER BY billingmaster_no",
+                String.class, BILL)).containsExactly("2", "3");
+    }
+
+    @Test
     void shouldApplyAnAdjustmentOnlyOnce_whenReplayedWithinTheSameReportTimestamp() throws Exception {
         makeWcbSource();
         assertThat(correctWcb(openWcb(), "19950", "FAKE diagnosis", "1")).isEqualTo(302);

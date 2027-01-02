@@ -425,16 +425,6 @@ public class BillingmasterDAO {
      * @return Returns the total number of rows affected by the operation
      */
     public int updateBillingUnitForBillingNumber(String billingUnit, Integer billingNo) {
-        return updateInvoiceUnits(billingUnit, billingNo);
-    }
-
-    /** A WCB correction must roll back unit changes if the form or its history cannot be saved. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int updateWcbCorrectionUnits(String billingUnit, int billingNo) {
-        return updateInvoiceUnits(billingUnit, billingNo);
-    }
-
-    private int updateInvoiceUnits(String billingUnit, Integer billingNo) {
         Query query = entityManager.createQuery("UPDATE " + Billingmaster.class.getSimpleName() + " b SET b.billingUnit = :billingUnit WHERE b.billingNo = :billingNo");
         query.setParameter("billingUnit", billingUnit);
         query.setParameter("billingNo", billingNo);

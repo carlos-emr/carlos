@@ -312,7 +312,8 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
         if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
 
-        masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
+        // The page displays only this line's units. Other claims on the invoice may have their own edits.
+        claim.setBillingUnit(getBillingUnit());
 
         if (billing != null) {
             boolean billingChanged = false;

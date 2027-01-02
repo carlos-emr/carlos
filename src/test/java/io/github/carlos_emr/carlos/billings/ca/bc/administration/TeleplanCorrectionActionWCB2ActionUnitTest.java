@@ -289,10 +289,11 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
         action.setId("999");
         action.setBillingNo("998");
+        action.setBillingUnit("2");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(mockBillingDao).findForUpdate(40);
-        verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+        assertThat(lockedClaim.getBillingUnit()).isEqualTo("2");
         assertThat(action.getId()).isEqualTo("41");
         assertThat(action.getBillingNo()).isEqualTo("40");
         assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
@@ -579,6 +580,8 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRollbackBeforeAnyWrite_whenVersionIsMissingStaleOrRepeated(String version) throws Exception {
         var action = postedSave("Submit");
         action.setAdjAmount("5.00");
+        lockedClaim.setBillingUnit("3");
+        action.setBillingUnit("2");
         if (version == null) {
             request.removeParameter("correctionVersion");
         } else if ("duplicate".equals(version)) {
@@ -593,7 +596,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getErrorMessage()).contains("Reopen");
         assertThat(response.getRedirectedUrl()).isNull();
         verify(transactions).rollback(transaction);
-        verify(mockBillingmasterDao, never()).updateWcbCorrectionUnits(any(), eq(40));
+        assertThat(lockedClaim.getBillingUnit()).isEqualTo("3");
         verifyNoInteractions(mockWcbDao, mockDemographicManager);
         assertThat(billingHistoryConstruction.constructed()).isEmpty();
     }
@@ -637,7 +640,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReportSaveFailure_whenPersistenceThrows() throws Exception {
         TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
         org.mockito.Mockito.doThrow(new IllegalStateException("Database unavailable"))
-                .when(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+                .when(mockBillingmasterDao).lockWcbCorrection(41);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
